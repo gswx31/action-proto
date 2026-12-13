@@ -38,6 +38,13 @@ a:focus-visible{outline:2px solid #e9ddc4;outline-offset:3px}
 .howto{margin:22px 0 0;padding:14px 16px;border-radius:14px;border:1px dashed rgba(244,236,219,.16);background:rgba(0,0,0,.25);font-size:14px;color:rgba(236,227,209,.78)}
 .howto b{display:block;margin-bottom:4px;color:#f1e8d6}
 .howto p{margin:0}.howto p+p{margin-top:8px}.howto a{color:#f1e8d6;text-decoration:underline;text-underline-offset:3px}
+.talk{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin:10px 0 0}
+.talk textarea{display:block;width:100%;min-height:48px;max-height:160px;resize:vertical;padding:11px 12px;border-radius:12px;border:1px solid rgba(237,228,210,.25);background:rgba(0,0,0,.32);color:#f1e9d7;font-family:inherit;font-size:16px;line-height:1.35;outline:none}
+.talk textarea:focus{border-color:rgba(237,228,210,.55)}
+.talk button{height:48px;padding:0 18px;border-radius:12px;border:1px solid #e9ddc4;background:#e9ddc4;color:#17130f;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.talk button:disabled{opacity:.6}
+.talkSt{grid-column:1/-1;margin:0!important;min-height:18px;font-size:12.5px;color:rgba(237,228,210,.78)}
+.howto .fine{margin-top:6px;font-size:12px;color:rgba(236,227,209,.5)}
 .log h2{margin:28px 0 8px;font-size:17px;color:#f1e8d6}
 .log ol{margin:0;padding:0;list-style:none}
 .log li{display:grid;grid-template-columns:auto 1fr;column-gap:10px;padding:10px 0;border-top:1px solid rgba(244,236,219,.08);font-size:14px}
@@ -47,6 +54,7 @@ a:focus-visible{outline:2px solid #e9ddc4;outline-offset:3px}
 .log li.empty{display:block;color:rgba(236,227,209,.5)}
 footer{margin-top:24px;font-size:12px;color:rgba(236,227,209,.42)}
 </style>
+<script src="shared/playtest.js"></script>
 </head>
 <body>
 <main>
@@ -57,9 +65,11 @@ footer{margin-top:24px;font-size:12px;color:rgba(236,227,209,.42)}
   <section id="games" aria-label="시험판 목록"></section>
   <section class="howto">
     <b>평가 보내는 법</b>
-    <p>한 판이 끝나면 화면 아래에 '평가 남기기'가 떠요. 점수와 '다음엔'(더 다듬기, 조작 바꾸기, 보스 바꾸기, 다른 게임)을 고르고 '깃허브로 보내기'를 누르면 이슈 쓰는 창이 열리고, 거기서 초록 버튼을 누르면 끝이에요. '복사'를 눌러 채팅에 붙여 넣어도 돼요.</p>
-    <p>작업 PC가 켜져 있으면 보낸 평가가 1분 안에 작업 쪽에 전달돼요. 받았다는 답과 무엇을 바꿨는지는 그 이슈에 답글로 달려요. 답글에 다시 답을 달아도 전달돼요.</p>
-    <p>게임을 안 하고 하고 싶은 말만 남길 때는 <a href="https://github.com/gswx31/action-proto/issues/2">작업 대화방</a>에 댓글을 달아 주세요.</p>
+    <p>한 판이 끝나면 화면 아래에 '평가 남기기'가 떠요. 점수와 '다음엔'(더 다듬기, 조작 바꾸기, 보스 바꾸기, 다른 게임)을 고르고 '바로 보내기'를 누르면 끝이에요. 로그인은 필요 없어요.</p>
+    <p>작업 PC가 켜져 있으면 보낸 평가가 1분 안에 작업 쪽에 전해져요. 받았다는 답과 무엇을 바꿨는지는 각 게임의 '평가 모아보기'에 달려요. 보는 데도 로그인은 필요 없어요.</p>
+    <p>게임을 안 하고 하고 싶은 말만 남길 때는 아래에 쓰고 보내 주세요. 답은 <a href="https://github.com/gswx31/action-proto/issues/2">작업 대화방</a>에 달려요.</p>
+    <form class="talk" id="talk"><textarea id="talkText" maxlength="1000" rows="2" placeholder="예: 사슬 메치기는 접고 늦은 칼만 더 파 보자"></textarea><button type="submit" id="talkBtn">보내기</button><p class="talkSt" id="talkSt" aria-live="polite"></p></form>
+    <p class="fine">보낸 글은 무료 중계 서버(ntfy.sh)를 거쳐 와요. 비밀번호 같은 건 쓰지 말아 주세요.</p>
   </section>
   <section class="log">
     <h2>최근 바뀐 것</h2>
@@ -137,6 +147,24 @@ footer{margin-top:24px;font-size:12px;color:rgba(236,227,209,.42)}
   render(null, FILE ? 'fail' : 'loading');
   load();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastLoad > 30000) load(); });
+})();
+// "한마디 보내기": login-free message through the kit's relay
+(() => {
+  const f = document.getElementById('talk'), ta = document.getElementById('talkText');
+  const btn = document.getElementById('talkBtn'), st = document.getElementById('talkSt');
+  if (!f) return;
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const m = ta.value.trim();
+    if (!m) { st.textContent = '내용을 써 주세요'; ta.focus(); return; }
+    if (!window.Playtest || typeof Playtest.talk !== 'function') { st.textContent = '지금은 보낼 수 없어요. 잠시 뒤 다시 해 주세요'; return; }
+    btn.disabled = true; btn.textContent = '보내는 중…'; st.textContent = '';
+    Playtest.talk(m, 'hub').then((ok) => {
+      btn.disabled = false; btn.textContent = '보내기';
+      if (ok) { ta.value = ''; st.textContent = '보냈어요. 1분 안에 전해지고, 답은 작업 대화방에 달려요'; }
+      else st.textContent = '못 보냈어요. 인터넷을 확인하고 다시 눌러 주세요';
+    });
+  });
 })();
 </script>
 </body>

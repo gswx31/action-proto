@@ -14,6 +14,11 @@
   try {
     if (window.Playtest && window.Playtest.__kit) return;
     const REPO = 'https://github.com/gswx31/action-proto';
+    // Login-free sending: a free public relay (ntfy.sh). The topic name is the only "key", so nobody should write secrets here.
+    // ntfy turns bodies over 4096 bytes into file attachments, so payloads stay under RELAY_MAX bytes.
+    const RELAY = (typeof window.__PLAYTEST_RELAY === 'string' && window.__PLAYTEST_RELAY) || 'https://ntfy.sh/ap-8f3ed0c76f6d4f368dfd';
+    const RELAY_MAX = 3800;
+    const u8len = (s) => { try { return new TextEncoder().encode(s).length; } catch (e) { return unescape(encodeURIComponent(s)).length; } };
     const NS = 'actionproto:', MAX_RUNS = 30, URL_MAX = 6900, POLL_MS = 45000, AUTO_MS = 600, GUARD_MS = 350;
     const RATES = [['hand', '손맛(타격감)', '손맛'], ['weight', '묵직함', '묵직'], ['resp', '조작 반응', '반응'], ['again', '또 하고 싶음', '또']];
     const DIFFS = [['easy', '쉬움'], ['ok', '적당'], ['hard', '어려움']];
@@ -167,6 +172,23 @@
       return base + enc(body(URL_MAX - base.length));
     };
     const copyText = () => title() + '\n\n' + body(0);
+    // JSON for the relay: ratings, direction and memo first; stats trimmed (newest kept) until it fits
+    const relayBody = () => {
+      const d = draft(), stats = statsLines(pick());
+      let memo = d.m.trim();
+      const make = () => JSON.stringify({ k: 'eval', v: 1, slug: S.slug, title: S.title, build: S.num || 'dev', head: title(),
+        r: d.r, d: d.d, n: d.n, m: memo, s: stats, at: new Date().toISOString() });
+      let b = make();
+      while (u8len(b) > RELAY_MAX && stats.length > 2) { stats.splice(stats.length - 3, 1); b = make(); }
+      while (u8len(b) > RELAY_MAX && memo.length) { memo = memo.slice(0, Math.floor(memo.length * 0.8)); b = make(); }
+      return b;
+    };
+    const post = (b) => {
+      let ctl = null, to = 0;
+      try { ctl = new AbortController(); to = setTimeout(() => { try { ctl.abort(); } catch (e) { /* ignore */ } }, 9000); } catch (e) { /* old browser */ }
+      return fetch(RELAY, { method: 'POST', body: b, signal: ctl ? ctl.signal : undefined, keepalive: true })
+        .then((r) => !!(r && r.ok), () => false).then((ok) => { clearTimeout(to); return ok; });
+    };
     const markReported = () => {
       const ids = pick().list.map((r) => r.id), all = loadRuns();
       if (!ids.length) return;
@@ -203,7 +225,8 @@ details[open] summary::before{transform:rotate(90deg)}
 .manual{display:block;width:100%;height:150px;margin-top:8px;border:1px solid rgba(237,228,210,.3);resize:none;outline:none}
 .acts{display:flex;gap:8px;margin-top:10px}
 .b{flex:1 1 0;display:flex;align-items:center;justify-content:center;height:48px;padding:0 6px;cursor:pointer;border-radius:12px;border:1px solid rgba(237,228,210,.3);background:rgba(255,255,255,.02);color:#efe6d3;font:600 15px/1 ${F};text-decoration:none;white-space:nowrap}
-.b.pri{flex:1.9 1 0;background:#e9ddc4;border-color:#e9ddc4;color:#17130f}[data-a=close].b{flex:.8 1 0}.b:active{transform:scale(.97)}
+.b.pri{flex:1.9 1 0;background:#e9ddc4;border-color:#e9ddc4;color:#17130f}[data-a=close].b{flex:.8 1 0}.b:active{transform:scale(.97)}.b:disabled{opacity:.6}
+.gh{display:block;width:max-content;max-width:100%;min-height:44px;margin:4px auto 0;padding:0 12px;color:rgba(237,228,210,.6);font:13px/44px ${F};text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
 .st{min-height:18px;margin:8px 2px 0;font-size:12.5px;line-height:1.4;color:rgba(237,228,210,.75)}
 @keyframes ptIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}@keyframes ptFade{from{opacity:0}to{opacity:1}}
 @keyframes ptUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
@@ -217,8 +240,8 @@ details[open] summary::before{transform:rotate(90deg)}
       return `<div class="lb">${m ? m[1] + '<small>' + m[2] + '</small>' : x[1]}</div><div class="opts">${btns('rate', x[0], [1, 2, 3, 4, 5].map((n) => [n, n]))}</div>`;
     }).join('')}<div class="lb">난이도</div><div class="opts three">${btns('diff', 'd', DIFFS)}</div><div class="lb">다음엔</div><div class="opts four">${btns('dir', 'n', DIRS)}</div></div>
 <textarea class="memo" rows="1" maxlength="500" placeholder="좋았던 순간, 답답했던 순간"></textarea>
-<details><summary></summary><div class="sumtxt"></div><textarea class="manual" readonly hidden></textarea></details>
-<div class="acts"><a class="b pri" data-a="send" href="#" target="_blank" rel="noopener">깃허브로 보내기</a><button type="button" class="b" data-a="copy">복사</button><button type="button" class="b" data-a="close">닫기</button></div>
+<details><summary></summary><div class="sumtxt"></div><textarea class="manual" readonly hidden></textarea><a class="gh" data-a="send" href="#" target="_blank" rel="noopener">깃허브로 보내기 (로그인 필요)</a></details>
+<div class="acts"><button type="button" class="b pri" data-a="relay">바로 보내기</button><button type="button" class="b" data-a="copy">복사</button><button type="button" class="b" data-a="close">닫기</button></div>
 <p class="st" aria-live="polite"></p></div></div>`;
 
     const render = safe(() => {
@@ -258,7 +281,7 @@ details[open] summary::before{transform:rotate(90deg)}
       root.innerHTML = `<style>${CSS}</style>${HTML}`;
       const $ = (s) => root.querySelector(s);
       Object.assign(E, { host, root, badge: $('.badge'), pill: $('.pill'), open: $('.open'), ov: $('.ov'), title: $('.t'), memo: $('.memo'),
-        det: $('details'), sumH: $('summary'), sumT: $('.sumtxt'), manual: $('.manual'), send: $('[data-a=send]'), copy: $('.acts [data-a=copy]'), st: $('.st') });
+        det: $('details'), sumH: $('summary'), sumT: $('.sumtxt'), manual: $('.manual'), send: $('[data-a=send]'), relay: $('[data-a=relay]'), copy: $('.acts [data-a=copy]'), st: $('.st') });
       E.memo.addEventListener('input', safe(() => { draft().m = E.memo.value.slice(0, 500); saveDraft(); grow(); E.send.href = issueUrl(); }));
       document.body.appendChild(host);
       S.mounted = true;
@@ -305,6 +328,24 @@ details[open] summary::before{transform:rotate(90deg)}
         }
       }));
     };
+    const doRelay = () => {
+      if (S.sending) return;
+      const b = relayBody();
+      S.sending = true; S.status = ''; E.relay.disabled = true; E.relay.textContent = '보내는 중…'; fill();
+      post(b).then(safe((ok) => {
+        S.sending = false; E.relay.disabled = false;
+        if (ok) {
+          markReported(); S.lastRelay = b;
+          S.status = '보냈어요. 1분 안에 전해지고, 답은 첫 화면의 평가 모아보기에 달려요';
+          E.relay.textContent = '보냈어요';
+          setTimeout(safe(() => { if (!S.sending) E.relay.textContent = '바로 보내기'; }), 2500);
+        } else {
+          S.status = '못 보냈어요. 인터넷을 확인하고 다시 누르거나, 복사해서 보내 주세요';
+          E.relay.textContent = '바로 보내기';
+        }
+        fill();
+      }));
+    };
     const act = safe((e) => {
       const path = e.composedPath ? e.composedPath() : [];
       let el = null;
@@ -322,7 +363,8 @@ details[open] summary::before{transform:rotate(90deg)}
         el.href = S.lastUrl = issueUrl(); markReported();
         S.status = '깃허브 창에서 초록 버튼을 누르면 올라가요';
         setTimeout(fill, 0);
-      } else if (a === 'copy') doCopy();
+      } else if (a === 'relay') doRelay();
+      else if (a === 'copy') doCopy();
     });
 
     // Registered before the game script runs, so this capture listener on window sees every event first.
@@ -418,7 +460,15 @@ details[open] summary::before{transform:rotate(90deg)}
           S.auto = setTimeout(safe(() => { S.auto = 0; if (S.fighting || S.card) return; lsSet(key, '1'); openCard(true); }), AUTO_MS);
         }
         render();
-      })
+      }),
+      // free-form message without any login (used by the hub's "한마디 보내기"); resolves true when the relay accepted it
+      talk: (text, from) => {
+        try {
+          const m = String(text == null ? '' : text).trim().slice(0, 1000);
+          if (!m) return Promise.resolve(false);
+          return post(JSON.stringify({ k: 'talk', v: 1, from: str(from, 40) || 'hub', m, ua: shortUA(), at: new Date().toISOString() }));
+        } catch (e) { return Promise.resolve(false); }
+      }
     };
     window.Playtest = API;
     window.__playtest = {
@@ -426,6 +476,8 @@ details[open] summary::before{transform:rotate(90deg)}
       lastIssueUrl: safe(() => S.lastUrl),
       issueUrl: safe(issueUrl),
       copyText: safe(copyText),
+      relayBody: safe(relayBody),
+      lastRelay: safe(() => S.lastRelay || ''),
       poll: () => poll(),
       open: () => openCard(false),
       close: () => closeCard(),
