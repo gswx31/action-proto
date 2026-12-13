@@ -40,6 +40,16 @@ def stamp(html, build):
     return html[:m.end()] + '\n' + tag + html[m.end():]
 
 
+def same_as_last_upload(slug):
+    """True when <slug>/index.html differs from the committed one only by the build stamp."""
+    norm = lambda s: re.sub(r'<meta name="build" content="[^"]*">', '', s).replace('\r\n', '\n')
+    prev = git('show', f'HEAD:{slug}/index.html', check=False)
+    if prev.returncode != 0:
+        return False  # never uploaded
+    cur = (ROOT / slug / 'index.html').read_text(encoding='utf-8')
+    return norm(prev.stdout) == norm(cur)
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -65,6 +75,9 @@ def main():
                 return 1
             time.sleep(1)
     try:
+        if slug != 'hub' and same_as_last_upload(slug):
+            print(f'deploy skipped: {slug} has not changed since its last upload')
+            return 0
         vf = ROOT / 'version.json'
         data = json.loads(vf.read_text(encoding='utf-8')) if vf.exists() else {}
         games = data.setdefault('games', {})

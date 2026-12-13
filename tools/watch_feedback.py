@@ -81,7 +81,7 @@ def main():
         for i in issues:
             key = str(i['number'])
             known = set(seen.get(key, []))
-            if key not in seen:
+            if key not in seen and MARK not in (i.get('body') or ''):  # issues Claude opens carry the marker
                 new.append({'kind': 'new_issue', 'number': i['number'], 'title': i['title'],
                             'url': i['url'], 'labels': [l['name'] for l in i.get('labels', [])],
                             'createdAt': i['createdAt'], 'body': i.get('body', '')})
