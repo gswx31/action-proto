@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#13100d">
+<link rel="icon" href="data:,">
+<title>액션 시험판</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;background:#13100d;color:#ece3d1;font:16px/1.6 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:break-word;-webkit-tap-highlight-color:transparent}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+ radial-gradient(80% 45% at 10% -5%,rgba(236,226,204,.11),rgba(236,226,204,0) 70%),
+ radial-gradient(60% 35% at 105% 35%,rgba(236,226,204,.05),rgba(236,226,204,0) 70%),
+ radial-gradient(90% 50% at 50% 115%,rgba(0,0,0,.7),rgba(0,0,0,0) 70%)}
+main{max-width:520px;margin:0 auto;padding:calc(22px + env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) calc(36px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+h1{margin:0;font-size:27px;line-height:1.2;letter-spacing:-.02em;color:#f5ecda}
+h1::after{content:"";display:block;width:84px;height:4px;margin-top:10px;border-radius:4px;background:linear-gradient(90deg,#e9ddc4,rgba(233,221,196,.06))}
+.lead{margin:12px 0 18px;color:rgba(236,227,209,.72);font-size:14.5px}
+.game{margin:0 0 14px;padding:16px;border-radius:18px;border:1px solid rgba(244,236,219,.12);background:radial-gradient(120% 70% at 0% 0%,rgba(236,226,204,.08),rgba(236,226,204,0) 60%),linear-gradient(170deg,#211c17,#151210)}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 6px}
+.game h2{margin:0;font-size:22px;line-height:1.25;color:#f5ecda;letter-spacing:-.01em}
+.ver{flex:none;font-size:12.5px;color:rgba(236,227,209,.55);font-variant-numeric:tabular-nums}
+.pitch{margin:0 0 10px;font-size:15px;line-height:1.6;color:#e6dcc8}
+.how,.note{display:flex;gap:8px;align-items:baseline;margin:0 0 6px;font-size:14.5px;color:#f1e8d6}
+.note{font-size:13.5px;color:rgba(236,227,209,.75)}
+.tag{flex:none;padding:1px 7px;border-radius:6px;background:#e9ddc4;color:#17130f;font-size:12px;font-weight:700}
+.note .tag{padding:0 6px;background:none;border:1px solid rgba(236,227,209,.35);color:rgba(236,227,209,.8);font-size:11.5px}
+.acts{display:flex;gap:8px;margin-top:12px}
+.play,.rev{display:flex;align-items:center;justify-content:center;height:52px;border-radius:14px;text-decoration:none}
+.play{flex:1 1 auto;background:#e9ddc4;color:#17130f;font-size:19px;font-weight:800;letter-spacing:.04em}
+.play.off{background:rgba(233,221,196,.1);color:rgba(236,227,209,.5)}
+.rev{flex:none;padding:0 14px;border:1px solid rgba(236,227,209,.3);color:#efe6d3;font-size:14px;font-weight:600}
+.play:active,.rev:active{transform:scale(.98)}
+a:focus-visible{outline:2px solid #e9ddc4;outline-offset:3px}
+.howto{margin:22px 0 0;padding:14px 16px;border-radius:14px;border:1px dashed rgba(244,236,219,.16);background:rgba(0,0,0,.25);font-size:14px;color:rgba(236,227,209,.78)}
+.howto b{display:block;margin-bottom:4px;color:#f1e8d6}
+.howto p{margin:0}
+.log h2{margin:28px 0 8px;font-size:17px;color:#f1e8d6}
+.log ol{margin:0;padding:0;list-style:none}
+.log li{display:grid;grid-template-columns:auto 1fr;column-gap:10px;padding:10px 0;border-top:1px solid rgba(244,236,219,.08);font-size:14px}
+.when{color:rgba(236,227,209,.5);font-variant-numeric:tabular-nums}
+.what{color:#efe6d3;font-weight:600}
+.lognote{grid-column:2;color:rgba(236,227,209,.72)}
+.log li.empty{display:block;color:rgba(236,227,209,.5)}
+footer{margin-top:24px;font-size:12px;color:rgba(236,227,209,.42)}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>액션 시험판</h1>
+    <p class="lead">폰으로 한 판씩 해 보고 점수를 보내 주세요. 보내 주신 점수와 메모를 보고 고쳐서 다시 올려요.</p>
+  </header>
+  <section id="games" aria-label="시험판 목록"></section>
+  <section class="howto">
+    <b>평가 보내는 법</b>
+    <p>한 판이 끝나면 화면 아래에 '평가 남기기'가 떠요. 점수와 '다음엔'(더 다듬기, 조작 바꾸기, 보스 바꾸기, 다른 게임)을 고르고 '깃허브로 보내기'를 누르면 이슈 쓰는 창이 열리고, 거기서 초록 버튼을 누르면 끝이에요. '복사'를 눌러 채팅에 붙여 넣어도 돼요.</p>
+    <p>작업 PC가 켜져 있으면 보낸 평가가 1분 안에 작업 쪽에 전달돼요. 받았다는 답과 무엇을 바꿨는지는 그 이슈에 답글로 달려요. 답글에 다시 답을 달아도 전달돼요.</p>
+  </section>
+  <section class="log">
+    <h2>최근 바뀐 것</h2>
+    <ol id="log"></ol>
+  </section>
+  <footer id="foot"></footer>
+</main>
+<script>
+(() => {
+  const GAMES = [
+    { slug: 'late-blade', title: '늦은 칼',
+      pitch: '큰 놈을 톡 치면 칼자국만 남는다. 놈의 칼이 나를 베는 마지막 순간에 몸을 날리면, 쌓인 칼자국이 한꺼번에 터진다.',
+      how: '톡 하면 벤다. 쓸면 몸을 날린다.' },
+    { slug: 'chain-throw', title: '사슬 메치기',
+      pitch: '소머리 거구와 쇠사슬로 묶여 싸운다. 녀석이 몸을 실어 덤비는 순간 버티면, 그 무게로 녀석이 나뒹군다.',
+      how: '밀면 달리고, 떼면 버틴다.' }
+  ];
+  const ISSUES = 'https://github.com/gswx31/action-proto/issues';
+  const FILE = location.protocol === 'file:';
+  const $ = (s) => document.querySelector(s);
+  // tiny element helper: strings always become text nodes
+  const h = (tag, attrs, ...kids) => {
+    const el = document.createElement(tag);
+    Object.keys(attrs || {}).forEach((k) => (k === 'class' ? (el.className = attrs[k]) : el.setAttribute(k, attrs[k])));
+    kids.forEach((c) => { if (c != null && c !== false) el.append(c); });
+    return el;
+  };
+  const reviewUrl = (title) => ISSUES + '?q=' + encodeURIComponent(`label:평가 "${title}"`).replace(/%20/g, '+');
+  const when = (iso) => { const m = /^\d{4}-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(iso || ''); return m ? `${m[1]}-${m[2]} ${m[3]}:${m[4]}` : ''; };
+
+  function card(g, info, state) {
+    const v = info && +info.v > 0 ? +info.v : 0;
+    const ready = !(state === 'ok' && !v);
+    const ver = state === 'loading' ? '버전 확인 중…'
+      : v ? `v${v}` + (info.time ? ` · ${info.time}` : '')
+      : state === 'ok' ? '아직 안 올렸어요' : '버전 정보 없음';
+    const href = FILE ? `./${g.slug}/index.html` : `./${g.slug}/` + (v ? `?v=${v}` : '');
+    return h('article', { class: 'game' },
+      h('div', { class: 'top' }, h('h2', null, g.title), h('span', { class: 'ver' }, ver)),
+      h('p', { class: 'pitch' }, g.pitch),
+      h('p', { class: 'how' }, h('span', { class: 'tag' }, '조작'), g.how),
+      v && info.note ? h('p', { class: 'note' }, h('span', { class: 'tag' }, '최근'), String(info.note)) : null,
+      h('div', { class: 'acts' },
+        ready ? h('a', { class: 'play', href }, '플레이') : h('span', { class: 'play off', 'aria-disabled': 'true' }, '준비 중'),
+        h('a', { class: 'rev', href: reviewUrl(g.title), target: '_blank', rel: 'noopener' }, '평가 모아보기')));
+  }
+
+  function render(data, state) {
+    const games = (data && data.games) || {};
+    $('#games').replaceChildren(...GAMES.map((g) => card(g, games[g.slug], state)));
+    const items = [];
+    GAMES.forEach((g) => ((games[g.slug] && games[g.slug].history) || []).forEach((x) => items.push(Object.assign({ g }, x))));
+    items.sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
+    const ol = $('#log');
+    if (!items.length) {
+      ol.replaceChildren(h('li', { class: 'empty' }, state === 'ok' ? '아직 올린 게 없어요' : state === 'loading' ? '불러오는 중…' : '버전 정보를 읽으면 여기에 나와요'));
+    } else {
+      ol.replaceChildren(...items.slice(0, 8).map((x) => h('li', null,
+        h('span', { class: 'when' }, String(x.time || '')),
+        h('span', { class: 'what' }, `${x.g.title} v${x.v}`),
+        x.note ? h('span', { class: 'lognote' }, String(x.note)) : null)));
+    }
+    $('#foot').textContent = data && when(data.updated) ? `마지막으로 올린 때 ${when(data.updated)}` : '';
+  }
+
+  let lastLoad = 0;
+  function load() {
+    lastLoad = Date.now();
+    if (FILE || !window.fetch) { render(null, 'fail'); return; }
+    fetch('./version.json?t=' + Date.now(), { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('http ' + r.status))))
+      .then((d) => render(d && typeof d === 'object' ? d : null, 'ok'))
+      .catch(() => render(null, 'fail'));
+  }
+  render(null, FILE ? 'fail' : 'loading');
+  load();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastLoad > 30000) load(); });
+})();
+</script>
+</body>
+</html>
