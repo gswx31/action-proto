@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="1">
+<meta name="build" content="2">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#120d10">
 <title>한 뼘</title>
@@ -141,6 +141,11 @@ const ATK = {
   feint:  { ko: '속임수 베기', sw: [{ k: 'feint', w: 1110, a: 220, c: 110, dmg: 1, dip: 520 }], rec: 900, strike: 2.65 },
   jab:    { ko: '되찌르기', sw: [{ k: 'jab', w: 520, a: 120, c: 50, dmg: 1 }], rec: 600, strike: 2.65 },
 };
+// v2 (maker's rating on 사슬 메치기: lost in 9.4 s before feeling the core move once):
+// every fight opens with a slow, readable overhead chop, a grunt just before it falls, and a long stuck-blade opening.
+// It comes again (up to 3 times in all) until you sidestep it once, so the first fight always gets one 'dodge -> cut'.
+const OPENER = { ko: '내려찍기', sw: [{ k: 'chop', w: 1300, a: 160, c: 96, dmg: 1, opener: 1 }], rec: 1800, strike: 2.7 };
+const OPENER_TRIES = 3, OPENER_CUE = 330; // grunt this many ms before contact
 const P1_LIST = [['sweep', 3], ['chop', 3], ['thrust', 2.5], ['combo', 2]];
 const P2_LIST = [['sweep', 2], ['chop', 2], ['thrust', 2], ['combo', 2], ['charge', 2], ['spin', 2], ['feint', 2]];
 function causeText(name, i) {
@@ -1112,8 +1117,8 @@ function resetBoss() {
   B.state = 'intro'; B.t = 0; B.phase = 1; B.hp = C.bossHp; B.hpMax = C.bossHp; B.posture = 0; B.postT = 0; B.atk = null; B.last = '';
   B.dist = 4.6; B.dFrom = 4.6; B.dTo = 3.9; B.stepDur = 0; B.stepN = 0; B.open = false; B.flinchT = 999; B.flinchK = 0;
   B.pendPhase = false; B.hold = false; B.cloak = true; B.tore = false; B.burst = false; B.fell = false; B.chain = 1; B.chainPerfect = false;
-  B.introMs = 2500; B.phaseT = -99999; B.prevKind = 'guard'; B.introStep = false;
-  if (PH0 === 2) { B.phase = 2; B.hp = Math.round(C.bossHp * C.phase2At); B.cloak = false; }
+  B.introMs = 2500; B.phaseT = -99999; B.prevKind = 'guard'; B.introStep = false; B.opener = OPENER_TRIES;
+  if (PH0 === 2) { B.phase = 2; B.hp = Math.round(C.bossHp * C.phase2At); B.cloak = false; B.opener = 0; }
 }
 function newFight(demo) {
   if (HAS_SEED) { rng = mulberry(SEED); brng = mulberry(SEED ^ 0x2545f491); }
@@ -1294,6 +1299,7 @@ function resolveContact(a, sw) {
   let evaded = false, perfect = false;
   if (H.state === 'dodge' && (k === 'chop' || k === 'thrust' || k === 'charge' || k === 'jab') && H.t >= C.dodgeInv0 && H.t <= C.dodgeInv1) { evaded = true; perfect = H.t <= C.perfectMs; }
   else if (H.state === 'duck' && (k === 'sweep' || k === 'thrust' || k === 'jab') && H.t >= C.duckInv0 && H.t <= C.duckInv1) { evaded = true; perfect = H.t <= C.perfectMs; }
+  if (sw.opener) B.opener = evaded ? 0 : Math.max(0, B.opener - 1);
   if (evaded) {
     G.stats.evades++;
     ev('evade', { attack: a.name, i: a.i, how: H.state, perfect, at: Math.round(H.t) });
@@ -1313,7 +1319,7 @@ function resolveContact(a, sw) {
 // boss
 // =====================================================================
 function scaleSwing(s, p2) {
-  const o = { k: s.k, w: s.w, a: s.a, c: s.c, dmg: s.dmg, track: s.track || 0, dip: s.dip || 0, late: !!s.late, spin2: !!s.spin2 };
+  const o = { k: s.k, w: s.w, a: s.a, c: s.c, dmg: s.dmg, track: s.track || 0, dip: s.dip || 0, late: !!s.late, spin2: !!s.spin2, opener: !!s.opener };
   if (p2) {
     if (o.k === 'thrust') { o.track = Math.round(o.track * C.p2Wind); o.w = o.track + 550; }
     else if (o.k === 'feint') { o.dip = Math.round(o.dip * C.p2Wind); o.w = o.dip + 590; }
@@ -1332,14 +1338,19 @@ function chooseAttack() {
   return list[0][0] === B.last ? list[1][0] : list[0][0];
 }
 function startChain() {
+  if (B.opener > 0 && B.phase === 1 && !SCENE && !G.demo) {
+    B.chain = 1; B.chainPerfect = false; H.counter = false;
+    startAttack('chop', OPENER);
+    return;
+  }
   const r = rng();
   B.chain = SCENE ? 1 : B.phase === 2 ? (r < 0.25 ? 1 : r < 0.75 ? 2 : 3) : (r < 0.55 ? 1 : 2);
   B.chainPerfect = false;
   H.counter = false;
   startAttack(chooseAttack());
 }
-function startAttack(name) {
-  const def = ATK[name], p2 = B.phase === 2;
+function startAttack(name, def0) {
+  const def = def0 || ATK[name], p2 = B.phase === 2;
   const sws = def.sw.map(s => scaleSwing(s, p2));
   B.prevKind = B.state === 'attack' && B.atk ? 'link' : 'guard';
   B.atk = { name, ko: def.ko, sw: sws, i: 0, stage: 'windup', st: 0, recMul: B.chainPerfect ? C.perfectRec : 1, rec: def.rec, side: rng() < 0.5 ? 1 : -1,
@@ -1395,6 +1406,7 @@ function attackUpdate(dt) {
         else { a.locked = true; a.aimX = H.lean; ev('telegraph', { attack: a.name, aimed: true, ms: Math.round(sw.w + sw.c - a.st), i: a.i }); sfx('glint', 0); fx('glint'); }
       }
       if (sw.k === 'feint' && !a.dipped && a.st >= sw.dip) { a.dipped = true; ev('telegraph', { attack: a.name, aimed: false, ms: Math.round(sw.w + sw.c - a.st), i: a.i, dip: 1 }); sfx('w_dip', 0); }
+      if (sw.opener && !a.cued && a.st >= sw.w + sw.c - OPENER_CUE) { a.cued = true; ev('cue', { attack: a.name, ms: Math.round(sw.w + sw.c - a.st) }); sfx('grunt', 0); }
       if (a.st >= sw.w) {
         a.st -= sw.w; a.stage = 'active'; a.resolved = false; a.d0 = B.dist;
         ev('attack', { name: a.name, stage: 'active', i: a.i });
