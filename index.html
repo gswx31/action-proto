@@ -34,6 +34,8 @@ h1::after{content:"";display:block;width:84px;height:4px;margin-top:10px;border-
 .play.off{background:rgba(233,221,196,.1);color:rgba(236,227,209,.5)}
 .rev{flex:none;padding:0 14px;border:1px solid rgba(236,227,209,.3);color:#efe6d3;font-size:14px;font-weight:600}
 .play:active,.rev:active{transform:scale(.98)}
+.game.shelved{opacity:.6}
+.game.shelved .play{background:none;border:1px solid rgba(236,227,209,.3);color:#efe6d3;font-size:16px;font-weight:600}
 a:focus-visible{outline:2px solid #e9ddc4;outline-offset:3px}
 .howto{margin:22px 0 0;padding:14px 16px;border-radius:14px;border:1px dashed rgba(244,236,219,.16);background:rgba(0,0,0,.25);font-size:14px;color:rgba(236,227,209,.78)}
 .howto b{display:block;margin-bottom:4px;color:#f1e8d6}
@@ -68,7 +70,7 @@ footer{margin-top:24px;font-size:12px;color:rgba(236,227,209,.42)}
     <p>한 판이 끝나면 화면 아래에 '평가 남기기'가 떠요. 점수와 '다음엔'(더 다듬기, 조작 바꾸기, 보스 바꾸기, 다른 게임)을 고르고 '바로 보내기'를 누르면 끝이에요. 로그인은 필요 없어요.</p>
     <p>작업 PC가 켜져 있으면 보낸 평가가 1분 안에 작업 쪽에 전해져요. 받았다는 답과 무엇을 바꿨는지는 각 게임의 '평가 모아보기'에 달려요. 보는 데도 로그인은 필요 없어요.</p>
     <p>게임을 안 하고 하고 싶은 말만 남길 때는 아래에 쓰고 보내 주세요. 답은 <a href="https://github.com/gswx31/action-proto/issues/2">작업 대화방</a>에 달려요.</p>
-    <form class="talk" id="talk"><textarea id="talkText" maxlength="1000" rows="2" placeholder="예: 사슬 메치기는 접고 늦은 칼만 더 파 보자"></textarea><button type="submit" id="talkBtn">보내기</button><p class="talkSt" id="talkSt" aria-live="polite"></p></form>
+    <form class="talk" id="talk"><textarea id="talkText" maxlength="1000" rows="2" placeholder="예: 늦은 칼은 보스가 더 빨랐으면"></textarea><button type="submit" id="talkBtn">보내기</button><p class="talkSt" id="talkSt" aria-live="polite"></p></form>
     <p class="fine">보낸 글은 무료 중계 서버(ntfy.sh)를 거쳐 와요. 비밀번호 같은 건 쓰지 말아 주세요.</p>
   </section>
   <section class="log">
@@ -85,7 +87,8 @@ footer{margin-top:24px;font-size:12px;color:rgba(236,227,209,.42)}
       how: '톡 하면 벤다. 쓸면 몸을 날린다.' },
     { slug: 'chain-throw', title: '사슬 메치기',
       pitch: '소머리 거구와 쇠사슬로 묶여 싸운다. 녀석이 몸을 실어 덤비는 순간 버티면, 그 무게로 녀석이 나뒹군다.',
-      how: '밀면 달리고, 떼면 버틴다.' },
+      how: '밀면 달리고, 떼면 버틴다.',
+      shelved: '12-13 평가(전부 1점, 다음엔 다른 게임)를 받고 접어 뒀어요. 더 다듬지 않아요.' },
     { slug: 'fp-duel', title: '한 뼘',
       pitch: '1인칭으로 거구의 문지기와 맞선다. 칼날이 얼굴 한 뼘 앞을 스치게 끝까지 보고 피한 뒤, 열린 틈을 벤다.',
       how: '쓸면 피하고, 톡 하면 벤다. 꾹 눌렀다 떼면 힘껏 벤다.' }
@@ -110,11 +113,12 @@ footer{margin-top:24px;font-size:12px;color:rgba(236,227,209,.42)}
       : v ? `v${v}` + (info.time ? ` · ${info.time}` : '')
       : state === 'ok' ? '아직 안 올렸어요' : '버전 정보 없음';
     const href = FILE ? `./${g.slug}/index.html` : `./${g.slug}/` + (v ? `?v=${v}` : '');
-    return h('article', { class: 'game' },
+    return h('article', { class: g.shelved ? 'game shelved' : 'game' },
       h('div', { class: 'top' }, h('h2', null, g.title), h('span', { class: 'ver' }, ver)),
+      g.shelved ? h('p', { class: 'note' }, h('span', { class: 'tag' }, '접음'), g.shelved) : null,
       h('p', { class: 'pitch' }, g.pitch),
       h('p', { class: 'how' }, h('span', { class: 'tag' }, '조작'), g.how),
-      v && info.note ? h('p', { class: 'note' }, h('span', { class: 'tag' }, '최근'), String(info.note)) : null,
+      v && info.note && !g.shelved ? h('p', { class: 'note' }, h('span', { class: 'tag' }, '최근'), String(info.note)) : null,
       h('div', { class: 'acts' },
         ready ? h('a', { class: 'play', href }, '플레이') : h('span', { class: 'play off', 'aria-disabled': 'true' }, '준비 중'),
         h('a', { class: 'rev', href: reviewUrl(g.title), target: '_blank', rel: 'noopener' }, '평가 모아보기')));
@@ -122,7 +126,8 @@ footer{margin-top:24px;font-size:12px;color:rgba(236,227,209,.42)}
 
   function render(data, state) {
     const games = (data && data.games) || {};
-    $('#games').replaceChildren(...GAMES.map((g) => card(g, games[g.slug], state)));
+    const order = GAMES.filter((g) => !g.shelved).concat(GAMES.filter((g) => g.shelved));
+    $('#games').replaceChildren(...order.map((g) => card(g, games[g.slug], state)));
     const items = [];
     GAMES.forEach((g) => ((games[g.slug] && games[g.slug].history) || []).forEach((x) => items.push(Object.assign({ g }, x))));
     items.sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
