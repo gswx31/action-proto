@@ -1,0 +1,8 @@
+# private notes, test output and local flags stay off GitHub
+design_*.json
+reports/
+feedback/
+.deploy-ok
+.deploy.lock/
+__pycache__/
+*.pyc
