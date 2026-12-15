@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="2">
+<meta name="build" content="3">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#140d09">
 <title>술게임 술상</title>
@@ -123,6 +123,9 @@ import * as THREE from 'three';
 
 // 친구들과 하는 온라인 방 서버 (python/sulgame/worker, 워커 이름 sul-rooms)
 const ROOM_SERVER = 'https://sul-rooms.gswx31.workers.dev';
+// (12-15 제작자: "지금은 참석하기 없이 해봐") the room server is not up yet, so the menu shows only 혼자 하기;
+// ?online=1 brings the room buttons back for testing
+const ONLINE = new URLSearchParams(location.search).get('online') === '1';
 
 // =====================================================================
 // 조정 숫자: 취기, 박자, 판정 창, 봇 실력, 그림 결은 전부 여기서만 고쳐요
@@ -3260,7 +3263,8 @@ resize3D();
 PT('init', { slug: 'sul-table', title: '술게임 술상' });
 PT('setIdle', true);
 // ?room=CODE로 열면 닉네임만 확인하고 그 방으로, 아니면 첫 화면 메뉴
-{ const qr = normCode(QS.get('room')); if (CODE_OK.test(qr)) openJoin(qr); else showPanel('menu'); }
+if (!ONLINE) { DOM.mNew.style.display = 'none'; DOM.mJoin.style.display = 'none'; }
+{ const qr = normCode(QS.get('room')); if (ONLINE && CODE_OK.test(qr)) openJoin(qr); else showPanel('menu'); }
 requestAnimationFrame(frame);
 </script>
 </body>
