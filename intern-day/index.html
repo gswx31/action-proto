@@ -1,0 +1,2887 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="build" content="1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#e8ecf2">
+<title>인턴의 하루</title>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#dfe5ee;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+#c{position:fixed;left:0;top:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+<script src="../shared/playtest.js"></script>
+<script>window.Playtest = window.Playtest || {init(){}, setIdle(){}, fightStart(){}, event(){}, fightEnd(){}};</script>
+<script>
+(function () {
+'use strict';
+
+// =====================================================================
+// 조정 숫자
+// =====================================================================
+const CFG = {
+  SPEED: 1.45,          // 실제 1초에 흐르는 회사 시간(분). 9시부터 6시까지 대략 5분 반
+  DRAIN: 0.13,          // 기운이 1초마다 줄어드는 양
+  PHONE_GAIN: 2.6,      // 폰 볼 때 1초마다 오르는 기운
+  WARN: [1.9, 1.75, 1.6, 1.5, 1.4],   // 발소리가 들리고 도착하기까지(초), 요일별
+  PASS: 70,             // 전환 합격선
+};
+
+function PT(fn, a, b) { try { const P = window.Playtest; if (P && typeof P[fn] === 'function') P[fn](a, b); } catch (e) { /* kit missing */ } }
+
+// =====================================================================
+// 화면 크기: 폭은 늘 450, 높이는 폰 비율에 맞춰 760~980
+// =====================================================================
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const W = 450;
+let H = 800, VW = 0, VH = 0, DPR = 1, SC = 1, OX = 0, OY = 0;
+const L = {};
+function layout() {
+  L.hud = 84;
+  L.monTop = Math.round(L.hud + (H - L.hud) * 0.30);
+  L.monH = 222;
+  L.monBot = L.monTop + L.monH;
+  L.deskTop = L.monBot + 20;
+  L.kbY = L.deskTop + 36;
+  L.headY = L.monTop - 38;
+  L.scr = { x: 80, y: L.monTop + 10, w: 290, h: L.monH - 20 };
+  L.phone = { x: 40, y: H - 150, w: 92, h: 118 };
+  L.mug = { x: 22, y: L.deskTop + 22, w: 64, h: 70 };
+  L.pile = { x: 368, y: H - 200, w: 80, h: 186 };
+}
+function resize() {
+  VW = Math.max(1, window.innerWidth); VH = Math.max(1, window.innerHeight);
+  DPR = Math.min(2.5, window.devicePixelRatio || 1);
+  cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
+  const h = VH / VW * W;
+  if (h < 760) { H = 800; SC = VH / 800; if (W * SC > VW) SC = VW / W; }
+  else { H = Math.min(h, 980); SC = VW / W; }
+  OX = (VW - W * SC) / 2; OY = (VH - H * SC) / 2;
+  layout();
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+resize();
+
+// =====================================================================
+// 작은 도구
+// =====================================================================
+const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic","Segoe UI",sans-serif';
+const rnd = (a, b) => a + Math.random() * (b - a);
+const ri = (a, b) => Math.floor(rnd(a, b + 1));
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+const easeBack = (t) => { t = clamp(t, 0, 1); const c = 1.6; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+const r1 = (n) => Math.round(n * 10) / 10;
+const inR = (x, y, r, pad) => { pad = pad || 0; return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad; };
+
+function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function mixCol(a, b, t) { const A = hexRgb(a), B = hexRgb(b); return 'rgb(' + Math.round(lerp(A[0], B[0], t)) + ',' + Math.round(lerp(A[1], B[1], t)) + ',' + Math.round(lerp(A[2], B[2], t)) + ')'; }
+
+function rr(x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function fillRR(x, y, w, h, r, col) { rr(x, y, w, h, r); ctx.fillStyle = col; ctx.fill(); }
+function strokeRR(x, y, w, h, r, col, lw) { rr(x, y, w, h, r); ctx.strokeStyle = col; ctx.lineWidth = lw || 1; ctx.stroke(); }
+function circle(x, y, r, col) { ctx.beginPath(); ctx.arc(x, y, Math.max(0.1, r), 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); }
+function ellipse(x, y, rx, ry, col, rot) { ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot || 0, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); }
+function line(x1, y1, x2, y2, col, lw) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.strokeStyle = col; ctx.lineWidth = lw || 1; ctx.lineCap = 'round'; ctx.stroke(); }
+function shadow(blur, oy, col) { ctx.shadowColor = col || 'rgba(30,40,60,0.18)'; ctx.shadowBlur = blur; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = oy || 0; }
+function noShadow() { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; }
+function font(sz, wt) { ctx.font = (wt || 600) + ' ' + sz + 'px ' + FONT; }
+function text(s, x, y, sz, col, align, wt, base) {
+  font(sz, wt); ctx.fillStyle = col || '#222'; ctx.textAlign = align || 'left'; ctx.textBaseline = base || 'middle';
+  ctx.fillText(s, x, y);
+}
+function tw(s, sz, wt) { font(sz, wt); return ctx.measureText(s).width; }
+// 한국어 줄바꿈: 띄어쓰기 기준, 너무 긴 낱말은 글자 단위로 자름
+function wrap(s, maxW, sz, wt) {
+  font(sz, wt);
+  const out = [];
+  String(s).split('\n').forEach((para) => {
+    const words = para.split(' ');
+    let cur = '';
+    words.forEach((w) => {
+      const t = cur ? cur + ' ' + w : w;
+      if (ctx.measureText(t).width <= maxW) { cur = t; return; }
+      if (cur) out.push(cur);
+      if (ctx.measureText(w).width <= maxW) { cur = w; return; }
+      let piece = '';
+      for (const ch of w) {
+        if (ctx.measureText(piece + ch).width > maxW && piece) { out.push(piece); piece = ch; } else piece += ch;
+      }
+      cur = piece;
+    });
+    out.push(cur);
+  });
+  return out;
+}
+function textBox(s, x, y, maxW, sz, col, lh, align, wt, maxLines) {
+  const lines = wrap(s, maxW, sz, wt);
+  const n = maxLines ? Math.min(maxLines, lines.length) : lines.length;
+  font(sz, wt); ctx.fillStyle = col; ctx.textAlign = align || 'left'; ctx.textBaseline = 'top';
+  for (let i = 0; i < n; i++) {
+    let t = lines[i];
+    if (maxLines && i === n - 1 && lines.length > n) t = t.slice(0, Math.max(0, t.length - 1)) + '…';
+    ctx.fillText(t, x, y + i * lh);
+  }
+  return n * lh;
+}
+
+// =====================================================================
+// 누르는 칸: 그릴 때마다 등록하고, 손가락이 닿으면 실행
+// =====================================================================
+let UI = [], UIprev = [];
+let pressFx = null;
+function button(x, y, w, h, label, fn, o) {
+  o = o || {};
+  const down = pressFx && pressFx.x === x && pressFx.y === y && pressFx.t > 0;
+  const sy = down ? 2 : 0;
+  const bg = o.bg || '#FF7A3D', fg = o.fg || '#fff';
+  if (!o.flat) { shadow(down ? 2 : 10, down ? 1 : 4, o.shadow || 'rgba(40,40,60,0.20)'); }
+  fillRR(x, y + sy, w, h, o.r || 16, o.disabled ? '#CED4DA' : bg);
+  noShadow();
+  if (o.border) strokeRR(x + 0.5, y + sy + 0.5, w - 1, h - 1, o.r || 16, o.border, 1.5);
+  if (o.draw) o.draw(x, y + sy, w, h);
+  else if (label) {
+    const sz = o.sz || 18;
+    const lines = wrap(label, w - 28, sz, o.wt || 700);
+    if (lines.length === 1) text(label, x + w / 2, y + h / 2 + sy + 1, sz, fg, 'center', o.wt || 700);
+    else textBox(label, x + w / 2, y + h / 2 + sy - lines.length * sz * 0.66, w - 28, sz, fg, sz * 1.32, 'center', o.wt || 700, 2);
+  }
+  if (!o.disabled && fn) UI.push({ x, y, w, h, fn, id: o.id });
+}
+
+// =====================================================================
+// 소리: WebAudio 합성, 첫 입력에 깨움
+// =====================================================================
+let AC = null, MASTER = null, NB = null, paused = false;
+function wake() {
+  try {
+    if (!AC) {
+      const C = window.AudioContext || window.webkitAudioContext;
+      if (!C) return;
+      AC = new C(); MASTER = AC.createGain(); MASTER.gain.value = 0.55; MASTER.connect(AC.destination);
+    }
+    if (AC.state === 'suspended' && !paused) AC.resume();
+  } catch (e) { /* no audio */ }
+}
+function canPlay() { return AC && MASTER && AC.state === 'running' && !paused; }
+function tone(f, d, type, v, t0, f2) {
+  if (!canPlay()) return;
+  try {
+    const t = AC.currentTime + (t0 || 0);
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v || 0.15, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(MASTER); o.start(t); o.stop(t + d + 0.03);
+  } catch (e) { /* ignore */ }
+}
+function noiseBuf() {
+  if (!NB) {
+    NB = AC.createBuffer(1, Math.floor(AC.sampleRate * 1.2), AC.sampleRate);
+    const d = NB.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return NB;
+}
+function noise(d, v, ft, f, q, t0, f2) {
+  if (!canPlay()) return;
+  try {
+    const t = AC.currentTime + (t0 || 0);
+    const s = AC.createBufferSource(); s.buffer = noiseBuf();
+    const fl = AC.createBiquadFilter(); fl.type = ft || 'bandpass'; fl.frequency.setValueAtTime(f || 1200, t); fl.Q.value = q || 1;
+    if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + d);
+    const g = AC.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v || 0.2, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    s.connect(fl); fl.connect(g); g.connect(MASTER); s.start(t, Math.random() * 0.5); s.stop(t + d + 0.03);
+  } catch (e) { /* ignore */ }
+}
+const SFX = {
+  tap() { tone(660, 0.05, 'triangle', 0.10); },
+  ping() { tone(988, 0.12, 'sine', 0.14); tone(1319, 0.2, 'sine', 0.12, 0.09); },
+  blip() { tone(260 + Math.random() * 220, 0.035, 'square', 0.035); },
+  ok() { tone(523, 0.12, 'triangle', 0.13); tone(659, 0.12, 'triangle', 0.13, 0.08); tone(784, 0.22, 'triangle', 0.13, 0.16); },
+  good() { tone(784, 0.08, 'sine', 0.12); tone(1047, 0.14, 'sine', 0.12, 0.06); },
+  bad() { tone(330, 0.16, 'sawtooth', 0.06, 0, 220); tone(250, 0.22, 'sawtooth', 0.05, 0.12, 160); },
+  thud() { tone(150, 0.22, 'sine', 0.32, 0, 55); noise(0.08, 0.12, 'lowpass', 500); },
+  heel() { noise(0.035, 0.28, 'highpass', 2600); tone(1150, 0.03, 'square', 0.035); },
+  slip() { noise(0.1, 0.10, 'bandpass', 650, 0.9); },
+  clap() { for (let i = 0; i < 14; i++) noise(0.05, 0.16, 'bandpass', rnd(1200, 2400), 1.2, rnd(0, 0.9)); },
+  pen() { noise(0.12, 0.07, 'bandpass', 3200, 2.5); noise(0.08, 0.05, 'bandpass', 2600, 2.5, 0.12); },
+  whoosh() { noise(0.25, 0.10, 'bandpass', 400, 1, 0, 2400); },
+  fold() { noise(0.09, 0.14, 'bandpass', 900, 1.2, 0, 300); tone(220, 0.06, 'triangle', 0.08); },
+  stamp() { tone(120, 0.16, 'sine', 0.3, 0, 60); noise(0.05, 0.14, 'lowpass', 900); },
+  sip() { tone(420, 0.06, 'sine', 0.08, 0, 600); tone(380, 0.06, 'sine', 0.08, 0.08, 560); },
+  tick() { tone(1200, 0.025, 'square', 0.04); },
+  beep(hi) { tone(hi ? 1320 : 880, hi ? 0.3 : 0.12, 'square', 0.06); },
+  drum() { for (let i = 0; i < 16; i++) noise(0.04, 0.06 + i * 0.006, 'bandpass', 220, 1, i * 0.07); },
+  key() { noise(0.03, 0.06, 'bandpass', 2000 + Math.random() * 800, 3); },
+  tada() { tone(523, 0.1, 'square', 0.06); tone(659, 0.1, 'square', 0.06, 0.1); tone(784, 0.1, 'square', 0.06, 0.2); tone(1047, 0.35, 'square', 0.07, 0.3); },
+  flip() { noise(0.12, 0.12, 'bandpass', 1500, 1, 0, 500); tone(200, 0.07, 'sine', 0.12, 0.08); },
+};
+// 테이프 소리: 끄는 동안 이어지는 찌이익
+const TAPE = { src: null, g: null, f: null };
+function tapeOn() {
+  if (!canPlay() || TAPE.src) return;
+  try {
+    const s = AC.createBufferSource(); s.buffer = noiseBuf(); s.loop = true;
+    const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 2;
+    const g = AC.createGain(); g.gain.value = 0.0001;
+    s.connect(f); f.connect(g); g.connect(MASTER); s.start();
+    TAPE.src = s; TAPE.g = g; TAPE.f = f;
+  } catch (e) { /* ignore */ }
+}
+function tapeLevel(v) {
+  if (!TAPE.src || !AC) return;
+  try { TAPE.g.gain.setTargetAtTime(clamp(v, 0, 1) * 0.22, AC.currentTime, 0.03); TAPE.f.frequency.setTargetAtTime(1400 + v * 1400, AC.currentTime, 0.05); } catch (e) { /* ignore */ }
+}
+function tapeOff() {
+  if (!TAPE.src) return;
+  try { TAPE.src.stop(); } catch (e) { /* ignore */ }
+  TAPE.src = null; TAPE.g = null; TAPE.f = null;
+}
+
+// =====================================================================
+// 사람들 (지어낸 인물)
+// =====================================================================
+const PEO = {
+  boss: { name: '여태풍 사장님', short: '사장님', skin: '#F5CDAE', hair: '#3A2A22', shirt: '#2F3A4F', acc: '#FF7A3D' },
+  sj: { name: '윤소정 선배', short: '소정 선배', skin: '#F7D6BE', hair: '#1F1D24', shirt: '#4C6EF5', acc: '#4C6EF5' },
+  mh: { name: '배만호 선배', short: '만호 선배', skin: '#EBC29E', hair: '#3B2F28', shirt: '#69B98A', acc: '#2F9E64' },
+  dm: { name: '고다미 선배', short: '다미 선배', skin: '#F9DCC6', hair: '#7A4B2E', shirt: '#F5C542', acc: '#E0A800' },
+  me: { name: '나', short: '나', skin: '#F6D5BD', hair: '#2A2A30', shirt: '#F8F9FA', acc: '#868E96' },
+};
+const MOOD = {
+  idle: { e: 'dot', b: 0, m: 'smile' },
+  talk: { e: 'dot', b: 0, m: 'talk' },
+  happy: { e: 'arc', b: 0, m: 'smile', blush: 1 },
+  laugh: { e: 'arc', b: -0.1, m: 'grin', blush: 1, shake: 1 },
+  meh: { e: 'dot', b: 0.15, m: 'flat' },
+  forced: { e: 'dot', b: -0.4, m: 'wavy', sweat: 1 },
+  frown: { e: 'dot', b: 0.45, m: 'frown' },
+  stern: { e: 'narrow', b: 0.55, m: 'flat' },
+  shock: { e: 'wide', b: -0.35, m: 'o' },
+  sleepy: { e: 'half', b: 0, m: 'flat' },
+  sad: { e: 'dot', b: -0.45, m: 'frown' },
+  work: { e: 'down', b: 0, m: 'flat' },
+};
+const INK = '#2B2730';
+
+function drawBody(who, x, y, r) {
+  const p = PEO[who];
+  const top = y + r * 0.78;
+  ctx.save();
+  // 어깨
+  ctx.beginPath();
+  ctx.moveTo(x - r * 1.35, top + r * 1.9);
+  ctx.quadraticCurveTo(x - r * 1.4, top + r * 0.2, x - r * 0.5, top);
+  ctx.lineTo(x + r * 0.5, top);
+  ctx.quadraticCurveTo(x + r * 1.4, top + r * 0.2, x + r * 1.35, top + r * 1.9);
+  ctx.closePath();
+  ctx.fillStyle = p.shirt; ctx.fill();
+  // 목
+  fillRR(x - r * 0.22, y + r * 0.6, r * 0.44, r * 0.32, r * 0.1, p.skin);
+  if (who === 'boss') {
+    // 후드 끈과 목에 건 헤드셋
+    line(x - r * 0.22, top + r * 0.1, x - r * 0.26, top + r * 0.85, '#FFFFFF', r * 0.06);
+    line(x + r * 0.22, top + r * 0.1, x + r * 0.26, top + r * 0.85, '#FFFFFF', r * 0.06);
+    ctx.beginPath(); ctx.arc(x, y + r * 0.62, r * 0.62, 0.15 * Math.PI, 0.85 * Math.PI); ctx.strokeStyle = '#495057'; ctx.lineWidth = r * 0.12; ctx.stroke();
+    circle(x - r * 0.6, y + r * 0.82, r * 0.16, '#343A40'); circle(x + r * 0.6, y + r * 0.82, r * 0.16, '#343A40');
+  } else if (who === 'sj') {
+    // 가디건 앞섶
+    ctx.beginPath(); ctx.moveTo(x - r * 0.3, top); ctx.lineTo(x, top + r * 0.7); ctx.lineTo(x + r * 0.3, top); ctx.closePath(); ctx.fillStyle = '#F1F3F5'; ctx.fill();
+    circle(x, top + r * 0.95, r * 0.06, '#DEE2E6'); circle(x, top + r * 1.25, r * 0.06, '#DEE2E6');
+  } else if (who === 'dm') {
+    ctx.beginPath(); ctx.arc(x, top + r * 0.02, r * 0.34, 0, Math.PI); ctx.fillStyle = '#FFF3BF'; ctx.fill();
+  } else if (who === 'me') {
+    // 사원증 줄
+    ctx.beginPath(); ctx.moveTo(x - r * 0.3, top); ctx.lineTo(x, top + r * 0.9); ctx.lineTo(x + r * 0.3, top); ctx.strokeStyle = '#4DABF7'; ctx.lineWidth = r * 0.07; ctx.stroke();
+    fillRR(x - r * 0.2, top + r * 0.85, r * 0.4, r * 0.5, r * 0.06, '#FFFFFF');
+    fillRR(x - r * 0.2, top + r * 0.85, r * 0.4, r * 0.14, r * 0.06, '#4DABF7');
+  } else if (who === 'mh') {
+    circle(x + r * 0.55, top + r * 0.9, r * 0.12, '#FFFFFF');
+  }
+  ctx.restore();
+}
+
+function drawHairBack(who, x, y, r) {
+  const p = PEO[who];
+  if (who === 'sj') {
+    ellipse(x, y + r * 0.35, r * 1.08, r * 1.3, p.hair);
+    // 묶은 머리
+    ellipse(x + r * 0.95, y - r * 0.2, r * 0.32, r * 0.5, p.hair, 0.5);
+  } else if (who === 'dm') {
+    rr(x - r * 1.14, y - r * 0.5, r * 2.28, r * 1.45, r * 0.5); ctx.fillStyle = p.hair; ctx.fill();
+  }
+}
+function drawHairFront(who, x, y, r) {
+  const p = PEO[who];
+  ctx.save();
+  if (who === 'boss') {
+    // 앞으로 쓴 모자
+    ctx.beginPath(); ctx.arc(x, y - r * 0.18, r * 1.03, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fillStyle = p.acc; ctx.fill();
+    ellipse(x, y - r * 0.24, r * 1.12, r * 0.2, '#E8590C');
+    circle(x, y - r * 0.68, r * 0.16, '#FFFFFF');
+    circle(x, y - r * 0.68, r * 0.08, p.acc);
+    // 옆머리
+    fillRR(x - r * 1.0, y - r * 0.2, r * 0.18, r * 0.42, r * 0.08, p.hair);
+    fillRR(x + r * 0.82, y - r * 0.2, r * 0.18, r * 0.42, r * 0.08, p.hair);
+  } else if (who === 'sj') {
+    ctx.beginPath(); ctx.arc(x, y, r * 1.04, Math.PI, Math.PI * 2);
+    ctx.lineTo(x + r * 1.04, y - r * 0.05);
+    ctx.quadraticCurveTo(x + r * 0.5, y - r * 0.5, x - r * 0.1, y - r * 0.32);
+    ctx.quadraticCurveTo(x - r * 0.6, y - r * 0.2, x - r * 1.04, y + r * 0.2);
+    ctx.closePath(); ctx.fillStyle = p.hair; ctx.fill();
+  } else if (who === 'mh') {
+    // 비니와 큰 헤드폰
+    ctx.beginPath(); ctx.arc(x, y - r * 0.1, r * 1.06, Math.PI * 1.0, Math.PI * 2.0); ctx.closePath(); ctx.fillStyle = p.acc; ctx.fill();
+    fillRR(x - r * 1.08, y - r * 0.32, r * 2.16, r * 0.3, r * 0.12, '#2B8A57');
+    ctx.beginPath(); ctx.arc(x, y - r * 0.15, r * 1.2, Math.PI * 1.08, Math.PI * 1.92); ctx.strokeStyle = '#343A40'; ctx.lineWidth = r * 0.14; ctx.stroke();
+    fillRR(x - r * 1.28, y - r * 0.2, r * 0.32, r * 0.62, r * 0.14, '#343A40');
+    fillRR(x + r * 0.96, y - r * 0.2, r * 0.32, r * 0.62, r * 0.14, '#343A40');
+  } else if (who === 'dm') {
+    ctx.beginPath(); ctx.arc(x, y - r * 0.05, r * 1.08, Math.PI, Math.PI * 2);
+    ctx.lineTo(x + r * 1.08, y - r * 0.1);
+    ctx.quadraticCurveTo(x, y - r * 0.55, x - r * 1.08, y - r * 0.1);
+    ctx.closePath(); ctx.fillStyle = p.hair; ctx.fill();
+    fillRR(x + r * 0.42, y - r * 0.62, r * 0.42, r * 0.14, r * 0.07, '#FCC419');
+  } else if (who === 'me') {
+    ctx.beginPath(); ctx.arc(x, y - r * 0.02, r * 1.04, Math.PI, Math.PI * 2);
+    ctx.quadraticCurveTo(x + r * 0.3, y - r * 0.45, x - r * 0.4, y - r * 0.35);
+    ctx.quadraticCurveTo(x - r * 0.8, y - r * 0.3, x - r * 1.04, y);
+    ctx.closePath(); ctx.fillStyle = p.hair; ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawFace(who, x, y, r, mood, t) {
+  const M = MOOD[mood] || MOOD.idle;
+  let e = M.e;
+  if (who === 'mh' && (mood === 'idle' || mood === 'talk' || mood === 'meh')) e = 'half';
+  const ey = y + r * 0.1, ex = r * 0.36;
+  ctx.lineCap = 'round';
+  // 눈
+  for (let s = -1; s <= 1; s += 2) {
+    const cx = x + s * ex;
+    if (e === 'dot') ellipse(cx, ey, r * 0.085, r * 0.12, INK);
+    else if (e === 'arc') { ctx.beginPath(); ctx.arc(cx, ey + r * 0.06, r * 0.13, Math.PI * 1.15, Math.PI * 1.85); ctx.strokeStyle = INK; ctx.lineWidth = r * 0.075; ctx.stroke(); }
+    else if (e === 'wide') { circle(cx, ey, r * 0.16, '#FFFFFF'); circle(cx, ey, r * 0.09, INK); circle(cx + r * 0.03, ey - r * 0.03, r * 0.03, '#FFFFFF'); }
+    else if (e === 'half') { ellipse(cx, ey + r * 0.03, r * 0.085, r * 0.07, INK); line(cx - r * 0.12, ey - r * 0.02, cx + r * 0.12, ey - r * 0.02, INK, r * 0.06); }
+    else if (e === 'narrow') line(cx - r * 0.1, ey, cx + r * 0.1, ey, INK, r * 0.08);
+    else if (e === 'down') { ctx.beginPath(); ctx.arc(cx, ey - r * 0.02, r * 0.1, Math.PI * 0.15, Math.PI * 0.85); ctx.strokeStyle = INK; ctx.lineWidth = r * 0.07; ctx.stroke(); }
+  }
+  // 눈썹
+  const by = ey - r * 0.3;
+  for (let s = -1; s <= 1; s += 2) {
+    const ix = x + s * r * 0.17, ox = x + s * r * 0.52;
+    line(ix, by + M.b * r * 0.22, ox, by - M.b * r * 0.08, who === 'boss' ? '#3A2A22' : INK, r * 0.075);
+  }
+  if (who === 'sj') {
+    // 동그란 안경
+    ctx.strokeStyle = '#495057'; ctx.lineWidth = r * 0.06;
+    ctx.beginPath(); ctx.arc(x - ex, ey, r * 0.24, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + ex, ey, r * 0.24, 0, Math.PI * 2); ctx.stroke();
+    line(x - ex + r * 0.24, ey, x + ex - r * 0.24, ey, '#495057', r * 0.05);
+  }
+  // 볼
+  if (M.blush) { const a1 = ctx.globalAlpha; ctx.globalAlpha = a1 * 0.45; ellipse(x - r * 0.58, y + r * 0.36, r * 0.16, r * 0.09, '#FF8787'); ellipse(x + r * 0.58, y + r * 0.36, r * 0.16, r * 0.09, '#FF8787'); ctx.globalAlpha = a1; }
+  // 입
+  const my = y + r * 0.48;
+  ctx.strokeStyle = INK; ctx.lineWidth = r * 0.075;
+  if (M.m === 'smile') { ctx.beginPath(); ctx.arc(x, my - r * 0.16, r * 0.22, Math.PI * 0.22, Math.PI * 0.78); ctx.stroke(); }
+  else if (M.m === 'grin') {
+    ctx.beginPath(); ctx.moveTo(x - r * 0.3, my - r * 0.06); ctx.quadraticCurveTo(x, my + r * 0.42, x + r * 0.3, my - r * 0.06); ctx.closePath();
+    ctx.fillStyle = INK; ctx.fill();
+    ctx.save(); ctx.clip(); ellipse(x, my + r * 0.2, r * 0.14, r * 0.09, '#FF8787'); fillRR(x - r * 0.24, my - r * 0.08, r * 0.48, r * 0.09, 2, '#FFFFFF'); ctx.restore();
+  } else if (M.m === 'talk') {
+    const open = 0.5 + 0.5 * Math.sin((t || 0) * 24);
+    ellipse(x, my, r * 0.15, r * (0.04 + 0.12 * open), INK);
+  } else if (M.m === 'flat') line(x - r * 0.17, my, x + r * 0.17, my, INK, r * 0.075);
+  else if (M.m === 'frown') { ctx.beginPath(); ctx.arc(x, my + r * 0.2, r * 0.2, Math.PI * 1.22, Math.PI * 1.78); ctx.stroke(); }
+  else if (M.m === 'o') ellipse(x, my + r * 0.02, r * 0.1, r * 0.13, INK);
+  else if (M.m === 'wavy') {
+    ctx.beginPath(); ctx.moveTo(x - r * 0.24, my);
+    ctx.quadraticCurveTo(x - r * 0.12, my - r * 0.1, x, my); ctx.quadraticCurveTo(x + r * 0.12, my + r * 0.1, x + r * 0.24, my);
+    ctx.stroke();
+  }
+  if (who === 'mh') { for (let i = 0; i < 5; i++) circle(x - r * 0.22 + i * r * 0.11, y + r * 0.74 + (i % 2) * r * 0.04, r * 0.025, 'rgba(60,40,30,0.45)'); }
+  if (M.sweat) {
+    ctx.beginPath(); const sx = x + r * 0.86, sy = y - r * 0.36;
+    ctx.moveTo(sx, sy - r * 0.2); ctx.quadraticCurveTo(sx + r * 0.14, sy + r * 0.02, sx, sy + r * 0.08); ctx.quadraticCurveTo(sx - r * 0.14, sy + r * 0.02, sx, sy - r * 0.2);
+    ctx.fillStyle = '#74C0FC'; ctx.fill();
+  }
+}
+
+// 사람 한 명: x,y는 얼굴 가운데, r은 얼굴 반지름
+function drawPerson(who, x, y, r, mood, o) {
+  o = o || {};
+  const t = o.t != null ? o.t : (G ? G.t : 0);
+  const M = MOOD[mood] || MOOD.idle;
+  if (M.shake) y += Math.sin(t * 32) * r * 0.05;
+  const a0 = ctx.globalAlpha;
+  if (o.alpha != null) ctx.globalAlpha = a0 * o.alpha;
+  if (o.body) drawBody(who, x, y, r);
+  drawHairBack(who, x, y, r);
+  // 귀와 얼굴
+  circle(x - r * 0.98, y + r * 0.12, r * 0.17, PEO[who].skin);
+  circle(x + r * 0.98, y + r * 0.12, r * 0.17, PEO[who].skin);
+  circle(x, y, r, PEO[who].skin);
+  drawHairFront(who, x, y, r);
+  drawFace(who, x, y, r, mood, t);
+  if (o.zzz) { text('z', x + r * 1.1, y - r * 0.9, r * 0.5, '#748FFC', 'left', 800); text('z', x + r * 1.4, y - r * 1.3, r * 0.38, '#748FFC', 'left', 800); }
+  ctx.globalAlpha = a0;
+}
+
+// 말풍선: (x,y) 왼쪽 위, 꼬리는 (tx,ty)를 향함
+function bubble(x, y, w, h, tx, ty, o) {
+  o = o || {};
+  const bg = o.bg || '#FFFFFF';
+  shadow(o.blur != null ? o.blur : 12, 4, 'rgba(30,40,70,0.16)');
+  rr(x, y, w, h, o.r || 18); ctx.fillStyle = bg; ctx.fill();
+  if (tx != null) {
+    const cx = clamp(tx, x + 24, x + w - 24);
+    const below = ty > y + h;
+    const by = below ? y + h - 1 : y + 1;
+    ctx.beginPath(); ctx.moveTo(cx - 10, by); ctx.lineTo(tx, ty); ctx.lineTo(cx + 10, by); ctx.closePath(); ctx.fill();
+  }
+  noShadow();
+  if (o.border) strokeRR(x, y, w, h, o.r || 18, o.border, 2);
+}
+// 글에 맞춘 말풍선
+function talkBubble(s, cx, y, maxW, sz, tx, ty, o) {
+  o = o || {};
+  const lines = wrap(s, maxW - 28, sz, o.wt || 600);
+  let w = 0; lines.forEach((l) => { w = Math.max(w, tw(l, sz, o.wt || 600)); });
+  w = Math.min(maxW, w + 30);
+  const h = lines.length * sz * 1.36 + 22;
+  const x = clamp(cx - w / 2, 8, W - 8 - w);
+  bubble(x, y, w, h, tx, ty, o);
+  font(sz, o.wt || 600); ctx.fillStyle = o.col || INK; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  lines.forEach((l, i) => ctx.fillText(l, x + 15, y + 12 + i * sz * 1.36));
+  return { x, y, w, h };
+}
+
+// =====================================================================
+// 굿즈, 음료, 점심 메뉴 그림
+// =====================================================================
+const GOODS = {
+  key: { name: '키링' }, keyB: { name: '파란 키링' }, keyP: { name: '분홍 키링' },
+  stk: { name: '스티커' }, card: { name: '포토카드' }, acr: { name: '아크릴 스탠드' }, mug: { name: '머그컵' }, tee: { name: '티셔츠' },
+};
+function drawGood(k, x, y, s) {
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (k === 'key' || k === 'keyB' || k === 'keyP') {
+    const col = k === 'keyP' ? '#F06595' : k === 'keyB' ? '#4C6EF5' : '#20C997';
+    ctx.beginPath(); ctx.arc(x, y - s * 0.28, s * 0.16, 0, Math.PI * 2); ctx.strokeStyle = '#ADB5BD'; ctx.lineWidth = s * 0.07; ctx.stroke();
+    line(x, y - s * 0.12, x, y - s * 0.02, '#ADB5BD', s * 0.05);
+    // 별 모양 장식
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr2 = i % 2 ? s * 0.13 : s * 0.3; ctx.lineTo(x + Math.cos(a) * rr2, y + s * 0.2 + Math.sin(a) * rr2); }
+    ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+    circle(x - s * 0.06, y + s * 0.14, s * 0.04, '#FFFFFF');
+  } else if (k === 'stk') {
+    fillRR(x - s * 0.36, y - s * 0.4, s * 0.72, s * 0.8, s * 0.1, '#FFFFFF');
+    strokeRR(x - s * 0.36, y - s * 0.4, s * 0.72, s * 0.8, s * 0.1, '#DEE2E6', 2);
+    circle(x - s * 0.14, y - s * 0.17, s * 0.13, '#FF922B'); circle(x + s * 0.15, y - s * 0.15, s * 0.11, '#51CF66');
+    circle(x - s * 0.12, y + s * 0.17, s * 0.11, '#339AF0'); circle(x + s * 0.15, y + s * 0.17, s * 0.13, '#F06595');
+  } else if (k === 'card') {
+    fillRR(x - s * 0.3, y - s * 0.42, s * 0.6, s * 0.84, s * 0.08, '#E5DBFF');
+    fillRR(x - s * 0.24, y - s * 0.35, s * 0.48, s * 0.56, s * 0.05, '#9775FA');
+    circle(x, y - s * 0.12, s * 0.12, '#FFE3C2'); ellipse(x, y + s * 0.14, s * 0.18, s * 0.1, '#FFE3C2');
+    fillRR(x - s * 0.16, y + s * 0.27, s * 0.32, s * 0.05, 2, '#9775FA');
+  } else if (k === 'acr') {
+    ctx.globalAlpha = 0.85; fillRR(x - s * 0.24, y - s * 0.42, s * 0.48, s * 0.66, s * 0.12, '#D0EBFF'); ctx.globalAlpha = 1;
+    circle(x, y - s * 0.2, s * 0.13, '#FFB4A2'); fillRR(x - s * 0.13, y - s * 0.08, s * 0.26, s * 0.26, s * 0.08, '#FF8787');
+    fillRR(x - s * 0.34, y + s * 0.24, s * 0.68, s * 0.14, s * 0.06, '#A5D8FF');
+  } else if (k === 'mug') {
+    ctx.beginPath(); ctx.arc(x + s * 0.28, y, s * 0.14, -Math.PI / 2, Math.PI / 2); ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = s * 0.09; ctx.stroke();
+    ctx.strokeStyle = '#CED4DA'; ctx.lineWidth = 1.5; ctx.stroke();
+    fillRR(x - s * 0.3, y - s * 0.3, s * 0.56, s * 0.62, s * 0.1, '#FFFFFF');
+    strokeRR(x - s * 0.3, y - s * 0.3, s * 0.56, s * 0.62, s * 0.1, '#CED4DA', 1.5);
+    circle(x - s * 0.02, y + s * 0.02, s * 0.12, '#FF7A3D');
+  } else if (k === 'tee') {
+    ctx.beginPath();
+    ctx.moveTo(x - s * 0.18, y - s * 0.36); ctx.lineTo(x - s * 0.42, y - s * 0.22); ctx.lineTo(x - s * 0.32, y - s * 0.04);
+    ctx.lineTo(x - s * 0.24, y - s * 0.08); ctx.lineTo(x - s * 0.24, y + s * 0.38); ctx.lineTo(x + s * 0.24, y + s * 0.38);
+    ctx.lineTo(x + s * 0.24, y - s * 0.08); ctx.lineTo(x + s * 0.32, y - s * 0.04); ctx.lineTo(x + s * 0.42, y - s * 0.22);
+    ctx.lineTo(x + s * 0.18, y - s * 0.36); ctx.quadraticCurveTo(x, y - s * 0.24, x - s * 0.18, y - s * 0.36);
+    ctx.closePath(); ctx.fillStyle = '#343A40'; ctx.fill();
+    circle(x, y + s * 0.06, s * 0.1, '#FF7A3D');
+  }
+  ctx.restore();
+}
+
+const DRINKS = {
+  ia: { name: '아이스 아메리카노', say: ['아아 큰 거요!', '아이스 아메리카노요.'] },
+  ha: { name: '따뜻한 아메리카노', say: ['따뜻한 아메리카노요.', '뜨거운 아메리카노 하나요.'] },
+  il: { name: '아이스 라떼', say: ['아이스 라떼요!', '차가운 라떼 하나요.'] },
+  gl: { name: '녹차 라떼', say: ['녹차 라떼요~', '저는 녹차 라떼!'] },
+  sl: { name: '딸기 라떼', say: ['딸기 라떼!'] },
+  it: { name: '복숭아 아이스티', say: ['복숭아 아이스티요!', '아이스티 복숭아로요.'] },
+};
+function drawDrink(k, x, y, s) {
+  ctx.save();
+  if (k === 'ha') {
+    // 종이컵, 뚜껑, 김
+    ctx.beginPath(); ctx.moveTo(x - s * 0.3, y - s * 0.3); ctx.lineTo(x + s * 0.3, y - s * 0.3); ctx.lineTo(x + s * 0.23, y + s * 0.45); ctx.lineTo(x - s * 0.23, y + s * 0.45); ctx.closePath();
+    ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.strokeStyle = '#DEE2E6'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - s * 0.28, y - s * 0.05); ctx.lineTo(x + s * 0.28, y - s * 0.05); ctx.lineTo(x + s * 0.26, y + s * 0.2); ctx.lineTo(x - s * 0.26, y + s * 0.2); ctx.closePath(); ctx.fillStyle = '#A9784F'; ctx.fill();
+    fillRR(x - s * 0.34, y - s * 0.4, s * 0.68, s * 0.13, s * 0.05, '#343A40');
+    ctx.strokeStyle = 'rgba(134,142,150,0.7)'; ctx.lineWidth = s * 0.05; ctx.lineCap = 'round';
+    for (let i = -1; i <= 1; i += 2) { ctx.beginPath(); ctx.moveTo(x + i * s * 0.1, y - s * 0.48); ctx.quadraticCurveTo(x + i * s * 0.18, y - s * 0.6, x + i * s * 0.1, y - s * 0.72); ctx.stroke(); }
+  } else {
+    const liq = { ia: '#4A2C1F', il: '#C8A27C', gl: '#8CC152', sl: '#F7A8B8', it: '#E8A33D' }[k] || '#888';
+    // 투명 컵
+    ctx.beginPath(); ctx.moveTo(x - s * 0.3, y - s * 0.34); ctx.lineTo(x + s * 0.3, y - s * 0.34); ctx.lineTo(x + s * 0.23, y + s * 0.45); ctx.lineTo(x - s * 0.23, y + s * 0.45); ctx.closePath();
+    ctx.fillStyle = 'rgba(231,245,255,0.9)'; ctx.fill(); ctx.strokeStyle = '#BAC8D3'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = liq; ctx.fillRect(x - s * 0.4, y - s * 0.18, s * 0.8, s * 0.7);
+    if (k === 'sl') { ctx.fillStyle = '#E64980'; ctx.fillRect(x - s * 0.4, y + s * 0.22, s * 0.8, s * 0.3); }
+    if (k === 'il') { ctx.fillStyle = '#6F4E37'; ctx.fillRect(x - s * 0.4, y - s * 0.18, s * 0.8, s * 0.1); }
+    if (k === 'gl') { ctx.fillStyle = '#F8F9FA'; ctx.fillRect(x - s * 0.4, y - s * 0.2, s * 0.8, s * 0.09); }
+    // 얼음
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    fillRR(x - s * 0.18, y - s * 0.12, s * 0.16, s * 0.15, 3, 'rgba(255,255,255,0.65)');
+    fillRR(x + s * 0.02, y - s * 0.02, s * 0.16, s * 0.15, 3, 'rgba(255,255,255,0.55)');
+    ctx.restore();
+    if (k === 'it') { circle(x + s * 0.18, y - s * 0.3, s * 0.12, '#FFE066'); circle(x + s * 0.18, y - s * 0.3, s * 0.07, '#FFF3BF'); }
+    // 뚜껑과 빨대
+    ellipse(x, y - s * 0.35, s * 0.33, s * 0.07, 'rgba(255,255,255,0.95)');
+    line(x + s * 0.06, y - s * 0.35, x + s * 0.16, y - s * 0.7, k === 'sl' ? '#F06595' : '#343A40', s * 0.07);
+  }
+  ctx.restore();
+}
+
+const MENUS = {
+  kimchi: { name: '김치찌개' }, jjajang: { name: '짜장면' }, donkatsu: { name: '돈가스' }, pho: { name: '쌀국수' },
+  sundae: { name: '순댓국' }, salad: { name: '샐러드' }, jeyuk: { name: '제육볶음' }, mala: { name: '마라탕' },
+};
+function drawMenu(k, x, y, s) {
+  ctx.save();
+  if (k === 'donkatsu' || k === 'jeyuk') {
+    // 접시
+    ellipse(x, y + s * 0.08, s * 0.5, s * 0.3, '#FFFFFF'); ellipse(x, y + s * 0.08, s * 0.42, s * 0.24, '#F1F3F5');
+    if (k === 'donkatsu') {
+      for (let i = 0; i < 4; i++) fillRR(x - s * 0.34 + i * s * 0.15, y - s * 0.1, s * 0.13, s * 0.3, s * 0.04, i % 2 ? '#E8A33D' : '#F0B34E');
+      ellipse(x + s * 0.2, y + s * 0.18, s * 0.14, s * 0.06, '#8CC152');
+    } else {
+      ellipse(x - s * 0.15, y + s * 0.06, s * 0.2, s * 0.13, '#FFFFFF');
+      for (let i = 0; i < 6; i++) ellipse(x + s * 0.12 + (i % 3) * s * 0.08, y - s * 0.02 + Math.floor(i / 3) * s * 0.1, s * 0.09, s * 0.05, '#E8590C', 0.4);
+    }
+  } else if (k === 'salad') {
+    ellipse(x, y + s * 0.12, s * 0.48, s * 0.26, '#FFFFFF');
+    for (let i = 0; i < 7; i++) ellipse(x - s * 0.3 + i * s * 0.1, y + s * 0.02 + (i % 2) * s * 0.06, s * 0.12, s * 0.08, i % 3 ? '#69DB7C' : '#40C057', i);
+    circle(x - s * 0.1, y - s * 0.02, s * 0.06, '#FF6B6B'); circle(x + s * 0.16, y + s * 0.04, s * 0.06, '#FF6B6B'); circle(x + s * 0.02, y + s * 0.08, s * 0.05, '#FFD43B');
+  } else {
+    // 그릇
+    const top = { kimchi: '#E03131', jjajang: '#3B2A20', pho: '#F3E5C8', sundae: '#F1EBE1', mala: '#C92A2A' }[k] || '#ccc';
+    const bowl = (k === 'kimchi' || k === 'sundae') ? '#495057' : (k === 'mala' ? '#F8F9FA' : '#FFFFFF');
+    ctx.beginPath(); ctx.moveTo(x - s * 0.48, y - s * 0.02); ctx.quadraticCurveTo(x, y + s * 0.62, x + s * 0.48, y - s * 0.02); ctx.closePath(); ctx.fillStyle = bowl; ctx.fill();
+    ellipse(x, y - s * 0.02, s * 0.48, s * 0.14, bowl);
+    ellipse(x, y - s * 0.02, s * 0.42, s * 0.1, top);
+    if (k === 'jjajang') { ctx.strokeStyle = '#F3D9A4'; ctx.lineWidth = 2; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(x - s * 0.3 + i * s * 0.15, y - s * 0.07); ctx.quadraticCurveTo(x - s * 0.24 + i * s * 0.15, y + s * 0.03, x - s * 0.18 + i * s * 0.15, y - s * 0.05); ctx.stroke(); } circle(x + s * 0.12, y - s * 0.04, s * 0.05, '#8CE99A'); }
+    if (k === 'pho') { ellipse(x - s * 0.12, y - s * 0.03, s * 0.12, s * 0.04, '#FFFFFF'); circle(x + s * 0.15, y - s * 0.04, s * 0.05, '#51CF66'); circle(x + s * 0.05, y - s * 0.01, s * 0.04, '#51CF66'); ellipse(x + s * 0.22, y - s * 0.03, s * 0.08, s * 0.035, '#C8A27C'); }
+    if (k === 'kimchi') { ellipse(x - s * 0.12, y - s * 0.04, s * 0.1, s * 0.04, '#FFF5F5'); ellipse(x + s * 0.12, y - s * 0.02, s * 0.12, s * 0.04, '#FFA8A8'); circle(x + s * 0.02, y - s * 0.06, s * 0.04, '#69DB7C'); }
+    if (k === 'sundae') { ellipse(x - s * 0.1, y - s * 0.03, s * 0.09, s * 0.04, '#5C3D2E'); ellipse(x + s * 0.12, y - s * 0.03, s * 0.09, s * 0.04, '#5C3D2E'); circle(x, y - s * 0.06, s * 0.04, '#51CF66'); }
+    if (k === 'mala') { for (let i = 0; i < 5; i++) ellipse(x - s * 0.24 + i * s * 0.12, y - s * 0.03 + (i % 2) * s * 0.03, s * 0.05, s * 0.025, i % 2 ? '#FFD43B' : '#FFFFFF'); }
+    if (k === 'kimchi' || k === 'sundae' || k === 'pho' || k === 'mala') {
+      ctx.strokeStyle = 'rgba(173,181,189,0.6)'; ctx.lineWidth = s * 0.04; ctx.lineCap = 'round';
+      for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(x + i * s * 0.14, y - s * 0.18); ctx.quadraticCurveTo(x + i * s * 0.14 + s * 0.06, y - s * 0.28, x + i * s * 0.14, y - s * 0.38); ctx.stroke(); }
+    }
+  }
+  ctx.restore();
+}
+
+// =====================================================================
+// 저장 (한 주 이어 하기)
+// =====================================================================
+const DAYN = ['월요일', '화요일', '수요일', '목요일', '금요일'];
+const SAVE_KEY = 'intern-day:v1';
+function freshP() { return { day: 0, eye: 50, like: 50, scores: [], used: [] }; }
+function loadP() {
+  try {
+    const s = localStorage.getItem(SAVE_KEY);
+    if (s) { const o = JSON.parse(s); if (o && typeof o.day === 'number') { const p = Object.assign(freshP(), o); if (!Array.isArray(p.scores)) p.scores = []; if (!Array.isArray(p.used)) p.used = []; return p; } }
+  } catch (e) { /* blocked */ }
+  return freshP();
+}
+function saveP() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(P)); } catch (e) { /* blocked */ } }
+let P = loadP();
+let G = null;
+let scene = 'title';
+let R = null; // 결과 화면 내용
+
+// =====================================================================
+// 사장님 말 걸기
+// =====================================================================
+const TALK_TIMEOUT = { r: '어? 듣고 있어? ㅋㅋ 다음엔 아무 말이라도 해 줘!', m: 'meh', fx: { eye: -3 } };
+const TALKS = {
+  weekend: { cond: () => G.d === 0, text: '인턴! 주말에 뭐 했어? 재밌는 거 했으면 썰 좀 풀어 봐!', opts: [
+    { t: '집에서 사장님 옛날 방송 봤어요.', r: '진짜? 어떤 거? 아 잠깐, 말하지 마. 부끄럽다 ㅋㅋㅋ', m: 'laugh', fx: { eye: 6 }, good: '사장님 옛날 방송 얘기로 사장님을 웃겼어요.' },
+    { t: '그냥 하루 종일 잤어요.', r: '최고의 주말이네 ㅋㅋ 나도 그러고 싶다!', m: 'laugh', fx: { eye: 1, hp: 2 } },
+    { t: '친구들이랑 놀았어요!', r: '좋다 좋아! 그 기운 그대로 월요일 가 보자!', m: 'happy', fx: { eye: 2 } },
+  ] },
+  thumb: { text: '인턴, 어제 올라간 우리 영상 봤어? 썸네일 어땠어? 솔직하게!', opts: [
+    { t: '완전 좋았어요!', r: '에이~ 다 좋대 ㅋㅋ 그럼 아무것도 안 바뀌어.', m: 'meh', fx: { eye: 1 } },
+    { t: '글씨가 좀 작아서 폰에선 잘 안 보였어요.', r: '오 이거지! 소정 씨 들었지? 글씨 키우자!', m: 'laugh', fx: { eye: 8, like: -2 }, good: '썸네일 글씨가 작다고 솔직하게 말해서 칭찬받았어요.', then: () => chat('sj', '...네, 키울게요.', 'meh') },
+    { t: '아직 못 봤어요...', r: '구독자 한 명 놓쳤네 ㅋㅋㅋ 오늘 밤 숙제다!', m: 'laugh', fx: { eye: -3 } },
+  ] },
+  sleepy: { cond: () => G.lunchDone, text: '인턴, 점심 먹고 졸리지? 졸리면 졸리다고 해. 나 그런 거 다 알아.', opts: [
+    { t: '아니요! 쌩쌩해요!', r: '눈이 반은 감겼는데? ㅋㅋ', m: 'laugh', fx: { eye: 0 } },
+    { t: '솔직히 좀 졸려요.', r: '그치? 다들 일어나! 스트레칭 한 번 하고 가자!', m: 'happy', fx: { eye: 2, hp: 9, like: 2 }, then: () => { ['sj', 'mh', 'dm'].forEach((w) => setMood(w, 'happy', 2.5)); } },
+  ] },
+  nick: { text: '내가 방송할 때 별명이 뭐였게? 맞히면 커피 쏜다!', opts: [
+    { t: '태풍이요!', r: '오 맞아! 휘몰아치는 진행! 공부했네?', m: 'laugh', fx: { eye: 6, hp: 4 }, good: '사장님 방송 별명을 맞혔어요.' },
+    { t: '들썩이요?', r: '그건 우리 회사 이름이고 ㅋㅋㅋ', m: 'laugh', fx: { eye: 1 } },
+    { t: '잘 모르겠어요.', r: '태풍! 아 요즘 친구들은 모르는구나... 괜찮아 괜찮아.', m: 'sad', fx: { eye: -2 } },
+  ] },
+  hat: { text: '인턴! 내 모자 봤어? 촬영 들어가야 되는데 안 보여!', opts: [
+    { t: '책상 밑에서 본 것 같아요.', r: '없는데? ...아 여기 있네, 머리에 ㅋㅋㅋ 인턴 너 몰랐지?', m: 'laugh', fx: { eye: -1 } },
+    { t: '지금 머리에 쓰고 계세요.', r: '아 ㅋㅋㅋㅋ 방송이었으면 이거 클립 따였다!', m: 'laugh', fx: { eye: 6 }, good: '사장님 모자가 머리 위에 있다고 알려 드렸어요.' },
+    { t: '못 봤어요.', r: '어디 갔지... 아 머리에 있네 ㅋㅋㅋ 같이 찾아 줘서 고마워!', m: 'laugh', fx: { eye: 1 } },
+  ] },
+  tension: { text: '인턴, 오늘 내 텐션 몇 점? 솔직하게 말해도 돼.', opts: [
+    { t: '백 점이요!', r: '알지 ㅋㅋ 근데 너무 빨리 대답했다?', m: 'happy', fx: { eye: 2 } },
+    { t: '칠십 점이요. 오늘 좀 피곤해 보이세요.', r: '...어떻게 알았어. 어제 새벽까지 편집했거든. 눈치 좋네.', m: 'sleepy', fx: { eye: 6 }, good: '사장님이 피곤한 걸 알아챘어요.' },
+    { t: '음... 잴 수가 없어요.', r: '잴 수가 없대 ㅋㅋㅋ 이거 자막으로 써야겠다.', m: 'laugh', fx: { eye: 4 } },
+  ] },
+  naming: { text: '이번 신상 키링 이름 하나만 지어 봐! 삼 초! 하나, 둘...', opts: [
+    { t: '말랑 키링!', r: '오 귀엽다. 후보에 올려!', m: 'happy', fx: { eye: 5 }, good: '내가 지은 신상 키링 이름이 후보에 올라갔어요.' },
+    { t: '태풍 키링!', r: '아부 금지 ㅋㅋㅋ 근데 좀 좋다.', m: 'laugh', fx: { eye: 3 } },
+    { t: '생각해 볼게요...', r: '방송이었으면 방송 사고야 ㅋㅋ 다음엔 아무 말이라도 던져!', m: 'meh', fx: { eye: -2 } },
+  ] },
+  hand: { text: '인턴, 다음 영상에 손만 나와 볼래? 손 모델! 굿즈 뜯어 보기!', opts: [
+    { t: '좋아요! 해 볼게요!', r: '오케이! 손톱 깨끗이 하고 와 ㅋㅋ 촬영 잡는다!', m: 'happy', fx: { eye: 4, hp: -2 }, good: '다음 영상 손 모델로 뽑혔어요.' },
+    { t: '부끄러운데요...', r: '손은 안 부끄러워 ㅋㅋ 생각해 보고 말해 줘.', m: 'idle', fx: { eye: 0 } },
+  ] },
+  howsit: { text: '인턴, 들어와 보니까 회사 어때? 카메라 있다고 생각하고 한마디!', opts: [
+    { t: '다들 잘해 주셔서 좋아요!', r: '오 모범 답안 ㅋㅋ 다미 씨 감동받았대.', m: 'happy', fx: { eye: 2, like: 3 }, then: () => setMood('dm', 'happy', 2.5) },
+    { t: '사장님 말이 너무 빨라요.', r: 'ㅋㅋㅋㅋ 천천히 말할게. 아니, 못 해. 이게 나야.', m: 'laugh', fx: { eye: 5 } },
+    { t: '점심이 맛있어요.', r: '그게 제일 중요하지! 점심 맛있는 회사 인정!', m: 'laugh', fx: { eye: 2, hp: 2 } },
+  ] },
+  idea: { text: '인턴! 다음 영상 아이디어 하나만! 생각나는 대로 던져 봐!', opts: [
+    { t: '사무실 하루를 그대로 찍어 봐요.', r: '오, 인턴 눈으로 보는 회사? 그거 재밌겠다! 적어 둬!', m: 'laugh', fx: { eye: 7 }, good: '내가 낸 영상 아이디어를 사장님이 적어 두라고 했어요.' },
+    { t: '사장님 옛날 방송 다시 보기요.', r: '그건 내가 부끄러워서 안 돼 ㅋㅋㅋ', m: 'laugh', fx: { eye: 2 } },
+    { t: '굿즈 만드는 과정이요.', r: '좋지. 근데 그건 지난달에 했어 ㅋㅋ 채널 좀 봐 줘!', m: 'meh', fx: { eye: -1 } },
+  ] },
+  mistake: { cond: () => G.done.packBad > 0, text: '인턴, 아까 나간 택배 하나 잘못 갔다는데? 소정 씨가 그러더라.', opts: [
+    { t: '제가 확인하고 다시 보낼게요.', r: '그래, 그렇게 바로바로. 좋아.', m: 'happy', fx: { eye: 5 } },
+    { t: '제가 헷갈렸어요. 죄송해요.', r: '괜찮아! 나는 첫 주에 택배 주소를 우리 집으로 썼어 ㅋㅋ', m: 'laugh', fx: { eye: 3, like: 1 } },
+    { t: '저 아닌 것 같은데요...?', r: '어? 아까 인턴이 포장한 거라던데...', m: 'meh', fx: { eye: -4, like: -3 }, bad: '택배 사고를 모른 척했다가 들켰어요.', then: () => chat('sj', '인턴님이 포장한 거 맞아요.', 'frown') },
+  ] },
+};
+const TALK_ORDER = ['thumb', 'sleepy', 'nick', 'hat', 'tension', 'naming', 'hand', 'howsit', 'idea', 'mistake'];
+function quizTalk() {
+  const q = G.meeting.q;
+  const opts = [{ t: q.a, r: '오 정확해! 회의록 잘 썼나 보네?', m: 'laugh', fx: { eye: 7 }, good: '회의 내용을 물어보셨는데 바로 대답했어요.' }];
+  q.w.forEach((w) => opts.push({ t: w, r: '어? ' + q.a + '! 회의록 다시 봐 봐 ㅋㅋ', m: 'meh', fx: { eye: -4 }, bad: '회의 내용을 물어보셨는데 틀리게 대답했어요.' }));
+  return { id: 'quiz', text: '인턴! 아까 회의에서 ' + q.text, opts: shuffle(opts) };
+}
+function pickTalk(id) {
+  if (id === 'quiz') { if (G.meeting && !G.quizDone) { G.quizDone = true; return quizTalk(); } id = null; }
+  if (id && TALKS[id] && (!TALKS[id].cond || TALKS[id].cond()) && G.usedToday.indexOf(id) < 0 && P.used.indexOf(id) < 0) return Object.assign({ id }, TALKS[id]);
+  const ok = (k) => (!TALKS[k].cond || TALKS[k].cond()) && G.usedToday.indexOf(k) < 0;
+  let c = TALK_ORDER.filter((k) => ok(k) && P.used.indexOf(k) < 0);
+  if (G.done.packBad > 0 && ok('mistake')) c = ['mistake'];
+  if (!c.length) c = TALK_ORDER.filter(ok);
+  if (!c.length) return null;
+  const k = c[0] === 'mistake' ? 'mistake' : (G.lunchDone && ok('sleepy') && P.used.indexOf('sleepy') < 0 ? 'sleepy' : pick(c.slice(0, 3)));
+  return Object.assign({ id: k }, TALKS[k]);
+}
+function leaveTalk() {
+  if (G.d === 4) return { id: 'leave', leave: true, text: '이번 주 다들 고생했다! 오늘 회식 간다! 인턴, 건배사 한번 해 봐!', opts: [
+    { t: '들썩 스튜디오, 들썩들썩!', r: '오오오 회사 구호까지! 다들 따라 해! 들썩들썩!', m: 'laugh', fx: { eye: 6, like: 2 }, good: '회식 건배사로 다 같이 들썩들썩을 외쳤어요.', then: () => { SFX.clap(); allMood('laugh', 3); } },
+    { t: '이번 주 다들 고생 많으셨어요! 건배!', r: '깔끔하다! 건배!', m: 'happy', fx: { eye: 3, like: 4 }, then: () => allMood('happy', 3) },
+    { t: '저... 건배!', r: 'ㅋㅋㅋ 짧고 굵다! 건배!', m: 'laugh', fx: { eye: 1, like: 1 } },
+  ] };
+  if (G.earlyLeave) return { id: 'leave', leave: true, text: '인턴! 일찍 퇴근권 쓸 시간이다! 가 가, 내일 봐 ㅋㅋ', opts: [
+    { t: '감사합니다! 내일 뵐게요!', r: '그래! 조심히 가!', m: 'happy', fx: { hp: 8 } },
+    { t: '이것만 마저 하고 갈게요.', r: '아니 퇴근권을 안 써? ㅋㅋ 알았어, 대신 딱 이것만!', m: 'laugh', fx: { eye: 4, hp: -4 } },
+  ] };
+  return { id: 'leave', leave: true, text: '다들 시간 됐다! 퇴근해 퇴근! 나 눈치 보지 말고, 진짜로!', opts: [
+    { t: '먼저 들어가 보겠습니다!', r: '어 그래! 내일 봐!', m: 'happy', fx: { hp: 8 } },
+    { t: '이것만 마저 하고 갈게요.', r: '오~ 일 욕심. 근데 내일도 와야 돼 ㅋㅋ', m: 'laugh', fx: { eye: 4, hp: -6 } },
+    { t: '사장님 먼저 가세요...', r: '내가 먼저 가면 너희 바로 튀잖아 ㅋㅋㅋ 같이 나가!', m: 'laugh', fx: { eye: 1, like: 2 } },
+  ] };
+}
+
+// =====================================================================
+// 하루 일정
+// =====================================================================
+const MORNING = [
+  { who: 'dm', text: '인턴님 좋은 아침이에요! 사장님 방송할 때 별명이 태풍이었대요 ㅋㅋ' },
+  { who: 'mh', text: '아 화요일... 그래도 월요일은 아니라서 다행이다...' },
+  { who: 'dm', text: '인턴님, 소정 선배는 칭찬을 짧게 해요. "네" 한마디면 엄청 좋은 거예요.' },
+  { who: 'sj', text: '인턴님, 모르는 거 있으면 물어보세요. 같은 거 두 번은 말고요.' },
+  { who: 'dm', text: '금요일이다!! 인턴님 오늘 회식 있대요!' },
+];
+const RUMOR = [
+  { who: 'dm', text: '인턴님 그거 알아요? 사장님 다음 달에 방송 딱 한 번 다시 한대요. 비밀이에요!' },
+  { who: 'dm', text: '만호 선배 헤드폰에서 아무 소리도 안 나요. 그냥 쓰고만 있는 거래요 ㅋㅋ' },
+  { who: 'mh', text: '인턴님, 사장님이 내기하자고 하면 일단 하세요. 안 하면 더 길어져요~' },
+  { who: 'dm', text: '소정 선배 서랍에 간식 엄청 많아요. 힘들 때 가면 하나 줘요.' },
+  { who: 'mh', text: '오후 세 시쯤 되면 다들 멍해요~ 인턴님만 그런 거 아니에요.' },
+];
+const EVENTS_BY_DAY = [['ladder', 'race', 'prank'], ['race', 'prank'], ['ladder', 'race'], ['prank', 'ladder', 'race'], ['race', 'prank']];
+function planDay(d) {
+  const Lp = [];
+  const add = (at, o) => { o.at = Math.max(1, at + rnd(-4, 4)); Lp.push(o); };
+  const ev = EVENTS_BY_DAY[d] || EVENTS_BY_DAY[0];
+  add(3, { type: 'chat', who: MORNING[d].who, text: MORNING[d].text });
+  add(10, { type: 'card', kind: 'excel' });
+  add(36, { type: 'talk', id: d === 0 ? 'weekend' : null });
+  add(58, { type: 'card', kind: 'meet' });
+  add(90, { type: 'box', n: 2 });
+  const rm = RUMOR[(d * 2 + ri(0, 1)) % RUMOR.length];
+  add(112, { type: 'chat', who: rm.who, text: rm.text });
+  add(126, { type: 'card', kind: 'lunch' });
+  if (ev.indexOf('ladder') >= 0) add(160, { type: 'event', kind: 'ladder' });
+  add(250, { type: 'talk', id: 'sleepy' });
+  add(268, { type: 'card', kind: 'coffee' });
+  if (ev.indexOf('race') >= 0) add(300, { type: 'event', kind: 'race' });
+  add(322, { type: 'box', n: d >= 2 ? 3 : 2 });
+  if (d >= 1) add(346, { type: 'card', kind: 'excel' });
+  else add(346, { type: 'chat', who: 'mh', text: '인턴님 오후엔 원래 다들 좀 멍해요~ 괜찮아요.' });
+  if (ev.indexOf('prank') >= 0) add(382, { type: 'event', kind: 'prank' });
+  add(414, { type: 'talk', id: 'quiz' });
+  add(442, { type: 'box', n: 1 });
+  add(470, { type: 'talk', id: d === 0 ? 'hat' : null });
+  Lp.sort((a, b) => a.at - b.at);
+  return Lp;
+}
+
+const CARD = {
+  excel: { who: 'sj', title: '엑셀 정리', text: ['인턴님, 주문 표 좀 정리해 주세요.', '표가 또 뒤섞였어요. 부탁해요.'], life: 55 },
+  meet: { who: 'boss', title: '회의 들어와!', text: ['회의! 인턴 회의록 부탁해~', '회의 시작한다! 인턴 노트 들고 와!'], life: 30 },
+  lunch: { who: 'dm', title: '점심 메뉴', text: ['인턴님 점심 메뉴 정해 주세요! 사장님이 인턴이 정하래요 ㅋㅋ'], life: 999 },
+  coffee: { who: 'boss', title: '커피 심부름', text: ['커피 타임! 인턴 주문 좀 받아 줘~'], life: 45 },
+};
+
+function newDay() {
+  G = {
+    d: P.day, t: 0, clock: 0, hp: 72, eye: P.eye, like: P.like,
+    cards: [], boxes: 0, boxWarned: false, act: null, pend: [], plan: planDay(P.day), chats: [], fx: [], toast: null,
+    log: { good: [], bad: [] }, done: { excel: 0, meet: 0, pack: 0, packBad: 0, coffee: 0, lunch: 0 },
+    meeting: null, quizDone: false, earlyLeave: false, leaveQueued: false, lunchDone: false, lunchMenu: null, lunchReact: null, lunchPayer: null,
+    mug: 0, ended: false, phoneCaught: 0, phoneDodge: 0, endAt: 540, nid: 1, moods: {}, usedToday: [], tasksTotal: 0, tasksDone: 0,
+    raceRank: 0, prank: '', camSpot: null, bossAway: false, near: null, phoneGlow: 4,
+  };
+}
+
+// =====================================================================
+// 숫자 셋과 기록
+// =====================================================================
+const GAUGE = [
+  { k: 'eye', name: '눈도장', col: '#FF7A3D' },
+  { k: 'like', name: '선배 호감', col: '#F06595' },
+  { k: 'hp', name: '내 기운', col: '#40C057' },
+];
+function gain(fx) {
+  if (!fx || !G) return;
+  GAUGE.forEach((g, i) => {
+    const v = fx[g.k];
+    if (!v) return;
+    G[g.k] = clamp(G[g.k] + v, 0, 100);
+    G.fx.push({ i, v: Math.round(v), t: 0 });
+  });
+}
+function good(s) { if (G && s && G.log.good.indexOf(s) < 0) G.log.good.push(s); }
+function bad(s) { if (G && s && G.log.bad.indexOf(s) < 0) G.log.bad.push(s); }
+function setMood(who, m, dur) { if (G) G.moods[who] = { m, until: G.t + (dur || 2) }; }
+function allMood(m, dur) { ['boss', 'sj', 'mh', 'dm'].forEach((w) => setMood(w, m, dur)); }
+function moodOf(who, def) { const o = G && G.moods[who]; return o && G.t < o.until ? o.m : def; }
+function chat(who, s, mood, dur) {
+  if (!G) return;
+  G.chats.push({ who, text: s, t: 0, dur: dur || clamp(1.8 + s.length * 0.06, 2.6, 5.2) });
+  if (G.chats.length > 2) G.chats.shift();
+  if (mood) setMood(who, mood, 2.6);
+}
+function toast(s) { if (G) G.toast = { text: s, t: 0 }; }
+function clockStr(c) {
+  const m = Math.floor(Math.min(c, 570)), h = 9 + Math.floor(m / 60), mm = m % 60;
+  const ap = h < 12 ? '오전' : '오후', hh = h > 12 ? h - 12 : h;
+  return ap + ' ' + hh + ':' + (mm < 10 ? '0' : '') + mm;
+}
+
+// =====================================================================
+// 위 띠: 요일, 시계, 숫자 셋
+// =====================================================================
+function drawGaugeIcon(i, x, y, r) {
+  if (i === 0) {
+    circle(x, y, r, '#FFE8DC'); ctx.beginPath(); ctx.arc(x, y, r - 1.5, 0, Math.PI * 2); ctx.strokeStyle = '#FF7A3D'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - r * 0.6, y); ctx.quadraticCurveTo(x, y - r * 0.6, x + r * 0.6, y); ctx.quadraticCurveTo(x, y + r * 0.6, x - r * 0.6, y); ctx.fillStyle = '#FF7A3D'; ctx.fill();
+    circle(x, y, r * 0.22, '#FFFFFF');
+  } else if (i === 1) {
+    circle(x, y, r, '#FFE3EC');
+    ctx.beginPath(); const s = r * 0.62;
+    ctx.moveTo(x, y + s * 0.8); ctx.bezierCurveTo(x - s * 1.4, y - s * 0.2, x - s * 0.6, y - s * 1.2, x, y - s * 0.4);
+    ctx.bezierCurveTo(x + s * 0.6, y - s * 1.2, x + s * 1.4, y - s * 0.2, x, y + s * 0.8); ctx.fillStyle = '#F06595'; ctx.fill();
+  } else {
+    circle(x, y, r, '#E6F8EA');
+    strokeRR(x - r * 0.55, y - r * 0.32, r * 1.0, r * 0.64, 2, '#40C057', 2);
+    fillRR(x + r * 0.47, y - r * 0.14, r * 0.14, r * 0.28, 1, '#40C057');
+    fillRR(x - r * 0.42, y - r * 0.2, r * 0.74 * clamp((G ? G.hp : 70) / 100, 0.08, 1), r * 0.4, 1, '#40C057');
+  }
+}
+function drawHUD() {
+  shadow(10, 2, 'rgba(30,40,70,0.10)'); ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, L.hud); noShadow();
+  fillRR(12, 10, 70, 30, 15, '#FF7A3D');
+  text(DAYN[G.d], 47, 25.5, 15, '#FFFFFF', 'center', 800);
+  text(clockStr(G.clock), 92, 26, 22, INK, 'left', 800);
+  // 하루 진행 막대
+  const bx = 262, bw = 176, f = clamp(G.clock / G.endAt, 0, 1);
+  fillRR(bx, 21, bw, 9, 5, '#EDF0F5'); fillRR(bx, 21, Math.max(9, bw * f), 9, 5, '#FFC9A8');
+  text('퇴근', bx + bw, 40, 11, '#ADB5BD', 'right', 700);
+  circle(bx + bw * f, 25.5, 6, '#FF7A3D');
+  for (let i = 0; i < 3; i++) {
+    const g = GAUGE[i], x0 = 10 + i * 147, v = Math.round(G[g.k]);
+    drawGaugeIcon(i, x0 + 14, 63, 13);
+    text(g.name, x0 + 32, 55, 13, '#495057', 'left', 700);
+    const low = v <= 20 && Math.sin(G.t * 8) > 0;
+    text(String(v), x0 + 138, 55, 15, low ? '#E03131' : INK, 'right', 800);
+    fillRR(x0 + 32, 66, 106, 8, 4, '#EDF0F5');
+    fillRR(x0 + 32, 66, Math.max(8, 106 * v / 100), 8, 4, g.col);
+  }
+  G.fx.forEach((f2) => {
+    const a = 1 - clamp(f2.t / 1.3, 0, 1);
+    ctx.globalAlpha = a;
+    const x0 = 10 + f2.i * 147;
+    fillRR(x0 + 86, 36 - f2.t * 14, 46, 20, 10, f2.v > 0 ? GAUGE[f2.i].col : '#868E96');
+    text((f2.v > 0 ? '+' : '') + f2.v, x0 + 109, 46 - f2.t * 14, 13, '#FFFFFF', 'center', 800);
+    ctx.globalAlpha = 1;
+  });
+}
+
+// =====================================================================
+// 내 자리
+// =====================================================================
+const SEAT = { sj: 52, mh: 150, boss: 318, dm: 408 };
+function skyCol() {
+  const c = G ? G.clock : 0;
+  if (c < 150) return mixCol('#CFE8FF', '#A5D8FF', c / 150);
+  if (c < 380) return mixCol('#A5D8FF', '#BFDDF5', (c - 150) / 230);
+  if (c < 480) return mixCol('#BFDDF5', '#FFD8A8', (c - 380) / 100);
+  return mixCol('#FFD8A8', '#FFA97A', clamp((c - 480) / 60, 0, 1));
+}
+function drawCam(x, y) {
+  fillRR(x - 9, y - 6, 18, 12, 3, '#212529');
+  circle(x + 2, y, 3.2, '#495057');
+  const on = Math.sin(G.t * 7) > -0.2;
+  circle(x - 5, y - 2, 2.2, on ? '#FF2D2D' : '#7A1F1F');
+  if (on) { ctx.globalAlpha = 0.3; circle(x - 5, y - 2, 5, '#FF4D4D'); ctx.globalAlpha = 1; }
+}
+function camSpots() {
+  return [{ x: 266, y: L.hud + 42 }, { x: 214, y: L.headY - 2 }, { x: 160, y: L.hud + 26 }];
+}
+function drawOffice(o) {
+  o = o || {};
+  const top = L.hud, base = L.monTop + 40;
+  ctx.fillStyle = '#EEF1F6'; ctx.fillRect(0, top, W, base - top);
+  // 창문
+  const wy = top + 14, wh = L.headY - top - 30;
+  fillRR(14, wy, 168, wh, 10, '#FFFFFF');
+  rr(20, wy + 6, 156, wh - 12, 6); ctx.fillStyle = skyCol(); ctx.fill();
+  ctx.save(); rr(20, wy + 6, 156, wh - 12, 6); ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  for (let i = 0; i < 6; i++) { const bh = 24 + ((i * 37) % 40); ctx.fillRect(22 + i * 27, wy + wh - 6 - bh, 22, bh); }
+  ctx.restore();
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(97, wy + 6, 3, wh - 12);
+  // 굿즈 선반
+  for (let s = 0; s < 2; s++) {
+    const sy = top + 50 + s * 46;
+    fillRR(236, sy, 198, 7, 3, '#D9C2A3');
+    const ks = s ? ['mug', 'card', 'stk', 'keyP'] : ['keyB', 'acr', 'tee', 'key'];
+    ks.forEach((k, i) => drawGood(k, 258 + i * 48, sy - 15, 28));
+  }
+  // 회사 간판
+  fillRR(196, top + 8, 34, 70, 6, '#FF7A3D');
+  font(13, 800); ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ['들', '썩'].forEach((c, i) => ctx.fillText(c, 213, top + 28 + i * 18));
+  circle(213, top + 66, 3, '#FFFFFF');
+  // 사장님 자리 링 조명
+  ctx.beginPath(); ctx.arc(SEAT.boss, L.headY - 6, 33, 0, Math.PI * 2); ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 7; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,240,200,0.8)'; ctx.lineWidth = 2; ctx.stroke();
+  line(SEAT.boss + 33, L.headY - 6, SEAT.boss + 44, L.headY + 20, '#ADB5BD', 3);
+  // 동료들 (몸은 칸막이가 가림)
+  ['sj', 'mh', 'boss', 'dm'].forEach((w, i) => {
+    if (w === 'boss' && G && G.bossAway) return;
+    const bob = Math.sin(G.t * 2.2 + i * 1.7) * 1.2;
+    const def = w === 'boss' ? 'talk' : w === 'mh' ? 'idle' : 'work';
+    drawPerson(w, SEAT[w], L.headY + bob, 19, moodOf(w, o.mood || def), { body: true });
+  });
+  // 칸막이
+  ctx.fillStyle = '#C9D3E0'; ctx.fillRect(0, L.headY + 16, W, base - L.headY - 16);
+  ctx.fillStyle = '#B4C0D0'; ctx.fillRect(0, L.headY + 16, W, 4);
+  // 화분
+  fillRR(202, L.headY + 2, 24, 18, 4, '#E8A33D');
+  for (let i = 0; i < 5; i++) ellipse(214 + (i - 2) * 7, L.headY - 6 - (i % 2) * 8, 6, 12, i % 2 ? '#51CF66' : '#40C057', (i - 2) * 0.4);
+  const cam = o.cam || (G && G.camSpot);
+  if (cam) drawCam(cam.x, cam.y);
+}
+function cardRect(i) { const s = L.scr; return { x: s.x + 8, y: s.y + 30 + i * 55, w: s.w - 16, h: 50 }; }
+function drawMonitor() {
+  const x = 70, y = L.monTop, w = 310, h = L.monH, s = L.scr;
+  fillRR(207, L.monBot - 6, 36, 28, 4, '#ADB5BD'); ellipse(225, L.deskTop + 4, 54, 9, '#868E96');
+  shadow(18, 6, 'rgba(20,30,50,0.25)'); fillRR(x, y, w, h, 14, '#2B2F3A'); noShadow();
+  const g = ctx.createLinearGradient(0, s.y, 0, s.y + s.h); g.addColorStop(0, '#EAF2FF'); g.addColorStop(1, '#F5EEFF');
+  rr(s.x, s.y, s.w, s.h, 6); ctx.fillStyle = g; ctx.fill();
+  // 위 띠
+  ctx.save(); rr(s.x, s.y, s.w, s.h, 6); ctx.clip();
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(s.x, s.y, s.w, 22);
+  circle(s.x + 12, s.y + 11, 4, '#FF8787'); circle(s.x + 24, s.y + 11, 4, '#FFD43B'); circle(s.x + 36, s.y + 11, 4, '#69DB7C');
+  text('들썩 메신저', s.x + s.w / 2, s.y + 11.5, 11, '#868E96', 'center', 700);
+  const cs = G.cards.slice(0, 3);
+  if (!cs.length) {
+    // 할 일 없을 때: 문서 작업 화면
+    fillRR(s.x + 16, s.y + 34, s.w - 32, s.h - 46, 6, '#FFFFFF');
+    for (let i = 0; i < 6; i++) fillRR(s.x + 30, s.y + 50 + i * 18, (i === 5 ? 90 : 180 + ((i * 53) % 50)), 6, 3, '#E9ECEF');
+    if (Math.sin(G.t * 6) > 0) ctx.fillRect(s.x + 124, s.y + 138, 2, 12);
+  }
+  cs.forEach((c, i) => {
+    const r = cardRect(i);
+    const age = G.t - c.born, pop = age < 0.35 ? easeBack(age / 0.35) : 1;
+    ctx.save(); ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(pop, pop); ctx.translate(-(r.x + r.w / 2), -(r.y + r.h / 2));
+    shadow(8, 2, 'rgba(30,40,70,0.15)'); fillRR(r.x, r.y, r.w, r.h, 12, '#FFFFFF'); noShadow();
+    const f = c.kind === 'lunch' ? clamp((180 - G.clock) / Math.max(1, 180 - c.bornClock), 0, 1) : clamp(c.life / c.max, 0, 1);
+    const fc = f > 0.5 ? '#51CF66' : f > 0.25 ? '#FCC419' : '#FF6B6B';
+    ctx.beginPath(); ctx.arc(r.x + 26, r.y + 25, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); ctx.strokeStyle = fc; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.stroke();
+    ctx.save(); ctx.beginPath(); ctx.arc(r.x + 26, r.y + 25, 16, 0, Math.PI * 2); ctx.clip();
+    circle(r.x + 26, r.y + 25, 16, '#F1F3F5');
+    drawPerson(c.who, r.x + 26, r.y + 28, 12, f < 0.25 ? 'frown' : 'idle');
+    ctx.restore();
+    text(c.title, r.x + 54, r.y + 16, 15, INK, 'left', 800);
+    const cl = wrap(c.text, r.w - 92, 13, 600);
+    font(13, 600); ctx.fillStyle = '#868E96'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(cl[0] + (cl.length > 1 ? '…' : ''), r.x + 54, r.y + 35);
+    const pulse = 0.5 + 0.5 * Math.sin(G.t * 6 + i);
+    fillRR(r.x + r.w - 34, r.y + 13, 26, 24, 12, mixCol('#FF7A3D', '#FFA94D', pulse));
+    text('›', r.x + r.w - 21, r.y + 24, 20, '#FFFFFF', 'center', 800);
+    ctx.restore();
+  });
+  if (G.cards.length > 3) text('+' + (G.cards.length - 3), s.x + s.w - 10, s.y + 11.5, 11, '#FF7A3D', 'right', 800);
+  ctx.restore();
+  // 포스트잇
+  ctx.save(); ctx.translate(x + 6, y + h - 46); ctx.rotate(-0.12);
+  fillRR(-8, 0, 40, 38, 2, '#FFEC99'); line(-2, 12, 24, 12, '#E0C35C', 2); line(-2, 22, 18, 22, '#E0C35C', 2); ctx.restore();
+  ctx.save(); ctx.translate(x + w - 10, y + h - 40); ctx.rotate(0.1);
+  fillRR(-20, 0, 34, 34, 2, '#FFC9D9'); line(-14, 12, 6, 12, '#E599B0', 2); ctx.restore();
+}
+function pileRect() { const n = Math.min(5, G.boxes); return { x: L.pile.x, y: H - 18 - Math.max(1, n) * 36 - 24, w: 80, h: Math.max(1, n) * 36 + 24 }; }
+function drawDeskTop() {
+  const g = ctx.createLinearGradient(0, L.deskTop, 0, H); g.addColorStop(0, '#EBDDC6'); g.addColorStop(1, '#DCC8A9');
+  ctx.fillStyle = g; ctx.fillRect(0, L.deskTop, W, H - L.deskTop);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(0, L.deskTop, W, 3);
+  drawMonitor();
+  // 키보드와 마우스
+  shadow(6, 3, 'rgba(60,40,20,0.15)'); fillRR(105, L.kbY, 240, 58, 10, '#F8F9FA'); noShadow();
+  for (let r2 = 0; r2 < 3; r2++) for (let c = 0; c < 11; c++) fillRR(113 + c * 20.5, L.kbY + 8 + r2 * 15, 17, 11, 3, '#E9ECEF');
+  fillRR(160, L.kbY + 8 + 45 - 2, 130, 0.1, 0, '#E9ECEF');
+  shadow(5, 2, 'rgba(60,40,20,0.15)'); ellipse(362, L.kbY + 28, 14, 20, '#F8F9FA'); noShadow();
+  line(362, L.kbY + 12, 362, L.kbY + 24, '#DEE2E6', 1.5);
+  // 머그컵
+  const m = L.mug;
+  shadow(6, 3, 'rgba(60,40,20,0.18)');
+  ctx.beginPath(); ctx.arc(m.x + 50, m.y + 32, 11, -Math.PI / 2, Math.PI / 2); ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 6; ctx.stroke();
+  fillRR(m.x + 8, m.y + 10, 42, 50, 8, '#FFFFFF'); noShadow();
+  ellipse(m.x + 29, m.y + 11, 20, 5, G.mug > 0 ? '#6F4E37' : '#E9ECEF');
+  text('인턴', m.x + 29, m.y + 38, 11, '#FF7A3D', 'center', 800);
+  if (G.mug > 0) {
+    ctx.strokeStyle = 'rgba(173,181,189,0.6)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+    for (let i = -1; i <= 1; i += 2) { const o2 = Math.sin(G.t * 3 + i) * 3; ctx.beginPath(); ctx.moveTo(m.x + 29 + i * 7, m.y + 2); ctx.quadraticCurveTo(m.x + 33 + i * 7 + o2, m.y - 8, m.x + 29 + i * 7, m.y - 18); ctx.stroke(); }
+  }
+  // 폰
+  const p = L.phone;
+  ctx.save(); ctx.translate(p.x + p.w / 2, p.y + p.h / 2); ctx.rotate(-0.12);
+  shadow(8, 4, 'rgba(40,30,20,0.25)'); fillRR(-p.w / 2 + 10, -p.h / 2 + 4, p.w - 20, p.h - 8, 12, '#212529'); noShadow();
+  fillRR(-p.w / 2 + 14, -p.h / 2 + 10, p.w - 28, p.h - 20, 8, '#343A40');
+  const glow = G.phoneGlow < 1.4;
+  if (glow) {
+    ctx.globalAlpha = 0.6 + 0.4 * Math.sin(G.t * 10);
+    fillRR(-p.w / 2 + 18, -p.h / 2 + 24, p.w - 36, 24, 6, '#FFFFFF');
+    circle(-p.w / 2 + 28, -p.h / 2 + 36, 5, '#FF6B6B');
+    fillRR(-p.w / 2 + 38, -p.h / 2 + 32, 20, 4, 2, '#ADB5BD'); fillRR(-p.w / 2 + 38, -p.h / 2 + 39, 14, 4, 2, '#DEE2E6');
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+  // 택배 더미
+  const n = Math.min(5, G.boxes);
+  for (let i = 0; i < n; i++) {
+    const by = H - 18 - (i + 1) * 36, bx = L.pile.x + 4 + ((i * 7) % 9) - 4;
+    fillRR(bx, by, 72, 34, 3, i % 2 ? '#D9A066' : '#CF9558');
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(bx + 30, by, 12, 34);
+    fillRR(bx + 6, by + 8, 16, 10, 2, '#FFFFFF');
+  }
+  if (G.boxes > 0) {
+    const r = pileRect(), pulse = 0.5 + 0.5 * Math.sin(G.t * 5);
+    circle(r.x + r.w - 6, r.y + 10, 13 + pulse * 2, G.boxes >= 5 ? '#FA5252' : '#FF7A3D');
+    text(String(G.boxes), r.x + r.w - 6, r.y + 10.5, 14, '#FFFFFF', 'center', 800);
+  }
+}
+function drawChats() {
+  G.chats.forEach((c, i) => {
+    const a = clamp(Math.min(c.t / 0.15, (c.dur - c.t) / 0.3), 0, 1);
+    if (a <= 0) return;
+    ctx.globalAlpha = a;
+    const hx = SEAT[c.who] || 225;
+    const lines = wrap(c.text, 230, 14, 600);
+    const bh = lines.length * 19 + 20;
+    const by = L.headY - 28 - bh - i * 6;
+    talkBubble(c.text, hx, Math.max(L.hud + 4, by), 260, 14, hx, L.headY - 22);
+    ctx.globalAlpha = 1;
+  });
+}
+function drawToast() {
+  if (!G.toast) return;
+  const t = G.toast.t, a = clamp(Math.min(t / 0.2, (2.4 - t) / 0.3), 0, 1);
+  if (a <= 0) return;
+  ctx.globalAlpha = a;
+  const w = tw(G.toast.text, 15, 700) + 36;
+  fillRR(W / 2 - w / 2, L.hud + 10 - (1 - a) * 10, w, 36, 18, 'rgba(33,37,41,0.88)');
+  text(G.toast.text, W / 2, L.hud + 28.5 - (1 - a) * 10, 15, '#FFFFFF', 'center', 700);
+  ctx.globalAlpha = 1;
+}
+function drawDesk(o) {
+  drawOffice(o);
+  drawDeskTop();
+  drawChats();
+}
+
+// =====================================================================
+// 하루 흐름
+// =====================================================================
+function addCard(kind) {
+  const C = CARD[kind];
+  G.cards.push({ id: G.nid++, kind, who: C.who, title: C.title, text: pick(C.text), life: C.life, max: C.life, born: G.t, bornClock: G.clock });
+  G.tasksTotal++; SFX.ping(); setMood(C.who, 'talk', 1.5);
+}
+function spawn(e) {
+  if (e.type === 'chat') { chat(e.who, e.text, 'talk'); SFX.blip(); }
+  else if (e.type === 'card') { if (e.kind === 'lunch' && G.clock >= 172) return; addCard(e.kind); }
+  else if (e.type === 'box') { G.boxes += e.n; G.tasksTotal += e.n; SFX.thud(); toast('택배 상자 ' + e.n + '개가 왔어요'); }
+  else G.pend.push(e);
+}
+function expireCard(c) {
+  const i = G.cards.indexOf(c); if (i >= 0) G.cards.splice(i, 1);
+  SFX.bad();
+  if (c.kind === 'excel') { gain({ like: -5 }); bad('소정 선배가 부탁한 엑셀 정리를 놓쳤어요.'); chat('sj', '엑셀은 제가 할게요. 다음엔 바로 말해 주세요.', 'frown'); }
+  else if (c.kind === 'meet') { gain({ eye: -6 }); bad('회의에 안 들어가서 사장님이 기다렸어요.'); chat('boss', '인턴~ 회의 끝났다 ㅋㅋ 다음엔 같이 하자!', 'meh'); }
+  else if (c.kind === 'coffee') { gain({ eye: -2, like: -3 }); bad('커피 주문 받는 걸 까먹었어요.'); chat('dm', '인턴님... 커피는요...?', 'sad'); }
+}
+function startCard(c) {
+  const i = G.cards.indexOf(c); if (i >= 0) G.cards.splice(i, 1);
+  SFX.tap();
+  if (c.kind === 'excel') startExcel();
+  else if (c.kind === 'meet') startMeet();
+  else if (c.kind === 'lunch') startLunch();
+  else if (c.kind === 'coffee') startCoffee();
+}
+function startPending() {
+  while (G.pend.length) {
+    const e = G.pend.shift();
+    if (e.leave) { startTalk(leaveTalk()); return; }
+    if (G.clock >= G.endAt - 14) continue;
+    if (e.type === 'event') {
+      if (e.kind === 'ladder' && G.lunchDone) continue;
+      if (e.kind === 'ladder') startLadder(); else if (e.kind === 'race') startRace(); else startPrank();
+      return;
+    }
+    const T = pickTalk(e.id);
+    if (T) { startTalk(T); return; }
+  }
+}
+function closeAct() {
+  const a = G.act; G.act = null; tapeOff();
+  if (a && a.kind === 'talk') G.bossAway = false;
+  if (a && a.onClose) a.onClose();
+}
+function updateDay(dt) {
+  G.t += dt;
+  const a = G.act;
+  if (!(a && a.holdClock)) G.clock += dt * CFG.SPEED;
+  while (G.plan.length && G.plan[0].at <= G.clock) spawn(G.plan.shift());
+  if (!G.leaveQueued && G.clock >= G.endAt - 14) { G.leaveQueued = true; G.pend.push({ type: 'talk', leave: true }); }
+  const frozen = a && a.kind !== 'phone';
+  for (let i = G.cards.length - 1; i >= 0; i--) {
+    const c = G.cards[i];
+    if (c.kind === 'lunch') continue;
+    if (!frozen) c.life -= dt;
+    if (c.life <= 0) expireCard(c);
+  }
+  if (G.boxes >= 6 && !G.boxWarned) { G.boxWarned = true; gain({ like: -4 }); bad('택배 상자가 책상에 산더미처럼 쌓였어요.'); chat('sj', '인턴님, 택배 너무 쌓였어요. 오늘 나가야 돼요.', 'frown'); }
+  if (!(a && a.kind === 'phone')) G.hp = clamp(G.hp - dt * CFG.DRAIN, 0, 100);
+  G.phoneGlow -= dt; if (G.phoneGlow < 0) G.phoneGlow = rnd(6, 12);
+  if (!G.act && !G.ended) {
+    if (!G.lunchDone && G.clock >= 180) startLunchBreak();
+    else if (G.hp <= 0) startDoze();
+    else if (G.pend.length) startPending();
+  }
+  if (!G.act && !G.ended && G.clock >= G.endAt + 25) endDay();
+  if (G.act && !G.ended) G.act.update(dt);
+  G.chats.forEach((c) => { c.t += dt; }); G.chats = G.chats.filter((c) => c.t < c.dur);
+  G.fx.forEach((f) => { f.t += dt; }); G.fx = G.fx.filter((f) => f.t < 1.3);
+  if (G.toast) { G.toast.t += dt; if (G.toast.t > 2.4) G.toast = null; }
+}
+function deskDown(x, y) {
+  for (let i = 0; i < Math.min(3, G.cards.length); i++) if (inR(x, y, cardRect(i), 4)) { startCard(G.cards[i]); return; }
+  const p = L.phone;
+  if (inR(x, y, { x: p.x - 8, y: p.y - 8, w: p.w + 16, h: p.h + 16 })) { startPhone(); return; }
+  if (G.boxes > 0 && inR(x, y, pileRect(), 10)) { startPack(); return; }
+  if (inR(x, y, L.mug, 8)) { if (G.mug > 0) { G.mug--; gain({ hp: 4 }); SFX.sip(); } else SFX.tap(); return; }
+  if (y > L.kbY - 6 && y < L.kbY + 64 && x > 100 && x < 350) SFX.key();
+}
+
+// =====================================================================
+// 첫 장면: 출근
+// =====================================================================
+const DAY_SUB = ['첫 출근이에요', '둘째 날이에요', '한 주의 한가운데예요', '하루만 더 버티면 금요일이에요', '오늘만 버티면 주말이에요'];
+function startIntro() {
+  G.act = { kind: 'intro', t: 0, holdClock: true,
+    update(dt) { this.t += dt; if (this.t >= 2.4) closeAct(); },
+    down() { if (this.t > 0.4) closeAct(); },
+    draw() {
+      drawDesk();
+      const a = clamp(Math.min(this.t / 0.25, (2.4 - this.t) / 0.3), 0, 1);
+      ctx.globalAlpha = a * 0.5; ctx.fillStyle = '#1B2030'; ctx.fillRect(0, L.hud, W, H - L.hud); ctx.globalAlpha = a;
+      const y = H * 0.42 - (1 - a) * 20;
+      shadow(20, 6); fillRR(60, y - 70, W - 120, 140, 24, '#FFFFFF'); noShadow();
+      text(DAYN[G.d], W / 2, y - 30, 30, INK, 'center', 800);
+      text('오전 9시, 출근!', W / 2, y + 8, 18, '#FF7A3D', 'center', 800);
+      text(DAY_SUB[G.d], W / 2, y + 38, 15, '#868E96', 'center', 600);
+      ctx.globalAlpha = 1;
+    },
+  };
+}
+
+// =====================================================================
+// 사장님이 자리로 와서 말 걸기
+// =====================================================================
+function bossX(slide) { return 350 + (1 - easeOut(slide)) * 170; }
+function drawBossStand(mood, slide, t, hold) {
+  const bx = bossX(slide), by = L.monTop + 12;
+  drawPerson('boss', bx, by, 46, mood, { body: true, t });
+  if (hold === 'mug') {
+    // 깨진 머그컵
+    const hx = bx - 58, hy = by + 92;
+    fillRR(hx - 18, hy - 18, 36, 38, 6, '#FFFFFF'); strokeRR(hx - 18, hy - 18, 36, 38, 6, '#CED4DA', 1.5);
+    ctx.beginPath(); ctx.moveTo(hx - 4, hy - 18); ctx.lineTo(hx + 4, hy - 4); ctx.lineTo(hx - 2, hy + 6); ctx.lineTo(hx + 6, hy + 20); ctx.strokeStyle = '#495057'; ctx.lineWidth = 2; ctx.stroke();
+    circle(hx, hy, 6, '#FF7A3D');
+    ellipse(hx + 2, hy + 24, 14, 8, PEO.boss.skin);
+  } else if (hold === 'sign') {
+    ctx.save(); ctx.translate(bx - 70, by + 70); ctx.rotate(-0.08 + Math.sin(t * 6) * 0.04);
+    shadow(10, 4); fillRR(-80, -34, 160, 68, 6, '#E8C48A'); noShadow();
+    strokeRR(-74, -28, 148, 56, 4, '#C9A46B', 2);
+    text('몰래카메라', 0, 1, 24, '#C92A2A', 'center', 900);
+    ctx.restore();
+  }
+  return { x: bx, y: by };
+}
+function drawOptions(opts, frac, pickFn, dis) {
+  const n = opts.length, oh = 62, gap = 10;
+  const y0 = H - 16 - n * (oh + gap) + gap;
+  const g = ctx.createLinearGradient(0, y0 - 60, 0, H); g.addColorStop(0, 'rgba(246,247,251,0)'); g.addColorStop(0.35, 'rgba(246,247,251,0.92)'); g.addColorStop(1, 'rgba(246,247,251,0.98)');
+  ctx.fillStyle = g; ctx.fillRect(0, y0 - 60, W, H - y0 + 60);
+  if (frac != null) {
+    fillRR(16, y0 - 20, W - 32, 7, 4, '#E9ECEF');
+    fillRR(16, y0 - 20, Math.max(7, (W - 32) * frac), 7, 4, frac > 0.35 ? '#FF7A3D' : '#FA5252');
+  }
+  opts.forEach((o, i) => {
+    const y = y0 + i * (oh + gap);
+    button(16, y, W - 32, oh, '', () => pickFn(o, i), { bg: '#FFFFFF', border: '#E9ECEF', r: 18, disabled: dis, draw: (x, yy, w, h) => {
+      circle(x + 28, yy + h / 2, 14, '#FFF0E6');
+      text(String(i + 1), x + 28, yy + h / 2 + 1, 15, '#FF7A3D', 'center', 800);
+      const ls = wrap(o.t, w - 70, 16, 700);
+      if (ls.length === 1) text(o.t, x + 52, yy + h / 2 + 1, 16, INK, 'left', 700);
+      else textBox(o.t, x + 52, yy + h / 2 - 20, w - 70, 15, INK, 20, 'left', 700, 2);
+    } });
+  });
+  return y0;
+}
+function startTalk(T) {
+  if (!T) return;
+  G.usedToday.push(T.id);
+  if (T.id !== 'quiz' && T.id !== 'leave' && P.used.indexOf(T.id) < 0) P.used.push(T.id);
+  G.bossAway = true;
+  setMood('boss', 'idle', 0);
+  G.act = makeTalk(T);
+  SFX.heel();
+}
+function makeTalk(T) {
+  return {
+    kind: 'talk', T, t: 0, ph: 'in', pt: 0, typed: 0, max: T.time || 8, timer: T.time || 8, sel: null, reply: '', mood: T.mood || 'talk', blipT: 0, stepT: 0,
+    update(dt) {
+      this.t += dt; this.pt += dt;
+      if (this.ph === 'in') {
+        this.stepT -= dt; if (this.stepT <= 0) { SFX.heel(); this.stepT = 0.17; }
+        if (this.pt >= 0.5) { this.ph = 'ask'; this.pt = 0; }
+      } else if (this.ph === 'ask') {
+        const full = this.T.text.length;
+        if (this.typed < full) {
+          this.typed = Math.min(full, this.typed + dt * 40);
+          this.blipT -= dt; if (this.blipT <= 0) { SFX.blip(); this.blipT = 0.07; }
+        } else {
+          this.timer -= dt;
+          if (this.timer <= 0) this.choose(this.T.timeout || TALK_TIMEOUT, true);
+        }
+      } else if (this.ph === 'reply') {
+        this.typed = Math.min(this.reply.length, this.typed + dt * 42);
+        if (this.typed < this.reply.length) { this.blipT -= dt; if (this.blipT <= 0) { SFX.blip(); this.blipT = 0.07; } }
+        if (this.pt >= Math.max(2.3, this.reply.length / 42 + 1.3)) { this.ph = 'out'; this.pt = 0; }
+      } else if (this.ph === 'out') {
+        if (this.pt >= 0.4) { closeAct(); if (this.T.leave) endDay(); }
+      }
+    },
+    choose(o, timedOut) {
+      if (this.ph !== 'ask') return;
+      this.sel = timedOut ? null : o; this.reply = o.r; this.mood = o.m || 'idle'; this.ph = 'reply'; this.pt = 0; this.typed = 0;
+      gain(o.fx); if (o.good) good(o.good); if (o.bad) bad(o.bad);
+      if (o.then) { try { o.then(); } catch (e) { /* ignore */ } }
+      if (timedOut) SFX.bad(); else SFX.tap();
+    },
+    down() {
+      if (this.ph === 'ask' && this.typed < this.T.text.length) this.typed = this.T.text.length;
+      else if (this.ph === 'reply' && this.pt > 0.5) { if (this.typed < this.reply.length) this.typed = this.reply.length; else { this.ph = 'out'; this.pt = 0; } }
+    },
+    draw() {
+      drawDesk();
+      ctx.fillStyle = 'rgba(20,25,45,0.10)'; ctx.fillRect(0, L.hud, W, H - L.hud);
+      const slide = this.ph === 'in' ? this.pt / 0.5 : this.ph === 'out' ? 1 - this.pt / 0.4 : 1;
+      const talking = (this.ph === 'ask' && this.typed < this.T.text.length) || (this.ph === 'reply' && this.typed < this.reply.length);
+      const mood = this.ph === 'ask' ? (talking ? 'talk' : (this.T.mood || 'idle')) : (talking && this.mood !== 'laugh' ? 'talk' : this.mood);
+      const b = drawBossStand(this.ph === 'in' ? 'idle' : mood, slide, this.t, this.T.hold);
+      if (this.ph === 'ask' || this.ph === 'reply') {
+        const s = this.ph === 'ask' ? this.T.text : this.reply;
+        const shown = s.slice(0, Math.ceil(this.typed));
+        talkBubble(shown || ' ', 180, L.hud + 14, 330, 18, b.x - 34, b.y - 50);
+      }
+      if (this.ph === 'ask' && this.typed >= this.T.text.length) {
+        drawOptions(this.T.opts, this.timer / this.max, (o) => this.choose(o));
+      }
+      if (this.ph === 'reply' && this.sel) {
+        const ls = wrap(this.sel.t, 250, 15, 700);
+        const bw = Math.min(280, Math.max(...ls.map((l) => tw(l, 15, 700))) + 30), bh = ls.length * 20 + 20;
+        bubble(W - 20 - bw, H - 40 - bh, bw, bh, null, null, { bg: '#FF7A3D', blur: 8 });
+        textBox(this.sel.t, W - 20 - bw + 15, H - 40 - bh + 10, bw - 30, 15, '#FFFFFF', 20, 'left', 700);
+      }
+    },
+  };
+}
+// 잠깐 다가와 한마디 하고 가는 장면
+function startFlash(who, mood, s, dur, after) {
+  if (who === 'boss') G.bossAway = true;
+  G.act = { kind: 'flash', t: 0, who, mood, s, dur: dur || 2.4,
+    update(dt) { this.t += dt; if (this.t >= this.dur) this.close(); },
+    close() { if (G.act !== this) return; G.act = null; if (this.who === 'boss') G.bossAway = false; if (after) after(); },
+    down() { if (this.t > 0.5) this.close(); },
+    draw() {
+      drawDesk();
+      const slide = clamp(Math.min(this.t / 0.35, (this.dur - this.t) / 0.3), 0, 1);
+      const x = bossX(slide), y = L.monTop + 12;
+      drawPerson(this.who, x, y, 46, this.mood, { body: true });
+      if (slide > 0.6) talkBubble(this.s, 180, L.hud + 14, 330, 18, x - 34, y - 50);
+    },
+  };
+  SFX.blip();
+}
+
+// =====================================================================
+// 몰래 딴짓: 폰 보기
+// =====================================================================
+const CAUGHT_LINES = ['오~ 인턴 뭐 봐? 고양이? ...귀엽네 ㅋㅋ 근데 지금 근무 시간!', '인턴! 그거 나도 봤어 ㅋㅋ 근데 지금은 일하자!', '어? 폰 화면 밝다? ㅋㅋㅋ 이따 점심때 같이 보자.'];
+const PASS_LINES = ['오 열일 중? 좋아 좋아!', '인턴 집중하는 거 봐라~ 좋다!', '음음, 다들 바쁘구만. 좋아!'];
+const CLIPS = ['냥냥 펀치 모음 3탄', '선글라스 낀 강아지', '어제 방송 명장면', '자취생 계란 요리'];
+function startPhone() {
+  SFX.whoosh();
+  G.act = { kind: 'phone', t: 0, up: 0, dn: -1, clip: ri(0, 3), clipT: 0, cue: null, next: rnd(2.6, 5.5), after: null,
+    update(dt) {
+      this.t += dt;
+      if (this.dn >= 0) {
+        this.dn += dt;
+        if (this.dn >= 0.3) { G.act = null; G.bossAway = false; if (this.after) this.after(); }
+        return;
+      }
+      this.up = Math.min(1, this.up + dt * 4);
+      G.hp = clamp(G.hp + CFG.PHONE_GAIN * dt, 0, 100);
+      this.clipT += dt; if (this.clipT > 3.4) { this.clip = (this.clip + 1) % 4; this.clipT = 0; }
+      if (!this.cue) {
+        this.next -= dt;
+        if (G.pend.length) this.next = Math.min(this.next, 0.6);
+        if (this.next <= 0) {
+          this.cue = { who: G.pend.length || Math.random() < 0.55 ? 'boss' : 'mh', t: 0, dur: CFG.WARN[G.d] || 1.5, step: 0 };
+          if (this.cue.who === 'boss') G.bossAway = true;
+        }
+      } else {
+        const c = this.cue;
+        c.t += dt; c.step -= dt;
+        if (c.step <= 0) { if (c.who === 'boss') SFX.heel(); else SFX.slip(); c.step = c.who === 'boss' ? 0.28 : 0.36; }
+        if (c.t >= c.dur) {
+          if (c.who === 'boss') {
+            G.phoneCaught++; gain({ eye: -6 }); bad('폰 보다가 사장님한테 걸렸어요.'); SFX.bad();
+            PT('event', 'hit', { by: '사장님 발소리' });
+            this.dn = 0; this.after = () => startFlash('boss', 'laugh', pick(CAUGHT_LINES), 2.6);
+          } else {
+            chat('mh', 'ㅋㅋ 저도 그 영상 봤어요~', 'happy'); gain({ like: 1 });
+            this.cue = null; this.next = rnd(3, 6);
+          }
+        }
+      }
+    },
+    down() {
+      if (this.dn >= 0 || this.t < 0.25) return;
+      SFX.flip(); this.dn = 0;
+      if (this.cue && this.cue.who === 'boss') {
+        G.phoneDodge++; gain({ eye: 1 });
+        if (G.phoneDodge === 1) good('사장님 발소리를 듣고 폰을 제때 엎었어요.');
+        PT('event', 'dodge', { n: G.phoneDodge });
+        this.after = () => { if (!G.pend.length && !G.act) startFlash('boss', 'happy', pick(PASS_LINES), 1.9); };
+      }
+    },
+    draw() {
+      drawDesk();
+      const k = this.dn >= 0 ? clamp(this.dn / 0.3, 0, 1) : 0;
+      const lift = easeOut(this.up);
+      ctx.fillStyle = 'rgba(15,20,35,' + (0.5 * lift * (1 - k)) + ')'; ctx.fillRect(0, L.hud, W, H - L.hud);
+      // 발소리의 주인: 칸막이 위로 머리가 다가옴
+      if (this.cue) {
+        const c = this.cue, f = c.t / c.dur;
+        const hx = lerp(-30, W - 70, f), bob = Math.abs(Math.sin(c.t * 11)) * 5;
+        drawPerson(c.who, hx, L.headY + 4 - bob, 20, c.who === 'boss' ? 'idle' : 'sleepy');
+        for (let i = 1; i <= 3; i++) { ctx.globalAlpha = 0.5 - i * 0.12; ellipse(hx - i * 22, L.headY + 24, 6, 3, '#FFFFFF'); }
+        ctx.globalAlpha = 1;
+      }
+      const px = 92, pw = 266, py = L.monTop + 4 + (1 - lift) * 420 + k * 120, ph = H - 26 - (L.monTop + 4);
+      ctx.save();
+      ctx.translate(px + pw / 2, py + ph / 2); ctx.scale(1, 1 - k * 0.85); ctx.translate(-(px + pw / 2), -(py + ph / 2));
+      shadow(24, 10, 'rgba(0,0,0,0.35)'); fillRR(px, py, pw, ph, 30, k > 0.5 ? '#343A40' : '#1B1E24'); noShadow();
+      if (k <= 0.5) {
+        const sx = px + 10, sy = py + 12, sw = pw - 20, sh = ph - 24;
+        ctx.save(); rr(sx, sy, sw, sh, 22); ctx.clip();
+        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(sx, sy, sw, sh);
+        text('추천 영상', sx + 16, sy + 22, 13, '#868E96', 'left', 700);
+        drawClip(this.clip, sx, sy + 38, sw, Math.min(220, sh * 0.5), this.t);
+        const ty = sy + 38 + Math.min(220, sh * 0.5);
+        fillRR(sx, ty, sw * (this.clipT / 3.4), 4, 0, '#FF4D4D');
+        text(CLIPS[this.clip], sx + 16, ty + 24, 15, INK, 'left', 800);
+        text('조회수 ' + (12 + this.clip * 7) + '만회', sx + 16, ty + 46, 12, '#868E96', 'left', 600);
+        for (let i = 0; i < 4; i++) {
+          const cy = ty + 74 + i * 38;
+          if (cy > sy + sh - 20) break;
+          circle(sx + 26, cy, 10, ['#FFD8A8', '#D0EBFF', '#E5DBFF', '#C3FAE8'][i]);
+          fillRR(sx + 44, cy - 8, 110 + ((i * 41) % 60), 6, 3, '#E9ECEF'); fillRR(sx + 44, cy + 3, 70 + ((i * 23) % 50), 6, 3, '#F1F3F5');
+        }
+        // 기운 오르는 반짝이
+        for (let i = 0; i < 3; i++) { const yy = sy + sh - ((this.t * 60 + i * 50) % 160); ctx.globalAlpha = 0.7; text('+', sx + sw - 24 - i * 14, yy, 16, '#40C057', 'center', 900); }
+        ctx.globalAlpha = 1;
+        ctx.restore();
+      }
+      ctx.restore();
+      // 쥔 손
+      if (k < 0.5) {
+        ellipse(px + 6, py + ph * 0.72, 26, 46, PEO.me.skin, 0.2);
+        ellipse(px + pw - 6, py + ph * 0.72, 26, 46, PEO.me.skin, -0.2);
+        ellipse(px + pw - 26, py + ph * 0.6, 10, 22, '#F0C8AC', -0.6);
+      }
+    },
+  };
+}
+function drawClip(i, x, y, w, h, t) {
+  const cx = x + w / 2, cy = y + h / 2;
+  if (i === 0) {
+    ctx.fillStyle = '#FFE8CC'; ctx.fillRect(x, y, w, h);
+    const by = cy + 20 - Math.abs(Math.sin(t * 5)) * 26;
+    ctx.beginPath(); ctx.moveTo(cx - 46, by - 20); ctx.lineTo(cx - 30, by - 62); ctx.lineTo(cx - 10, by - 34); ctx.closePath(); ctx.fillStyle = '#FF922B'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx + 46, by - 20); ctx.lineTo(cx + 30, by - 62); ctx.lineTo(cx + 10, by - 34); ctx.closePath(); ctx.fill();
+    circle(cx, by, 50, '#FF922B');
+    ctx.beginPath(); ctx.arc(cx - 18, by - 2, 7, Math.PI * 1.1, Math.PI * 1.9); ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx + 18, by - 2, 7, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+    circle(cx, by + 12, 5, '#E8590C');
+    const pw = Math.sin(t * 9) * 30;
+    circle(cx + 60 + pw, by + 34, 16, '#FFA94D');
+  } else if (i === 1) {
+    ctx.fillStyle = '#D0EBFF'; ctx.fillRect(x, y, w, h);
+    const by = cy + 10 + Math.sin(t * 4) * 6, tilt = Math.sin(t * 2) * 0.12;
+    ctx.save(); ctx.translate(cx, by); ctx.rotate(tilt);
+    ellipse(-46, -6, 18, 36, '#A9784F', 0.3); ellipse(46, -6, 18, 36, '#A9784F', -0.3);
+    circle(0, 0, 50, '#E8C9A0');
+    fillRR(-38, -16, 32, 20, 6, '#212529'); fillRR(6, -16, 32, 20, 6, '#212529'); line(-8, -8, 8, -8, '#212529', 4);
+    ellipse(0, 22, 12, 9, '#343A40');
+    ctx.beginPath(); ctx.arc(0, 30, 10, 0.1 * Math.PI, 0.9 * Math.PI); ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+  } else if (i === 2) {
+    ctx.fillStyle = '#E5DBFF'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#9775FA'; ctx.fillRect(x, y + h - 36, w, 36);
+    const off = (t * 120) % 140;
+    for (let k = 0; k < 3; k++) fillRR(x + w - off + k * 140 - 40, y + h - 66, 30, 30, 4, '#FF8787');
+    const jy = y + h - 36 - 34 - Math.abs(Math.sin(t * 4.5)) * 60;
+    fillRR(x + 70, jy, 34, 34, 8, '#FFD43B'); circle(x + 82, jy + 13, 4, INK); circle(x + 96, jy + 13, 4, INK);
+  } else {
+    ctx.fillStyle = '#FFF3BF'; ctx.fillRect(x, y, w, h);
+    circle(cx, cy + 6, 66, '#343A40'); circle(cx, cy + 6, 58, '#495057');
+    fillRR(cx + 60, cy, 70, 14, 7, '#212529');
+    ctx.beginPath();
+    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, rr2 = 34 + Math.sin(k * 3 + t * 3) * 4; ctx.lineTo(cx + Math.cos(a) * rr2, cy + 6 + Math.sin(a) * rr2); }
+    ctx.closePath(); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    circle(cx + 4, cy + 4, 15, '#FCC419');
+    for (let k = 0; k < 5; k++) { const pa = t * 6 + k * 1.3; circle(cx + Math.cos(pa) * 70, cy - 40 - ((t * 50 + k * 20) % 40), 2.5, '#FFFFFF'); }
+  }
+}
+
+// =====================================================================
+// 기운이 바닥나면 꾸벅
+// =====================================================================
+function startDoze() {
+  G.act = { kind: 'doze', t: 0, taps: 0,
+    update(dt) {
+      this.t += dt;
+      if (this.t >= 3.4) {
+        G.act = null; G.hp = 24; gain({ eye: -5 }); bad('꾸벅 졸다가 사장님한테 걸렸어요.'); SFX.bad();
+        PT('event', 'hit', { by: '졸음' });
+        startFlash('boss', 'laugh', '인턴? 자? ㅋㅋㅋ 일어나 일어나! 물 한 잔 마시고 와!', 2.6);
+      }
+    },
+    down() { this.taps++; SFX.tap(); if (this.taps >= 3) { G.act = null; G.hp = 22; toast('정신 차렸어요!'); } },
+    draw() {
+      drawDesk();
+      const c = 0.55 + 0.45 * Math.abs(Math.sin(this.t * 1.6));
+      ctx.fillStyle = 'rgba(10,12,20,0.9)';
+      ctx.fillRect(0, L.hud, W, (H - L.hud) * 0.5 * c); ctx.fillRect(0, H - (H - L.hud) * 0.5 * c, W, (H - L.hud) * 0.5 * c);
+      text('꾸벅...', W / 2, L.hud + (H - L.hud) / 2 - 10, 26, '#FFFFFF', 'center', 800);
+      text('톡톡 눌러 깨어나요 ' + this.taps + '/3', W / 2, L.hud + (H - L.hud) / 2 + 26, 15, '#ADB5BD', 'center', 700);
+    },
+  };
+}
+
+// =====================================================================
+// 점심시간 (시계가 빠르게 지나감)
+// =====================================================================
+function payerName(w) { return w === 'me' ? '내가 반 냈어요' : w === 'boss' ? '사장님이 쐈어요' : PEO[w].short + '가 쐈어요'; }
+function startLunchBreak() {
+  const lc = G.cards.find((c) => c.kind === 'lunch');
+  if (lc) G.cards.splice(G.cards.indexOf(lc), 1);
+  if (!G.lunchMenu) {
+    G.lunchMenu = 'jjajang';
+    G.lunchReact = { boss: 'happy', sj: 'meh', mh: 'idle', dm: 'meh' };
+    G.lunchBonus = 0;
+    gain({ like: -3 }); bad('점심 메뉴를 못 정해서 사장님이 짜장면으로 정했어요.');
+  }
+  G.lunchDone = true;
+  G.act = { kind: 'lunchBreak', t: 0, holdClock: true, c0: G.clock,
+    update(dt) {
+      this.t += dt;
+      G.clock = this.c0 + 60 * clamp(this.t / 3.4, 0, 1);
+      if (this.t >= 3.6) { G.act = null; gain({ hp: 14 + (G.lunchBonus || 0) }); toast('오후 1시, 다시 일할 시간이에요'); }
+    },
+    down() { if (this.t > 0.6 && this.t < 3.3) this.t = 3.3; },
+    draw() {
+      const g = ctx.createLinearGradient(0, L.hud, 0, H); g.addColorStop(0, '#FFF4E6'); g.addColorStop(1, '#FFE3C2');
+      ctx.fillStyle = g; ctx.fillRect(0, L.hud, W, H - L.hud);
+      text('점심시간', W / 2, L.hud + 46, 26, INK, 'center', 800);
+      text(MENUS[G.lunchMenu].name + (G.lunchPayer ? ', ' + payerName(G.lunchPayer) : ''), W / 2, L.hud + 80, 16, '#E8590C', 'center', 700);
+      const cy = L.hud + (H - L.hud) * 0.52;
+      ellipse(W / 2, cy, 170, 92, '#C08552'); ellipse(W / 2, cy - 6, 164, 86, '#D9A066');
+      const seats = [['boss', W / 2, cy - 140], ['sj', W / 2 - 160, cy - 40], ['mh', W / 2 + 160, cy - 40], ['dm', W / 2 - 110, cy + 120], ['me', W / 2 + 110, cy + 120]];
+      seats.forEach((s) => {
+        const m = s[0] === 'me' ? 'happy' : ((G.lunchReact && G.lunchReact[s[0]]) || 'idle');
+        const eat = Math.sin(this.t * 8 + s[1]) > 0.6 ? 'talk' : m;
+        drawPerson(s[0], s[1], s[2], 30, eat, { body: true });
+        drawMenu(G.lunchMenu, lerp(s[1], W / 2, 0.42), lerp(s[2], cy, 0.55) + 10, 44);
+      });
+    },
+  };
+}
+
+// =====================================================================
+// 손놀이 공통 틀
+// =====================================================================
+function miniBg(c1, c2) {
+  const g = ctx.createLinearGradient(0, L.hud, 0, H); g.addColorStop(0, c1); g.addColorStop(1, c2);
+  ctx.fillStyle = g; ctx.fillRect(0, L.hud, W, H - L.hud);
+}
+function miniHead(title, who, mood, say, frac) {
+  const y = L.hud + 8;
+  shadow(10, 3, 'rgba(30,40,70,0.12)'); fillRR(12, y, W - 24, 80, 18, '#FFFFFF'); noShadow();
+  ctx.save(); ctx.beginPath(); ctx.arc(46, y + 40, 25, 0, Math.PI * 2); ctx.clip();
+  circle(46, y + 40, 25, '#F1F3F5'); drawPerson(who, 46, y + 44, 18, mood); ctx.restore();
+  text(title, 82, y + 20, 17, INK, 'left', 800);
+  textBox(say, 82, y + 32, W - 24 - 82, 13, '#495057', 17, 'left', 600, 2);
+  if (frac != null) {
+    fillRR(82, y + 70, W - 24 - 82 - 14, 6, 3, '#EDF0F5');
+    fillRR(82, y + 70, Math.max(6, (W - 24 - 82 - 14) * clamp(frac, 0, 1)), 6, 3, frac > 0.3 ? '#FF7A3D' : '#FA5252');
+  }
+  return y + 88;
+}
+function finishMini(a, o) {
+  if (a.end) return;
+  a.end = Object.assign({ t: 0 }, o);
+  gain(o.fx);
+  tapeOff();
+  if (o.ok) SFX.ok(); else SFX.bad();
+  if (o.who) setMood(o.who, o.mood || 'idle', 3);
+}
+function updEnd(a, dt) {
+  if (!a.end) return false;
+  a.end.t += dt;
+  if (a.end.t >= 2.6) closeAct();
+  return true;
+}
+function endDown(a) { if (a.end) { if (a.end.t > 0.6) closeAct(); return true; } return false; }
+function drawEnd(a) {
+  const e = a.end; if (!e) return;
+  const k = easeOut(e.t / 0.3);
+  ctx.fillStyle = 'rgba(20,25,45,' + (0.35 * k) + ')'; ctx.fillRect(0, L.hud, W, H - L.hud);
+  const cy = H * 0.5 + (1 - k) * 40;
+  ctx.globalAlpha = k;
+  shadow(24, 8); fillRR(28, cy - 120, W - 56, 230, 26, '#FFFFFF'); noShadow();
+  const ttl = e.title || (e.ok ? '끝!' : '아쉬워요'), tww = Math.max(112, tw(ttl, 17, 800) + 40);
+  fillRR(W / 2 - tww / 2, cy - 136, tww, 34, 17, e.ok ? '#40C057' : '#FA5252');
+  text(ttl, W / 2, cy - 118, 17, '#FFFFFF', 'center', 800);
+  if (e.who) drawPerson(e.who, 82, cy - 46, 30, e.mood || 'idle', { t: G.t });
+  textBox(e.line || '', 128, cy - 84, W - 56 - 116, 16, INK, 22, 'left', 700, 4);
+  const chips = [];
+  GAUGE.forEach((g2) => { const v = e.fx && e.fx[g2.k]; if (v) chips.push([g2.name + ' ' + (v > 0 ? '+' : '') + Math.round(v), v > 0 ? g2.col : '#868E96']); });
+  let cx = 48;
+  chips.forEach((c) => { const w = tw(c[0], 14, 800) + 24; fillRR(cx, cy + 50, w, 30, 15, c[1]); text(c[0], cx + w / 2, cy + 65.5, 14, '#FFFFFF', 'center', 800); cx += w + 8; });
+  ctx.globalAlpha = 1;
+}
+
+// =====================================================================
+// 엑셀 정리: 뒤섞인 줄을 끌어서 날짜순으로
+// =====================================================================
+const EX_ITEMS = ['말랑 키링', '아크릴 스탠드', '포토카드 세트', '스티커 묶음', '머그컵', '티셔츠', '엽서 세트', '키링 묶음'];
+function exSorted(rows) {
+  const nz = rows.filter((r) => r.qty > 0);
+  for (let i = 1; i < nz.length; i++) if (nz[i].key < nz[i - 1].key) return false;
+  return true;
+}
+function startExcel() {
+  const d = G.d, n = [5, 6, 6, 7, 7][d], zeros = d >= 1 ? 1 : 0;
+  const days = shuffle(Array.from({ length: 28 }, (_, i) => i + 1)).slice(0, n + zeros);
+  const rows = days.map((dd, i) => ({ key: dd, label: '12월 ' + dd + '일', item: pick(EX_ITEMS), qty: i < n ? ri(1, 30) * 10 : 0, y: 0 }));
+  let tries = 0;
+  do { shuffle(rows); tries++; } while (tries < 30 && exSorted(rows));
+  rows.forEach((r, i) => { r.y = i; });
+  const say = zeros ? '날짜 순서대로 맞춰 주세요. 수량 0인 줄은 휴지통에 버려 주시고요.' : '인턴님, 날짜 순서대로 맞춰 주세요. 줄 밀리면 안 돼요.';
+  G.act = { kind: 'excel', mini: true, t: 0, rows, drag: null, max: [25, 25, 24, 24, 23][d] + zeros * 3, shake: 0, msg: null, msgT: 0, say, zeros, tickT: 0,
+    lay() {
+      const sy = L.hud + 104, ry0 = sy + 62;
+      const rowH = Math.min(48, Math.floor((H - ry0 - (this.zeros ? 104 : 30)) / this.rows.length));
+      return { sy, ry0, rowH, trash: { x: W - 156, y: H - 92, w: 140, h: 72 } };
+    },
+    update(dt) {
+      if (updEnd(this, dt)) return;
+      this.t += dt; this.shake = Math.max(0, this.shake - dt); this.msgT -= dt;
+      this.rows.forEach((r, i) => { if (!this.drag || this.drag.row !== r) r.y += (i - r.y) * Math.min(1, dt * 16); });
+      const left = this.max - this.t;
+      if (left < 4) { this.tickT -= dt; if (this.tickT <= 0) { SFX.tick(); this.tickT = 0.5; } }
+      if (left <= 0) this.finish(false);
+    },
+    finish(ok) {
+      this.drag = null;
+      const frac = 1 - this.t / this.max;
+      if (ok) {
+        G.done.excel++; G.tasksDone++;
+        const fast = frac > 0.45;
+        if (fast) good('엑셀 정리를 ' + Math.round(this.t) + '초 만에 끝냈어요.');
+        finishMini(this, { ok: true, title: '저장 완료', who: 'sj', mood: fast ? 'happy' : 'idle', line: fast ? '...네. 좋아요. 빠르네요.' : '확인했어요. 수고했어요.', fx: { like: fast ? 8 : 5, hp: -3 } });
+        PT('event', 'task', { kind: '엑셀', ok: 1 });
+      } else {
+        bad('엑셀 정리를 시간 안에 못 끝냈어요.');
+        finishMini(this, { ok: false, who: 'sj', mood: 'meh', line: '음... 나머진 제가 할게요.', fx: { like: -4, hp: -4 } });
+        PT('event', 'task', { kind: '엑셀', ok: 0 });
+      }
+    },
+    down(x, y) {
+      if (endDown(this)) return;
+      const ly = this.lay();
+      for (let i = 0; i < this.rows.length; i++) {
+        const top = ly.ry0 + i * ly.rowH;
+        if (y >= top && y < top + ly.rowH && x > 8 && x < W - 8) {
+          this.drag = { row: this.rows[i], off: y - top, y: top, px: x, py: y };
+          SFX.tap(); return;
+        }
+      }
+    },
+    move(x, y) {
+      if (!this.drag || this.end) return;
+      const ly = this.lay(), d2 = this.drag;
+      d2.y = y - d2.off; d2.px = x; d2.py = y;
+      const idx = clamp(Math.round((d2.y - ly.ry0) / ly.rowH), 0, this.rows.length - 1);
+      const cur = this.rows.indexOf(d2.row);
+      if (idx !== cur) { this.rows.splice(cur, 1); this.rows.splice(idx, 0, d2.row); SFX.key(); }
+      d2.row.y = (d2.y - ly.ry0) / ly.rowH;
+    },
+    up(x, y) {
+      if (!this.drag || this.end) return;
+      const ly = this.lay(), r = this.drag.row;
+      this.drag = null;
+      if (this.zeros && inR(x, y, ly.trash, 16)) {
+        if (r.qty === 0) { this.rows.splice(this.rows.indexOf(r), 1); SFX.fold(); this.msg = '네, 그거요.'; this.msgT = 1.4; }
+        else { SFX.bad(); this.shake = 0.4; this.msg = '그건 지우면 안 돼요!'; this.msgT = 1.6; setMood('sj', 'frown', 1.5); }
+      }
+      if (!this.rows.some((q) => q.qty === 0) && exSorted(this.rows)) this.finish(true);
+    },
+    draw() {
+      miniBg('#EEF3EC', '#E3EBE0');
+      const frac = 1 - this.t / this.max;
+      const say = this.msgT > 0 ? this.msg : this.say;
+      miniHead('엑셀 정리', 'sj', this.msgT > 0 && this.shake > 0 ? 'frown' : 'talk', say, frac);
+      const ly = this.lay(), sx = 12, sw = W - 24;
+      const ox = this.shake > 0 ? Math.sin(this.t * 60) * 5 : 0;
+      ctx.save(); ctx.translate(ox, 0);
+      shadow(10, 3); fillRR(sx, ly.sy, sw, ly.ry0 - ly.sy + this.rows.length * ly.rowH + 8, 12, '#FFFFFF'); noShadow();
+      ctx.save(); rr(sx, ly.sy, sw, 30, 12); ctx.clip(); ctx.fillStyle = '#2F9E44'; ctx.fillRect(sx, ly.sy, sw, 30); ctx.restore();
+      ctx.fillStyle = '#2F9E44'; ctx.fillRect(sx, ly.sy + 18, sw, 12);
+      text('주문 정리 표', sx + 16, ly.sy + 16, 14, '#FFFFFF', 'left', 800);
+      const cols = [[16, 52, ''], [52, 160, '날짜'], [160, 350, '품목'], [350, 436, '수량']];
+      ctx.fillStyle = '#F1F3F5'; ctx.fillRect(sx, ly.sy + 30, sw, 32);
+      cols.forEach((c) => text(c[2], (c[0] + c[1]) / 2, ly.sy + 46, 13, '#495057', 'center', 800));
+      const sk = this.rows.filter((r) => r.qty > 0).map((r) => r.key).sort((a, b) => a - b);
+      let j = 0;
+      const okMap = new Map();
+      this.rows.forEach((r) => { if (r.qty > 0) { okMap.set(r, r.key === sk[j]); j++; } else okMap.set(r, false); });
+      const drawRow = (r, y, lifted, i) => {
+        const h = ly.rowH;
+        if (lifted) { shadow(16, 6, 'rgba(30,60,40,0.25)'); fillRR(sx + 4, y + 2, sw - 8, h - 4, 10, '#FFFFFF'); noShadow(); strokeRR(sx + 4, y + 2, sw - 8, h - 4, 10, '#2F9E44', 2.5); }
+        else {
+          ctx.fillStyle = okMap.get(r) ? '#EBFBEE' : '#FFFFFF'; ctx.fillRect(sx + 1, y, sw - 2, h);
+          ctx.fillStyle = '#E9ECEF'; ctx.fillRect(sx + 1, y + h - 1, sw - 2, 1);
+        }
+        text(String(i + 1), 34, y + h / 2, 13, '#ADB5BD', 'center', 700);
+        text(r.label, 106, y + h / 2, 16, INK, 'center', 700);
+        text(r.item, 255, y + h / 2, 15, '#495057', 'center', 600);
+        text(String(r.qty), 393, y + h / 2, 16, r.qty === 0 ? '#ADB5BD' : INK, 'center', 800);
+        if (okMap.get(r) && !lifted) { line(sx + 4, y + 6, sx + 4, y + h - 6, '#40C057', 4); }
+        // 잡는 손잡이
+        for (let k = 0; k < 3; k++) fillRR(W - 30, y + h / 2 - 8 + k * 6, 12, 2.5, 1, '#CED4DA');
+      };
+      ctx.save(); ctx.beginPath(); ctx.rect(sx, ly.ry0, sw, this.rows.length * ly.rowH + 4); ctx.clip();
+      this.rows.forEach((r, i) => { if (!this.drag || this.drag.row !== r) drawRow(r, ly.ry0 + r.y * ly.rowH, false, i); });
+      ctx.restore();
+      if (this.drag) drawRow(this.drag.row, this.drag.y, true, this.rows.indexOf(this.drag.row));
+      ctx.restore();
+      if (this.zeros) {
+        const t2 = ly.trash, hot = this.drag && inR(this.drag.px, this.drag.py, t2, 16);
+        fillRR(t2.x, t2.y, t2.w, t2.h, 16, hot ? '#FFE3E3' : '#FFFFFF');
+        strokeRR(t2.x, t2.y, t2.w, t2.h, 16, hot ? '#FA5252' : '#DEE2E6', 2);
+        const cx = t2.x + 38, cy = t2.y + t2.h / 2;
+        fillRR(cx - 14, cy - 10, 28, 26, 4, hot ? '#FA5252' : '#868E96'); fillRR(cx - 18, cy - 16, 36, 5, 2, hot ? '#FA5252' : '#868E96'); fillRR(cx - 5, cy - 20, 10, 4, 2, hot ? '#FA5252' : '#868E96');
+        text('휴지통', t2.x + 92, cy, 15, hot ? '#FA5252' : '#495057', 'center', 800);
+      }
+      drawEnd(this);
+    },
+  };
+}
+
+// =====================================================================
+// 회의록: 흘러가는 사장님 말에서 중요한 말만 톡톡
+// =====================================================================
+const MEETS = [
+  { title: '연말 굿즈 회의', key: ['키링 300개 주문', '샘플은 금요일까지', '포장은 파란 상자로', '썸네일 글씨 크게', '예산은 50만 원 안쪽', '목요일 2시 촬영'], q: { text: '키링 몇 개 주문한다고 했지?', a: '300개', w: ['30개', '3,000개'] } },
+  { title: '새 영상 기획 회의', key: ['촬영은 수요일 오전', '게스트는 2명', '제목 후보 3개씩', '편집은 소정 씨', '영상 길이 10분 안쪽', '썸네일은 노란색'], q: { text: '게스트 몇 명이라고 했지?', a: '2명', w: ['3명', '1명'] } },
+  { title: '행사 부스 회의', key: ['부스는 3번 구역', '토요일 아침 7시 집합', '명함 200장 뽑기', '현수막 크기 다시 재기', '선착순 50명 선물', '카드 단말기 챙기기'], q: { text: '토요일 몇 시 집합이라고 했지?', a: '7시', w: ['9시', '6시'] } },
+  { title: '협업 굿즈 회의', key: ['협업 굿즈는 머그컵', '시안은 월요일까지', '색은 세 가지', '단가 1만 2천 원', '수량 500개', '계약서는 다음 주'], q: { text: '머그컵 수량 몇 개라고 했지?', a: '500개', w: ['50개', '1,500개'] } },
+  { title: '다음 주 계획 회의', key: ['월요일 회의 9시 반', '재고 세기는 화요일', '택배 마감 4시로 당김', '채널 공지 금요일 저녁', '신상 키링 두 종', '회식은 다음 주 목요일'], q: { text: '택배 마감 몇 시로 당긴다고 했지?', a: '4시', w: ['5시', '3시'] } },
+];
+const FILLERS = ['아 그니까', '음 뭐더라', '내가 방송할 때는 말이야', '이거 완전 대박인데', 'ㅋㅋㅋㅋ', '아 잠깐 딴 얘긴데', '점심 뭐 먹지', '다들 듣고 있지?', '어 그거 그거', '느낌 알지?', '아 커피 마시고 싶다', '이건 적지 마', '어제 꿈에서 말이야', '구독 좋아요 알림 설정', '아 목 아파'];
+function startMeet() {
+  const d = G.d, topic = MEETS[d % MEETS.length];
+  const fill = shuffle(FILLERS.slice()).slice(0, 9 + (d >= 3 ? 1 : 0));
+  let seq = topic.key.map((s) => ({ s, key: true })).concat(fill.map((s) => ({ s, key: false })));
+  shuffle(seq);
+  if (seq[0].key) seq.push(seq.shift());
+  G.act = { kind: 'meet', mini: true, t: 0, seq, si: 0, spawnT: 0.8, gap: [1.15, 1.1, 1.05, 1.0, 0.95][d], chips: [], notes: [], lane: 0, topic, review: -1,
+    lanes() { const y0 = L.hud + 128; return [0, 1, 2, 3].map((i) => y0 + i * 58); },
+    nb() { const top = Math.max(L.hud + 128 + 4 * 58 + 6, H - 262); return { x: 14, y: top, w: W - 28, h: H - 14 - top }; },
+    slot(i) { const b = this.nb(); const col = Math.floor(i / 7), row = i % 7; return { x: b.x + 22 + col * 206, y: b.y + 50 + row * Math.min(28, (b.h - 60) / 7) }; },
+    update(dt) {
+      if (updEnd(this, dt)) return;
+      this.t += dt;
+      if (this.review >= 0) { this.review += dt; if (this.review >= 1.8) this.finish(); return; }
+      this.spawnT -= dt;
+      if (this.spawnT <= 0 && this.si < this.seq.length) {
+        const it = this.seq[this.si++];
+        this.lane = (this.lane + ri(1, 3)) % 4;
+        const w = tw(it.s, 16, 700) + 30;
+        this.chips.push({ s: it.s, key: it.key, x: W + 6, y: this.lanes()[this.lane], w, h: 44, v: rnd(118, 140) + G.d * 8, taken: false, fly: 0 });
+        this.spawnT = this.gap * rnd(0.85, 1.15);
+        SFX.blip();
+      }
+      this.chips.forEach((c) => { if (c.taken) c.fly += dt; else c.x -= c.v * dt; });
+      this.chips = this.chips.filter((c) => (c.taken ? c.fly < 0.35 : c.x + c.w > -10));
+      if (this.si >= this.seq.length && !this.chips.length) { this.review = 0; SFX.pen(); }
+    },
+    finish() {
+      const k = this.notes.filter((n) => n.key).length, wr = this.notes.filter((n) => !n.key);
+      const w = wr.length;
+      G.meeting = { q: this.topic.q }; G.done.meet++; G.tasksDone++;
+      if (k === 6 && w === 0) good('회의록에 중요한 말을 하나도 안 빼고 적었어요.');
+      if (w > 0) bad("회의록에 '" + wr[0].s + "'까지 적어 버렸어요.");
+      if (k <= 2) bad('회의록이 거의 비어 있었어요.');
+      let line2 = k >= 5 ? '오 완벽! 이거 그대로 단톡방에 올려!' : k >= 3 ? '오케이 오케이, 빠진 건 내가 다시 말해 줄게.' : '인턴... 내 말이 그렇게 빨라? ㅋㅋ';
+      const joke = wr.find((n) => n.s === '이건 적지 마');
+      if (joke) line2 = "'이건 적지 마'를 적었어? ㅋㅋㅋㅋ 아 이건 진짜 웃기다.";
+      else if (w > 0) line2 += " 근데 '" + wr[0].s + "'는 왜 적었어 ㅋㅋㅋ";
+      finishMini(this, { ok: k >= 4 && w <= 1, title: '중요한 말 ' + k + '/6', who: 'boss', mood: k >= 3 || joke ? 'laugh' : 'meh', line: line2, fx: { eye: k * 2 - 4 - w * 2, like: k >= 5 ? 2 : 0, hp: -3 } });
+      PT('event', 'task', { kind: '회의록', n: k, wrong: w });
+    },
+    down(x, y) {
+      if (endDown(this)) return;
+      if (this.review >= 0) return;
+      for (let i = this.chips.length - 1; i >= 0; i--) {
+        const c = this.chips[i];
+        if (!c.taken && x >= c.x - 8 && x <= c.x + c.w + 8 && y >= c.y - c.h / 2 - 8 && y <= c.y + c.h / 2 + 8) {
+          c.taken = true; c.fly = 0; c.sx = c.x; c.sy = c.y;
+          c.slot = this.slot(this.notes.length);
+          this.notes.push({ s: c.s, key: c.key, at: this.t });
+          SFX.pen(); return;
+        }
+      }
+    },
+    draw() {
+      miniBg('#F3F0FF', '#E9E4FA');
+      const total = this.seq.length * this.gap + 3;
+      miniHead(this.topic.title, 'boss', this.review >= 0 ? 'idle' : 'talk', '중요한 말만 톡톡 눌러 받아 적어요.', 1 - clamp(this.t / total, 0, 1));
+      // 화이트보드
+      fillRR(14, L.hud + 100, W - 28, 4 * 58 + 10, 14, 'rgba(255,255,255,0.65)');
+      this.lanes().forEach((ly) => { ctx.fillStyle = 'rgba(151,117,250,0.08)'; ctx.fillRect(14, ly - 24, W - 28, 48); });
+      this.chips.forEach((c) => {
+        let x = c.x, y = c.y, a = 1, s = 1;
+        if (c.taken) { const f = easeOut(c.fly / 0.35); x = lerp(c.sx, c.slot.x, f); y = lerp(c.sy, c.slot.y, f); s = lerp(1, 0.7, f); a = 1 - f * 0.6; }
+        ctx.globalAlpha = a;
+        ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+        shadow(8, 3, 'rgba(60,40,120,0.18)'); fillRR(0, -c.h / 2, c.w, c.h, 22, '#FFFFFF'); noShadow();
+        strokeRR(0, -c.h / 2, c.w, c.h, 22, '#D0BFFF', 1.5);
+        text(c.s, c.w / 2, 1, 16, INK, 'center', 700);
+        ctx.restore(); ctx.globalAlpha = 1;
+      });
+      // 노트
+      const b = this.nb();
+      shadow(12, 4); fillRR(b.x, b.y, b.w, b.h, 14, '#FFFDF5'); noShadow();
+      ctx.fillStyle = '#FFC9C9'; ctx.fillRect(b.x + 14, b.y, 2, b.h);
+      text('회의록', b.x + 26, b.y + 22, 16, '#E8590C', 'left', 800);
+      text(MEETS.indexOf(this.topic) >= 0 ? this.topic.title : '', b.x + b.w - 14, b.y + 22, 12, '#ADB5BD', 'right', 600);
+      for (let i = 0; i < 7; i++) { const sl = this.slot(i); ctx.fillStyle = '#E7F5FF'; ctx.fillRect(b.x + 18, sl.y + 12, b.w - 30, 1); }
+      this.notes.forEach((n, i) => {
+        if (this.t - n.at < 0.3 || i >= 14) return;
+        const sl = this.slot(i);
+        let s = n.s; font(14, 600); while (ctx.measureText(s).width > 172 && s.length > 2) s = s.slice(0, -1);
+        if (s !== n.s) s += '…';
+        text(s, sl.x, sl.y, 14, '#343A40', 'left', 600);
+        if (this.review >= 0) {
+          if (n.key) text('✓', sl.x + 182, sl.y, 16, '#2F9E44', 'center', 900);
+          else { line(sl.x - 2, sl.y, sl.x + tw(s, 14, 600) + 2, sl.y, '#FA5252', 2); }
+        }
+      });
+      drawEnd(this);
+    },
+  };
+}
+
+// =====================================================================
+// 택배 포장: 물건 담고 테이프 쭉
+// =====================================================================
+function objP(s) { const c = s.charCodeAt(s.length - 1) - 0xac00; return s + (c >= 0 && c < 11172 && c % 28 ? '을' : '를'); }
+function packKinds() { return G.d === 0 ? ['key', 'stk', 'card', 'acr'] : ['keyB', 'keyP', 'stk', 'card', 'mug', 'tee']; }
+function genOrder() {
+  const ks = shuffle(packKinds().slice());
+  const n = ri(1, 2), o = [];
+  let total = 0;
+  for (let i = 0; i < n; i++) { const q = ri(1, 2); o.push({ k: ks[i], q }); total += q; }
+  if (total < 2) o[0].q = 2;
+  return o;
+}
+function startPack() {
+  const n = Math.min(3, G.boxes);
+  if (n <= 0) return;
+  const orders = [];
+  for (let i = 0; i < n; i++) orders.push(genOrder());
+  G.act = { kind: 'pack', mini: true, t: 0, orders, oi: 0, inBox: [], drag: null, ph: 'fill', pt: 0, tape: 0, taping: false, max: Math.min(30, 10 + 7 * n), sent: 0, wrong: 0, firstWrong: null, mark: null, lastX: 0, tickT: 0,
+    kinds: packKinds(),
+    lay() {
+      const sTop = L.hud + 100, k = this.kinds.length, bw = (W - 32 - (k - 1) * 8) / k;
+      const box = { x: 176, y: sTop + 124, w: 252, h: 200 };
+      return { sTop, bw, bins: this.kinds.map((kk, i) => ({ k: kk, x: 16 + i * (bw + 8), y: sTop, w: bw, h: 92 })), slip: { x: 14, y: sTop + 108, w: 146, h: 216 }, box };
+    },
+    total() { return this.orders[this.oi].reduce((s, o) => s + o.q, 0); },
+    itemPos(i) { const b = this.lay().box; return { x: b.x + 46 + (i % 3) * 80, y: b.y + 56 + Math.floor(i / 3) * 88 }; },
+    update(dt) {
+      if (updEnd(this, dt)) return;
+      this.t += dt; this.pt += dt;
+      if (this.ph === 'close' && this.pt >= 0.3) { this.ph = 'tape'; this.pt = 0; }
+      if (this.ph === 'tape' && !this.taping && this.tape > 0 && this.tape < 1) this.tape = Math.max(0, this.tape - dt * 3);
+      if (this.ph === 'sent' && this.pt >= 0.7) {
+        this.oi++; this.sent++; G.boxes = Math.max(0, G.boxes - 1); G.done.pack++; G.tasksDone++;
+        if (this.oi >= this.orders.length) { this.finish(); return; }
+        this.inBox = []; this.ph = 'fill'; this.pt = 0; this.tape = 0; this.mark = null;
+      }
+      const left = this.max - this.t;
+      if (left < 4) { this.tickT -= dt; if (this.tickT <= 0) { SFX.tick(); this.tickT = 0.5; } }
+      if (left <= 0 && this.ph !== 'sent') this.finish();
+    },
+    finish() {
+      this.drag = null; this.taping = false; tapeOff();
+      const good2 = this.sent - this.wrong;
+      if (this.wrong > 0) { bad(this.firstWrong); }
+      else if (this.sent >= 3) good('택배 ' + this.sent + '개를 한 번에 깔끔하게 포장했어요.');
+      const all = this.sent >= this.orders.length;
+      const line2 = this.wrong > 0 ? '인턴님... 주문서랑 다른 게 들어갔어요. 다시 보내야 돼요.' : all ? '포장 깔끔하네요. 테이프도 반듯하고.' : '나머지는 이따 마저 해 주세요.';
+      finishMini(this, { ok: this.wrong === 0 && this.sent > 0, title: '보낸 상자 ' + this.sent + '개', who: 'sj', mood: this.wrong > 0 ? 'frown' : all ? 'happy' : 'meh', line: line2, fx: { like: good2 * 2 - this.wrong * 3, eye: good2, hp: -3 } });
+      PT('event', 'task', { kind: '포장', n: this.sent, wrong: this.wrong });
+    },
+    seal() {
+      const want = {}, got = {};
+      this.orders[this.oi].forEach((o) => { want[o.k] = (want[o.k] || 0) + o.q; });
+      this.inBox.forEach((k) => { got[k] = (got[k] || 0) + 1; });
+      let missing = null, extra = null;
+      Object.keys(want).forEach((k) => { if ((got[k] || 0) < want[k] && !missing) missing = k; });
+      Object.keys(got).forEach((k) => { if ((want[k] || 0) < got[k] && !extra) extra = k; });
+      const ok = !missing && !extra;
+      this.mark = ok ? 'ok' : 'bad';
+      if (!ok) {
+        this.wrong++; G.done.packBad++;
+        if (!this.firstWrong) this.firstWrong = missing && extra ? '택배에 ' + GOODS[missing].name + ' 대신 ' + objP(GOODS[extra].name) + ' 넣었어요.' : '택배 수량을 주문서와 다르게 넣었어요.';
+        SFX.bad(); setMood('sj', 'frown', 2);
+      } else SFX.stamp();
+      this.ph = 'sent'; this.pt = 0;
+    },
+    down(x, y) {
+      if (endDown(this)) return;
+      const ly = this.lay();
+      if (this.ph === 'fill') {
+        for (let i = this.inBox.length - 1; i >= 0; i--) { const p = this.itemPos(i); if (Math.abs(x - p.x) < 34 && Math.abs(y - p.y) < 38) { this.inBox.splice(i, 1); SFX.tap(); return; } }
+        for (const b of ly.bins) if (inR(x, y, b, 4)) { this.drag = { k: b.k, x, y }; SFX.tap(); return; }
+      } else if (this.ph === 'tape') {
+        const sy = ly.box.y + ly.box.h / 2;
+        if (Math.abs(y - sy) < 60 && x < ly.box.x + 90) { this.taping = true; this.lastX = x; tapeOn(); }
+      }
+    },
+    move(x, y) {
+      if (this.end) return;
+      if (this.drag) { this.drag.x = x; this.drag.y = y; return; }
+      if (this.taping) {
+        const b = this.lay().box, sy = b.y + b.h / 2, x0 = b.x - 14, x1 = b.x + b.w + 14;
+        if (Math.abs(y - sy) < 70) { this.tape = Math.max(this.tape, clamp((x - x0) / (x1 - x0), 0, 1)); }
+        tapeLevel(Math.abs(x - this.lastX) / 12); this.lastX = x;
+      }
+    },
+    up(x, y) {
+      if (this.end) return;
+      const ly = this.lay();
+      if (this.drag) {
+        const k = this.drag.k; this.drag = null;
+        if (this.ph === 'fill' && inR(x, y, ly.box, 20)) {
+          this.inBox.push(k); tone(300, 0.08, 'sine', 0.2, 0, 160);
+          if (this.inBox.length >= this.total()) { this.ph = 'close'; this.pt = 0; SFX.fold(); }
+        }
+        return;
+      }
+      if (this.taping) {
+        this.taping = false; tapeOff();
+        if (this.tape >= 0.85) { this.tape = 1; this.seal(); } else SFX.tap();
+      }
+    },
+    draw() {
+      miniBg('#FFF4E6', '#F3E3CF');
+      const frac = 1 - this.t / this.max;
+      const say = this.ph === 'tape' ? '테이프 끝을 잡고 오른쪽으로 쭉 그어요.' : '주문서대로 담아 주세요. 상자 ' + Math.min(this.oi + 1, this.orders.length) + '/' + this.orders.length;
+      miniHead('택배 포장', 'sj', 'talk', say, frac);
+      const ly = this.lay();
+      ly.bins.forEach((b) => {
+        shadow(6, 2); fillRR(b.x, b.y, b.w, b.h, 14, '#FFFFFF'); noShadow();
+        drawGood(b.k, b.x + b.w / 2, b.y + 36, Math.min(48, b.w * 0.72));
+        const nm = GOODS[b.k].name;
+        text(nm.length > 5 ? nm.replace(' 스탠드', '') : nm, b.x + b.w / 2, b.y + b.h - 13, 13, '#495057', 'center', 700);
+      });
+      // 주문서
+      const s = ly.slip, ord = this.orders[Math.min(this.oi, this.orders.length - 1)];
+      ctx.save(); ctx.translate(s.x + s.w / 2, s.y + s.h / 2); ctx.rotate(-0.025); ctx.translate(-(s.x + s.w / 2), -(s.y + s.h / 2));
+      shadow(8, 3); fillRR(s.x, s.y, s.w, s.h, 6, '#FFFFFF'); noShadow();
+      fillRR(s.x, s.y, s.w, 34, 6, '#FFE066');
+      text('주문서', s.x + s.w / 2, s.y + 18, 15, INK, 'center', 800);
+      ord.forEach((o, i) => {
+        const yy = s.y + 66 + i * 70;
+        drawGood(o.k, s.x + 30, yy, 40);
+        text('×' + o.q, s.x + s.w - 18, yy, 20, '#E8590C', 'right', 900);
+        text(GOODS[o.k].name, s.x + 56, yy + 28, 12, '#495057', 'left', 700);
+      });
+      if (this.mark) {
+        ctx.save(); ctx.translate(s.x + s.w / 2, s.y + s.h - 34); ctx.rotate(-0.2);
+        strokeRR(-46, -18, 92, 36, 8, this.mark === 'ok' ? '#2F9E44' : '#E03131', 3);
+        text(this.mark === 'ok' ? '발송' : '앗', 0, 1, 18, this.mark === 'ok' ? '#2F9E44' : '#E03131', 'center', 900);
+        ctx.restore();
+      }
+      ctx.restore();
+      // 상자
+      const b = ly.box;
+      const slideX = this.ph === 'sent' ? easeOut(this.pt / 0.7) * 320 : 0;
+      ctx.save(); ctx.translate(slideX, 0);
+      const closed = this.ph === 'tape' || this.ph === 'sent' ? 1 : this.ph === 'close' ? easeOut(this.pt / 0.3) : 0;
+      shadow(12, 6, 'rgba(90,50,10,0.25)'); fillRR(b.x, b.y, b.w, b.h, 6, '#C98B4E'); noShadow();
+      fillRR(b.x + 8, b.y + 8, b.w - 16, b.h - 16, 4, '#A9703A');
+      this.inBox.forEach((k, i) => { const p = this.itemPos(i); drawGood(k, p.x, p.y, 54); });
+      if (closed < 1) {
+        // 열린 날개
+        ctx.globalAlpha = 1 - closed;
+        ctx.fillStyle = '#DDA15E';
+        ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + b.w, b.y); ctx.lineTo(b.x + b.w - 16, b.y - 22); ctx.lineTo(b.x + 16, b.y - 22); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(b.x, b.y + b.h); ctx.lineTo(b.x + b.w, b.y + b.h); ctx.lineTo(b.x + b.w - 16, b.y + b.h + 22); ctx.lineTo(b.x + 16, b.y + b.h + 22); ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      if (closed > 0) {
+        const hh = b.h / 2 * closed;
+        fillRR(b.x, b.y, b.w, hh, 4, '#D99A5B'); fillRR(b.x, b.y + b.h - hh, b.w, hh, 4, '#D3924F');
+        if (closed >= 1) line(b.x + 6, b.y + b.h / 2, b.x + b.w - 6, b.y + b.h / 2, '#A9703A', 2);
+      }
+      if (this.ph === 'tape' || this.ph === 'sent') {
+        const sy = b.y + b.h / 2, x0 = b.x - 14, x1 = b.x + b.w + 14, tx = lerp(x0, x1, this.tape);
+        ctx.globalAlpha = 0.8; fillRR(x0, sy - 13, Math.max(0, tx - x0), 26, 3, '#E9D8A6'); ctx.globalAlpha = 1;
+        if (this.tape < 1) {
+          ctx.setLineDash([8, 8]); line(tx, sy, x1, sy, 'rgba(255,255,255,0.8)', 3); ctx.setLineDash([]);
+          const pulse = 1 + 0.12 * Math.sin(this.t * 8);
+          circle(tx, sy, 22 * pulse, 'rgba(255,122,61,0.25)'); circle(tx, sy, 14, '#FF7A3D');
+          text('›', tx + 1, sy, 18, '#FFFFFF', 'center', 900);
+        }
+      }
+      ctx.restore();
+      if (this.drag) { ctx.globalAlpha = 0.92; drawGood(this.drag.k, this.drag.x, this.drag.y - 10, 60); ctx.globalAlpha = 1; }
+      // 남은 상자
+      const qn = Math.max(0, G.boxes - 1);
+      const qy = Math.min(H - 60, b.y + b.h + 40);
+      for (let i = 0; i < Math.min(6, qn); i++) fillRR(176 + i * 40, qy, 34, 22, 3, '#CF9558');
+      if (qn) text('남은 상자 ' + qn, 172, qy - 14, 12, '#A9703A', 'left', 700);
+      drawEnd(this);
+    },
+  };
+}
+
+// =====================================================================
+// 커피 심부름: 누가 뭘 시켰는지 기억했다가 갖다주기
+// =====================================================================
+const COFFEE_SEATS = ['sj', 'mh', 'dm', 'boss'];
+function startCoffee() {
+  const d = G.d;
+  const pool = shuffle(['ia', 'ha', 'il', 'gl', 'it']);
+  const ord = { boss: 'sl', sj: pool[0], dm: pool[1], mh: 'any' };
+  const mhGets = pool[2];
+  const seq = [
+    { who: 'boss', s: '나는 늘 먹던 거!', dk: null },
+    { who: 'sj', s: pick(DRINKS[ord.sj].say), dk: ord.sj },
+    { who: 'dm', s: pick(DRINKS[ord.dm].say), dk: ord.dm },
+    { who: 'mh', s: '저는 아무거나요~', dk: null },
+  ];
+  if (d === 0) seq.splice(1, 0, { who: 'dm', s: '(작게) 사장님 늘 먹던 건 딸기 라떼예요!', dk: 'sl', whisper: true });
+  const tray = shuffle(['sl', ord.sj, ord.dm, mhGets]).map((k, i) => ({ k, home: i, placed: null }));
+  G.act = { kind: 'coffee', mini: true, t: 0, ph: 'order', pt: 0, si: 0, st: 0, per: [2.0, 1.85, 1.75, 1.65, 1.55][d], seq, ord, tray, given: {}, drag: null, gmax: 13, gt: 0, react: {},
+    seatX(i) { return 62 + i * 109; },
+    faceY() { return L.hud + 150; },
+    trayPos(i) { return { x: 75 + i * 100, y: H - 118 }; },
+    update(dt) {
+      if (updEnd(this, dt)) return;
+      this.t += dt; this.pt += dt;
+      if (this.ph === 'order') {
+        this.st += dt;
+        if (this.st >= this.per) { this.si++; this.st = 0; if (this.si < this.seq.length) SFX.blip(); }
+        if (this.si >= this.seq.length) { this.ph = 'walk'; this.pt = 0; }
+      } else if (this.ph === 'walk') {
+        if (Math.floor(this.pt / 0.25) !== Math.floor((this.pt - dt) / 0.25)) SFX.slip();
+        if (this.pt >= 1.3) { this.ph = 'give'; this.pt = 0; SFX.ping(); }
+      } else if (this.ph === 'give') {
+        this.gt += dt;
+        if (Object.keys(this.given).length >= 4) { if (this.pt >= 0.9) this.finish(); }
+        else { this.pt = 0; if (this.gt >= this.gmax) this.finish(); }
+      }
+    },
+    finish() {
+      this.drag = null;
+      let like = 0, eye = 0, missing = 0;
+      COFFEE_SEATS.forEach((w) => {
+        const g2 = this.given[w];
+        if (!g2) { missing++; like -= 1; return; }
+        if (w === 'boss') eye += g2.ok ? 4 : -3; else like += g2.ok ? 2 : -2;
+        if (!g2.ok && w !== 'boss') bad(PEO[w].short + ' 커피를 바꿔서 갖다줬어요.');
+      });
+      const bo = this.given.boss && this.given.boss.ok;
+      if (bo && G.d >= 1) good('말 안 해도 사장님 늘 먹던 딸기 라떼를 맞혔어요.');
+      if (this.given.boss && !bo) bad('사장님 늘 먹던 거를 기억 못 했어요.');
+      if (missing) bad('커피를 다 못 돌렸어요.');
+      G.mug = 3; G.done.coffee++; G.tasksDone++;
+      finishMini(this, { ok: bo && like >= 4, title: '커피 배달', who: 'boss', mood: bo ? 'laugh' : 'sad', line: bo ? '역시! 내 거 기억했네? 딸기 라떼 최고.' : '어? 늘 먹던 거 몰라? 섭섭하다 ㅋㅋ', fx: { like, eye, hp: 12 } });
+      PT('event', 'task', { kind: '커피', boss: bo ? 1 : 0 });
+    },
+    down(x, y) {
+      if (endDown(this)) return;
+      if (this.ph === 'order' && this.t > 0.3) { this.st = this.per; return; }
+      if (this.ph !== 'give') return;
+      for (let i = this.tray.length - 1; i >= 0; i--) {
+        const c = this.tray[i]; if (c.placed) continue;
+        const p = this.trayPos(c.home);
+        if (Math.abs(x - p.x) < 44 && Math.abs(y - p.y) < 56) { this.drag = { c, x, y }; SFX.tap(); return; }
+      }
+    },
+    move(x, y) { if (this.drag) { this.drag.x = x; this.drag.y = y; } },
+    up(x, y) {
+      if (!this.drag || this.end) return;
+      const c = this.drag.c; this.drag = null;
+      for (let i = 0; i < 4; i++) {
+        const w = COFFEE_SEATS[i], sx = this.seatX(i), fy = this.faceY();
+        if (this.given[w]) continue;
+        if (Math.abs(x - sx) < 54 && y > fy - 50 && y < fy + 190) {
+          const ok = this.ord[w] === 'any' || this.ord[w] === c.k;
+          c.placed = w; this.given[w] = { k: c.k, ok };
+          const lines2 = ok ? (w === 'boss' ? '이거지!' : w === 'mh' ? '오 좋아요~' : '고마워요!') : (w === 'boss' ? '어? 이거 내 거 아닌데?' : '어... 이거 제 거 아닌데요?');
+          this.react[w] = { s: lines2, ok, t: this.t };
+          setMood(w, ok ? 'happy' : (w === 'boss' || w === 'sj' ? 'frown' : 'forced'), 6);
+          if (ok) SFX.good(); else SFX.bad();
+          return;
+        }
+      }
+      SFX.tap();
+    },
+    draw() {
+      miniBg('#F8F0E5', '#EAD9C3');
+      const say = this.ph === 'order' ? '다들 뭐 마시는지 잘 들어 둬요.' : this.ph === 'walk' ? '카페 다녀오는 중...' : '맞는 사람 앞에 끌어다 놔요.';
+      miniHead('커피 심부름', this.ph === 'give' ? 'boss' : 'dm', 'talk', say, this.ph === 'give' ? 1 - this.gt / this.gmax : null);
+      const fy = this.faceY();
+      if (this.ph === 'walk') {
+        const k = this.pt / 1.3;
+        text('카페 다녀오는 중', W / 2, H * 0.42, 20, '#8B5E34', 'center', 800);
+        const wx = lerp(60, W - 60, k);
+        fillRR(wx - 40, H * 0.5, 80, 46, 8, '#C98B4E');
+        for (let i = 0; i < 4; i++) drawDrink(['ia', 'sl', 'il', 'it'][i], wx - 28 + i * 19, H * 0.5 - 6, 22);
+        for (let i = 0; i < 5; i++) { ctx.globalAlpha = 0.25; ellipse(wx - 60 - i * 26, H * 0.5 + 60 + (i % 2) * 8, 7, 4, '#8B5E34'); }
+        ctx.globalAlpha = 1;
+        return void drawEnd(this);
+      }
+      COFFEE_SEATS.forEach((w, i) => {
+        const sx = this.seatX(i);
+        let mood = 'idle', alpha = 1;
+        if (this.ph === 'order') {
+          const cur = this.seq[Math.min(this.si, this.seq.length - 1)];
+          const speaking = cur.who === w;
+          alpha = speaking ? 1 : 0.45; mood = speaking ? 'talk' : 'idle';
+          if (speaking && cur.whisper) mood = 'happy';
+        } else mood = moodOf(w, 'idle');
+        drawPerson(w, sx, fy, 30, mood, { body: true, alpha });
+        text(PEO[w].short, sx, fy + 82, 13, '#6B4F35', 'center', 700);
+        if (this.ph === 'give') {
+          ellipse(sx, fy + 140, 40, 13, '#D7B48A');
+          const g2 = this.given[w];
+          if (g2) {
+            drawDrink(g2.k, sx, fy + 112, 48);
+            const r2 = this.react[w];
+            if (r2) talkBubble(r2.s, sx, fy + 160, 150, 13, sx, fy + 150, { bg: r2.ok ? '#EBFBEE' : '#FFF5F5' });
+          } else if (this.drag && Math.abs(this.drag.x - sx) < 54) { ctx.globalAlpha = 0.5; ellipse(sx, fy + 140, 44, 16, '#FF7A3D'); ctx.globalAlpha = 1; }
+        }
+      });
+      if (this.ph === 'order') {
+        const cur = this.seq[Math.min(this.si, this.seq.length - 1)];
+        const i = COFFEE_SEATS.indexOf(cur.who), sx = this.seatX(i);
+        const by = fy + 110, bw = cur.dk ? 330 : 290;
+        const k = easeBack(Math.min(1, this.st / 0.2));
+        ctx.save(); ctx.translate(W / 2, by + 60); ctx.scale(k, k); ctx.translate(-W / 2, -(by + 60));
+        bubble(W / 2 - bw / 2, by, bw, 120, sx, fy + 34, { bg: cur.whisper ? '#FFF9DB' : '#FFFFFF' });
+        if (cur.dk) { drawDrink(cur.dk, W / 2 - bw / 2 + 52, by + 62, 66); textBox(cur.s, W / 2 - bw / 2 + 98, by + 60 - (wrap(cur.s, bw - 120, cur.whisper ? 15 : 20, 800).length * (cur.whisper ? 20 : 26)) / 2, bw - 120, cur.whisper ? 15 : 20, INK, cur.whisper ? 20 : 26, 'left', 800); }
+        else text(cur.s, W / 2, by + 60, 22, INK, 'center', 800);
+        ctx.restore();
+      }
+      if (this.ph === 'give') {
+        fillRR(24, H - 186, W - 48, 136, 26, '#C98B4E'); fillRR(32, H - 178, W - 64, 120, 22, '#B07840');
+        this.tray.forEach((c) => {
+          if (c.placed || (this.drag && this.drag.c === c)) return;
+          const p = this.trayPos(c.home); drawDrink(c.k, p.x, p.y, 62);
+        });
+        if (this.drag) drawDrink(this.drag.c.k, this.drag.x, this.drag.y - 20, 70);
+      }
+      drawEnd(this);
+    },
+  };
+}
+
+// =====================================================================
+// 점심 메뉴: 다섯 명 눈치 보고 고르기
+// =====================================================================
+const MENU_KEYS = Object.keys(MENUS);
+const LUNCH_PEO = ['boss', 'sj', 'mh', 'dm'];
+function roP(s) { const c = s.charCodeAt(s.length - 1) - 0xac00; const j = c >= 0 && c < 11172 ? c % 28 : 0; return s + (j === 0 || j === 8 ? '로' : '으로'); }
+function genLunch() {
+  let out = null;
+  for (let tries = 0; tries < 60; tries++) {
+    const pref = {}; LUNCH_PEO.forEach((w) => { pref[w] = {}; MENU_KEYS.forEach((k) => { pref[w][k] = 0; }); });
+    const hints = {}; let sjWhy = '';
+    if (Math.random() < 0.5) { hints.boss = '어제 한잔했더니 오늘은 국물이 당긴다!'; ['kimchi', 'sundae', 'pho', 'mala'].forEach((k) => { pref.boss[k] = 1; }); }
+    else { hints.boss = '오늘은 고기 먹고 싶다! 고기!'; ['donkatsu', 'jeyuk'].forEach((k) => { pref.boss[k] = 1; }); pref.boss.salad = -1; }
+    if (Math.random() < 0.5) { const x = pick(['jjajang', 'kimchi', 'donkatsu', 'sundae', 'pho']); hints.sj = '저 어제 저녁에 ' + MENUS[x].name + ' 먹었어요.'; pref.sj[x] = -1; sjWhy = '어제 먹었는데요.'; }
+    else { hints.sj = '저 매운 거 잘 못 먹는 거 아시죠?'; ['mala', 'kimchi', 'jeyuk'].forEach((k) => { pref.sj[k] = -1; }); pref.sj.donkatsu = 1; sjWhy = '그거 맵잖아요.'; }
+    let diet = false;
+    if (Math.random() < 0.5) { diet = true; hints.dm = '저 요즘 다이어트 중이라... 아 근데 다 괜찮아요!'; pref.dm.salad = 1; pref.dm.pho = 1; ['donkatsu', 'jjajang', 'jeyuk'].forEach((k) => { pref.dm[k] = -1; }); }
+    else { hints.dm = '면 먹고 싶다... 아 근데 다 좋아요!'; ['jjajang', 'pho', 'mala'].forEach((k) => { pref.dm[k] = 1; }); pref.dm.sundae = -1; }
+    hints.mh = '저는 다 좋아요~'; pref.mh.salad = -1; pref.mh[pick(['mala', 'sundae', 'pho', 'kimchi'])] = -1; pref.mh.jeyuk = Math.max(pref.mh.jeyuk, 1);
+    const menus = shuffle(MENU_KEYS.slice()).slice(0, 6);
+    const best = menus.filter((k) => LUNCH_PEO.every((w) => pref[w][k] >= 0));
+    out = { pref, hints, menus, sjWhy, diet };
+    if (best.length >= 1 && best.length <= 2) return out;
+  }
+  return out;
+}
+function lunchReact(w, v, sjWhy) {
+  if (v > 0) return { m: w === 'boss' ? 'laugh' : 'happy', s: { boss: '오 좋아! 그거 가자!', sj: '좋아요.', mh: '오 좋다~', dm: '와 좋아요!!' }[w] };
+  if (v === 0) return { m: 'idle', s: { boss: '음, 나쁘지 않지.', sj: '네, 괜찮아요.', mh: '네 좋아요~', dm: '좋아요!' }[w] };
+  if (w === 'boss') return { m: 'frown', s: '에이~ 그건 좀...' };
+  if (w === 'sj') return { m: 'frown', s: sjWhy || '음...' };
+  if (w === 'mh') return { m: 'forced', s: '저는 괜찮아요~' };
+  return { m: 'forced', s: '좋아요...!' };
+}
+function startLunch() {
+  const g2 = genLunch();
+  G.act = { kind: 'lunch', mini: true, t: 0, max: 24, g: g2, props: [], cur: null, reactT: 0, msg: null, msgT: 0,
+    lay() {
+      const cy0 = L.hud + 96, gy = cy0 + 190, cw = 136, ch = Math.min(104, Math.floor((H - 160 - gy - 14) / 2));
+      return { cy0, gy, cw, ch, fy: H - 150 };
+    },
+    update(dt) {
+      if (updEnd(this, dt)) return;
+      this.t += dt; this.reactT = Math.max(0, this.reactT - dt); this.msgT -= dt;
+      if (this.t >= this.max) { if (this.cur) this.commit(this.cur, false); else this.commit('jjajang', true); }
+    },
+    commit(k, auto) {
+      if (this.end) return;
+      const pr = this.g.pref;
+      let like = 0, eye = 0, likes = 0, dis = null;
+      const react = {};
+      LUNCH_PEO.forEach((w) => {
+        const v = pr[w][k];
+        react[w] = lunchReact(w, v, this.g.sjWhy).m;
+        if (v > 0) likes++;
+        if (v < 0 && !dis) dis = w;
+        if (w === 'boss') eye += v > 0 ? 4 : v === 0 ? 1 : -3;
+        else like += v > 0 ? 2 : v === 0 ? 0.5 : -2;
+      });
+      like = Math.round(like * 1.5);
+      G.lunchMenu = k; G.lunchReact = react; G.lunchBonus = !dis && likes >= 2 ? 6 : !dis ? 3 : 0;
+      G.done.lunch++; G.tasksDone++;
+      if (auto) bad('점심 메뉴를 못 정해서 사장님이 대신 골랐어요.');
+      else if (!dis && likes >= 2) good('점심 메뉴로 다들 웃게 만들었어요.');
+      else if (dis) {
+        if (dis === 'dm' && this.g.diet) bad('다이어트 중인 다미 선배 앞에서 ' + objP(MENUS[k].name) + ' 골랐어요.');
+        else bad(PEO[dis].short + ' 표정을 못 읽고 ' + objP(MENUS[k].name) + ' 골랐어요.');
+      }
+      const line2 = auto ? '시간 끝! 그냥 짜장면 가자 ㅋㅋ' : pr.boss[k] > 0 ? '오 인턴 센스! 딱 먹고 싶던 거야!' : !dis ? '다들 좋대? 오케이 결정!' : '오케이! ...근데 누구 표정이 좀 안 좋은데? ㅋㅋ';
+      finishMini(this, { ok: !auto && !dis, title: MENUS[k].name, who: 'boss', mood: pr.boss[k] >= 0 ? 'laugh' : 'meh', line: line2, fx: { like, eye } });
+      PT('event', 'task', { kind: '점심', menu: MENUS[k].name, ok: dis ? 0 : 1 });
+    },
+    down(x, y) {
+      if (endDown(this)) return;
+      const ly = this.lay();
+      for (let i = 0; i < 6; i++) {
+        const r = { x: 16 + (i % 3) * (ly.cw + 7), y: ly.gy + Math.floor(i / 3) * (ly.ch + 8), w: ly.cw, h: ly.ch };
+        if (!inR(x, y, r, 3)) continue;
+        const k = this.g.menus[i];
+        if (this.reactT > 0.25) return;
+        if (this.props.indexOf(k) >= 0) { this.cur = k; this.reactT = 1.0; SFX.tap(); return; }
+        if (this.props.length >= 3) { this.msg = '빨리 골라 ㅋㅋ 배고파!'; this.msgT = 1.6; SFX.bad(); return; }
+        this.props.push(k); this.cur = k; this.reactT = 1.5; SFX.blip(); SFX.tap();
+        return;
+      }
+    },
+    draw() {
+      miniBg('#FFF8EC', '#FDEBD3');
+      const frac = 1 - this.t / this.max;
+      miniHead('점심 메뉴', this.msgT > 0 ? 'boss' : 'dm', 'talk', this.msgT > 0 ? this.msg : '다 같이 웃을 메뉴로요! 세 번까지 물어볼 수 있어요.', frac);
+      const ly = this.lay();
+      // 점심 단톡방
+      fillRR(12, ly.cy0, W - 24, 182, 16, '#B2C7D9');
+      LUNCH_PEO.forEach((w, i) => {
+        const yy = ly.cy0 + 8 + i * 43;
+        ctx.save(); ctx.beginPath(); ctx.arc(32, yy + 18, 15, 0, Math.PI * 2); ctx.clip(); circle(32, yy + 18, 15, '#FFFFFF'); drawPerson(w, 32, yy + 21, 11, 'idle'); ctx.restore();
+        const s = this.g.hints[w];
+        const ls = wrap(s, W - 112, 13, 600).slice(0, 2);
+        let lw = 0; ls.forEach((l) => { lw = Math.max(lw, tw(l, 13, 600)); });
+        const bh = ls.length * 16 + 10;
+        fillRR(54, yy + 18 - bh / 2, lw + 22, bh, 11, '#FFFFFF');
+        font(13, 600); ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ls.forEach((l, k) => ctx.fillText(l, 65, yy + 18 - (ls.length - 1) * 8 + k * 16));
+      });
+      // 메뉴 카드
+      for (let i = 0; i < 6; i++) {
+        const k = this.g.menus[i], x = 16 + (i % 3) * (ly.cw + 7), y = ly.gy + Math.floor(i / 3) * (ly.ch + 8);
+        const asked = this.props.indexOf(k) >= 0, isCur = this.cur === k;
+        const dim = this.props.length >= 3 && !asked;
+        ctx.globalAlpha = dim ? 0.45 : 1;
+        shadow(8, 3); fillRR(x, y, ly.cw, ly.ch, 16, isCur ? '#FFF0E6' : '#FFFFFF'); noShadow();
+        if (isCur) strokeRR(x + 1, y + 1, ly.cw - 2, ly.ch - 2, 15, '#FF7A3D', 3);
+        drawMenu(k, x + ly.cw / 2, y + ly.ch * 0.42, Math.min(64, ly.ch * 0.6));
+        text(MENUS[k].name, x + ly.cw / 2, y + ly.ch - 16, 15, INK, 'center', 800);
+        if (asked) { fillRR(x + 8, y + 8, 22, 18, 9, '#FF7A3D'); text('?', x + 19, y + 17.5, 12, '#FFFFFF', 'center', 900); }
+        ctx.globalAlpha = 1;
+      }
+      // 얼굴 반응
+      LUNCH_PEO.forEach((w, i) => {
+        const fx2 = 62 + i * 109;
+        const r2 = this.cur ? lunchReact(w, this.g.pref[w][this.cur], this.g.sjWhy) : null;
+        drawPerson(w, fx2, ly.fy, 26, r2 ? r2.m : 'idle', { body: true });
+        if (r2 && this.reactT > 0) talkBubble(r2.s, fx2, ly.fy - 74, 118, 12, fx2, ly.fy - 28);
+      });
+      const label = this.cur ? roP(MENUS[this.cur].name) + ' 정해요!' : '메뉴를 눌러 물어봐요';
+      button(16, H - 72, W - 32, 56, label, this.cur ? () => this.commit(this.cur, false) : null, { disabled: !this.cur || this.reactT > 0.4, sz: 18 });
+      drawEnd(this);
+    },
+  };
+}
+
+// =====================================================================
+// 즉석 내기: 박스 제일 빨리 접는 사람 일찍 퇴근
+// =====================================================================
+function startRace() {
+  const d = G.d;
+  const riv = [{ who: 'sj', T: [8.6, 8.0, 7.6, 7.2, 6.9][d] + rnd(-0.4, 0.4) }, { who: 'dm', T: rnd(10, 11.5) }, { who: 'mh', T: rnd(12.5, 15) }];
+  G.act = { kind: 'race', mini: true, t: 0, ph: 'ann', pt: 0, riv, f: [0, 0, 0, 0], folded: [false, false, false, false], tape: 0, taping: false, gt: 0, drag: null, gmax: 16, lastX: 0, beep: 3,
+    geo() {
+      const cx = W / 2, cy = L.hud + 372 + Math.max(0, (H - 800) / 2);
+      return { cx, cy, flaps: [
+        { x: cx - 75, y: cy - 145, w: 150, h: 70, dx: 0, dy: 1 },
+        { x: cx - 75, y: cy + 75, w: 150, h: 70, dx: 0, dy: -1 },
+        { x: cx - 145, y: cy - 75, w: 70, h: 150, dx: 1, dy: 0 },
+        { x: cx + 75, y: cy - 75, w: 70, h: 150, dx: -1, dy: 0 },
+      ] };
+    },
+    update(dt) {
+      if (updEnd(this, dt)) return;
+      this.t += dt; this.pt += dt;
+      for (let i = 0; i < 4; i++) if (this.folded[i]) this.f[i] = Math.min(1, this.f[i] + dt * 7);
+      if (this.ph === 'ann' && this.pt >= 2.8) { this.ph = 'count'; this.pt = 0; this.beep = 3; SFX.beep(false); }
+      else if (this.ph === 'count') {
+        const n = 3 - Math.floor(this.pt / 0.55);
+        if (n !== this.beep && n > 0) { this.beep = n; SFX.beep(false); }
+        if (this.pt >= 1.65) { this.ph = 'go'; this.pt = 0; SFX.beep(true); }
+      } else if (this.ph === 'go') {
+        this.gt += dt;
+        this.riv.forEach((r) => { if (!r.done && this.gt >= r.T) { r.done = true; SFX.good(); } });
+        if (this.gt >= this.gmax) this.finish(99);
+      }
+    },
+    finish(myT) {
+      this.taping = false; tapeOff();
+      const rank = 1 + this.riv.filter((r) => r.T < myT).length;
+      G.raceRank = rank;
+      if (rank === 1) {
+        G.earlyLeave = true; G.endAt = 510;
+        good('박스 접기 내기에서 1등 해서 30분 일찍 퇴근권을 땄어요.');
+        allMood('laugh', 3); SFX.clap();
+        finishMini(this, { ok: true, title: '1등!', who: 'boss', mood: 'laugh', line: '인턴 1등!!! 오늘 30분 일찍 퇴근 확정! 다들 박수!', fx: { eye: 3, hp: 8 } });
+      } else if (rank === 2) {
+        finishMini(this, { ok: true, title: '2등', who: 'boss', mood: 'laugh', line: '아깝다! 소정 씨 또 1등이야? ㅋㅋ 다음엔 인턴이 이겨 봐!', fx: { like: 2, hp: -1 } });
+      } else {
+        finishMini(this, { ok: false, title: rank + '등', who: 'boss', mood: 'laugh', line: '인턴 손 좀 풀어야겠다 ㅋㅋ 만호 씨는... 아직도 접고 있네?', fx: { hp: -2 } });
+      }
+      PT('event', 'race', { rank, sec: r1(Math.min(myT, this.gmax)) });
+    },
+    down(x, y) {
+      if (endDown(this)) return;
+      if (this.ph === 'ann') { if (this.pt > 0.5) this.pt = 2.8; return; }
+      if (this.ph !== 'go') return;
+      const g2 = this.geo();
+      if (this.folded.every(Boolean)) {
+        if (Math.abs(y - g2.cy) < 60 && x < g2.cx - 20) { this.taping = true; this.lastX = x; tapeOn(); }
+        return;
+      }
+      for (let i = 0; i < 4; i++) if (!this.folded[i] && inR(x, y, g2.flaps[i], 14)) { this.drag = { i, x0: x, y0: y }; return; }
+    },
+    move(x, y) {
+      if (this.end || this.ph !== 'go') return;
+      if (this.drag) {
+        const fl = this.geo().flaps[this.drag.i];
+        const proj = (x - this.drag.x0) * fl.dx + (y - this.drag.y0) * fl.dy;
+        if (proj > 26) { this.folded[this.drag.i] = true; this.drag = null; SFX.fold(); }
+        return;
+      }
+      if (this.taping) {
+        const g2 = this.geo(), x0 = g2.cx - 90, x1 = g2.cx + 90;
+        if (Math.abs(y - g2.cy) < 80) this.tape = Math.max(this.tape, clamp((x - x0) / (x1 - x0), 0, 1));
+        tapeLevel(Math.abs(x - this.lastX) / 12); this.lastX = x;
+      }
+    },
+    up() {
+      this.drag = null;
+      if (this.taping) {
+        this.taping = false; tapeOff();
+        if (this.tape >= 0.85) { this.tape = 1; SFX.stamp(); this.finish(this.gt); }
+      }
+    },
+    draw() {
+      miniBg('#EAF4FF', '#D7E8FA');
+      const ann = '자 주목! 지금 박스 제일 빨리 접는 사람, 오늘 30분 일찍 퇴근!';
+      miniHead('사장님 즉석 내기', 'boss', this.ph === 'go' ? 'laugh' : 'talk', ann, this.ph === 'go' ? 1 - this.gt / this.gmax : null);
+      // 경쟁자 막대
+      const py = L.hud + 100;
+      shadow(6, 2); fillRR(12, py, W - 24, 112, 16, '#FFFFFF'); noShadow();
+      const racers = [{ who: 'me', p: this.myProg() }].concat(this.riv.map((r) => ({ who: r.who, p: clamp(this.gt / r.T, 0, 1) })));
+      racers.forEach((r, i) => {
+        const yy = py + 16 + i * 26;
+        ctx.save(); ctx.beginPath(); ctx.arc(34, yy, 11, 0, Math.PI * 2); ctx.clip(); circle(34, yy, 11, '#F1F3F5'); drawPerson(r.who, 34, yy + 2, 8, r.p >= 1 ? 'laugh' : 'idle'); ctx.restore();
+        text(r.who === 'me' ? '나' : PEO[r.who].short.replace(' 선배', ''), 54, yy, 12, '#495057', 'left', 700);
+        fillRR(100, yy - 5, W - 140, 10, 5, '#EDF0F5');
+        fillRR(100, yy - 5, Math.max(10, (W - 140) * r.p), 10, 5, r.who === 'me' ? '#FF7A3D' : PEO[r.who].acc);
+        if (r.p >= 1 && r.who !== 'me') text('끝!', W - 30, yy, 12, PEO[r.who].acc, 'center', 900);
+      });
+      const g2 = this.geo();
+      if (this.ph === 'ann' || this.ph === 'count') {
+        if (this.ph === 'count') {
+          const n = Math.max(1, 3 - Math.floor(this.pt / 0.55));
+          const k = 1 + (this.pt % 0.55) * 0.6;
+          ctx.save(); ctx.translate(W / 2, g2.cy); ctx.scale(k, k); text(String(n), 0, 0, 90, '#FF7A3D', 'center', 900); ctx.restore();
+        } else {
+          drawPerson('boss', W / 2, g2.cy - 40, 54, 'talk', { body: true });
+          text('박스 접기 내기!', W / 2, g2.cy + 120, 24, INK, 'center', 900);
+        }
+        return void drawEnd(this);
+      }
+      // 펼친 상자
+      fillRR(g2.cx - 75, g2.cy - 75, 150, 150, 4, '#C98B4E');
+      const order = [2, 3, 0, 1];
+      order.forEach((i) => {
+        const fl = g2.flaps[i], f = easeOut(this.f[i]);
+        // 접히면 상자 안쪽으로 뒤집혀 들어옴
+        let rx = fl.x, ry = fl.y, rw = fl.w, rh = fl.h;
+        if (fl.dy) { const ty = fl.dy > 0 ? g2.cy - 75 : g2.cy + 5; ry = lerp(fl.y, ty, f); rh = fl.h * Math.max(0.08, Math.abs(1 - 2 * f)); if (f < 0.5 && fl.dy > 0) ry = fl.y + fl.h - rh; if (f >= 0.5 && fl.dy < 0) ry = ty + fl.h - rh; }
+        else { const tx = fl.dx > 0 ? g2.cx - 75 : g2.cx + 5; rx = lerp(fl.x, tx, f); rw = fl.w * Math.max(0.08, Math.abs(1 - 2 * f)); if (f < 0.5 && fl.dx > 0) rx = fl.x + fl.w - rw; if (f >= 0.5 && fl.dx < 0) rx = tx + fl.w - rw; }
+        fillRR(rx, ry, rw, rh, 4, f > 0.5 ? '#B97B42' : '#DDA15E');
+        if (!this.folded[i]) {
+          const pulse = 0.5 + 0.5 * Math.sin(this.t * 7 + i);
+          const ax = fl.x + fl.w / 2, ay = fl.y + fl.h / 2;
+          ctx.globalAlpha = 0.55 + 0.4 * pulse;
+          ctx.save(); ctx.translate(ax + fl.dx * 6 * pulse, ay + fl.dy * 6 * pulse); ctx.rotate(Math.atan2(fl.dy, fl.dx));
+          ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-6, -12); ctx.lineTo(-6, 12); ctx.closePath(); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+          ctx.restore(); ctx.globalAlpha = 1;
+        }
+      });
+      if (this.folded.every(Boolean)) {
+        const x0 = g2.cx - 90, x1 = g2.cx + 90, tx = lerp(x0, x1, this.tape);
+        ctx.globalAlpha = 0.85; fillRR(x0, g2.cy - 12, Math.max(0, tx - x0), 24, 3, '#E9D8A6'); ctx.globalAlpha = 1;
+        if (this.tape < 1) {
+          ctx.setLineDash([8, 8]); line(tx, g2.cy, x1, g2.cy, 'rgba(255,255,255,0.9)', 3); ctx.setLineDash([]);
+          circle(tx, g2.cy, 20 * (1 + 0.12 * Math.sin(this.t * 8)), 'rgba(255,122,61,0.3)'); circle(tx, g2.cy, 13, '#FF7A3D');
+        }
+      }
+      drawEnd(this);
+    },
+    myProg() { const n = this.folded.filter(Boolean).length; return Math.min(1, n * 0.2 + this.tape * 0.2); },
+  };
+}
+
+// =====================================================================
+// 점심 내기 사다리
+// =====================================================================
+const LAD_COL = { me: '#FF7A3D', boss: '#E64980', sj: '#4C6EF5', mh: '#2F9E44', dm: '#F59F00' };
+const BOSS_CALL = { sj: '소정 씨', mh: '만호 씨', dm: '다미 씨' };
+function startLadder() {
+  const xs = [61, 143, 225, 307, 389];
+  const rungs = [];
+  for (let i = 0; i < 4; i++) {
+    const n = ri(2, 3);
+    for (let k = 0; k < n; k++) {
+      for (let tries = 0; tries < 30; tries++) {
+        const f = rnd(0.08, 0.92);
+        if (rungs.every((r) => Math.abs(r.i - i) > 1 || Math.abs(r.f - f) > 0.08)) { rungs.push({ i, f }); break; }
+      }
+    }
+  }
+  // 줄 높이는 비율로 들고 있어서 화면 크기가 바뀌어도 그대로 맞음
+  G.act = { kind: 'ladder', mini: true, t: 0, ph: 'ann', pt: 0, xs, rungs, top: [null, null, null, null, null], prize: ri(0, 4), drag: null, paths: null, payer: null, shake: 0,
+    get y0() { return L.hud + 196; },
+    get y1() { return H - 176; },
+    Y(f) { return this.y0 + f * (this.y1 - this.y0); },
+    update(dt) {
+      if (updEnd(this, dt)) return;
+      this.t += dt; this.pt += dt; this.shake = Math.max(0, this.shake - dt);
+      if (this.ph === 'ann' && this.pt >= 3.0) { this.ph = 'pick'; this.pt = 0; }
+      else if (this.ph === 'pick' && this.pt >= 8) this.pickCol(ri(0, 4));
+      else if (this.ph === 'fill' && this.pt >= 0.7) { this.ph = 'rung'; this.pt = 0; }
+      else if (this.ph === 'rung' && this.pt >= 8) this.startTrace();
+      else if (this.ph === 'trace') {
+        if (Math.floor(this.pt / 0.12) !== Math.floor((this.pt - dt) / 0.12)) SFX.tick();
+        if (this.pt >= 2.8) { this.ph = 'reveal'; this.pt = 0; SFX.tada(); }
+      } else if (this.ph === 'reveal' && this.pt >= 1.4) this.finish();
+    },
+    pickCol(c) {
+      if (this.ph !== 'pick') return;
+      this.top[c] = 'me';
+      const rest = shuffle(['boss', 'sj', 'mh', 'dm']);
+      for (let i = 0; i < 5; i++) if (!this.top[i]) this.top[i] = rest.shift();
+      this.ph = 'fill'; this.pt = 0; SFX.tap();
+    },
+    startTrace() {
+      if (this.ph !== 'rung') return;
+      this.drag = null;
+      const rs = this.rungs.slice().sort((a, b) => a.f - b.f);
+      this.paths = this.xs.map((_, c0) => {
+        let c = c0, f = 0; const pts = [[c, 0]];
+        for (;;) {
+          const r = rs.find((q) => q.f > f + 1e-6 && (q.i === c || q.i === c - 1));
+          if (!r) { pts.push([c, 1]); break; }
+          pts.push([c, r.f]);
+          c = r.i === c ? c + 1 : c - 1;
+          pts.push([c, r.f]);
+          f = r.f;
+        }
+        return { pts, end: c };
+      });
+      const p = this.paths.findIndex((q) => q.end === this.prize);
+      this.payer = this.top[p];
+      this.ph = 'trace'; this.pt = 0; SFX.drum();
+    },
+    finish() {
+      const w = this.payer;
+      G.lunchPayer = w;
+      allMood('laugh', 3);
+      if (w === 'me') { good('점심 내기 사다리에 걸려서 다 같이 크게 웃었어요.'); finishMini(this, { ok: true, title: '내가 당첨', who: 'boss', mood: 'laugh', line: '인턴 당첨!!! ㅋㅋㅋ 약속대로 반은 내가 낼게!', fx: { hp: -2, like: 4 } }); }
+      else if (w === 'boss') finishMini(this, { ok: true, title: '사장님 당첨', who: 'boss', mood: 'shock', line: '아 내가 걸렸어?! 방송 사고다... 좋아, 다 비싼 거 시켜!', fx: { eye: 2, hp: 5 } });
+      else finishMini(this, { ok: true, title: PEO[w].short + ' 당첨', who: 'boss', mood: 'laugh', line: BOSS_CALL[w] + ' 당첨! ㅋㅋㅋ 잘 먹을게~', fx: { like: 1, hp: 3 } });
+      SFX.clap();
+      PT('event', 'ladder', { payer: w });
+    },
+    nearCol(x) { for (let i = 0; i < 5; i++) if (Math.abs(x - this.xs[i]) < 32) return i; return -1; },
+    down(x, y) {
+      if (endDown(this)) return;
+      if (this.ph === 'ann') { if (this.pt > 0.5) this.pt = 3.0; return; }
+      if (this.ph === 'pick') { const c = this.nearCol(x); if (c >= 0 && y > this.y0 - 70 && y < this.y1 + 60) this.pickCol(c); return; }
+      if (this.ph === 'rung') {
+        const c = this.nearCol(x);
+        if (c >= 0 && y > this.y0 + 16 && y < this.y1 - 16) this.drag = { i: c, f: clamp((y - this.y0) / (this.y1 - this.y0), 0.03, 0.97), x };
+      }
+    },
+    move(x) { if (this.drag) this.drag.x = x; },
+    up(x) {
+      if (!this.drag || this.ph !== 'rung') { this.drag = null; return; }
+      const d2 = this.drag; this.drag = null;
+      const c = this.nearCol(x);
+      if (c >= 0 && Math.abs(c - d2.i) === 1) {
+        const i = Math.min(c, d2.i);
+        if (this.rungs.every((r) => Math.abs(r.i - i) > 1 || Math.abs(r.f - d2.f) > 0.045)) {
+          this.rungs.push({ i, f: d2.f, mine: true }); SFX.pen(); this.startTrace(); return;
+        }
+      }
+      this.shake = 0.35; SFX.bad();
+    },
+    draw() {
+      miniBg('#FFF0F6', '#FBE3EC');
+      const say = this.ph === 'ann' ? '점심 내기 사다리 간다! 걸린 사람이 오늘 점심 쏘기! 인턴은 걸리면 반만 내 ㅋㅋ'
+        : this.ph === 'pick' ? '내 줄을 골라요.' : this.ph === 'fill' || this.ph === 'rung' ? '한 줄 더 그어도 돼요. 옆 줄까지 끌어요.' : '두구두구두구...';
+      miniHead('점심 내기 사다리', 'boss', this.ph === 'reveal' ? 'laugh' : 'talk', say, this.ph === 'pick' ? 1 - this.pt / 8 : this.ph === 'rung' ? 1 - this.pt / 8 : null);
+      const ox = this.shake > 0 ? Math.sin(this.t * 60) * 4 : 0;
+      ctx.save(); ctx.translate(ox, 0);
+      shadow(8, 3); fillRR(14, this.y0 - 84, W - 28, this.y1 - this.y0 + 150, 18, '#FFFFFF'); noShadow();
+      this.xs.forEach((x) => line(x, this.y0, x, this.y1, '#CED4DA', 6));
+      this.rungs.forEach((r) => line(this.xs[r.i], this.Y(r.f), this.xs[r.i + 1], this.Y(r.f), r.mine ? '#FF7A3D' : '#ADB5BD', 6));
+      if (this.drag) line(this.xs[this.drag.i], this.Y(this.drag.f), this.drag.x, this.Y(this.drag.f), '#FF7A3D', 5);
+      if (this.paths && (this.ph === 'trace' || this.ph === 'reveal' || this.end)) {
+        const f = this.ph === 'trace' ? clamp(this.pt / 2.6, 0, 1) : 1;
+        this.paths.forEach((p, c) => {
+          const who = this.top[c];
+          const pts = p.pts.map((q) => [this.xs[q[0]], this.Y(q[1])]);
+          let len = 0; for (let i = 1; i < pts.length; i++) len += Math.abs(pts[i][0] - pts[i - 1][0]) + Math.abs(pts[i][1] - pts[i - 1][1]);
+          let left = len * f;
+          ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+          for (let i = 1; i < pts.length && left > 0; i++) {
+            const a = pts[i - 1], b = pts[i], sl = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
+            const k = Math.min(1, left / Math.max(1, sl));
+            ctx.lineTo(lerp(a[0], b[0], k), lerp(a[1], b[1], k)); left -= sl;
+          }
+          ctx.strokeStyle = LAD_COL[who]; ctx.lineWidth = who === 'me' ? 5 : 3.5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+          ctx.globalAlpha = who === 'me' ? 1 : 0.75; ctx.stroke(); ctx.globalAlpha = 1;
+        });
+      }
+      for (let c = 0; c < 5; c++) {
+        const x = this.xs[c], ty = this.y0 - 38;
+        const who = this.top[c];
+        if (who) {
+          circle(x, ty, 25, LAD_COL[who]);
+          ctx.save(); ctx.beginPath(); ctx.arc(x, ty, 22, 0, Math.PI * 2); ctx.clip(); circle(x, ty, 22, '#FFFFFF'); drawPerson(who, x, ty + 3, 16, this.ph === 'reveal' || this.end ? (who === this.payer ? 'shock' : 'laugh') : 'idle'); ctx.restore();
+        } else {
+          const pulse = this.ph === 'pick' ? 1 + 0.08 * Math.sin(this.t * 6 + c) : 1;
+          circle(x, ty, 24 * pulse, '#FFF0E6'); ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.arc(x, ty, 24 * pulse, 0, Math.PI * 2); ctx.strokeStyle = '#FF7A3D'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
+          text('?', x, ty + 1, 20, '#FF7A3D', 'center', 900);
+        }
+        const by = this.y1 + 34, open = this.ph === 'reveal' || !!this.end;
+        const win = c === this.prize;
+        fillRR(x - 34, by - 22, 68, 44, 12, open ? (win ? '#FA5252' : '#F1F3F5') : '#FFD8A8');
+        text(open ? (win ? '쏘기' : '통과') : '?', x, by + 1, open ? 15 : 20, open ? (win ? '#FFFFFF' : '#868E96') : '#E8590C', 'center', 900);
+      }
+      ctx.restore();
+      if (this.ph === 'rung' || this.ph === 'fill') button(W / 2 - 100, H - 70, 200, 52, '그냥 갈게요', () => this.startTrace(), { bg: '#FFFFFF', fg: '#495057', border: '#DEE2E6', sz: 16, disabled: this.ph !== 'rung' });
+      drawEnd(this);
+    },
+  };
+}
+
+// =====================================================================
+// 몰래카메라
+// =====================================================================
+function startPrank() {
+  G.camSpot = pick(camSpots());
+  const text0 = G.d % 2 ? '인턴... 이 머그컵 금 간 거 봤어? 아까 네 자리 근처에 있었다던데?' : '인턴. 이리 와 봐. 내가 제일 아끼는 머그컵, 이거 네가 그런 거야?';
+  chat('dm', '인턴님... 사장님이 잠깐 오시래요. 표정이 좀 안 좋으세요...', 'forced', 3);
+  SFX.ping();
+  const OUT = {
+    cam: { r: '들켰다!!! ㅋㅋㅋ 몰래카메라였습니다~! 아 인턴 눈 진짜 좋다!', fx: { eye: 10, hp: 2 }, good: '몰래카메라를 먼저 찾아내서 사장님을 놀라게 했어요.', tag: '카메라 찾음' },
+    sorry: { r: '몰래카메라였습니다~! ㅋㅋㅋ 아 착하다 착해. 머그컵은 원래 금 가 있던 거야!', fx: { eye: 5, like: 3, hp: -4 }, good: '몰래카메라에 속았지만 바로 사과해서 착하다는 말을 들었어요.', tag: '사과함' },
+    deny: { r: '몰래카메라~! ㅋㅋㅋ 알아 알아, 네가 안 한 거. 근데 그 표정 진짜 좋았다!', fx: { eye: 3, like: 1 }, tag: '아니라고 함' },
+    none: { r: '몰래카메라였습니다~! 얼어붙었네 ㅋㅋㅋ 괜찮아 괜찮아!', fx: { eye: 1, hp: -2 }, tag: '얼어붙음' },
+  };
+  const opts = [{ t: '죄송합니다! 제가 치울게요!', key: 'sorry' }, { t: '저 아닌데요...?', key: 'deny' }];
+  G.act = { kind: 'talk', t: 0, ph: 'call', pt: 0, typed: 0, timer: 9, max: 9, res: null, stepT: 0, blipT: 0, T: { text: text0 },
+    update(dt) {
+      this.t += dt; this.pt += dt;
+      if (this.ph === 'call') { if (this.pt >= 1.8) { this.ph = 'in'; this.pt = 0; G.bossAway = true; } }
+      else if (this.ph === 'in') { this.stepT -= dt; if (this.stepT <= 0) { SFX.heel(); this.stepT = 0.2; } if (this.pt >= 0.6) { this.ph = 'ask'; this.pt = 0; } }
+      else if (this.ph === 'ask') {
+        if (this.typed < text0.length) { this.typed = Math.min(text0.length, this.typed + dt * 30); this.blipT -= dt; if (this.blipT <= 0) { tone(180 + Math.random() * 80, 0.04, 'square', 0.035); this.blipT = 0.08; } }
+        else { this.timer -= dt; if (this.timer <= 0) this.resolve('none'); }
+      } else if (this.ph === 'reveal') { if (this.pt >= 3.4) { this.ph = 'out'; this.pt = 0; } }
+      else if (this.ph === 'out' && this.pt >= 0.4) { G.camSpot = null; closeAct(); }
+    },
+    resolve(k) {
+      if (this.ph !== 'ask') return;
+      const o = OUT[k]; this.res = o;
+      gain(o.fx); if (o.good) good(o.good);
+      G.prank = o.tag;
+      this.ph = 'reveal'; this.pt = 0;
+      allMood('laugh', 3.6); SFX.tada(); SFX.clap();
+      PT('event', 'prank', { kind: o.tag });
+    },
+    down(x, y) {
+      if (this.ph === 'ask') {
+        const c = G.camSpot;
+        if (c && Math.hypot(x - c.x, y - c.y) < 30) { this.resolve('cam'); return; }
+        if (this.typed < text0.length) this.typed = text0.length;
+      } else if (this.ph === 'reveal' && this.pt > 1.0) { this.ph = 'out'; this.pt = 0; }
+    },
+    draw() {
+      drawDesk();
+      if (this.ph === 'call') return;
+      const slide = this.ph === 'in' ? this.pt / 0.6 : this.ph === 'out' ? 1 - this.pt / 0.4 : 1;
+      const rev = this.ph === 'reveal' || this.ph === 'out';
+      const b = drawBossStand(rev ? 'laugh' : 'stern', slide, this.t, rev ? 'sign' : 'mug');
+      if (this.ph === 'ask' || rev) {
+        const s = rev ? this.res.r : text0.slice(0, Math.ceil(this.typed));
+        talkBubble(s || ' ', 170, L.headY + 46, 300, 18, b.x - 44, b.y + 6, { bg: rev ? '#FFF9DB' : '#FFFFFF' });
+      }
+      if (rev && G.camSpot) { const c = G.camSpot; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(this.t * 10); ctx.beginPath(); ctx.arc(c.x, c.y, 22, 0, Math.PI * 2); ctx.strokeStyle = '#FF2D2D'; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1; }
+      if (this.ph === 'ask' && this.typed >= text0.length) drawOptions(opts, this.timer / this.max, (o) => this.resolve(o.key));
+    },
+  };
+}
+
+// =====================================================================
+// 하루 끝: 오늘의 인턴 일지
+// =====================================================================
+function pick3(a) { return a.length <= 3 ? a.slice() : [a[0], a[a.length - 2], a[a.length - 1]]; }
+function bossWord(score) {
+  if (G.phoneCaught >= 2) return '인턴, 내일은 폰 말고 나를 봐 ㅋㅋ 진짜로.';
+  if (G.d === 4) return score >= CFG.PASS ? '한 주 동안 진짜 잘했다! 회식 때 고기는 인턴이 먼저 먹어!' : '한 주 고생했어! 회식 가서 다 털어 버리자!';
+  if (score >= 80) return '오늘 좀 하던데? 내일도 이 텐션 그대로 가자!';
+  if (G.prank === '카메라 찾음') return '내 몰래카메라를 찾다니... 내일은 더 꽁꽁 숨긴다 ㅋㅋ';
+  if (score >= 65) return G.meeting ? '나쁘지 않았어! 내일은 회의 때 내 말 좀 더 받아 적어 봐 ㅋㅋ' : '오늘 수고했어! 내일도 부탁해!';
+  if (G.done.packBad > 0) return '택배는 주문서 두 번 보고 테이프 붙이자! 내일 또 보자!';
+  if (score >= 50) return '음... 내일은 좀 더 들썩들썩하게 가 보자!';
+  return '오늘 정신없었지? 내일은 내가 말 천천히 할게. 아마도 ㅋㅋ';
+}
+function endDay() {
+  if (!G || G.ended) return;
+  G.ended = true; G.act = null; G.bossAway = false; tapeOff();
+  if (G.boxes > 0) { bad('택배 ' + G.boxes + '개를 못 보냈어요.'); G.like = clamp(G.like - G.boxes * 2, 0, 100); }
+  G.cards.forEach((c) => { if (c.kind === 'excel') bad('엑셀 정리를 끝내 못 했어요.'); else if (c.kind === 'coffee') bad('커피 심부름을 못 했어요.'); });
+  const work = G.tasksTotal ? clamp(G.tasksDone / G.tasksTotal, 0, 1) : 1;
+  const score = Math.round(clamp(G.eye * 0.42 + G.like * 0.33 + G.hp * 0.1 + work * 20 - G.log.bad.length * 1.5, 0, 100));
+  P.scores[G.d] = score; P.eye = Math.round(G.eye); P.like = Math.round(G.like);
+  const sc = P.scores.filter((v) => typeof v === 'number');
+  const conv = Math.round(sc.reduce((s, v) => s + v, 0) / Math.max(1, sc.length));
+  P.day = G.d + 1; saveP();
+  R = { d: G.d, score, conv, good: pick3(G.log.good), bad: pick3(G.log.bad), word: bossWord(score), eye: Math.round(G.eye), like: Math.round(G.like), hp: Math.round(G.hp), t: 0 };
+  scene = 'result'; guardUntil = performance.now() + 600;
+  PT('fightEnd', {
+    result: score >= 60 ? 'win' : 'lose', seconds: r1(G.t),
+    cause: score >= 60 ? DAYN[G.d] + ' 무사히 퇴근했어요' : DAYN[G.d] + ' 정신없는 하루였어요',
+    summary: {
+      '요일': DAYN[G.d], '오늘 점수': score, '전환 점수': conv, '눈도장': R.eye, '선배 호감': R.like, '기운': R.hp,
+      '끝낸 일': G.tasksDone + '/' + G.tasksTotal, '사고': G.log.bad.length, '폰 걸림': G.phoneCaught, '폰 엎기 성공': G.phoneDodge,
+      '박스 내기': G.raceRank ? G.raceRank + '등' : '없음', '몰카': G.prank || '없음', '점심': G.lunchMenu ? MENUS[G.lunchMenu].name : '없음',
+    },
+  });
+  PT('setIdle', true);
+}
+function drawStamp(x, y, s, col, rot, k) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); const sc2 = 1 + (1 - k) * 1.2; ctx.scale(sc2, sc2); ctx.globalAlpha = k;
+  const w = tw(s, 20, 900) + 30;
+  strokeRR(-w / 2, -22, w, 44, 10, col, 3.5);
+  text(s, 0, 1, 20, col, 'center', 900);
+  ctx.restore(); ctx.globalAlpha = 1;
+}
+function drawResult() {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#F3EFE6'); g.addColorStop(1, '#E7E0D2');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const px = 14, pw = W - 28, pTop = 14, pBot = H - 96;
+  shadow(16, 6, 'rgba(60,40,20,0.18)'); fillRR(px, pTop, pw, pBot - pTop, 18, '#FFFDF7'); noShadow();
+  ctx.fillStyle = '#FFD8D8'; ctx.fillRect(px + 34, pTop, 2, pBot - pTop);
+  let y = pTop + 34;
+  text('오늘의 인턴 일지', px + 50, y, 23, INK, 'left', 900);
+  text('인턴 첫 주 ' + DAYN[R.d], px + pw - 18, y + 2, 13, '#ADB5BD', 'right', 700);
+  y += 34;
+  [['눈도장', R.eye, '#FF7A3D'], ['선배 호감', R.like, '#F06595'], ['내 기운', R.hp, '#40C057']].forEach((v, i) => {
+    const x = px + 50 + i * 120;
+    fillRR(x, y, 110, 40, 12, '#F8F9FA');
+    text(v[0], x + 10, y + 20, 12, '#868E96', 'left', 700);
+    text(String(v[1]), x + 100, y + 21, 18, v[2], 'right', 900);
+  });
+  y += 56;
+  const ml = H >= 790 ? 2 : 1;
+  const sec = (title, col, items, empty, mark) => {
+    text(title, px + 50, y + 10, 16, col, 'left', 900);
+    y += 26;
+    if (!items.length) { text(empty, px + 50, y + 9, 14, '#ADB5BD', 'left', 600); y += 26; return; }
+    items.forEach((s) => {
+      text(mark, px + 52, y + 10, 14, col, 'left', 900);
+      const h = textBox(s, px + 72, y, pw - 84, 14, '#343A40', 19, 'left', 600, ml);
+      y += h + 7;
+    });
+    y += 4;
+  };
+  sec('잘한 일', '#2F9E44', R.good, '오늘은 조용히 지나갔어요.', '✓');
+  sec('사고', '#E03131', R.bad, '사고 없이 지나갔어요.', '!');
+  text('사장님 한마디', px + 50, y + 10, 16, '#E8590C', 'left', 900);
+  y += 26;
+  drawPerson('boss', px + 72, y + 28, 22, R.score >= 60 ? 'laugh' : 'idle', { t: R.t });
+  const bl = wrap(R.word, pw - 130, 14, 700);
+  const bh = bl.length * 19 + 18;
+  bubble(px + 104, y + 4, pw - 116, bh, px + 94, y + 26, { blur: 4, bg: '#FFF4E6' });
+  textBox(R.word, px + 118, y + 13, pw - 140, 14, INK, 19, 'left', 700);
+  y += Math.max(58, bh + 12);
+  // 점수
+  const sy = Math.min(y + 4, pBot - 84);
+  text('오늘 점수', px + 50, sy + 14, 13, '#868E96', 'left', 700);
+  text(String(R.score), px + 50, sy + 46, 34, INK, 'left', 900);
+  text('전환 점수 ' + R.conv + ' / 합격선 ' + CFG.PASS, px + 150, sy + 14, 13, '#868E96', 'left', 700);
+  const bx = px + 150, bw = pw - 170;
+  fillRR(bx, sy + 30, bw, 12, 6, '#EDF0F5');
+  fillRR(bx, sy + 30, Math.max(12, bw * R.conv / 100), 12, 6, R.conv >= CFG.PASS ? '#40C057' : '#FF922B');
+  line(bx + bw * CFG.PASS / 100, sy + 24, bx + bw * CFG.PASS / 100, sy + 48, '#495057', 2);
+  const k = easeOut((R.t - 0.4) / 0.35);
+  if (R.t > 0.4) {
+    const st = R.conv >= 75 ? ['전환 유력', '#2F9E44'] : R.conv >= 60 ? ['아슬아슬', '#E8590C'] : ['분발 필요', '#E03131'];
+    if (!R.stamped) { R.stamped = true; SFX.stamp(); }
+    drawStamp(px + pw - 78, pTop + 120, st[0], st[1], -0.18, k);
+  }
+  if (R.d < 4) {
+    button(16, H - 80, W - 32 - 128, 60, roP(DAYN[R.d + 1]) + ' 이어 하기', () => startGame(false), { sz: 18 });
+    button(W - 16 - 118, H - 80, 118, 60, '처음부터', () => startGame(true), { bg: '#FFFFFF', fg: '#495057', border: '#DEE2E6', sz: 16 });
+  } else {
+    button(16, H - 80, W - 32, 60, '전환 결과 보기', () => { scene = 'final'; R.t = 0; R.stamped = false; guardUntil = performance.now() + 400; }, { sz: 18 });
+  }
+}
+function drawFinal() {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#FFF4E6'); g.addColorStop(1, '#FFE3C2');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const pass = R.conv >= CFG.PASS;
+  text('인턴 첫 주 끝!', W / 2, 60, 28, INK, 'center', 900);
+  text('전환 점수 ' + R.conv, W / 2, 96, 17, '#E8590C', 'center', 800);
+  // 요일별 점수
+  const by = 130, bh = 150;
+  fillRR(24, by, W - 48, bh + 50, 18, '#FFFFFF');
+  for (let i = 0; i < 5; i++) {
+    const v = P.scores[i] || 0, x = 56 + i * 78, h = bh * v / 100 * easeOut(R.t / 0.8);
+    fillRR(x, by + bh + 10 - h, 46, Math.max(4, h), 8, v >= CFG.PASS ? '#69DB7C' : '#FFC078');
+    text(String(v), x + 23, by + bh + 2 - h, 13, INK, 'center', 800);
+    text(DAYN[i].slice(0, 1), x + 23, by + bh + 30, 13, '#868E96', 'center', 700);
+  }
+  const fy = by + bh + 100;
+  drawPerson('boss', W / 2, fy + 50, 56, pass ? 'laugh' : 'happy', { body: true, t: R.t });
+  const word = pass ? '인턴! 아니, 이제 인턴 아니지. 다음 주부터 정식으로 같이 가자! 들썩들썩!' : '한 주만 더 같이 해 보자. 아직 보여 줄 게 많잖아 ㅋㅋ';
+  talkBubble(word, W / 2, fy + 200, 380, 17, W / 2, fy + 180);
+  if (R.t > 0.6) {
+    if (!R.stamped) { R.stamped = true; SFX.stamp(); if (pass) { SFX.tada(); SFX.clap(); } }
+    drawStamp(W / 2, fy - 10, pass ? '정규직 전환!' : '인턴 연장', pass ? '#2F9E44' : '#E8590C', -0.12, easeOut((R.t - 0.6) / 0.35));
+  }
+  button(16, H - 80, W - 32, 60, '처음부터', () => startGame(true), { sz: 18 });
+}
+
+// =====================================================================
+// 첫 화면
+// =====================================================================
+function drawTitle() {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#FFF1E6'); g.addColorStop(0.55, '#FFE8D6'); g.addColorStop(1, '#F6D7BD');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const t = performance.now() / 1000;
+  // 링 조명
+  const cy = H * 0.3;
+  ctx.beginPath(); ctx.arc(W / 2, cy, 110, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 16; ctx.stroke();
+  ctx.beginPath(); ctx.arc(W / 2, cy, 110, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,200,150,0.5)'; ctx.lineWidth = 4; ctx.stroke();
+  drawPerson('boss', W / 2, cy - 4, 62, Math.sin(t * 0.8) > 0.2 ? 'laugh' : 'talk', { body: true, t });
+  fillRR(W / 2 + 70, cy - 120, 78, 32, 16, '#FF4D4D');
+  circle(W / 2 + 88, cy - 104, 5, '#FFFFFF');
+  text('방송 중', W / 2 + 118, cy - 103, 13, '#FFFFFF', 'center', 800);
+  const ty = cy + 200;
+  text('인턴의 하루', W / 2, ty, 42, INK, 'center', 900);
+  text('방송하던 사장님이 차린 굿즈 회사, 인턴 첫 주', W / 2, ty + 38, 15, '#8B5E34', 'center', 700);
+  const ry = ty + 84;
+  ['boss', 'sj', 'mh', 'dm'].forEach((w, i) => {
+    const x = 66 + i * 106;
+    circle(x, ry, 30, '#FFFFFF');
+    ctx.save(); ctx.beginPath(); ctx.arc(x, ry, 28, 0, Math.PI * 2); ctx.clip(); drawPerson(w, x, ry + 6, 20, 'idle', { t }); ctx.restore();
+    text(PEO[w].name.split(' ')[0], x, ry + 44, 13, INK, 'center', 800);
+    text(w === 'boss' ? '사장님' : w === 'sj' ? '깐깐한 선배' : w === 'mh' ? '느긋한 선배' : '바로 위 선배', x, ry + 62, 11, '#8B5E34', 'center', 600);
+  });
+  text('톡 눌러 일하고 끌어서 맞춰요. 발소리가 들리면 폰을 엎어요.', W / 2, H - 150, 13, '#6B4F35', 'center', 700);
+  const cont = P.day > 0 && P.day < 5;
+  if (cont) {
+    button(16, H - 124, W - 32, 60, DAYN[P.day] + ' 출근하기', () => startGame(false), { sz: 19 });
+    button(W / 2 - 90, H - 56, 180, 44, '월요일부터 다시', () => startGame(true), { bg: 'rgba(255,255,255,0.7)', fg: '#6B4F35', sz: 14, flat: true });
+  } else {
+    button(16, H - 112, W - 32, 64, '월요일 출근하기', () => startGame(true), { sz: 20 });
+  }
+}
+function startGame(fresh) {
+  wake();
+  if (fresh || P.day >= 5) P = freshP();
+  saveP();
+  newDay();
+  scene = 'day'; R = null; guardUntil = performance.now() + 300;
+  startIntro();
+  PT('setIdle', false); PT('fightStart');
+}
+
+// =====================================================================
+// 멈춤 (화면이 꺼지거나 앱을 바꾸면)
+// =====================================================================
+function drawPause() {
+  ctx.fillStyle = 'rgba(20,24,36,0.72)'; ctx.fillRect(0, 0, W, H);
+  shadow(20, 6); fillRR(50, H / 2 - 110, W - 100, 210, 24, '#FFFFFF'); noShadow();
+  text('잠깐 멈췄어요', W / 2, H / 2 - 62, 22, INK, 'center', 900);
+  text(DAYN[G.d] + ' ' + clockStr(G.clock), W / 2, H / 2 - 28, 15, '#868E96', 'center', 700);
+  button(80, H / 2 + 10, W - 160, 60, '이어 하기', () => { paused = false; wake(); last = performance.now(); }, { sz: 18 });
+}
+function doPause() {
+  if (scene === 'day' && G && !G.ended) paused = true;
+  ptr = null; tapeOff();
+  try { if (AC && AC.state === 'running') AC.suspend(); } catch (e) { /* ignore */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) doPause(); else { last = performance.now(); if (!paused) wake(); } });
+window.addEventListener('pagehide', doPause);
+
+// =====================================================================
+// 입력: 톡과 끌기 (손가락 하나, 마우스 왼쪽 버튼)
+// =====================================================================
+let ptr = null, guardUntil = 0;
+function toL(e) { return { x: (e.clientX - OX) / SC, y: (e.clientY - OY) / SC }; }
+function onDown(x, y) {
+  if (performance.now() < guardUntil) return;
+  for (let i = UIprev.length - 1; i >= 0; i--) {
+    const b = UIprev[i];
+    if (inR(x, y, b, 6)) { pressFx = { x: b.x, y: b.y, t: 0.12 }; SFX.tap(); b.fn(); return; }
+  }
+  if (paused) return;
+  if (scene === 'day' && G && !G.ended) {
+    const a = G.act;
+    if (a) { if (a.down) a.down(x, y); }
+    else deskDown(x, y);
+  }
+}
+function onMove(x, y) { if (!paused && scene === 'day' && G && G.act && G.act.move) G.act.move(x, y); }
+function onUp(x, y) { if (!paused && scene === 'day' && G && G.act && G.act.up) G.act.up(x, y); }
+cv.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  e.preventDefault();
+  wake();
+  if (ptr !== null && ptr !== e.pointerId) return;
+  ptr = e.pointerId;
+  try { cv.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+  const p = toL(e);
+  try { onDown(p.x, p.y); } catch (er) { console.error(er); }
+}, { passive: false });
+cv.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== ptr) return;
+  e.preventDefault();
+  const p = toL(e);
+  try { onMove(p.x, p.y); } catch (er) { console.error(er); }
+}, { passive: false });
+function endPtr(e) {
+  if (e.pointerId !== ptr) return;
+  ptr = null;
+  const p = toL(e);
+  try { onUp(p.x, p.y); } catch (er) { console.error(er); }
+}
+cv.addEventListener('pointerup', endPtr);
+cv.addEventListener('pointercancel', endPtr);
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('touchend', wake, { passive: true });
+window.addEventListener('click', wake);
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+// =====================================================================
+// 그리기와 돌리기
+// =====================================================================
+function drawSides() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const g = ctx.createLinearGradient(0, 0, 0, cv.height);
+  g.addColorStop(0, '#E6EBF2'); g.addColorStop(1, '#D3DBE6');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (OX > 4) {
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    for (let i = 0; i < 6; i++) { const x = (i * 0.19 + 0.03) * cv.width; ctx.fillRect(x, 0, 2 * DPR, cv.height); }
+    ctx.shadowColor = 'rgba(30,40,70,0.25)'; ctx.shadowBlur = 30 * DPR;
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(OX * DPR, OY * DPR, W * SC * DPR, H * SC * DPR);
+    noShadow();
+  }
+}
+let last = performance.now(), errShown = false;
+function draw() {
+  drawSides();
+  ctx.setTransform(DPR * SC, 0, 0, DPR * SC, DPR * OX, DPR * OY);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+  try {
+    if (scene === 'title') drawTitle();
+    else if (scene === 'day') {
+      if (G.act && G.act.draw) G.act.draw(); else drawDesk();
+      drawToast(); drawHUD();
+      if (paused) drawPause();
+    } else if (scene === 'result') drawResult();
+    else if (scene === 'final') drawFinal();
+  } finally {
+    ctx.restore(); ctx.globalAlpha = 1; noShadow(); ctx.setLineDash([]);
+  }
+}
+function frame(now) {
+  let dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  if (paused) dt = 0;
+  if (pressFx) { pressFx.t -= 0.016; if (pressFx.t <= 0) pressFx = null; }
+  try {
+    if (scene === 'day' && G && !G.ended && dt > 0) updateDay(dt);
+    if ((scene === 'result' || scene === 'final') && R) R.t += dt;
+  } catch (e) { if (!errShown) { errShown = true; console.error(e); } }
+  UI = [];
+  try { draw(); } catch (e) { if (!errShown) { errShown = true; console.error(e); } }
+  UIprev = UI;
+  requestAnimationFrame(frame);
+}
+
+PT('init', { slug: 'intern-day', title: '인턴의 하루' });
+PT('setIdle', true);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
