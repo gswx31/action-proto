@@ -223,7 +223,19 @@
      "note": "첫 시험판(WASD 자유 이동, Kenney 도트)"
     }
    ]
+  },
+  "office-intern": {
+   "v": 1,
+   "time": "12-15 14:33",
+   "note": "첫 시험판(TCG Card Shop Simulator식 1인칭 사무실 인턴)",
+   "history": [
+    {
+     "v": 1,
+     "time": "12-15 14:33",
+     "note": "첫 시험판(TCG Card Shop Simulator식 1인칭 사무실 인턴)"
+    }
+   ]
   }
  },
- "updated": "2026-12-15T13:17:39"
+ "updated": "2026-12-15T14:33:33"
 }

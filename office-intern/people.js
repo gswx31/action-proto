@@ -1,0 +1,337 @@
+// 사람들: Quaternius 인물 모델(CC0) + 공용 동작(걷기, 서 있기, 손 흔들기...). 앉는 자세는 뼈를 돌려 만든다.
+import { THREE, R, W, G, P, N, U, PRODUCTS, GOODS, bus } from './core.js';
+import { clone as skClone } from './assets/vendor/utils/SkeletonUtils.js';
+import { findPath, slotSet } from './world.js';
+
+const V3 = THREE.Vector3;
+const CAL = {};
+const SKIP_COLOR = /Skin|Eye|Hair|Brow|Moustache|Beard/i;
+
+function recolor(root, spec) {
+  root.traverse((m) => {
+    if (!m.isMesh) return;
+    const arr = Array.isArray(m.material) ? m.material : [m.material];
+    const out = arr.map((mm) => {
+      const n = mm.name || '';
+      if (spec === 'random') {
+        if (SKIP_COLOR.test(n)) return mm;
+        const c = mm.clone(); const hsl = {}; c.color.getHSL(hsl);
+        c.color.setHSL((hsl.h + Math.random()) % 1, U.clamp(hsl.s * 0.7 + Math.random() * 0.35, 0, 1), U.clamp(hsl.l * (0.8 + Math.random() * 0.4), 0.05, 0.9));
+        return c;
+      }
+      if (spec[n]) { const c = mm.clone(); c.color = new THREE.Color(spec[n]); return c; }
+      return mm;
+    });
+    m.material = Array.isArray(m.material) ? out : out[0];
+  });
+}
+
+// 앉는 자세 맞추기: 뼈마다 x,y,z축 +-로 돌려 보고 무릎이 앞으로, 발이 아래로 가는 쪽을 고른다
+function calibrate(model) {
+  if (CAL[model]) return CAL[model];
+  const out = { drop: 0.42, legs: [], arms: [] };
+  try {
+    const root = skClone(R.chars[model]);
+    const mixer = new THREE.AnimationMixer(root);
+    if (R.clips.Idle) { mixer.clipAction(R.clips.Idle).play(); mixer.update(0); }
+    root.updateMatrixWorld(true);
+    const B = (n) => root.getObjectByName(n);
+    const hips = B('Hips');
+    if (hips) out.drop = U.clamp(hips.getWorldPosition(new V3()).y - 0.56, 0.2, 0.7);
+    const axes = [new V3(1, 0, 0), new V3(0, 1, 0), new V3(0, 0, 1)];
+    const tryBone = (bn, en, want, ang, list) => {
+      const b = B(bn), e = B(en); if (!b || !e) return;
+      const q0 = b.quaternion.clone(); root.updateMatrixWorld(true);
+      const p0 = e.getWorldPosition(new V3());
+      let best = null, bs = -1e9;
+      for (const ax of axes) for (const sg of [1, -1]) {
+        b.quaternion.copy(q0).multiply(new THREE.Quaternion().setFromAxisAngle(ax, sg * ang));
+        root.updateMatrixWorld(true);
+        const d = e.getWorldPosition(new V3()).sub(p0);
+        const sc = d.dot(want) - Math.abs(d.x) * 0.9;
+        if (sc > bs) { bs = sc; best = new THREE.Quaternion().setFromAxisAngle(ax, sg * ang); }
+      }
+      b.quaternion.copy(q0).multiply(best); root.updateMatrixWorld(true);
+      list.push({ n: bn, q: best });
+    };
+    for (const s of ['L', 'R']) { tryBone('UpperLeg' + s, 'LowerLeg' + s, new V3(0, 0.45, 1).normalize(), 1.45, out.legs); tryBone('LowerLeg' + s, 'Foot' + s, new V3(0, -1, -0.35).normalize(), 1.45, out.legs); }
+    for (const s of ['L', 'R']) { tryBone('UpperArm' + s, 'Wrist' + s, new V3(0, 0.3, 1).normalize(), 0.7, out.arms); tryBone('LowerArm' + s, 'Wrist' + s, new V3(0, 0.7, 1).normalize(), 0.85, out.arms); }
+  } catch (e) { console.warn('calibrate', e); }
+  CAL[model] = out;
+  return out;
+}
+
+export class Agent {
+  constructor(id, model, o) {
+    o = o || {};
+    this.id = id; this.model = model; this.name = o.name || ''; this.kind = o.kind || 'visitor';
+    this.root = skClone(R.chars[model]);
+    this.root.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } if (m.isBone) m.userData.rest = m.quaternion.clone(); });
+    if (o.colors) recolor(this.root, o.colors);
+    this.mixer = new THREE.AnimationMixer(this.root);
+    this.acts = {};
+    for (const k in R.clips) this.acts[k] = this.mixer.clipAction(R.clips[k]);
+    this.cur = ''; this.onceT = 0;
+    this.pos = new V3(o.x || 0, 0, o.z || 0); this.ry = o.ry || 0; this.tRy = this.ry;
+    this.path = null; this.onArrive = null; this.speed = o.speed || 1.35; this.waitT = 0;
+    this.sitting = null; this.pose = []; this.sitK = 0;
+    this.bubble = ''; this.bubbleT = 0; this.state = 'idle'; this.t = 0; this.data = {};
+    this.root.position.copy(this.pos); this.root.rotation.y = this.ry;
+    R.scene.add(this.root);
+    N.list.push(this); N.byId[id] = this;
+    this.play('Idle', 0);
+  }
+  play(name, fade, once) {
+    const a = this.acts[name] || this.acts.Idle; if (!a) return;
+    if (this.cur === name && !once) return;
+    const prev = this.acts[this.cur];
+    a.reset(); a.enabled = true; a.setEffectiveTimeScale(1); a.setEffectiveWeight(1);
+    if (once) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.onceT = a.getClip().duration * 0.92; }
+    else { a.setLoop(THREE.LoopRepeat, Infinity); this.onceT = 0; }
+    a.play();
+    if (prev && prev !== a) prev.crossFadeTo(a, fade === undefined ? 0.25 : fade, false);
+    this.cur = name;
+  }
+  gesture(name) { if (this.sitting) return; this.play(name, 0.15, true); }
+  say(text, dur) { this.bubble = text; this.bubbleT = dur || Math.max(2.6, text.length * 0.12); }
+  face(x, z) { this.tRy = Math.atan2(x - this.pos.x, z - this.pos.z); }
+  faceAngle(a) { this.tRy = a; }
+  goto(x, z, cb, opt) {
+    this.standUp();
+    const p = findPath(this.pos.x, this.pos.z, x, z);
+    this.path = p && p.length ? p : [[x, z]];
+    this.onArrive = cb || null; this.run = !!(opt && opt.run);
+  }
+  stop() { this.path = null; this.onArrive = null; if (!this.sitting) this.play('Idle'); }
+  teleport(x, z, ry) { this.pos.set(x, 0, z); if (ry !== undefined) { this.ry = this.tRy = ry; } this.root.position.copy(this.pos); this.root.rotation.y = this.ry; }
+  sit(seat, typing) {
+    const c = calibrate(this.model);
+    this.path = null; this.sitting = { x: seat.x, z: seat.z, ry: seat.ry !== undefined ? seat.ry : this.ry, drop: c.drop };
+    this.pos.set(seat.x, 0, seat.z); this.tRy = this.sitting.ry; this.ry = this.tRy;
+    this.pose = [];
+    const list = typing ? c.legs.concat(c.arms) : c.legs;
+    for (const L of list) { const b = this.root.getObjectByName(L.n); if (b) this.pose.push({ b, q: L.q }); }
+    this.play('Idle', 0.2);
+  }
+  standUp() {
+    if (!this.sitting) return;
+    for (const p of this.pose) if (p.b.userData.rest) p.b.quaternion.copy(p.b.userData.rest);
+    this.sitting = null; this.pose = []; this.sitK = 0;
+  }
+  remove() {
+    R.scene.remove(this.root); this.mixer.stopAllAction();
+    const i = N.list.indexOf(this); if (i >= 0) N.list.splice(i, 1); delete N.byId[this.id];
+    this.gone = true;
+  }
+  headPos(out) { return (out || new V3()).set(this.pos.x, (this.sitting ? 1.55 : 2.05), this.pos.z); }
+  update(dt) {
+    this.t += dt;
+    if (this.path && !this.sitting) {
+      if (this.waitT > 0) { this.waitT -= dt; this.play('Idle'); }
+      else {
+        const tg = this.path[0]; const dx = tg[0] - this.pos.x, dz = tg[1] - this.pos.z; const d = Math.hypot(dx, dz);
+        const sp = this.run ? this.speed * 1.8 : this.speed;
+        // 플레이어와 부딪히면 잠깐 멈춤
+        const pd = Math.hypot(P.x - this.pos.x, P.z - this.pos.z);
+        if (pd < 0.55 && ((P.x - this.pos.x) * dx + (P.z - this.pos.z) * dz) > 0 && (this.blockT = (this.blockT || 0) + dt) < 1.6) { this.play('Idle'); }
+        else if (d < 0.1) {
+          this.path.shift(); this.blockT = 0;
+          if (!this.path.length) { this.path = null; this.play('Idle'); const cb = this.onArrive; this.onArrive = null; if (cb) cb(this); }
+        } else {
+          const mv = Math.min(d, sp * dt);
+          this.pos.x += (dx / d) * mv; this.pos.z += (dz / d) * mv;
+          this.tRy = Math.atan2(dx, dz);
+          this.play(this.run ? 'Run' : 'Walk', 0.2);
+          const a = this.acts[this.cur]; if (a) a.setEffectiveTimeScale(this.run ? 1 : sp / 1.25);
+          if (pd > 0.7) this.blockT = 0;
+        }
+      }
+    }
+    this.ry += U.angWrap(this.tRy - this.ry) * Math.min(1, dt * 9);
+    this.sitK += ((this.sitting ? 1 : 0) - this.sitK) * Math.min(1, dt * 8);
+    const drop = this.sitting ? this.sitting.drop * this.sitK : 0;
+    this.root.position.set(this.pos.x, this.pos.y - drop, this.pos.z);
+    this.root.rotation.y = this.ry;
+    if (this.onceT > 0) { this.onceT -= dt; if (this.onceT <= 0) this.play(this.path ? 'Walk' : 'Idle', 0.25); }
+    if (this.pose.length) for (const p of this.pose) if (p.b.userData.rest) p.b.quaternion.copy(p.b.userData.rest);
+    this.mixer.update(dt);
+    if (this.pose.length) for (const p of this.pose) p.b.quaternion.multiply(p.q);
+    if (this.bubbleT > 0) { this.bubbleT -= dt; if (this.bubbleT <= 0) this.bubble = ''; }
+    if (this.brain) this.brain(dt);
+  }
+}
+
+// ---------- 동료들 ----------
+export const STAFF = {
+  boss: { model: 'boss', name: '마 사장', colors: null },
+  park: { model: 'casual', name: '박 과장', colors: { White: '#c9d6e8', Red_Dark: '#2d3a4a', LightBrown: '#3b3f46' } },
+  kim: { model: 'hoodie', name: '김 대리', colors: { Purple: '#2f5d50', LightBlue: '#22252a' } },
+  chaerin: { model: 'woman', name: '오채린', colors: { White: '#f4efe6', Orange: '#5b6c8f' } },
+  choi: { model: 'punk', name: '최 PD', colors: null },
+  newbie: { model: 'casual', name: '도윤', colors: { White: '#ffffff', Red_Dark: '#1f2933', LightBlue: '#7a8aa0' } },
+};
+export function deskOf(id) { return W.desks.find((d) => d.owner === id); }
+export function seatOf(id) { const d = deskOf(id); return d ? { x: d.seat.x, z: d.seat.z, ry: Math.PI } : null; }
+
+export function spawnStaff(id, atDesk) {
+  if (N.byId[id]) return N.byId[id];
+  const s = STAFF[id];
+  const a = new Agent(id, s.model, { name: s.name, colors: s.colors, kind: 'staff', x: 0, z: -2 });
+  if (atDesk) { const seat = seatOf(id); if (seat) a.sit(seat, true); }
+  a.brain = (dt) => staffBrain(a, dt);
+  a.data.next = U.rand(20, 60);
+  return a;
+}
+// 동료 평소 행동: 자리에서 일하다 가끔 탕비실, 정수기, 복사기
+function staffBrain(a, dt) {
+  if (a.id === 'boss' || a.data.script || G.phase !== 'work') return;
+  if (a.data.away) return;
+  a.data.next -= dt;
+  if (a.data.next > 0 || a.path) return;
+  a.data.next = U.rand(45, 120);
+  const seat = seatOf(a.id); if (!seat) return;
+  const back = () => a.goto(seat.x, seat.z, () => a.sit(seat, true));
+  const r = Math.random();
+  if (r < 0.4) {
+    // 탕비실 간식
+    const sp = W.spots.pantry.snack;
+    a.goto(sp.x + U.rand(-0.4, 0.4), sp.z, () => {
+      a.faceAngle(0); a.gesture('Interact');
+      const slot = W.slots.find((s) => s.zone === 'pan' && s.n > 0 && (s.p === 'snack' || s.p === 'ramen' || s.p === 'coffee' || s.p === 'water'));
+      setTimeout(() => {
+        if (a.gone) return;
+        if (slot) { slotSet(slot, slot.p, slot.n - 1); bus.emit('staffTook', a, slot.p); if (Math.random() < 0.35) { const tb = W.spots.pantry.table[0]; bus.emit('litter', U.pick(['wrap', 'can', 'cup']), tb.x + U.rand(0.2, 0.9), 0.76, tb.z + U.rand(-0.3, 0.3)); } }
+        else bus.emit('pantryEmpty', a);
+        back();
+      }, 1400);
+    });
+  } else if (r < 0.6) {
+    const sp = W.spots.pantry.cooler; a.goto(sp.x, sp.z, () => { a.faceAngle(sp.ry); a.gesture('Interact'); setTimeout(() => { if (!a.gone) back(); }, 1500); });
+  } else if (r < 0.75) {
+    const sp = W.spots.copierStand; a.goto(sp.x, sp.z + U.rand(-0.3, 0.3), () => { a.faceAngle(sp.ry); a.gesture('Interact'); bus.emit('copierUse', a); setTimeout(() => { if (!a.gone) back(); }, 2200); });
+  } else {
+    // 그냥 기지개
+    if (a.sitting) { a.standUp(); a.gesture('Wave'); setTimeout(() => { if (!a.gone) a.sit(seat, true); }, 1800); }
+  }
+}
+export function sendStaffOut(id, cb) {
+  const a = N.byId[id]; if (!a) return;
+  a.data.away = true;
+  a.goto(W.spots.doorIn.x, W.spots.doorIn.z, () => a.goto(W.spots.doorOut.x, W.spots.doorOut.z, () => { const st = U.pick(W.spots.street); a.goto(st[0], st[1], () => { a.root.visible = false; a.data.outside = true; if (cb) cb(a); }); }));
+}
+export function bringStaffBack(id, cb) {
+  const a = N.byId[id]; if (!a) return;
+  a.root.visible = true; a.data.outside = false;
+  const st = U.pick(W.spots.street); a.teleport(st[0], st[1]);
+  a.goto(W.spots.doorIn.x, W.spots.doorIn.z, () => { const seat = seatOf(id); if (seat) a.goto(seat.x, seat.z, () => { a.sit(seat, true); a.data.away = false; if (cb) cb(a); }); else { a.data.away = false; if (cb) cb(a); } });
+}
+
+// ---------- 손님(쇼룸에 굿즈 사러 온 팬) ----------
+const VISIT_MODELS = ['dress', 'hoodie', 'woman', 'punk', 'casual', 'worker'];
+N.queue = [];
+export function queueSpot(i) { const q = W.spots.queue; const s = q[Math.min(i, q.length - 1)]; return { x: s[0], z: s[1] }; }
+export function spawnFan(o) {
+  o = o || {};
+  const st = U.pick(W.spots.street);
+  const a = new Agent(U.uid('fan'), o.model || U.pick(VISIT_MODELS), { kind: 'fan', colors: o.colors || 'random', x: st[0], z: st[1] + U.rand(-0.3, 0.3), speed: U.rand(1.15, 1.45) });
+  a.name = o.name || '손님';
+  a.data.cart = []; a.data.want = o.want || U.ri(1, 3); a.data.type = o.type || 'normal'; a.data.patience = o.patience || U.rand(55, 85);
+  a.data.lines = o.lines || null;
+  a.state = 'enter';
+  a.goto(W.spots.doorOut.x, W.spots.doorOut.z, () => a.goto(W.spots.doorIn.x + U.rand(-0.2, 0.2), W.spots.doorIn.z, () => fanNext(a)));
+  a.brain = (dt) => fanBrain(a, dt);
+  return a;
+}
+function showSlots() { return W.slots.filter((s) => s.zone === 'show'); }
+function fanNext(a) {
+  if (a.gone) return;
+  if (a.data.cart.length >= a.data.want || (a.data.tries || 0) >= 4) return fanToQueue(a);
+  a.data.tries = (a.data.tries || 0) + 1;
+  const stocked = showSlots().filter((s) => s.n > 0);
+  if (!stocked.length) {
+    if (!a.data.cart.length) { a.say(U.pick(['진열대가 텅텅이네', '살 게 하나도 없네', '여기 굿즈 다 품절이에요?']), 3); bus.emit('fanNoStock', a); return fanLeave(a, true); }
+    return fanToQueue(a);
+  }
+  const s = U.pick(stocked);
+  const stand = s.origin.clone().addScaledVector(s.fwd, s.d / 2 + 0.55);
+  a.state = 'browse';
+  a.goto(stand.x, stand.z, () => {
+    a.face(s.origin.x, s.origin.z);
+    a.gesture('Interact');
+    setTimeout(() => {
+      if (a.gone) return;
+      if (s.n <= 0) { a.say('아 방금 있었는데', 2); return fanNext(a); }
+      const price = (G.prices && G.prices[s.p]) || PRODUCTS[s.p].market; const mk = PRODUCTS[s.p].market;
+      const ratio = price / mk;
+      const buyP = ratio <= 0.8 ? 1 : ratio <= 1.05 ? 0.9 : ratio <= 1.2 ? 0.55 : ratio <= 1.4 ? 0.22 : 0.04;
+      if (Math.random() < buyP) {
+        a.data.cart.push({ p: s.p, price }); slotSet(s, s.p, s.n - 1);
+        if (ratio < 0.85 && Math.random() < 0.5) a.say(U.pick(['헐 여기 싸다', '이 가격이면 두 개 사야지']), 2.4);
+      } else { a.say(ratio > 1.2 ? U.pick(['미쳤다 가격 봐', '인터넷이 더 싸겠다', '이 돈이면 치킨을 먹지']) : U.pick(['음 다음에 살까', '고민되네']), 2.6); bus.emit('fanPrice', a, ratio); }
+      fanNext(a);
+    }, 1300);
+  });
+}
+function fanToQueue(a) {
+  if (!a.data.cart.length) return fanLeave(a, false);
+  a.state = 'queue';
+  if (N.queue.indexOf(a) < 0) N.queue.push(a);
+  queueMove();
+}
+export function queueMove() {
+  N.queue = N.queue.filter((q) => !q.gone);
+  N.queue.forEach((q, i) => {
+    const sp = queueSpot(i);
+    if (q.data.qi === i && (q.path || q.state === 'atCounter')) return;
+    q.data.qi = i;
+    q.goto(sp.x, sp.z, () => {
+      if (i === 0) { q.faceAngle(0); q.state = 'atCounter'; q.data.waitT = 0; bus.emit('fanAtCounter', q); }
+      else { const f = queueSpot(i - 1); q.face(f.x, f.z); }
+    });
+  });
+}
+function fanBrain(a, dt) {
+  if (a.state === 'atCounter' || a.state === 'queue') {
+    a.data.waitT = (a.data.waitT || 0) + dt;
+    if (a.data.waitT > a.data.patience * 0.6 && !a.data.warned) { a.data.warned = true; a.say(U.pick(['저기요 계산 좀요', '여기 아무도 없어요?', '계산해 주실 분!']), 3); bus.emit('fanImpatient', a); }
+    if (a.data.waitT > a.data.patience && !a.data.serving) { a.say(U.pick(['아 됐어요 안 사요', '시간 없어서 그냥 갈게요']), 3); bus.emit('fanAngry', a); fanDropCart(a); fanLeave(a, true); }
+  }
+}
+// 화나서 그냥 가면 물건은 계산대 앞에 두고 감 -> 다시 진열해야 함
+function fanDropCart(a) { for (const c of a.data.cart) bus.emit('dropItem', c.p, a.pos.x + U.rand(-0.3, 0.3), a.pos.z + U.rand(-0.2, 0.2)); a.data.cart = []; bus.emit('counterClear', a); }
+export function fanLeave(a, angry) {
+  const qi = N.queue.indexOf(a); if (qi >= 0) { N.queue.splice(qi, 1); queueMove(); }
+  a.state = 'leave'; a.data.angry = !!angry;
+  a.goto(W.spots.doorIn.x, W.spots.doorIn.z, () => a.goto(W.spots.doorOut.x, W.spots.doorOut.z, () => { const st = U.pick(W.spots.street); a.goto(st[0], st[1], () => a.remove()); }));
+}
+
+// ---------- 택배 기사 ----------
+export function spawnCourier(onArrive) {
+  const st = W.spots.street[0];
+  const a = new Agent(U.uid('courier'), 'worker', { kind: 'courier', name: '택배 기사', x: st[0], z: st[1], speed: 1.7, colors: { Worker_Yellow: '#2b8a3e', Worker_Vest: '#f2f2f2' } });
+  a.state = 'enter';
+  a.goto(W.spots.doorOut.x, W.spots.doorOut.z, () => a.goto(0.9, 1.3, () => { a.faceAngle(0); a.gesture('Interact'); a.state = 'drop'; if (onArrive) onArrive(a); }));
+  return a;
+}
+export function walkOut(a, cb) {
+  a.state = 'leave';
+  a.goto(W.spots.doorIn.x, W.spots.doorIn.z, () => a.goto(W.spots.doorOut.x, W.spots.doorOut.z, () => { const st = U.pick(W.spots.street); a.goto(st[0], st[1], () => { a.remove(); if (cb) cb(); }); }));
+}
+export function walkIn(a, x, z, cb) {
+  a.goto(W.spots.doorOut.x, W.spots.doorOut.z, () => a.goto(W.spots.doorIn.x, W.spots.doorIn.z, () => a.goto(x, z, cb)));
+}
+
+// ---------- 손님(거래처) ----------
+export function spawnVisitor(id, model, name, colors) {
+  const st = U.pick(W.spots.street);
+  const a = new Agent(id, model, { kind: 'visitor', name, x: st[0], z: st[1], colors: colors || 'random' });
+  return a;
+}
+
+export function updatePeople(dt) {
+  for (let i = N.list.length - 1; i >= 0; i--) { const a = N.list[i]; if (a.root.visible || a.path) a.update(dt); }
+}
+export function clearVisitors() {
+  for (const a of N.list.slice()) if (a.kind !== 'staff') a.remove();
+  N.queue = [];
+}

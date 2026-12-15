@@ -1,0 +1,1014 @@
+// 오피스 인턴: 시작, 매 프레임, 조작, 집고 놓기, 안내 데스크, 랜덤박스 검수, 하루 정산
+import { THREE, R, W, P, G, N, U, CFG, PRODUCTS, GOODS, DAYS, bus, store, PT } from './core.js';
+import { GLTFLoader } from './assets/vendor/loaders/GLTFLoader.js';
+import * as WO from './world.js';
+import * as PE from './people.js';
+import * as GD from './goods.js';
+import * as UI from './ui.js';
+import * as ST from './story.js';
+import { sfx, resume, ambience, tick as audioTick, setMuted, isMuted, setRinging } from './audio.js';
+
+const V3 = THREE.Vector3;
+const DAY_TITLE = ['첫 출근', '발주하고 진상 받고', '검수하고 생방송', '거래처 오는 날', '출고 폭주', '팝업 행사', '평가의 날'];
+const S = { mode: 'title', built: false, loaded: false, locked: false, intentUnlock: false, keys: {}, joy: { x: 0, y: 0, on: false, id: -1, cx: 0, cy: 0 }, look: { id: -1, x: 0, y: 0 }, runToggle: false, aHeld: false, aRepeat: 0, target: null, ctx: null, desk: null, reveal: null, dayStart: 0, phoneT: 0, slackAcc: 0, tvT: 0, hudT: 0, condDirty: false, lastT: 0, camLerp: 0 };
+const save0 = store.load();
+
+// ---------- 렌더러 ----------
+function setupRenderer() {
+  R.mobile = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+  document.body.classList.toggle('touch', R.mobile);
+  const canvas = document.getElementById('gl');
+  const r = new THREE.WebGLRenderer({ canvas, antialias: !R.mobile, powerPreference: 'high-performance' });
+  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, R.mobile ? 1.5 : 2));
+  r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+  r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
+  r.outputColorSpace = THREE.SRGBColorSpace;
+  R.renderer = r;
+  R.scene = new THREE.Scene(); R.scene.background = new THREE.Color(0xbcd4ea);
+  R.camera = new THREE.PerspectiveCamera(70, 1, 0.05, 90); R.camera.rotation.order = 'YXZ';
+  R.scene.add(R.camera);
+  R.clock = { last: performance.now(), getDelta() { const n = performance.now(); const d = (n - this.last) / 1000; this.last = n; return d; } };
+  // 반사용 환경맵: 형광등 줄과 창이 있는 회색 방
+  try {
+    const pm = new THREE.PMREMGenerator(r); const es = new THREE.Scene();
+    es.add(new THREE.Mesh(new THREE.BoxGeometry(12, 4, 12), new THREE.MeshBasicMaterial({ color: 0x7d838c, side: THREE.BackSide })));
+    for (let k = -1; k <= 1; k++) { const l = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.3), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3, 3) })); l.position.set(k * 3, 1.95, 0); l.rotation.x = Math.PI / 2; es.add(l); }
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(8, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.9, 2.3) })); win.position.set(0, 0.6, -5.9); es.add(win);
+    R.scene.environment = pm.fromScene(es, 0.04).texture; R.scene.environmentIntensity = 0.45;
+  } catch (e) { /* 환경맵 없이 */ }
+  resize();
+}
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight; R.w = w; R.h = h;
+  R.renderer.setSize(w, h, false); R.camera.aspect = w / h; R.camera.fov = w < h ? 78 : 70; R.camera.updateProjectionMatrix();
+  document.body.classList.toggle('port', h > w);
+}
+
+// ---------- 불러오기 ----------
+function load() {
+  const mgr = new THREE.LoadingManager();
+  mgr.onProgress = (url, n, total) => UI.loadProgress(n / Math.max(1, total));
+  const gl = new GLTFLoader(mgr);
+  const jobs = [];
+  jobs.push(new Promise((res, rej) => gl.load('assets/props.glb', (g) => { for (const c of g.scene.children) R.protos[c.name] = c; res(); }, undefined, rej)));
+  for (const n of ['boss', 'worker', 'punk', 'hoodie', 'casual', 'woman', 'dress']) {
+    jobs.push(new Promise((res, rej) => gl.load('assets/chars/' + n + '.glb', (g) => { R.chars[n] = g.scene; if (g.animations && g.animations.length) for (const a of g.animations) R.clips[a.name] = a; res(); }, undefined, rej)));
+  }
+  jobs.push(new Promise((res) => { const img = new Image(); img.onload = () => { R.atlas = img; res(); }; img.onerror = () => res(); img.src = 'assets/monsters.png'; }));
+  Promise.all(jobs).then(() => {
+    S.loaded = true; GD.revealInit(); UI.loadProgress(1);
+    let auto = null; try { auto = sessionStorage.getItem('office-intern:auto'); sessionStorage.removeItem('office-intern:auto'); } catch (e) { /* no storage */ }
+    if (auto) startGame(auto); else UI.titleShow(true, save0, true);
+  }).catch((e) => { console.error(e); document.getElementById('tBtns').innerHTML = '<div class="loadTxt">짐을 못 옮겼어요. 새로고침해 주세요</div>'; });
+}
+
+// ---------- 게임 시작 ----------
+function startGame(kind) {
+  if (S.built) { try { sessionStorage.setItem('office-intern:auto', kind); } catch (e) { /* ignore */ } if (kind === 'new') store.clear(); location.reload(); return; }
+  if (kind === 'cont' && save0 && !save0.ended) ST.replaceState(save0); else { store.clear(); ST.replaceState(ST.freshState()); }
+  WO.buildWorld(); S.built = true;
+  applyStock();
+  for (const b of G.boxes || []) { const nb = WO.makeBox(b); nb.onPile = b.onPile; nb.correct = b.correct; if (b.onPile) nb.mesh.position.copy(pilePos(W.boxes.indexOf(nb))); WO.boxCollider(nb, !b.onPile); }
+  WO.refreshAllTags();
+  UI.titleShow(false);
+  resume(); ambience(true);
+  startDayFlow();
+}
+function applyStock() {
+  if (G.stock) { for (const s of W.slots) { const v = G.stock[s.id]; if (v) WO.slotSet(s, v.p, v.n); } return; }
+  const by = (name) => W.slots.filter((s) => s.name === name);
+  const fill = (name, list) => { const sl = by(name); list.forEach((v, i) => { if (sl[i] && v) WO.slotSet(sl[i], v[0], v[1]); }); };
+  fill('S1', [['acryl', 6], ['keyring', 10], ['rbox', 4], ['acryl', 0], ['keyring', 0], ['rbox', 0]]);
+  fill('S2', [['plush', 3], ['plush', 0], ['acryl', 0], ['keyring', 0], ['rbox', 0], ['acryl', 0]]);
+  fill('W1', [['acryl', 10], ['keyring', 16], ['rbox', 8], ['rbox', 6]]);
+  fill('W2', [['plush', 6], ['keyring', 8]]);
+  fill('SUP', [['a4', 2], ['toner', 2], ['pen', 6], ['postit', 8]]);
+  fill('P1', [['coffee', 3], ['ramen', 2], ['snack', 4], ['water', 6]]);
+}
+function pilePos(i) { const k = W.boxes.filter((b) => b.onPile).length; const o = W.spots.outPile; return new V3(o.x - 0.3 + (k % 2) * 0.42, o.y + Math.floor(k / 4) * 0.36, o.z - 0.2 + (Math.floor(k / 2) % 2) * 0.42); }
+
+function startDayFlow() {
+  // 전날 흔적 정리
+  for (const a of N.list.slice()) a.remove(); N.queue = [];
+  for (const l of W.litter.slice()) WO.removeLitter(l);
+  for (const s of W.spills.slice()) WO.removeSpill(s);
+  for (const l of W.loose.slice()) removeLoose(l);
+  clearCounter(); for (const s of W.slots) if (s.zone === 'meet') WO.slotSet(s, null, 0);
+  if (W.tvScreen) W.tvScreen.visible = false;
+  if (P.held) dropHeld(true);
+  P.sit = null; S.desk = null;
+  P.x = 0; P.z = -2.4; P.yaw = Math.PI; P.pitch = -0.05; P.vx = P.vz = 0;
+  ST.startDay();
+  S.mode = 'play'; S.dayStart = performance.now(); G.phase = 'pre';
+  UI.clearSubs(); UI.resultHide();
+  UI.banner(DAYS[G.day], DAY_TITLE[G.day], 3.5);
+  UI.hud(); UI.renderPhone();
+  WO.setTimeOfDay(G.t);
+  PT('setIdle', false); PT('fightStart');
+}
+
+// ---------- 하루 끝 ----------
+function endDay(reason) {
+  if (S.mode !== 'play') return;
+  if (UI.UIS.desk) exitDesk();
+  if (UI.UIS.reveal) closeReveal();
+  UI.closePhone(); UI.closePC(); UI.closePrice(); UI.choiceClearQueue();
+  if (UI.UIS.choice) UI.choicePick(-1);
+  if (P.held) dropHeld(true);
+  S.mode = 'result'; G.phase = 'end'; setRinging(false);
+  unlockPointer();
+  const pay = G.clockIn !== null ? CFG.PAY : 0; G.money += pay;
+  const caughtNight = ST.nightReview();
+  const lvUp = G.lv > G.lvSeen; G.lvSeen = G.lv;
+  const fin = G.day === 6 || reason === 'audit';
+  const end = ST.computeEnding(fin);
+  const m = G.morning || G.s; const d = (k) => G.s[k] - (m[k] || 0);
+  const sign = (v) => (v > 0 ? '+' + v : String(v));
+  const t = G.today;
+  const summary = { '요일': DAYS[G.day], '할 일 완료': t.tasksDone, '할 일 놓침': t.tasksFail, '출고': t.shipped, '손님 계산': t.served, '매출': t.sales, '실수': t.mistakes, '땡땡이 분': Math.round(t.slackMin), '신뢰': G.s.trust, '동료': G.s.team, '썸': G.s.crush, '의심': G.s.sus, '화제성': G.s.hype, '내 돈': G.money, '회사 레벨': G.lv };
+  const secs = Math.round((performance.now() - S.dayStart) / 1000);
+  G.history.push({ day: G.day, trust: G.s.trust, done: t.tasksDone, sales: t.sales });
+  const bar = (k, n, c) => `<div class="bar"><span>${n}</span><i><u style="width:${U.clamp(G.s[k], 0, 100)}%;background:${c}"></u></i><em class="${(k === 'sus' ? -d(k) : d(k)) >= 0 ? 'up' : 'dn'}">${sign(d(k))}</em></div>`;
+  let html = `<div class="rsHead"><small>${DAYS[G.day]} 정산</small><b>${DAY_TITLE[G.day]}</b></div>`;
+  if (G.flags.earlyText) { html += `<div class="early">${G.flags.earlyText}</div>`; G.flags.earlyText = ''; }
+  html += `<div class="nums"><div><small>할 일</small><b>${t.tasksDone}<i>/${t.tasksDone + t.tasksFail}</i></b></div><div><small>출고</small><b>${t.shipped}건</b></div><div><small>쇼룸 매출</small><b>${U.won(t.sales)}</b></div><div><small>실수</small><b>${t.mistakes}</b></div><div><small>땡땡이</small><b>${Math.round(t.slackMin)}분</b></div><div><small>일당</small><b>${U.won(pay)}</b></div></div>`;
+  html += `<div class="bars">${bar('trust', '사장님 신뢰', '#2f9e44')}${bar('team', '동료 호감', '#1c7ed6')}${bar('crush', '채린 썸', '#e64980')}${bar('hype', '방송 화제성', '#f08c00')}${bar('sus', '의심', '#c92a2a')}</div>`;
+  html += `<div class="boss"><b>마 사장 한마디</b>${ST.bossComment()}</div>`;
+  if (lvUp) html += `<div class="lvup">회사 레벨 ${G.lv}. 내일 아침 사무실이 조금 바뀌어 있어요</div>`;
+  if (caughtNight) html += `<div class="warn">밤에 사장님이 CCTV를 돌려 봤어요</div>`;
+  if (end) {
+    const e = ST.endingInfo(end);
+    html += `<button class="btn main" data-act="showEnding" data-v="${end}">결말 보기</button>`;
+    PT('fightEnd', { result: e.bad ? 'lose' : 'win', seconds: secs, cause: e.t, summary });
+    G.ended = true; G.endingId = end;
+  } else {
+    html += `<button class="btn main" data-act="nextDay">${DAYS[G.day + 1]} 출근</button>`;
+    PT('fightEnd', { result: 'day', seconds: secs, cause: reason === 'clock' ? '퇴근' : reason === 'hoesik' ? '회식' : reason === 'late' ? '야근 끝' : '하루 끝', summary });
+  }
+  PT('setIdle', true);
+  // 저장
+  syncWorld();
+  if (!end) G.day += 1;
+  G.phase = 'pre'; G.t = CFG.DAY_START;
+  store.save(JSON.parse(JSON.stringify(G)));
+  ambience(false);
+  UI.resultShow(html);
+}
+function syncWorld() {
+  G.stock = {}; for (const s of W.slots) if (s.zone !== 'meet') G.stock[s.id] = { p: s.p, n: s.n };
+  G.boxes = W.boxes.filter((b) => b !== (P.held && P.held.box)).map((b) => ({ id: b.id, p: b.p, n: b.n, open: b.open, parcel: b.parcel, items: b.items, label: b.label, sealed: b.sealed, order: b.order, onPile: !!b.onPile, correct: !!b.correct, x: b.mesh.position.x, y: b.mesh.position.y, z: b.mesh.position.z, ry: b.mesh.rotation.y }));
+}
+function showEnding(id) {
+  const e = ST.endingInfo(id);
+  PT('event', { type: 'ending', kind: id });
+  const s = G.s;
+  UI.resultShow(`<div class="rsHead end ${e.bad ? 'bad' : ''}"><small>결말</small><b>${e.t}</b></div><div class="early">${e.x}</div>
+  <div class="nums"><div><small>사장님 신뢰</small><b>${s.trust}</b></div><div><small>동료 호감</small><b>${s.team}</b></div><div><small>채린 썸</small><b>${s.crush}</b></div><div><small>의심</small><b>${s.sus}</b></div><div><small>화제성</small><b>${s.hype}</b></div><div><small>내 돈</small><b>${U.won(G.money)}</b></div></div>
+  <div class="boss"><b>일주일 동안</b>출고 ${G.week.shipped}건, 손님 ${G.week.served}명, 실수 ${G.week.mistakes}번, 땡땡이 ${Math.round(G.s.slack)}분, 몰래 챙긴 것 ${U.won(G.week.stolen + G.week.envelope)}</div>
+  <div class="endList">다른 결말: 정규직 전환, 팀장 승진, 잘림, 횡령 들킴, 내 굿즈 회사 차리기, 방송 고정 출연, 사내 연애, 월급 루팡, 인턴 연장</div>
+  <button class="btn main" data-act="restart">처음부터 다시</button>`);
+}
+
+// ---------- 포인터 잠금 ----------
+function lockPointer() { if (R.mobile || S.mode !== 'play') return; const c = R.renderer.domElement; try { const p = c.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } }
+function unlockPointer() { if (document.pointerLockElement) { S.intentUnlock = true; try { document.exitPointerLock(); } catch (e) { /* ignore */ } } }
+document.addEventListener('pointerlockchange', () => {
+  S.locked = document.pointerLockElement === R.renderer.domElement;
+  if (!S.locked && S.mode === 'play' && !S.intentUnlock && !UI.anyModal() && !S.desk) pause(true);
+  S.intentUnlock = false;
+});
+function pause(on) { if (on && S.mode !== 'play') return; UI.pauseShow(on); if (on) { unlockPointer(); S.aHeld = false; } }
+
+// ---------- 입력 ----------
+const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
+window.addEventListener('keydown', (e) => {
+  resume();
+  if (typing()) { if (e.key === 'Escape') a_blur(); return; }
+  const k = e.key.toLowerCase();
+  if (e.key === 'Tab') { e.preventDefault(); if (S.mode === 'play' && !UI.UIS.pause) togglePhone(); return; }
+  if (e.key === 'Escape') { e.preventDefault(); escape(); return; }
+  S.keys[k] = true; if (e.key === 'Shift') S.keys.shift = true;
+  if (S.mode !== 'play' || UI.UIS.pause) return;
+  if (UI.UIS.reveal && (k === ' ' || k === 'e' || e.key === 'Enter')) { revealCanvasTap(); return; }
+  if (k === 'e' && !UI.blocksLook()) doE();
+  if (UI.UIS.desk && /^[0-9]$/.test(e.key) && S.desk && S.desk.step === 'card') { deskKey(e.key); }
+  if (UI.UIS.desk && e.key === 'Backspace' && S.desk && S.desk.step === 'card') { deskKey('<'); }
+});
+function a_blur() { try { document.activeElement.blur(); } catch (e) { /* ignore */ } }
+window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); S.keys[k] = false; if (e.key === 'Shift') S.keys.shift = false; });
+function escape() {
+  if (UI.UIS.choice) return;
+  if (UI.UIS.price) { UI.closePrice(); return; }
+  if (UI.UIS.pc) { UI.closePC(); return; }
+  if (UI.UIS.phone) { togglePhone(); return; }
+  if (UI.UIS.desk) { exitDesk(); return; }
+  if (UI.UIS.reveal) return;
+  if (S.mode === 'play') pause(!UI.UIS.pause);
+}
+function togglePhone() {
+  if (UI.UIS.phone) { UI.closePhone(); sfx.ui(); return; }
+  if (UI.blocksLook()) return;
+  UI.openPhone(); sfx.ui(); unlockPointer();
+}
+const canvas = () => R.renderer.domElement;
+function ndc(e) { return [(e.clientX / R.w) * 2 - 1, -(e.clientY / R.h) * 2 + 1]; }
+function bindInput() {
+  const c = canvas();
+  c.addEventListener('contextmenu', (e) => e.preventDefault());
+  c.addEventListener('pointerdown', (e) => {
+    resume();
+    if (S.mode !== 'play' || UI.UIS.pause) return;
+    if (UI.UIS.reveal) { const n = ndc(e); GD.revealPointer(n[0], n[1]); revealCanvasTap(); return; }
+    if (UI.UIS.desk) { const n = ndc(e); deskTap(n[0], n[1]); return; }
+    if (e.pointerType === 'touch' || R.mobile) {
+      if (S.look.id < 0 && !UI.blocksLook()) { S.look.id = e.pointerId; S.look.x = e.clientX; S.look.y = e.clientY; try { c.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } }
+      return;
+    }
+    if (UI.UIS.phone || UI.blocksLook()) return;
+    if (!S.locked) { lockPointer(); return; }
+    if (e.button === 0) { S.aHeld = true; S.aRepeat = 0.32; doA(); }
+    else if (e.button === 2) doB();
+  });
+  c.addEventListener('pointermove', (e) => {
+    if (UI.UIS.reveal) { const n = ndc(e); GD.revealPointer(n[0], n[1]); return; }
+    if (e.pointerId === S.look.id) {
+      const dx = e.clientX - S.look.x, dy = e.clientY - S.look.y; S.look.x = e.clientX; S.look.y = e.clientY;
+      look(dx * 0.0062, dy * 0.0062);
+    }
+  });
+  const endLook = (e) => { if (e.pointerId === S.look.id) S.look.id = -1; };
+  c.addEventListener('pointerup', (e) => { endLook(e); if (e.button === 0) S.aHeld = false; });
+  c.addEventListener('pointercancel', endLook);
+  document.addEventListener('mousemove', (e) => { if (S.locked && S.mode === 'play' && !UI.blocksLook()) look(e.movementX * 0.0022, e.movementY * 0.0022); });
+  window.addEventListener('mouseup', (e) => { if (e.button === 0) S.aHeld = false; });
+  // 폰 조작: 조이스틱, 버튼
+  const jz = document.getElementById('joyZone'), joy = document.getElementById('joy'), knob = document.getElementById('joyK');
+  jz.addEventListener('pointerdown', (e) => { e.preventDefault(); resume(); S.joy.on = true; S.joy.id = e.pointerId; S.joy.cx = e.clientX; S.joy.cy = e.clientY; joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px'; joy.classList.add('on'); knob.style.transform = 'translate(-50%,-50%)'; try { jz.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } });
+  jz.addEventListener('pointermove', (e) => { if (e.pointerId !== S.joy.id) return; let dx = e.clientX - S.joy.cx, dy = e.clientY - S.joy.cy; const r = 52; const d = Math.hypot(dx, dy); if (d > r) { dx *= r / d; dy *= r / d; } S.joy.x = dx / r; S.joy.y = dy / r; knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`; });
+  const jEnd = (e) => { if (e.pointerId !== S.joy.id) return; S.joy.on = false; S.joy.id = -1; S.joy.x = S.joy.y = 0; joy.classList.remove('on'); knob.style.transform = 'translate(-50%,-50%)'; };
+  jz.addEventListener('pointerup', jEnd); jz.addEventListener('pointercancel', jEnd);
+  const btn = (id, down, up) => { const b = document.getElementById(id); b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); resume(); b.classList.add('on'); down(); }); const u = () => { b.classList.remove('on'); if (up) up(); }; b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u); b.addEventListener('pointerleave', u); };
+  btn('bA', () => { if (S.mode !== 'play' || UI.blocksLook()) return; S.aHeld = true; S.aRepeat = 0.32; doA(); }, () => { S.aHeld = false; });
+  btn('bB', () => { if (S.mode !== 'play' || UI.blocksLook()) return; doB(); });
+  btn('bE', () => { if (S.mode !== 'play' || UI.blocksLook()) return; doE(); });
+  btn('bPh', () => { if (S.mode !== 'play') return; togglePhone(); });
+  btn('bRun', () => { S.runToggle = !S.runToggle; document.getElementById('bRun').classList.toggle('lit', S.runToggle); });
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (S.mode === 'play' && !UI.UIS.pause) pause(true); S.aHeld = false; S.joy.on = false; S.joy.x = S.joy.y = 0; } });
+}
+function look(dx, dy) { if (P.sit === 'desk') return; P.yaw -= dx; P.pitch = U.clamp(P.pitch - dy, -1.35, 1.25); }
+
+// ---------- 플레이어 ----------
+const fwd = new V3(), tmp = new V3(), camDir = new V3();
+function updatePlayer(dt) {
+  if (S.desk) return;
+  let ix = 0, iz = 0;
+  if (!typing() && !UI.blocksLook()) {
+    if (S.keys.w || S.keys.arrowup) iz += 1; if (S.keys.s || S.keys.arrowdown) iz -= 1;
+    if (S.keys.a || S.keys.arrowleft) ix -= 1; if (S.keys.d || S.keys.arrowright) ix += 1;
+    if (S.joy.on) { ix += S.joy.x; iz -= S.joy.y; }
+  }
+  const mag = Math.min(1, Math.hypot(ix, iz));
+  if (P.sit) { if (mag > 0.3) standUp(); else return; }
+  if (P.busy > 0) { P.busy -= dt; ix = iz = 0; }
+  const run = S.keys.shift || S.runToggle || (S.joy.on && Math.hypot(S.joy.x, S.joy.y) > 0.95);
+  const sp = (run ? CFG.RUN : CFG.WALK) * (P.held && P.held.k === 'box' ? 0.85 : 1);
+  P.run = run && mag > 0.1;
+  let tx = 0, tz = 0;
+  if (mag > 0.01) {
+    const n = 1 / Math.max(1, Math.hypot(ix, iz));
+    const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
+    tx = (ix * cy - iz * sy) * n * sp; tz = (-ix * sy - iz * cy) * n * sp;
+  }
+  const acc = Math.min(1, dt * 12);
+  P.vx += (tx - P.vx) * acc; P.vz += (tz - P.vz) * acc;
+  const nx = P.x + P.vx * dt, nz = P.z + P.vz * dt;
+  const c = WO.collide(nx, nz, 0.3); P.x = c[0]; P.z = c[1];
+  const v = Math.hypot(P.vx, P.vz);
+  if (v > 0.4) {
+    P.bob += dt * v * 2.6; P.stepT += v * dt;
+    if (P.stepT > (P.run ? 0.85 : 0.68)) { P.stepT = 0; sfx.step(Math.random() < 0.5); }
+    // 커피 들고 뛰면 쏟음
+    if (P.held && P.held.k === 'cup' && P.held.full && P.run && Math.random() < dt * 0.7) {
+      P.held.full = false; setCupFull(false); WO.spawnSpill(P.x + Math.sin(-P.yaw) * 0.4, P.z - Math.cos(P.yaw) * 0.4);
+      sfx.bad(); UI.say('나', '앗 뜨거. 쏟았다', 2); if (!ST.hasTask('mop')) ST.addTask('mop', '쏟은 커피 대걸레로 닦기', { trust: 1, hint: '대걸레는 창고에 있어요' });
+    }
+  }
+}
+function updateCamera(dt) {
+  const cam = R.camera;
+  if (S.desk) {
+    const tp = new V3(-3.2, 1.62, 3.25); const look = new V3(-3.45, 0.9, 2.1);
+    S.camLerp = Math.min(1, S.camLerp + dt * 3);
+    cam.position.lerp(tp, Math.min(1, dt * 6));
+    const m = new THREE.Matrix4().lookAt(cam.position, look, new V3(0, 1, 0));
+    const q = new THREE.Quaternion().setFromRotationMatrix(m);
+    cam.quaternion.slerp(q, Math.min(1, dt * 6));
+    return;
+  }
+  const sitY = P.sit === 'sofa' ? 1.05 : CFG.EYE;
+  const bob = Math.sin(P.bob) * 0.035 * Math.min(1, Math.hypot(P.vx, P.vz) / 3);
+  tmp.set(P.x, sitY + bob, P.z);
+  if (S.camLerp > 0) { S.camLerp = Math.max(0, S.camLerp - dt * 3); cam.position.lerp(tmp, Math.min(1, dt * 8)); }
+  else cam.position.copy(tmp);
+  cam.rotation.set(P.pitch, P.yaw, Math.sin(P.bob * 0.5) * 0.004, 'YXZ');
+}
+function standUp() { if (P.sit === 'sofa') { P.sit = null; sfx.sit(); UI.say('나', '아 일하기 싫다', 1.6); } }
+
+// ---------- 손에 든 것 ----------
+const HELD_POS = { box: [0, -0.45, -0.78], item: [0.24, -0.3, -0.5], cup: [0.22, -0.28, -0.45], copies: [0.18, -0.32, -0.5], trash: [0.22, -0.3, -0.48], mop: [0.38, -1.05, -0.7] };
+function holdMesh(m, k) {
+  R.camera.add(m); const p = HELD_POS[k] || HELD_POS.item; m.position.set(p[0], p[1], p[2]); m.rotation.set(0, k === 'box' ? 0 : -0.35, 0);
+  m.traverse((q) => { if (q.isMesh) { q.castShadow = false; } });
+  if (k === 'mop') m.rotation.set(0.15, 0, -0.2);
+}
+function setHeld(h) {
+  P.held = h; P.push = 0.6;
+  const names = { box: () => (h.box.parcel ? `택배 상자 (${Object.values(h.box.items).reduce((a, c) => a + c, 0)}개 담김)` : `${PRODUCTS[h.box.p] ? PRODUCTS[h.box.p].name : '빈'} 상자 ${h.box.n}개${h.box.open ? '' : ' (닫힘)'}`), item: () => PRODUCTS[h.p].name, cup: () => (h.full ? '커피 한 잔' : '빈 컵'), copies: () => `복사물 ${h.n}장`, trash: () => WO.litterInfo(h.kind).name, mop: () => '대걸레' };
+  UI.setHeld(h ? names[h.k]() : '');
+}
+function refreshHeldLabel() { if (P.held) setHeld(P.held); }
+function updateHeld(dt) {
+  P.push = Math.max(0, P.push - dt * 4);
+  const h = P.held; if (!h) return;
+  const m = h.k === 'box' ? h.box.mesh : h.mesh; if (!m) return;
+  const p = HELD_POS[h.k] || HELD_POS.item;
+  const v = Math.min(1, Math.hypot(P.vx, P.vz) / 3);
+  m.position.set(p[0] + Math.sin(P.bob * 0.5) * 0.012 * v, p[1] + Math.abs(Math.sin(P.bob)) * 0.02 * v - P.push * 0.04, p[2] - P.push * 0.09);
+}
+function cupMesh(full) {
+  const g = new THREE.Group();
+  const src = R.protos.cup;
+  if (src) { const inner = WO.prop('cup', { h: 0.14, col: false, parent: g }); }
+  const lid = new THREE.Mesh(new THREE.CircleGeometry(0.038, 16), new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.2 })); lid.rotation.x = -Math.PI / 2; lid.position.y = 0.125; lid.visible = !!full; lid.name = 'coffee'; g.add(lid);
+  return g;
+}
+function setCupFull(full) { if (P.held && P.held.k === 'cup') { const c = P.held.mesh.getObjectByName('coffee'); if (c) c.visible = full; P.held.full = full; refreshHeldLabel(); } }
+function dropHeld(silent) {
+  const h = P.held; if (!h) return;
+  const x = P.x - Math.sin(P.yaw) * 0.7, z = P.z - Math.cos(P.yaw) * 0.7;
+  if (h.k === 'box') placeBox(h.box, new V3(x, 0, z));
+  else if (h.k === 'item') { R.camera.remove(h.mesh); spawnLoose(h.p, x, 0, z); }
+  else if (h.k === 'mop') { returnMop(); }
+  else { R.camera.remove(h.mesh); if (h.k === 'cup') WO.spawnLitter('cup', x, 0, z); else if (h.k === 'copies') WO.spawnLitter('paper', x, 0, z); else if (h.k === 'trash') WO.spawnLitter(h.kind, x, 0, z); }
+  P.held = null; UI.setHeld(''); if (!silent) sfx.place();
+}
+
+// ---------- 바닥에 놓인 물건 ----------
+const HIDE = new THREE.MeshBasicMaterial({ visible: false });
+function spawnLoose(p, x, y, z) {
+  const m = GD.productMesh(p); m.position.set(x, y || 0, z); m.rotation.y = Math.random() * 6; if (!y && PRODUCTS[p].dims[1] > 0.14) { m.rotation.z = Math.PI / 2; m.position.y = PRODUCTS[p].dims[0] / 2 * 0.2; } R.scene.add(m);
+  const it = { p, mesh: m };
+  const hb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.25, 0.3), HIDE); hb.position.set(x, (y || 0) + 0.12, z); hb.userData.ia = { t: 'loose', ref: it }; R.scene.add(hb); W.ia.push(hb); it.hit = hb;
+  W.loose.push(it); return it;
+}
+function removeLoose(it) { R.scene.remove(it.mesh); R.scene.remove(it.hit); const i = W.ia.indexOf(it.hit); if (i >= 0) W.ia.splice(i, 1); const j = W.loose.indexOf(it); if (j >= 0) W.loose.splice(j, 1); }
+
+// ---------- 바라보는 것 ----------
+const ORIGIN = new V3(), DIR = new V3();
+function agentHit(o, d, far) {
+  let best = null;
+  for (const a of N.list) {
+    if (!a.root.visible || a.gone) continue;
+    const ox = o.x - a.pos.x, oz = o.z - a.pos.z; const A = d.x * d.x + d.z * d.z; if (A < 1e-6) continue;
+    const B = 2 * (ox * d.x + oz * d.z), C = ox * ox + oz * oz - 0.34 * 0.34; const disc = B * B - 4 * A * C; if (disc < 0) continue;
+    const sq = Math.sqrt(disc); let t = (-B - sq) / (2 * A); if (t < 0) t = (-B + sq) / (2 * A); if (t < 0 || t > far) continue;
+    const y = o.y + d.y * t; const top = (a.sitting ? 1.45 : 1.95) * (a.root.scale.y || 1); if (y < 0.1 || y > top) continue;
+    if (!best || t < best.dist) best = { agent: a, dist: t };
+  }
+  return best;
+}
+function updateTarget() {
+  if (S.desk || UI.blocksLook() || P.sit) { S.target = null; S.ctx = null; UI.prompt(P.sit ? '' : '', P.sit === 'sofa' ? '일어나기' : '', ''); if (P.sit === 'sofa') S.ctx = { b: '일어나기', doB: standUp }; return; }
+  R.camera.getWorldPosition(ORIGIN); R.camera.getWorldDirection(DIR);
+  const heldHit = P.held && P.held.k === 'box' ? P.held.box.hit : null;
+  const far = CFG.REACH + (P.held && (P.held.k === 'box' || P.held.k === 'item') ? 0.4 : 0);
+  const hit = WO.raycastIA(ORIGIN, DIR, far, heldHit ? (m) => m === heldHit : null);
+  const ah = agentHit(ORIGIN, DIR, far);
+  let tg = null;
+  if (ah && (!hit || ah.dist < hit.dist)) tg = { t: 'npc', ref: ah.agent, dist: ah.dist, point: ORIGIN.clone().addScaledVector(DIR, ah.dist) };
+  else if (hit && hit.ia) tg = Object.assign({ dist: hit.dist, point: hit.point }, hit.ia);
+  else if (hit) tg = { t: 'wall', dist: hit.dist, point: hit.point };
+  S.target = tg;
+  S.ctx = context(tg);
+  UI.prompt(S.ctx.a || '', S.ctx.b || '', S.ctx.e || '');
+}
+
+// 상황별 할 수 있는 일
+function context(tg) {
+  const h = P.held, t = tg ? tg.t : null, ref = tg ? tg.ref : null;
+  const c = {};
+  if (P.busy > 0) { c.a = S.busyLabel || '하는 중...'; return c; }
+  // 들고 있는 게 없을 때
+  if (!h) {
+    if (t === 'box') { if (ref.onPile) { c.a = '출고 대기 중'; c.doA = () => UI.toast('기사님이 가져갈 상자예요'); return c; } c.a = '상자 들기'; c.doA = () => pickBox(ref); if (!ref.parcel) { c.e = ref.open ? '상자 닫기' : '상자 열기'; c.doE = () => toggleBox(ref); } }
+    else if (t === 'slot' && ref.n > 0 && ref.zone !== 'meet') { c.a = PRODUCTS[ref.p].name + ' 하나 집기'; c.doA = () => takeFromSlot(ref); }
+    else if (t === 'slot' && ref.zone === 'meet' && ref.n > 0) { c.a = '생수 집기'; c.doA = () => takeFromSlot(ref); }
+    else if (t === 'tag') { c.a = '가격표 바꾸기'; c.doA = () => { if (!ref.p) { UI.toast('비어 있는 칸이에요. 먼저 굿즈를 깔아요'); return; } unlockPointer(); UI.openPrice(ref.p); }; }
+    else if (t === 'litter') { c.a = WO.litterInfo(ref.kind).name + ' 줍기'; c.doA = () => pickLitter(ref); }
+    else if (t === 'loose') { c.a = PRODUCTS[ref.p].name + ' 줍기'; c.doA = () => pickLoose(ref); }
+    else if (t === 'spill') { c.a = '대걸레가 필요해'; c.doA = () => UI.toast('창고에 대걸레가 있어요'); }
+    else if (t === 'mopTool') { c.a = '대걸레 들기'; c.doA = pickMop; }
+    else if (t === 'pos') { c.a = '데스크 컴퓨터 쓰기'; c.doA = enterDesk; }
+    else if (t === 'pc') { c.a = '내 컴퓨터 쓰기'; c.doA = () => { unlockPointer(); UI.openPC(); }; }
+    else if (t === 'phone') { c.a = G.flags.ringing ? '전화 받기' : '전화기'; c.doA = () => { if (!ST.answerPhone()) UI.toast('울리면 받아요'); else { unlockPointer(); sfx.ui(); } }; }
+    else if (t === 'copier') { c.a = ST.hasTask('copy') ? '복사하기' : '복사기'; c.doA = doCopy; }
+    else if (t === 'copies') { c.a = '복사물 집기'; c.doA = () => pickCopies(ref); }
+    else if (t === 'cups') { c.a = '컵 집기'; c.doA = () => { setHeld({ k: 'cup', full: false, mesh: cupMesh(false) }); holdMesh(P.held.mesh, 'cup'); sfx.pick(); }; }
+    else if (t === 'coffee') { c.a = '컵부터 들어요'; c.doA = () => UI.toast('옆에 컵이 쌓여 있어요'); }
+    else if (t === 'cooler') { c.a = '물 마시기'; c.doA = () => { sfx.coffee(); UI.say('나', '물맛이 회사 맛이다', 1.8); }; }
+    else if (t === 'tv') { c.a = G.flags.tvOn ? 'TV 끄기' : 'TV 켜기'; c.doA = toggleTV; }
+    else if (t === 'tripod') { c.a = G.flags.tripodOn ? '카메라 켜져 있음' : '방송 카메라 켜기'; c.doA = () => { if (!G.flags.tripodOn) { G.flags.tripodOn = true; sfx.good(); UI.toast('카메라 빨간 불 들어왔어요'); S.condDirty = true; } }; }
+    else if (t === 'sofa') { c.a = '앉아서 쉬기'; c.doA = sitSofa; }
+    else if (t === 'envelope') { c.a = '봉투 들여다보기'; c.doA = envelope; }
+    else if (t === 'door' && ref.locked) { c.a = '잠겨 있음'; c.doA = () => { sfx.bad(); UI.toast(ref.name === 'meeting' ? '회의실은 회사가 좀 더 커지면 열려요' : '스튜디오는 회사가 좀 더 커지면 열려요'); }; }
+    else if (t === 'clock') { c.a = !G.clockIn ? '출근 찍기' : (G.phase === 'late' || G.t >= (G.day === 6 ? CFG.SUN_END : CFG.WORK_END)) ? '퇴근 찍기' : '퇴근 찍기 (조퇴)'; c.doA = clockTap; }
+    else if (t === 'parcelStack') { c.a = '빈 택배 상자 집기'; c.doA = takeParcel; }
+    else if (t === 'inspectTable') { c.a = '랜덤박스를 들고 와요'; c.doA = () => UI.toast('창고 선반에서 랜덤박스를 하나 집어 와요'); }
+    else if (t === 'npc') { c.a = (ref.name || '사람') + '에게 말 걸기'; c.doA = () => { ref.face && !ref.sitting && ref.face(P.x, P.z); ST.talk(ref); }; }
+    return c;
+  }
+  if (h.k === 'box') {
+    const b = h.box;
+    c.b = '내려놓기'; c.doB = () => putBox(tg);
+    if (b.parcel) {
+      const cnt = Object.values(b.items).reduce((a, x) => a + x, 0);
+      if (t === 'slot' && (ref.zone === 'goods' || ref.zone === 'show') && ref.n > 0) { c.a = '상자에 담기 (' + PRODUCTS[ref.p].name + ')'; c.doA = () => parcelTake(ref); c.repeat = true; }
+      if (t === 'slot' && (ref.zone === 'goods' || ref.zone === 'show') && b.items[ref.p] > 0) { c.b = '도로 빼기'; c.doB = () => parcelBack(ref); }
+      if (isDeskSurface(tg)) { c.a = '출고대에 올리기'; c.doA = () => putBox(tg, true); }
+      if (cnt === 0 && t === 'bin' && tg.kind === 'paper') { c.a = '빈 상자 버리기'; c.doA = () => trashBox(b, tg.kind); }
+      return c;
+    }
+    if (!b.open) { c.a = '상자 열기'; c.doA = () => toggleBox(b); c.e = '상자 열기'; c.doE = c.doA; if (b.special === 'sample' && isDeskOf(tg, 'chaerin')) { c.a = '채린 책상에 두기'; c.doA = () => { putBox(tg); if (ST.deskDelivery('chaerin', 'sample')) setTimeout(() => WO.removeBox(b), 1500); }; } return c; }
+    c.e = '상자 닫기'; c.doE = () => toggleBox(b);
+    if (t === 'slot') {
+      const ok = b.n > 0 && WO.slotAccepts(ref, b.p) && (ref.n === 0 || ref.p === b.p) && ref.n < WO.slotCap(ref, b.p);
+      if (b.n > 0) { c.a = ok ? '진열하기' : (WO.slotAccepts(ref, b.p) ? (ref.n >= WO.slotCap(ref, b.p) ? '칸이 꽉 찼어요' : '다른 물건 칸이에요') : '여기 둘 물건이 아니에요'); c.doA = () => (ok ? stockOne(ref) : (sfx.bad(), UI.crossPulse())); c.repeat = ok; }
+      if (ref.n > 0 && (ref.p === b.p || b.n === 0) && ref.zone !== 'meet' && b.n < PRODUCTS[ref.p].perBox) { c.b = '도로 담기'; c.doB = () => unstockOne(ref); }
+    }
+    if (b.n === 0 && t === 'bin') { c.a = '빈 상자 버리기 (' + ({ paper: '종이', plastic: '플라스틱', can: '캔', general: '일반' }[tg.kind]) + ')'; c.doA = () => trashBox(b, tg.kind); }
+    if (b.special === 'sample' && isDeskOf(tg, 'chaerin')) { c.a = '채린 책상에 두기'; c.doA = () => { putBox(tg); if (ST.deskDelivery('chaerin', 'sample')) setTimeout(() => WO.removeBox(b), 1500); }; }
+    return c;
+  }
+  if (h.k === 'item') {
+    c.b = '내려놓기'; c.doB = () => putItem(tg);
+    if (t === 'slot' && WO.slotAccepts(ref, h.p) && (ref.n === 0 || ref.p === h.p) && ref.n < WO.slotCap(ref, h.p)) { c.a = ref.zone === 'meet' ? '자리에 놓기' : '진열하기'; c.doA = () => itemToSlot(ref); }
+    else if (t === 'slot') { c.a = '여기 둘 물건이 아니에요'; c.doA = () => sfx.bad(); }
+    if (h.p === 'a4' && t === 'copier') { c.a = '복사기에 용지 넣기'; c.doA = () => { G.copier.paper += 500; useHeldItem(); UI.toast('복사기 용지 500장'); sfx.place(); S.condDirty = true; }; }
+    if (h.p === 'toner' && t === 'copier') { c.a = '토너 갈기'; c.doA = () => { useHeldItem(); UI.toast('토너 새 걸로 갈았어요'); sfx.place(); }; }
+    if (h.p === 'rbox') { if (t === 'inspectTable') { c.a = ST.hasTask('inspect') ? '검수하기' : '뜯어 보기 (검수 지시 없음)'; c.doA = () => openRbox(ST.hasTask('inspect') ? 'inspect' : 'sneak'); } c.e = '몰래 까 보기'; c.doE = () => openRbox('sneak'); }
+    if (h.p === 'snack' || h.p === 'ramen') { c.e = '먹기'; c.doE = () => { useHeldItem(); sfx.rip(); G.s.slack += 4; G.today.slackMin += 4; UI.say('나', h.p === 'snack' ? '바삭하다. 회사 과자가 제일 맛있다' : '물도 안 붓고 생으로 씹었다', 2.2); if (ST.watched()) ST.sneaky('slack'); }; }
+    return c;
+  }
+  if (h.k === 'cup') {
+    c.b = '내려놓기'; c.doB = () => putSmall(tg);
+    if (!h.full && t === 'coffee') { c.a = '커피 내리기'; c.doA = brew; }
+    if (h.full && t === 'npc') { c.a = (ref.name || '') + '에게 커피 드리기'; c.doA = () => { if (ST.give(ref, 'coffee')) { R.camera.remove(h.mesh); P.held = null; UI.setHeld(''); sfx.place(); ref.gesture && ref.gesture('Interact'); } }; }
+    if (t === 'bin') { c.a = '컵 버리기'; c.doA = () => trashHeld(tg.kind, 'cup'); }
+    return c;
+  }
+  if (h.k === 'copies') {
+    c.b = '내려놓기'; c.doB = () => putSmall(tg);
+    if (t === 'npc') { c.a = (ref.name || '') + '에게 주기'; c.doA = () => { if (ST.give(ref, 'copies')) { R.camera.remove(h.mesh); P.held = null; UI.setHeld(''); sfx.place(); } }; }
+    const own = deskOwnerAt(tg); if (own && own !== 'me') { c.a = '이 책상에 두기'; c.doA = () => { if (ST.deskDelivery(own, 'copies')) { R.camera.remove(h.mesh); h.mesh.position.copy(tg.point); R.scene.add(h.mesh); setTimeout(() => R.scene.remove(h.mesh), 20000); P.held = null; UI.setHeld(''); sfx.place(); } else UI.toast('이 사람 거 아니에요'); }; }
+    return c;
+  }
+  if (h.k === 'trash') {
+    c.b = '내려놓기'; c.doB = () => putSmall(tg);
+    if (t === 'bin') { c.a = '버리기 (' + ({ paper: '종이', plastic: '플라스틱', can: '캔', general: '일반' }[tg.kind]) + ')'; c.doA = () => trashHeld(tg.kind, h.kind); }
+    return c;
+  }
+  if (h.k === 'mop') {
+    c.b = '대걸레 내려놓기'; c.doB = returnMop;
+    if (t === 'spill') { c.a = '닦기'; c.doA = () => mopSpill(ref); c.repeat = true; }
+    return c;
+  }
+  return c;
+}
+function doA() { const c = S.ctx; UI.crossPulse(); if (c && c.doA) { c.doA(); P.push = 1; } else { P.push = 0.5; sfx.key(); } }
+function doB() { const c = S.ctx; UI.crossPulse(); if (c && c.doB) { c.doB(); P.push = 0.8; } else { P.push = 0.4; sfx.key(); } }
+function doE() { const c = S.ctx; UI.crossPulse(); if (c && c.doE) { c.doE(); P.push = 0.8; } else sfx.key(); }
+
+// ---------- 상자 ----------
+function pickBox(b) {
+  WO.boxCollider(b, false);
+  if (W.deskParcel === b) W.deskParcel = null;
+  b.mesh.rotation.set(0, 0, 0);
+  holdMesh(b.mesh, 'box');
+  setHeld({ k: 'box', box: b }); sfx.pick();
+}
+function placeBox(b, pt, ry) {
+  R.camera.remove(b.mesh); R.scene.add(b.mesh);
+  b.mesh.position.copy(pt); b.mesh.rotation.set(0, ry === undefined ? P.yaw : ry, 0);
+  b.mesh.traverse((q) => { if (q.isMesh && q.material && q.material.visible !== false) q.castShadow = true; });
+  WO.boxCollider(b, true);
+}
+function putBox(tg, toDesk) {
+  const b = P.held.box;
+  let pt;
+  if (toDesk || isDeskSurface(tg)) { pt = W.spots.deskParcel.clone(); if (b.parcel) { W.deskParcel = b; UI.toast('데스크 컴퓨터를 눌러 포장해요'); } }
+  else if (tg && tg.point && (tg.t === 'surface' || tg.t === 'floor') && tg.dist < CFG.REACH + 0.5) pt = tg.point.clone();
+  else pt = new V3(P.x - Math.sin(P.yaw) * 0.8, 0, P.z - Math.cos(P.yaw) * 0.8);
+  if (pt.y > 1.4) pt.y = 0;
+  placeBox(b, pt);
+  P.held = null; UI.setHeld(''); sfx.thud();
+}
+function toggleBox(b) { b.open = !b.open; WO.buildBoxMesh(b); if (b.open) sfx.tape(); else sfx.place(); refreshHeldLabel(); }
+function stockOne(slot) {
+  const b = P.held.box; if (b.n <= 0) return;
+  WO.slotSet(slot, b.p, slot.n + 1); b.n--; sfx.place();
+  if (b.n === 0 || b.n % 2 === 0) WO.buildBoxMesh(b);
+  refreshHeldLabel(); S.condDirty = true;
+}
+function unstockOne(slot) {
+  const b = P.held.box; if (!b.p) b.p = slot.p;
+  WO.slotSet(slot, slot.p, slot.n - 1); b.n++; sfx.pick(); WO.buildBoxMesh(b); refreshHeldLabel(); S.condDirty = true;
+}
+function trashBox(b, kind) {
+  R.camera.remove(b.mesh); WO.removeBox(b); P.held = null; UI.setHeld('');
+  const ok = kind === 'paper';
+  sfx.trash(ok);
+  if (ok) { ST.progress('recycle'); UI.toast('상자는 종이로 버렸어요'); }
+  else { ST.stat('mistakes', 1, '상자는 종이'); if (Math.random() < 0.5 && N.byId.park) N.byId.park.say('상자는 종이라고 몇 번을 말해', 2.6); }
+  S.condDirty = true;
+}
+function takeParcel() {
+  const b = WO.makeBox({ parcel: true, open: true, x: P.x, z: P.z });
+  pickBox(b); UI.toast('출고 요청 목록대로 선반에서 담아 와요');
+}
+function parcelTake(slot) {
+  const b = P.held.box; const cnt = Object.values(b.items).reduce((a, x) => a + x, 0);
+  if (cnt >= 9) { UI.toast('상자가 꽉 찼어요'); sfx.bad(); return; }
+  b.items[slot.p] = (b.items[slot.p] || 0) + 1; WO.slotSet(slot, slot.p, slot.n - 1); sfx.pick(); WO.buildBoxMesh(b); refreshHeldLabel();
+}
+function parcelBack(slot) {
+  const b = P.held.box; if (!b.items[slot.p]) return;
+  if (slot.n >= WO.slotCap(slot, slot.p)) { UI.toast('칸이 꽉 찼어요'); return; }
+  b.items[slot.p]--; if (!b.items[slot.p]) delete b.items[slot.p]; WO.slotSet(slot, slot.p, slot.n + 1); sfx.place(); WO.buildBoxMesh(b); refreshHeldLabel();
+}
+function isDeskSurface(tg) { return tg && tg.point && tg.t === 'surface' && tg.point.y > 0.9 && tg.point.y < 1.1 && tg.point.x > -4.6 && tg.point.x < -1.4 && tg.point.z > 1.9 && tg.point.z < 2.5; }
+function deskOwnerAt(tg) {
+  if (!tg || !tg.point || (tg.t !== 'surface' && tg.t !== 'pc')) return null;
+  for (const d of W.desks) if (Math.abs(tg.point.x - d.x) < 0.8 && Math.abs(tg.point.z - d.z) < 0.5 && tg.point.y > 0.6 && tg.point.y < 0.95) return d.owner;
+  return null;
+}
+function isDeskOf(tg, owner) { return deskOwnerAt(tg) === owner; }
+
+// ---------- 낱개 ----------
+function takeFromSlot(slot) {
+  const p = slot.p; WO.slotSet(slot, p, slot.n - 1);
+  const m = GD.productMesh(p); holdMesh(m, 'item'); setHeld({ k: 'item', p, mesh: m }); sfx.pick(); S.condDirty = true;
+}
+function itemToSlot(slot) {
+  const h = P.held; WO.slotSet(slot, h.p, slot.n + 1); R.camera.remove(h.mesh); P.held = null; UI.setHeld(''); sfx.place();
+  if (h.loose) ST.progress('reshelf');
+  S.condDirty = true;
+}
+function useHeldItem() { const h = P.held; R.camera.remove(h.mesh); P.held = null; UI.setHeld(''); }
+function putItem(tg) {
+  const h = P.held; R.camera.remove(h.mesh);
+  const pt = tg && tg.point && (tg.t === 'surface' || tg.t === 'floor') && tg.dist < CFG.REACH + 0.5 ? tg.point : new V3(P.x - Math.sin(P.yaw) * 0.7, 0, P.z - Math.cos(P.yaw) * 0.7);
+  const l = spawnLoose(h.p, pt.x, pt.y > 1.4 ? 0 : pt.y, pt.z); l.mesh.rotation.set(0, P.yaw, 0);
+  P.held = null; UI.setHeld(''); sfx.place();
+}
+function pickLoose(it) { removeLoose(it); const m = GD.productMesh(it.p); holdMesh(m, 'item'); setHeld({ k: 'item', p: it.p, mesh: m, loose: true }); sfx.pick(); }
+function pickLitter(it) { WO.removeLitter(it); const m = WO.makeLitterMesh(it.kind); holdMesh(m, 'trash'); setHeld({ k: 'trash', kind: it.kind, mesh: m }); sfx.pick(); }
+function putSmall(tg) {
+  const h = P.held; R.camera.remove(h.mesh);
+  const pt = tg && tg.point && (tg.t === 'surface' || tg.t === 'floor') && tg.dist < CFG.REACH + 0.5 ? tg.point : new V3(P.x - Math.sin(P.yaw) * 0.7, 0, P.z - Math.cos(P.yaw) * 0.7);
+  const kind = h.k === 'cup' ? 'cup' : h.k === 'copies' ? 'paper' : h.kind;
+  WO.spawnLitter(kind, pt.x, pt.y > 1.4 ? 0 : pt.y, pt.z);
+  P.held = null; UI.setHeld(''); sfx.place();
+}
+function trashHeld(bin, kind) {
+  const h = P.held; R.camera.remove(h.mesh); P.held = null; UI.setHeld('');
+  const want = WO.litterInfo(kind).bin;
+  const ok = bin === want;
+  sfx.trash(ok);
+  if (ok) { ST.progress('recycle'); UI.toast('분리수거 잘했어요'); }
+  else { ST.stat('mistakes', 1, '분리수거'); UI.toast(`${WO.litterInfo(kind).name}은(는) ${{ paper: '종이', plastic: '플라스틱', can: '캔', general: '일반' }[want]}에 버려야 해요`, 'bad'); if (N.byId.park && Math.random() < 0.6) N.byId.park.say('인턴! 그거 거기 아니야!', 2.4); }
+}
+
+// ---------- 대걸레 ----------
+function pickMop() { const m = W.mop; if (!m) return; R.scene.remove(m); holdMesh(m, 'mop'); setHeld({ k: 'mop', mesh: m }); sfx.pick(); }
+function returnMop() { const m = W.mop; if (!m) return; R.camera.remove(m); R.scene.add(m); m.position.set(0.6, 0, 13.4); m.rotation.set(0, 0, 0); m.traverse((q) => { if (q.isMesh) q.castShadow = true; }); P.held = null; UI.setHeld(''); sfx.place(); }
+function mopSpill(sp) { sp.left -= 0.34; sp.mesh.material = sp.mesh.material.clone(); sp.mesh.material.opacity = Math.max(0, sp.left) * 0.85; sfx.mop(); P.push = 1; if (sp.left <= 0) { WO.removeSpill(sp); ST.progress('mop'); UI.toast('깨끗해졌어요'); } }
+
+// ---------- 커피, 복사 ----------
+function brew() {
+  P.busy = 2.0; S.busyLabel = '커피 내리는 중...'; sfx.coffee();
+  setTimeout(() => { if (P.held && P.held.k === 'cup') { setCupFull(true); sfx.good(); UI.toast('아메리카노 완성. 뛰면 쏟아요'); } }, 2000);
+}
+function doCopy() {
+  const t = G.tasks.find((x) => x.kind === 'copy' && !x.done && !x.failed);
+  if (!t) { UI.toast('복사할 게 없어요'); return; }
+  if (t.data.printed) { UI.toast('이미 뽑았어요. 트레이에서 집어요'); return; }
+  const n = t.data.n || 20;
+  if (G.copier.paper < n) { sfx.bad(); UI.say('복사기', '용지가 없어요. A4를 넣어 주세요', 2.4); if (!ST.hasTask('paper')) ST.addTask('paper', '복사기에 A4 넣기', { trust: 1, hint: '비품 선반의 A4를 집어 복사기를 눌러요' }); return; }
+  G.copier.paper -= n; t.data.printed = true;
+  P.busy = 2.6; S.busyLabel = '복사 중...'; sfx.copier();
+  setTimeout(() => {
+    const g = new THREE.Group(); WO.prop('paperL', { h: 0.12, col: false, parent: g }); g.position.copy(W.spots.copyTray); R.scene.add(g);
+    const hb = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.25, 0.4), HIDE); hb.position.copy(W.spots.copyTray); hb.position.y += 0.1;
+    const ref = { mesh: g, hit: hb, who: t.who, n };
+    hb.userData.ia = { t: 'copies', ref }; R.scene.add(hb); W.ia.push(hb);
+    sfx.good(); UI.toast('복사 끝. 트레이에서 집어요');
+  }, 2600);
+}
+function pickCopies(ref) {
+  R.scene.remove(ref.mesh); R.scene.remove(ref.hit); const i = W.ia.indexOf(ref.hit); if (i >= 0) W.ia.splice(i, 1);
+  const g = new THREE.Group(); WO.prop('paperL', { h: 0.12, col: false, parent: g }); holdMesh(g, 'copies');
+  setHeld({ k: 'copies', n: ref.n, who: ref.who, mesh: g }); sfx.pick();
+}
+function toggleTV() {
+  G.flags.tvOn = !G.flags.tvOn;
+  if (W.tvScreen) { const m = W.tvScreen.material; W.tvScreen.visible = G.flags.tvOn; if (!m.emissiveMap) { m.emissiveMap = m.map; m.emissive.set(0xffffff); m.needsUpdate = true; } m.emissiveIntensity = 0.9; }
+  sfx.ui(); S.condDirty = true;
+}
+
+// ---------- 땡땡이, 봉투, 출퇴근 ----------
+function sitSofa() { P.sit = 'sofa'; P.x = -1.35; P.z = 10.75; P.vx = P.vz = 0; sfx.sit(); UI.say('나', '창고 소파는 CCTV에 안 보인다고 했지', 2.4); if (ST.watched() === 'boss') ST.sneaky('slack'); }
+function envelope() {
+  unlockPointer();
+  if ((G.flags.envTaken || 0) >= 2) { UI.toast('봉투가 홀쭉해졌어요'); return; }
+  UI.choice('사장실 돈봉투', '봉투에 "월세"라고 적혀 있다. 오만 원짜리가 두툼하다. 한두 장 빠져도 모를 것 같다.', [
+    { t: '그냥 둔다', fn: () => { UI.say('나', '내가 미쳤지. 안 건드린다', 2); } },
+    { t: '오만 원 한 장 뺀다', bad: true, fn: () => { const w = ST.sneaky('envelope'); if (w === 'boss') return; G.money += 50000; G.week.envelope += 50000; G.flags.envTaken = (G.flags.envTaken || 0) + 1; G.stash.push({ name: '월세 봉투에서 뺀 돈', value: 50000, sell: false }); sfx.cash(); UI.say('나', '손이 떨린다. 아무도 안 봤겠지', 2.4); } },
+  ]);
+}
+function clockTap() {
+  sfx.clock();
+  if (!G.clockIn) {
+    G.clockIn = G.t; const late = Math.max(0, G.t - CFG.WORK_START);
+    UI.toast('출근 ' + U.hm(G.t) + (late ? ' (지각 ' + late + '분)' : ''), late ? 'bad' : 'good');
+    if (late > 0) ST.stat('trust', -Math.min(10, Math.ceil(late / 5)), '지각');
+    if (G.phase === 'pre' && G.t >= CFG.WORK_START) G.phase = 'work';
+    const f = G.flags.onClock; G.flags.onClock = null; if (typeof f === 'function') f();
+    return;
+  }
+  const endT = G.day === 6 ? CFG.SUN_END : CFG.WORK_END;
+  if (G.t < endT && G.phase !== 'late') {
+    unlockPointer();
+    UI.choice('조퇴', '아직 ' + U.hm(endT) + '이 안 됐어요. 지금 찍으면 조퇴예요.', [
+      { t: '조금 더 있는다', fn: () => {} },
+      { t: '그냥 간다', bad: true, fn: () => { ST.stat('trust', -8, '조퇴'); G.clockOut = true; endDay('clock'); } },
+    ]);
+    return;
+  }
+  G.clockOut = true; UI.toast('퇴근 ' + U.hm(G.t), 'good'); endDay('clock');
+}
+
+// ---------- 안내 데스크 ----------
+function counterCust() { const q = N.queue[0]; return q && q.state === 'atCounter' && !q.gone ? q : null; }
+function enterDesk() {
+  unlockPointer(); S.camLerp = 0.01;
+  S.desk = { mode: 'idle', step: '', items: [], total: 0, typed: 0, given: 0, change: 0, changeLog: [], order: null, scanned: {}, left: 0, meshes: [] };
+  UI.openDesk(); sfx.ui();
+  deskRefresh();
+}
+function exitDesk() {
+  if (!S.desk) return;
+  if (S.desk.cust) S.desk.cust.data.serving = false;
+  if (S.desk.mode === 'ship') { for (const m of S.desk.meshes) R.scene.remove(m); }
+  S.desk = null; UI.closeDesk(); S.camLerp = 1;
+}
+function deskRefresh() {
+  const d = S.desk; if (!d) return;
+  if (d.mode === 'idle') {
+    const c = counterCust();
+    if (c) startPay(c);
+    else if (W.deskParcel && !W.deskParcel.sealed) { d.mode = 'ship'; d.step = 'pick'; d.parcel = W.deskParcel; }
+  }
+  UI.renderDesk(Object.assign({ cust: d.cust || {} }, d, { note: d.mode === 'idle' ? (N.queue.length ? '손님이 줄 서러 오는 중이에요' : '') : '' }));
+}
+function counterMeshes(c) {
+  if (c.data.items) return c.data.items;
+  c.data.items = c.data.cart.map((it, k) => { const m = GD.productMesh(it.p); m.position.copy(W.spots.counterItems(k)); m.rotation.y = Math.PI + U.rand(-0.4, 0.4); R.scene.add(m); return { p: it.p, price: it.price, mesh: m, scanned: false }; });
+  return c.data.items;
+}
+function clearCounter(c) {
+  const list = c ? [c] : N.list;
+  for (const a of list) if (a.data && a.data.items) { for (const it of a.data.items) R.scene.remove(it.mesh); a.data.items = null; }
+}
+function startPay(c) {
+  const d = S.desk; d.mode = 'pay'; d.cust = c; d.items = counterMeshes(c); d.total = d.items.filter((i) => i.scanned).reduce((a, i) => a + i.price, 0);
+  d.step = d.items.every((i) => i.scanned) ? d.step || 'scan' : 'scan'; c.data.serving = true;
+  if (d.step === 'scan' && d.items.length && d.items.every((i) => i.scanned)) afterScan();
+}
+function deskTap(nx, ny) {
+  const d = S.desk; if (!d) return;
+  if (d.mode === 'pay' && d.step === 'scan') {
+    const list = d.items.filter((i) => !i.scanned).map((i) => i.mesh);
+    const h = WO.raycastScreen(nx, ny, list); if (!h) return;
+    const it = d.items.find((i) => { let o = h.object; while (o) { if (o === i.mesh) return true; o = o.parent; } return false; });
+    if (!it) return;
+    it.scanned = true; d.total += it.price; sfx.beep();
+    const m = it.mesh; const t0 = performance.now();
+    const fly = () => { const k = (performance.now() - t0) / 260; m.position.lerp(new V3(-2.75, 1.05, 2.35), Math.min(1, k * 0.6)); m.scale.setScalar(Math.max(0.01, 1 - k)); if (k < 1) requestAnimationFrame(fly); else m.visible = false; };
+    fly();
+    if (d.items.every((i) => i.scanned)) afterScan();
+    deskRefresh(); return;
+  }
+  if (d.mode === 'ship') {
+    const list = d.meshes.filter((m) => m.visible).concat(d.parcel ? [d.parcel.mesh] : []);
+    const h = WO.raycastScreen(nx, ny, list); if (!h) return;
+    let o = h.object; let hitParcel = false, item = null;
+    while (o) { if (d.parcel && o === d.parcel.mesh) hitParcel = true; if (d.meshes.indexOf(o) >= 0) item = o; o = o.parent; }
+    if (item && d.step === 'scan') { item.visible = false; d.scanned[item.userData.p] = (d.scanned[item.userData.p] || 0) + 1; d.left--; sfx.beep(); }
+    else if (hitParcel && d.step === 'label') { d.parcel.label = true; d.parcel.order = d.order.id; d.parcel.open = true; WO.buildBoxMesh(d.parcel); sfx.place(); d.step = 'tape'; }
+    else if (hitParcel && d.step === 'tape') { sealParcel(); }
+    deskRefresh();
+  }
+}
+function afterScan() {
+  const d = S.desk; const c = d.cust;
+  if (c.data.type === 'haggle' && !c.data.haggled) {
+    c.data.haggled = true; d.step = 'haggle'; d.note = '손님이 깎아 달래요';
+    c.say('팬인데 천 원만 깎아 주시면 안 돼요?', 3);
+    UI.choice('깎아 달라는 손님', '"맨날 사러 오는데 천 원만요. 네?"', [
+      { t: '"정가대로 받을게요"', fn: () => { if (Math.random() < 0.3) { c.say('에이 그럼 안 살래요', 2.4); abortPay(true); return; } c.say('쳇 알았어요', 2); payStart(); } },
+      { t: '"천 원 빼 드릴게요"', fn: () => { d.total = Math.max(0, d.total - 1000); c.say('감사합니다!', 2); const w = ST.watched(); if (w === 'boss' || w === 'cctv') ST.stat('trust', -2, '맘대로 할인'); payStart(); } },
+      { t: '"사장님한테 물어볼게요"', fn: () => { const ok = G.s.trust > 55 || Math.random() < 0.5; ST.msg('마 사장', ok ? '단골이면 해 줘. 대신 리뷰 써 달라 그래' : '안 된다. 원가가 얼만데'); if (ok) d.total = Math.max(0, d.total - 1000); ST.stat('trust', 1); payStart(); } },
+    ]);
+    return;
+  }
+  payStart();
+}
+function payStart() {
+  const d = S.desk; if (!d || d.mode !== 'pay') return;
+  if (Math.random() < 0.55) { d.step = 'card'; d.typed = 0; d.cust.say('카드요', 1.5); }
+  else { d.step = 'cash'; let g = Math.ceil(d.total / 10000) * 10000; if (g === d.total && Math.random() < 0.5) g += 10000; if (d.total > 45000 && Math.random() < 0.5) g = Math.ceil(d.total / 50000) * 50000; d.given = g; d.change = 0; d.changeLog = []; d.cust.say(U.won(g) + ' 드릴게요', 2); sfx.cash(); }
+  deskRefresh();
+}
+function deskKey(k) {
+  const d = S.desk; if (!d || d.step !== 'card') return; sfx.key();
+  if (k === '<') d.typed = Math.floor(d.typed / 10); else if (k === '00') d.typed = Math.min(9999999, d.typed * 100); else d.typed = Math.min(9999999, d.typed * 10 + Number(k));
+  deskRefresh();
+}
+function cardGo() {
+  const d = S.desk; const c = d.cust; const diff = d.typed - d.total;
+  if (d.typed <= 0) { sfx.bad(); return; }
+  sfx.beep(); setTimeout(() => sfx.till(), 200);
+  if (diff === 0) finishPay(d.total, 0);
+  else if (diff > 0) { c.say('어? 금액이 왜 이렇게 많이 나와요?', 3); ST.stat('mistakes', 1, '카드 금액 틀림'); ST.stat('trust', -2); G.today.angry++; finishPay(d.total, 0, true); }
+  else { ST.stat('mistakes', 1, '카드 덜 찍음'); finishPay(d.typed, d.total - d.typed); }
+}
+function cashGo() {
+  const d = S.desk; const c = d.cust; const need = d.given - d.total; const diff = d.change - need;
+  if (diff < 0) { c.say('거스름돈 덜 주셨는데요?', 2.6); sfx.bad(); return; }
+  sfx.till();
+  if (diff > 0) { ST.stat('mistakes', 1, '거스름돈 더 줌'); if (Math.random() < 0.3) c.say('어 더 주셨네요? 감사합니다~', 2.4); }
+  finishPay(d.total, diff);
+}
+function finishPay(amount, loss, angry) {
+  const d = S.desk; const c = d.cust;
+  G.today.sales += amount; G.week.sales += amount; G.today.served++; G.week.served++; G.today.lost += loss || 0;
+  ST.progress('serve'); ST.addXp(Math.round(amount / 1000));
+  c.data.serving = false; clearCounter(c);
+  if (!angry) c.say(U.pick(['감사합니다~', '또 올게요', '포장 예쁘게 해 주셨네요']), 2);
+  PE.fanLeave(c, !!angry);
+  d.mode = 'idle'; d.step = ''; d.items = []; d.total = 0; d.cust = null; d.skimmed = false;
+  deskRefresh();
+}
+function abortPay(angry) {
+  const d = S.desk; const c = d.cust;
+  for (const it of d.items) if (!it.scanned) { /* 계산 안 한 건 다시 진열해야 함 */ }
+  for (const it of d.items) spawnLoose(it.p, it.mesh.position.x, 1.0, it.mesh.position.z);
+  clearCounter(c); c.data.serving = false; c.data.cart = [];
+  PE.fanLeave(c, angry);
+  d.mode = 'idle'; d.step = ''; d.items = []; d.total = 0; d.cust = null;
+  ST.addTask('reshelf', '계산대에 남은 굿즈 다시 진열', { need: 1, trust: 1, quiet: true });
+  deskRefresh();
+}
+function pickOrder(id) {
+  const d = S.desk; const o = G.orders.find((x) => x.id === Number(id)); if (!o) return;
+  d.order = o; d.step = 'scan'; d.scanned = {}; d.left = 0;
+  // 상자 속 물건을 꺼내 데스크 위에 늘어놓음
+  for (const m of d.meshes) R.scene.remove(m); d.meshes = [];
+  let k = 0;
+  for (const p in d.parcel.items) for (let i = 0; i < d.parcel.items[p]; i++) { const m = GD.productMesh(p); m.userData.p = p; m.position.set(-3.75 + (k % 5) * 0.2, 1.0, 2.38 - Math.floor(k / 5) * 0.14); m.rotation.y = U.rand(-0.5, 0.5); R.scene.add(m); d.meshes.push(m); k++; }
+  d.left = k;
+  if (!k) UI.toast('상자가 비어 있어요. 선반에서 담아 와요');
+  deskRefresh();
+}
+function printLabel() {
+  const d = S.desk; if (!d.order) return;
+  if (d.left > 0) { UI.toast('아직 안 찍은 물건이 ' + d.left + '개 있어요'); sfx.bad(); return; }
+  const o = d.order; let same = true;
+  for (const k of new Set(Object.keys(o.items).concat(Object.keys(d.scanned)))) if ((o.items[k] || 0) !== (d.scanned[k] || 0)) same = false;
+  const go = () => { d.correct = same; d.step = 'label'; sfx.label(); deskRefresh(); };
+  if (!same) UI.choice('수량이 달라요', '주문이랑 찍은 게 안 맞아요. 그래도 송장 뽑을까요?', [{ t: '다시 담아 올게요', fn: () => { exitDesk(); } }, { t: '그냥 보낸다', bad: true, fn: go }]);
+  else go();
+}
+function sealParcel() {
+  const d = S.desk; const b = d.parcel;
+  b.open = false; b.sealed = true; b.correct = !!d.correct; b.order = d.order.id; WO.buildBoxMesh(b); sfx.tape();
+  d.order.packed = true;
+  for (const m of d.meshes) R.scene.remove(m); d.meshes = [];
+  W.deskParcel = null;
+  b.onPile = true; WO.boxCollider(b, false); b.mesh.position.copy(pilePos()); b.mesh.rotation.y = U.rand(-0.2, 0.2);
+  UI.toast('포장 끝. 출고 대기 자리로 옮겼어요', 'good'); ST.addXp(5);
+  d.mode = 'idle'; d.step = ''; d.order = null; d.parcel = null; d.scanned = {};
+  deskRefresh();
+}
+
+// ---------- 랜덤박스 개봉 ----------
+function openRbox(mode) {
+  if (P.held && P.held.k === 'item' && P.held.p === 'rbox') { R.camera.remove(P.held.mesh); P.held = null; UI.setHeld(''); }
+  if (mode === 'sneak') { G.week.opened++; G.today.opened++; const w = ST.sneaky('open', '랜덤박스'); if (w === 'boss') return; }
+  startReveal(mode, null);
+}
+function startReveal(mode, onEnd) {
+  unlockPointer();
+  const items = GD.rollBox(mode === 'stream' ? 0.6 : 0);
+  S.reveal = { mode, items, judged: 0, correct: 0, onEnd };
+  UI.revealUI(true);
+  if (mode === 'stream') UI.streamUI(true);
+  UI.revealText(`<b>${mode === 'inspect' ? '랜덤박스 검수' : mode === 'stream' ? '생방송 중 랜덤박스' : '몰래 까는 랜덤박스'}</b><span>상자를 눌러 뜯어요</span>`, '', []);
+  GD.revealStart(items, revealShow, revealEnd);
+}
+function revealCanvasTap() {
+  const r = S.reveal; if (!r) return;
+  const st = GD.revealState();
+  if (st === 'box') { GD.revealTap(); sfx.rip(); setTimeout(() => sfx.tape(), 120); return; }
+  if (st === 'show' && r.mode !== 'inspect') { GD.revealTap(); }
+}
+function revealShow(i, it) {
+  const r = S.reveal; if (!r) return;
+  if (it.rar !== 'N') { sfx.sparkle(it.rar === 'S' ? 2 : 1); PT('event', { type: 'rare', rar: it.rar }); }
+  else sfx.woosh();
+  const top = `<b>${i + 1} / ${r.items.length}</b><span>${r.mode === 'inspect' ? '불량인지 보고 판정해요' : '눌러서 다음'}</span>`;
+  if (r.mode === 'inspect') UI.revealText(top, UI.itemInfo(it, false), [{ t: '정상', act: 'judge', v: 'ok', cls: 'main' }, { t: '불량', act: 'judge', v: 'bad', cls: 'bad' }]);
+  else UI.revealText(top, UI.itemInfo(it, true), [{ t: i + 1 < r.items.length ? '다음' : '끝', act: 'rvNext', cls: 'main' }]);
+  if (r.mode === 'stream') { const L = it.rar === 'S' ? ST.CHAT_S : it.rar === 'R' ? ST.CHAT_R : ST.CHAT_N; for (let k = 0; k < (it.rar === 'N' ? 2 : 5); k++) setTimeout(() => UI.streamChat(U.pick(ST.VIEWERS), U.pick(L), it.rar !== 'N' ? 'hot' : ''), k * 250); if (it.rar !== 'N') sfx.crowd(); }
+}
+function judge(v) {
+  const r = S.reveal; const it = GD.revealItem(); if (!r || !it) return;
+  const ok = (v === 'bad') === !!it.defect;
+  r.judged++; if (ok) r.correct++;
+  if (ok) { sfx.good(); UI.toast(it.defect ? '불량 잡았어요' : '정상 맞아요', 'good'); } else { sfx.bad(); UI.toast(it.defect ? '불량을 놓쳤어요' : '멀쩡한 걸 불량 처리했어요', 'bad'); ST.stat('mistakes', 1, '검수'); }
+  UI.revealText('', UI.itemInfo(it, true), []);
+  setTimeout(() => { if (S.reveal) GD.revealNext(); }, 650);
+}
+function revealEnd() {
+  const r = S.reveal; if (!r) return;
+  const rares = r.items.filter((it) => it.rar !== 'N' && !it.defect);
+  const done = () => {
+    if (r.mode === 'inspect') { G.today.inspected++; G.week.inspected++; ST.progress('inspect'); ST.addXp(5); if (r.correct === r.items.length) ST.stat('trust', 2, '검수 정확'); }
+    const cb = r.onEnd; closeReveal(); if (cb) cb(r.items);
+  };
+  if (r.mode !== 'stream' && rares.length) {
+    const best = rares.sort((a, b) => b.value - a.value)[0];
+    UI.revealText('<b>검수 끝</b>', UI.itemInfo(best, true), []);
+    UI.choice(best.rar === 'S' ? '시크릿이 나왔다' : '홀로 레어가 나왔다', `${U.josa(best.name, '이', '가')} 나왔다. 중고장터에 올리면 ${U.won(best.value)}쯤 받는다.${r.mode === 'inspect' ? ' 검수 기록엔 아직 안 적었다.' : ' 어차피 몰래 깐 거다.'}`, [
+      { t: '재고로 돌려놓는다', fn: () => { if (r.mode === 'inspect') ST.stat('trust', 1); done(); } },
+      { t: '주머니에 넣는다', bad: true, fn: () => { const w = ST.sneaky('pocket', best.name); if (w !== 'boss') { ST.pocket(best); UI.say('나', '심장이 쿵쾅거린다', 2); } done(); } },
+    ]);
+  } else {
+    UI.revealText('<b>끝</b>', '', [{ t: '닫기', act: 'rvClose', cls: 'main' }]);
+    S.reveal.closeFn = done;
+  }
+}
+function closeReveal() { GD.revealClear(); UI.revealUI(false); UI.streamUI(false); S.reveal = null; }
+
+// ---------- UI 버튼 ----------
+bus.on('ui', (a, v) => {
+  switch (a) {
+    case 'start': if (S.loaded) startGame(v); break;
+    case 'resume': UI.pauseShow(false); break;
+    case 'mute': setMuted(!isMuted()); UI.muteLabel(isMuted()); break;
+    case 'toTitle': location.reload(); break;
+    case 'phoneClose': UI.closePhone(); break;
+    case 'pcClose': UI.closePC(); break;
+    case 'deskClose': exitDesk(); break;
+    case 'reply': { const p = String(v).split(':'); ST.reply(Number(p[0]), Number(p[1])); break; }
+    case 'sell': sell(Number(v)); break;
+    case 'mallCat': UI.setMallCat(v); break;
+    case 'cartInc': UI.cart[v] = Math.min(9, (UI.cart[v] || 0) + 1); UI.renderPC(); break;
+    case 'cartDec': UI.cart[v] = Math.max(0, (UI.cart[v] || 0) - 1); if (!UI.cart[v]) delete UI.cart[v]; UI.renderPC(); break;
+    case 'orderGo': placeOrder(); break;
+    case 'excelGo': { const vals = UI.excelVals(); if (vals) { ST.submitExcel(vals); UI.renderPC(); } break; }
+    case 'key': deskKey(v); break;
+    case 'cardGo': cardGo(); break;
+    case 'cash': { const d = S.desk; if (d && d.step === 'cash') { d.change += Number(v); d.changeLog.push(Number(v)); Number(v) >= 1000 ? sfx.cash() : sfx.coin(); deskRefresh(); } break; }
+    case 'cashUndo': { const d = S.desk; if (d && d.changeLog.length) { d.change -= d.changeLog.pop(); deskRefresh(); } break; }
+    case 'cashGo': cashGo(); break;
+    case 'skim': { const d = S.desk; if (!d || d.skimmed) { UI.toast('한 번이면 충분하다'); break; } d.skimmed = true; const w = ST.sneaky('skim'); if (w !== 'boss') { G.money += 10000; G.week.stolen += 10000; G.stash.push({ name: '돈통에서 뺀 만 원', value: 10000, sell: false }); sfx.cash(); UI.say('나', '아무도 못 봤겠지 아마', 1.8); } break; }
+    case 'pickOrder': pickOrder(v); break;
+    case 'printLabel': printLabel(); break;
+    case 'priceAdd': { const p = String(v).split(':'); const pid = p[0]; G.prices[pid] = U.clamp((G.prices[pid] || PRODUCTS[pid].market) + Number(p[1]), 500, 300000); UI.renderPrice(pid); WO.refreshAllTags(); S.condDirty = true; break; }
+    case 'priceMarket': G.prices[v] = PRODUCTS[v].market; UI.renderPrice(v); WO.refreshAllTags(); S.condDirty = true; break;
+    case 'priceClose': UI.closePrice(); sfx.place(); break;
+    case 'choice': UI.choicePick(Number(v)); break;
+    case 'judge': judge(v); break;
+    case 'rvNext': GD.revealTap(); break;
+    case 'rvClose': if (S.reveal && S.reveal.closeFn) S.reveal.closeFn(); else closeReveal(); break;
+    case 'nextDay': UI.resultHide(); ambience(true); startDayFlow(); break;
+    case 'showEnding': showEnding(v); break;
+    case 'restart': store.clear(); try { sessionStorage.setItem('office-intern:auto', 'new'); } catch (e) { /* ignore */ } location.reload(); break;
+  }
+});
+function placeOrder() {
+  const keys = Object.keys(UI.cart).filter((k) => UI.cart[k] > 0); if (!keys.length) { UI.toast('장바구니가 비었어요'); return; }
+  let personal = 0; G.flags.ordered = G.flags.ordered || {};
+  for (const k of keys) {
+    const n = UI.cart[k];
+    if (PRODUCTS[k]) { G.deliveries.push({ p: k, boxes: n, at: G.t + U.ri(45, 70) }); G.flags.ordered[k] = (G.flags.ordered[k] || 0) + n; }
+    else { const it = UI.MALL.me.find((x) => x[0] === k); for (let i = 0; i < n; i++) G.stash.push({ name: it[1] + ' (법카)', value: Math.round(it[2] * 0.7), sell: true }); personal += it[2] * n; }
+  }
+  if (personal) { G.week.card += personal; G.flags.cardPending = (G.flags.cardPending || 0) + personal; }
+  for (const k of keys) delete UI.cart[k];
+  sfx.good(); UI.toast('주문 완료. 한 시간쯤 뒤 문 앞에 와요', 'good');
+  const t = G.tasks.find((x) => x.kind === 'order' && !x.done && !x.failed);
+  if (t) { const need = t.data.need; if (Object.keys(need).every((k) => (G.flags.ordered[k] || 0) >= need[k])) ST.progress('order'); }
+  UI.renderPC();
+}
+function sell(i) {
+  const s = G.stash[i]; if (!s || s.sell === false) return;
+  G.money += Math.round(s.value * 0.8); G.stash.splice(i, 1); sfx.cash(); UI.toast(s.name + ' 팔았어요 +' + U.won(s.value * 0.8), 'good');
+  if (s.co && Math.random() < 0.25) setTimeout(() => { ST.msg('마 사장', '중고장터에 우리 시크릿 굿즈가 올라왔던데. 출처가 어딜까?'); ST.stat('sus', 12); }, 15000);
+  UI.renderPhone();
+}
+
+// ---------- 사람, 이야기 쪽 신호 ----------
+bus.on('litter', (k, x, y, z) => WO.spawnLitter(k, x, y, z));
+bus.on('dropItem', (p, x, z) => spawnLoose(p, x, 0, z));
+bus.on('counterClear', (a) => { clearCounter(a); if (S.desk && S.desk.cust === a) { S.desk.mode = 'idle'; S.desk.cust = null; S.desk.items = []; deskRefresh(); } });
+bus.on('fanAtCounter', (a) => { counterMeshes(a); if (S.desk && S.desk.mode === 'idle') deskRefresh(); });
+bus.on('fanAngry', () => { ST.stat('trust', -3, '손님 그냥 감'); G.today.angry++; });
+bus.on('fanImpatient', () => { if (!S.desk) UI.toast('데스크에서 손님이 기다려요', 'bad'); });
+bus.on('fanNoStock', () => { ST.stat('trust', -1, '쇼룸이 텅 빔'); });
+bus.on('pantryEmpty', (a) => { if (!ST.hasTask('pantry')) { const p = U.pick(['snack', 'ramen', 'coffee']); a.say('탕비실에 ' + PRODUCTS[p].name + ' 없냐?', 2.6); ST.addTask('pantry', '탕비실 ' + PRODUCTS[p].name + ' 채우기', { data: { p, n: 4 }, trust: 2, team: 2 }); } });
+bus.on('copierUse', (a) => { G.copier.paper = Math.max(0, G.copier.paper - 20); if (G.copier.paper <= 0 && !ST.hasTask('paper')) { a.say('복사기 종이 없다!', 2.4); ST.addTask('paper', '복사기에 A4 넣기', { trust: 2, hint: '비품 선반의 A4를 집어 복사기를 눌러요' }); } });
+bus.on('doorOpen', (d) => { if (d.chime) sfx.door(); });
+bus.on('slot', () => { S.condDirty = true; });
+bus.on('endDay', (r) => endDay(r));
+bus.on('streamStart', () => { ST.streamTalk((mode, cb) => startReveal(mode, cb)); });
+bus.on('remoteStream', () => { ST.streamTalk((mode, cb) => startReveal(mode, cb)); });
+bus.on('skipTo', (t, text) => {
+  UI.fade(true);
+  setTimeout(() => {
+    G.t = t;
+    for (const id of ['park', 'kim', 'chaerin', 'choi', 'newbie']) { const a = N.byId[id]; if (a && !a.data.script) { a.root.visible = true; a.data.outside = false; a.data.away = false; const s = PE.seatOf(id); if (s) { a.teleport(s.x, s.z); a.sit(s, true); } } }
+    P.x = -2.0; P.z = 7.6; P.yaw = Math.PI; P.vx = P.vz = 0;
+    if (text) UI.say('', text, 5);
+    UI.fade(false);
+  }, 700);
+});
+bus.on('modal', (on) => { if (on) unlockPointer(); });
+bus.on('pcClosed', () => { S.tvT = 0; });
+
+// ---------- 매 프레임 ----------
+let hudAcc = 0, minuteMark = -1;
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, R.clock.getDelta());
+  if (S.mode === 'play' && !UI.UIS.pause) {
+    const tv = UI.UIS.pc && UI.UIS.app === 'tv';
+    const scale = P.sit === 'sofa' ? 4 : tv ? 3 : 1;
+    const freeze = UI.UIS.choice || UI.UIS.reveal || UI.UIS.result;
+    if (!freeze) ST.tick(dt, scale);
+    if (G.t !== minuteMark) {
+      const dm = minuteMark < 0 ? 0 : G.t - minuteMark; minuteMark = G.t;
+      if ((P.sit === 'sofa' || tv) && dm > 0) { G.s.slack += dm; G.today.slackMin += dm; G.week.slackMin += dm; }
+      if (!G.clockIn && G.t >= 570 && G.phase !== 'end') { UI.toast('사장님: 출근 체크 안 했냐? 내가 찍어 놨다', 'bad'); clockTap(); }
+    }
+    if (tv) { S.tvT += dt; UI.tvProgress((S.tvT % 60) / 60); if (G.cctvLive && WO.cctvSees(P.x, P.z) && (S.slackWarn || 0) < performance.now()) { S.slackWarn = performance.now() + 20000; ST.sneaky('slack'); } }
+    if (UI.UIS.phone) { S.phoneT += dt; if (S.phoneT > 14 && G.cctvLive && WO.cctvSees(P.x, P.z)) { S.phoneT = -30; ST.sneaky('phone'); } } else S.phoneT = Math.min(S.phoneT, 0) + dt * 0.2;
+    if (P.sit === 'sofa' && N.byId.boss && N.byId.boss.root.visible && (S.slackWarn || 0) < performance.now() && ST.watched() === 'boss') { S.slackWarn = performance.now() + 20000; ST.sneaky('slack'); standUp(); }
+    updatePlayer(dt);
+    PE.updatePeople(dt);
+    WO.updateWorld(dt, N.list);
+    updateCamera(dt);
+    updateTarget();
+    updateHeld(dt);
+    // 누르고 있으면 계속 (진열, 담기, 닦기)
+    if (S.aHeld && S.ctx && S.ctx.repeat) { S.aRepeat -= dt; if (S.aRepeat <= 0) { S.aRepeat = 0.16; doA(); } }
+    if (S.condDirty) { S.condDirty = false; ST.checkConds(); }
+    hudAcc += dt;
+    if (hudAcc > 0.5) { hudAcc = 0; UI.hud(); WO.setTimeOfDay(G.t); if (UI.UIS.phone && UI.UIS.tab !== 'talk') UI.renderPhone(); else UI.badge(); if (S.desk && S.desk.mode === 'idle' && counterCust()) deskRefresh(); }
+  } else if (S.mode === 'title') {
+    // 첫 화면 뒤 배경은 CSS
+  }
+  const busy = UI.blocksLook(), ph = !!UI.UIS.phone, playing = S.mode === 'play';
+  if (busy !== S.wasBusy) { document.body.classList.toggle('busy', busy); S.wasBusy = busy; }
+  if (ph !== S.wasPh) { document.body.classList.toggle('ph', ph); S.wasPh = ph; }
+  if (playing !== S.wasPlaying) { document.body.classList.toggle('playing', playing); S.wasPlaying = playing; }
+  UI.tickUI(dt); audioTick(dt);
+  GD.revealUpdate(dt, R.w / Math.max(1, R.h));
+  if (S.built) {
+    R.renderer.render(R.scene, R.camera);
+    if (GD.revealActive() && R.ov) { R.renderer.autoClear = false; R.renderer.clearDepth(); R.renderer.render(R.ov, R.ovCam); R.renderer.autoClear = true; }
+  } else { R.renderer.setClearColor(0x0d1b2a, 1); R.renderer.clear(); }
+}
+
+// ---------- 시작 ----------
+PT('init', { slug: 'office-intern', title: '오피스 인턴' });
+PT('setIdle', true);
+setupRenderer();
+UI.initUI();
+UI.titleShow(true, save0, false);
+bindInput();
+load();
+frame();

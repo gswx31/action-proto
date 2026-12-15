@@ -1,0 +1,98 @@
+// 오피스 인턴: shared state, constants and helpers. No top-level side effects besides plain objects.
+import * as THREE from 'three';
+export { THREE };
+
+export const Q = (() => { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(''); } })();
+
+// render refs (filled by main.js)
+export const R = { renderer: null, scene: null, camera: null, ov: null, ovCam: null, clock: null, protos: {}, chars: {}, clips: {}, atlas: null, mobile: false, low: false, w: 1, h: 1 };
+// world refs (filled by world.js)
+export const W = { colliders: [], ia: [], slots: [], surfaces: [], doors: [], boxes: [], loose: [], litter: [], spills: [], lights: {}, zones: {}, nav: null, spots: {}, insts: {} };
+// player
+export const P = { x: 0, z: -1.6, yaw: Math.PI, pitch: 0, vx: 0, vz: 0, held: null, sit: null, bob: 0, stepT: 0, push: 0, run: false, look: null, busy: 0 };
+// game state, replaced by newWeek()/load()
+export const G = {};
+// npc lists (filled by people.js)
+export const N = { list: [], byId: {}, boss: null };
+
+export const CFG = {
+  SEC_PER_MIN: 0.8,       // 하루 09:00~18:00 = 540분 = 약 7분 12초
+  DAY_START: 530,         // 08:50
+  WORK_START: 540,        // 09:00
+  LUNCH: 720,             // 12:00
+  WORK_END: 1080,         // 18:00
+  HARD_END: 1200,         // 20:00 경비 잠금
+  SUN_END: 900,           // 일요일은 15:00까지
+  REACH: 2.5,
+  EYE: 1.62,
+  WALK: 3.1, RUN: 5.2,
+  PAY: 80000,             // 인턴 일당
+  LV: [0, 150, 400, 750, 1200],
+};
+
+export const DAYS = ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'];
+export const DAYS1 = ['월', '화', '수', '목', '금', '토', '일'];
+
+// zone: where an item may be shelved. sup = 비품 캐비닛, pan = 탕비실 선반, goods = 굿즈 창고/쇼룸
+export const PRODUCTS = {
+  a4:      { name: 'A4 용지', zone: 'sup', cost: 4500, perBox: 5, dims: [0.3, 0.055, 0.21], c1: '#f4f4f0', c2: '#2b6cb0', shape: 'flat' },
+  toner:   { name: '토너', zone: 'sup', cost: 38000, perBox: 4, dims: [0.34, 0.11, 0.12], c1: '#202428', c2: '#e53e3e', shape: 'box' },
+  pen:     { name: '볼펜 세트', zone: 'sup', cost: 3000, perBox: 12, dims: [0.16, 0.03, 0.07], c1: '#e8eef7', c2: '#1a4fa0', shape: 'flat' },
+  postit:  { name: '포스트잇', zone: 'sup', cost: 1500, perBox: 12, dims: [0.08, 0.045, 0.08], c1: '#ffe14d', c2: '#e0a800', shape: 'flat' },
+  coffee:  { name: '커피믹스', zone: 'pan', cost: 9000, perBox: 8, dims: [0.2, 0.12, 0.09], c1: '#b5121b', c2: '#f6c343', shape: 'box' },
+  ramen:   { name: '컵라면', zone: 'pan', cost: 1200, perBox: 12, dims: [0.11, 0.1, 0.11], c1: '#f2f2f2', c2: '#d62828', shape: 'cup' },
+  snack:   { name: '과자', zone: 'pan', cost: 1500, perBox: 12, dims: [0.15, 0.21, 0.05], c1: '#f77f00', c2: '#fcbf49', shape: 'bag' },
+  water:   { name: '생수', zone: 'pan', cost: 500, perBox: 12, dims: [0.07, 0.22, 0.07], c1: '#bfe3ff', c2: '#1d70b8', shape: 'bottle' },
+  acryl:   { name: '아크릴 스탠드', zone: 'goods', cost: 3000, market: 12000, perBox: 10, dims: [0.1, 0.16, 0.035], c1: '#ffffff', c2: '#7b5cff', shape: 'box' },
+  keyring: { name: '키링', zone: 'goods', cost: 1500, market: 7000, perBox: 16, dims: [0.075, 0.12, 0.02], c1: '#ffffff', c2: '#ff4f8b', shape: 'box' },
+  plush:   { name: '괴짜몬 인형', zone: 'goods', cost: 7000, market: 25000, perBox: 6, dims: [0.17, 0.22, 0.12], c1: '#ffffff', c2: '#2ec4b6', shape: 'box' },
+  rbox:    { name: '랜덤박스', zone: 'goods', cost: 4000, market: 9900, perBox: 10, dims: [0.12, 0.12, 0.12], c1: '#1b1b2f', c2: '#ffd23f', shape: 'box' },
+};
+export const GOODS = ['acryl', 'keyring', 'plush', 'rbox'];
+
+// 휴지통 종류 (분리수거)
+export const BINS = { paper: '종이', plastic: '플라스틱', can: '캔', general: '일반' };
+
+export const U = {
+  clamp: (v, a, b) => (v < a ? a : v > b ? b : v),
+  lerp: (a, b, t) => a + (b - a) * t,
+  rand: (a, b) => a + Math.random() * (b - a),
+  ri: (a, b) => Math.floor(a + Math.random() * (b - a + 1)),
+  pick: (arr) => arr[Math.floor(Math.random() * arr.length)],
+  chance: (p) => Math.random() < p,
+  won: (n) => (Math.round(n) || 0).toLocaleString('ko-KR') + '원',
+  num: (n) => (Math.round(n) || 0).toLocaleString('ko-KR'),
+  hm: (t) => { const m = Math.max(0, Math.floor(t)); const h = Math.floor(m / 60) % 24; const mm = m % 60; return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm; },
+  dist2: (ax, az, bx, bz) => { const dx = ax - bx, dz = az - bz; return dx * dx + dz * dz; },
+  angWrap: (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; },
+  shuffle: (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; },
+  uid: (() => { let n = 1; return (p) => (p || 'id') + (n++); })(),
+  // 받침 유무로 조사 고르기
+  josa: (w, a, b) => { const c = String(w || '').charCodeAt(String(w || '').length - 1); if (!(c >= 0xac00 && c <= 0xd7a3)) return w + b; return w + (((c - 0xac00) % 28) ? a : b); },
+};
+
+// tiny event bus so modules can talk without importing each other at top level
+const subs = {};
+export const bus = {
+  on(ev, fn) { (subs[ev] || (subs[ev] = [])).push(fn); },
+  emit(ev, a, b, c) { const l = subs[ev]; if (!l) return; for (let i = 0; i < l.length; i++) { try { l[i](a, b, c); } catch (e) { console.error(ev, e); } } },
+};
+
+// localStorage, always wrapped
+const KEY = 'office-intern:save';
+export const store = {
+  load() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } },
+  save(obj) { try { localStorage.setItem(KEY, JSON.stringify(obj)); return true; } catch (e) { return false; } },
+  clear() { try { localStorage.removeItem(KEY); } catch (e) { /* blocked */ } },
+  get(k, d) { try { const v = localStorage.getItem('office-intern:' + k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('office-intern:' + k, String(v)); } catch (e) { /* blocked */ } },
+};
+
+// 평가 도구. event는 Playtest.event(type, data) 꼴이라 {type, ...}을 둘로 나눠 넘김
+export function PT(fn, a) {
+  try {
+    const p = window.Playtest; if (!p || typeof p[fn] !== 'function') return;
+    if (fn === 'event' && a && typeof a === 'object') { const d = Object.assign({}, a); const t = d.type; delete d.type; p.event(t, d); }
+    else if (a === undefined) p[fn](); else p[fn](a);
+  } catch (e) { /* kit missing */ }
+}
