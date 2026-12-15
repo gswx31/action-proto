@@ -1,0 +1,32 @@
+인턴 생존기 (intern-roam) 그림 출처
+
+모든 그림은 Kenney(www.kenney.nl)가 만든 CC0(퍼블릭 도메인) 팩에서 골라 한 장짜리 시트로 묶었습니다.
+각 팩 안의 License.txt에서 "Creative Commons Zero, CC0" 확인함. 출처 표기는 의무가 아니지만 적어 둡니다.
+
+1. RPG Urban Pack 1.0 (Kenney, 2019) - 사람 6명(4방향 걷기), 엘리베이터 문, 벤치, 자판기, 상자
+   https://kenney.nl/assets/rpg-urban-pack
+   내려받은 곳: https://opengameart.org/content/rpg-urban-pack (kenney_RPGurbanPack.zip)
+   라이선스: CC0 1.0 http://creativecommons.org/publicdomain/zero/1.0/
+
+2. Roguelike Indoor pack (Kenney) - 책상, 의자, 소파, 화분, 액자, 싱크대, 냉장고, 스피커, 조명대
+   https://kenney.nl/assets/roguelike-indoors
+   내려받은 곳: https://opengameart.org/content/roguelike-indoor-pack (Roguelike Indoor pack.zip)
+   라이선스: CC0 1.0
+
+3. Roguelike pack / Roguelike RPG pack (Kenney, with Lynn Evers) - 바닥, 벽, 문, 창문, 러그, 책장, 시계, 모니터, 컵과 간식
+   https://kenney.nl/assets/roguelike-rpg-pack
+   내려받은 곳: https://opengameart.org/content/roguelikerpg-pack-1700-tiles (Roguelike pack.zip)
+   라이선스: CC0 1.0
+
+4. Roguelike Modern City pack (Kenney) - 옥상 바닥과 실외기, 택배 상자, 커피 머신, 복합기, 정수기, 쓰레기통
+   https://kenney.nl/assets/roguelike-modern-city
+   내려받은 곳: https://opengameart.org/content/roguelike-modern-city-pack (Roguelike Modern City pack.zip)
+   라이선스: CC0 1.0
+
+5. 1-Bit Pack 1.1 (Kenney, 2020) - 변기, 촬영 모니터, 머리 위 표정 아이콘(색만 바꿈)
+   https://kenney.nl/assets/1-bit-pack
+   내려받은 곳: https://opengameart.org/content/1-bit-pack (1bitpack_kenney_1.1.zip)
+   라이선스: CC0 1.0
+
+손본 것: 타일을 골라 tiles.png(16px 격자, 16칸 너비)와 chars.png(사람 6명 x 정면/뒷면/옆면 x 3프레임)로 묶음.
+사장님 윗옷(보라), 박과장 셔츠(연한 색), 최PD 윗옷(검정), 한대리 윗옷(하늘색)은 색만 바꿈. 1-Bit 아이콘은 한 가지 색으로 칠함.

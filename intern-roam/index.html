@@ -1,0 +1,3091 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="build" content="1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1b1824">
+<title>인턴 생존기</title>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#1b1824;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+#c{position:fixed;left:0;top:0;width:100%;height:100%;display:block;outline:none;touch-action:none;image-rendering:pixelated;image-rendering:crisp-edges}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+<script src="../shared/playtest.js"></script>
+<script>window.Playtest = window.Playtest || {init(){}, setIdle(){}, fightStart(){}, event(){}, fightEnd(){}};</script>
+<script>
+(function () {
+'use strict';
+
+// =====================================================================
+// 조정 숫자
+// =====================================================================
+const CFG = {
+  MIN_PER_SEC: 1.25,    // 실제 1초에 흐르는 회사 시간(분). 가만히 있으면 9시부터 6시까지 7분쯤
+  START: 532,           // 정시 출근하면 8시 52분에 엘리베이터에서 내림
+  LATE_START: 577,      // 5분만 더 자면 9시 37분
+  WORK_END: 1080,       // 18:00
+  HARD_END: 1260,       // 21:00 막차
+  LUNCH_A: 720, LUNCH_B: 780,
+  WALK: 3.3, RUN: 5.5, NPC: 3.0,   // 1초에 타일 몇 칸
+  SEE_TIME: 0.6,        // 시야 안에 이만큼 있으면 들킴(초)
+  VIEW_TILES: 10,       // 화면 짧은 쪽에 보이는 타일 수(대략)
+  CONE_HALF: 0.62,      // 시야 부채꼴 반각(라디안)
+};
+const FONT = 'system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic","Segoe UI",sans-serif';
+const DAYS = ['월', '화', '수', '목', '금'];
+const DAYN = ['월요일', '화요일', '수요일', '목요일', '금요일'];
+
+// =====================================================================
+// 작은 도구
+// =====================================================================
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const ri = (a, b) => Math.floor(rnd(a, b + 1));
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const chance = (p) => Math.random() < p;
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+const fmt = (t) => { t = Math.floor(t); const h = Math.floor(t / 60), m = t % 60; return h + ':' + (m < 10 ? '0' : '') + m; };
+const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+// 같은 대사가 연달아 나오지 않게 섞은 주머니에서 하나씩 꺼낸다
+const BAGS = {};
+function pl(key, arr) {
+  if (!arr || !arr.length) return '';
+  if (arr.length === 1) return arr[0];
+  let b = BAGS[key];
+  if (!b || !b.list.length || b.src !== arr) {
+    const last = b ? b.last : -1;
+    const idx = shuffle(arr.map((_, i) => i));
+    if (idx[idx.length - 1] === last) idx.unshift(idx.pop());
+    b = BAGS[key] = { list: idx, src: arr, last };
+  }
+  const i = b.list.pop(); b.last = i; return arr[i];
+}
+
+// 저장(막혀도 게임은 돈다)
+const SKEY = 'intern-roam:save', EKEY = 'intern-roam:endings', OKEY = 'intern-roam:opt';
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 꽉 참 */ } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* 막힘 */ } },
+  json(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+};
+
+// =====================================================================
+// 소리: 전부 WebAudio로 합성, 첫 입력에 깨움
+// =====================================================================
+const AU = { ctx: null, master: null, noise: null, on: store.get(OKEY) !== 'mute' };
+function audioWake() {
+  try {
+    if (AU.ctx) { if (AU.ctx.state === 'suspended') AU.ctx.resume(); return; }
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return;
+    AU.ctx = new C();
+    AU.master = AU.ctx.createGain(); AU.master.gain.value = AU.on ? 0.55 : 0; AU.master.connect(AU.ctx.destination);
+    const n = Math.floor(AU.ctx.sampleRate * 1.2), b = AU.ctx.createBuffer(1, n, AU.ctx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    AU.noise = b;
+  } catch (e) { AU.ctx = null; }
+}
+function setMute(m) { AU.on = !m; store.set(OKEY, m ? 'mute' : 'on'); try { if (AU.master) AU.master.gain.value = AU.on ? 0.55 : 0; } catch (e) { /* */ } }
+function tone(f, dur, type, vol, at, f2) {
+  const c = AU.ctx; if (!c || !AU.on) return;
+  try {
+    const t = c.currentTime + (at || 0), o = c.createOscillator(), g = c.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.1, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(AU.master); o.start(t); o.stop(t + dur + 0.05);
+  } catch (e) { /* */ }
+}
+function noise(dur, vol, at, ftype, f, q, f2) {
+  const c = AU.ctx; if (!c || !AU.noise || !AU.on) return;
+  try {
+    const t = c.currentTime + (at || 0), s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = AU.noise; s.loop = true;
+    fl.type = ftype || 'bandpass'; fl.frequency.setValueAtTime(f || 1000, t); fl.Q.value = q || 1;
+    if (f2) fl.frequency.exponentialRampToValueAtTime(Math.max(30, f2), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.1, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(fl); fl.connect(g); g.connect(AU.master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  } catch (e) { /* */ }
+}
+const SFX = {
+  step(alt, run) { noise(0.05, run ? 0.07 : 0.045, 0, 'bandpass', alt ? 520 : 420, 2.5); tone(alt ? 95 : 85, 0.05, 'sine', run ? 0.05 : 0.03); },
+  door() { tone(110, 0.18, 'sine', 0.18, 0, 60); noise(0.35, 0.05, 0.02, 'bandpass', 900, 8, 500); },
+  doorShut() { tone(80, 0.12, 'sine', 0.22); noise(0.08, 0.1, 0, 'lowpass', 500); },
+  knock() { for (let i = 0; i < 3; i++) { tone(140, 0.07, 'sine', 0.2, i * 0.16, 90); noise(0.04, 0.08, i * 0.16, 'lowpass', 700); } },
+  type(n) { n = n || 6; for (let i = 0; i < n; i++) noise(0.025, 0.06, i * rnd(0.05, 0.11), 'highpass', 2500 + Math.random() * 1500, 1); },
+  ding() { tone(880, 0.25, 'sine', 0.12); tone(1320, 0.35, 'sine', 0.1, 0.11); },
+  pop() { tone(600, 0.07, 'sine', 0.07, 0, 950); },
+  tick() { tone(1200, 0.03, 'square', 0.03); },
+  select() { tone(700, 0.05, 'triangle', 0.08); tone(1050, 0.07, 'triangle', 0.06, 0.04); },
+  back() { tone(500, 0.06, 'triangle', 0.06, 0, 350); },
+  coffee() { noise(1.1, 0.06, 0, 'lowpass', 600, 1, 300); for (let i = 0; i < 6; i++) tone(rnd(300, 500), 0.06, 'sine', 0.04, 0.3 + i * 0.12, 200); },
+  caught() { tone(523, 0.12, 'square', 0.09); tone(392, 0.12, 'square', 0.09, 0.12); tone(262, 0.35, 'square', 0.1, 0.24, 180); noise(0.2, 0.05, 0, 'highpass', 3000); },
+  sus() { tone(880, 0.06, 'triangle', 0.05); },
+  elev() { tone(659, 0.5, 'sine', 0.12); tone(523, 0.7, 'sine', 0.11, 0.35); },
+  snore() { noise(0.9, 0.05, 0, 'lowpass', 220, 4, 120); },
+  flush() { noise(1.4, 0.1, 0, 'bandpass', 1400, 1.5, 200); },
+  shutter() { noise(0.04, 0.12, 0, 'highpass', 4000); noise(0.05, 0.08, 0.07, 'highpass', 3000); },
+  cash() { tone(1568, 0.09, 'square', 0.05); tone(2093, 0.18, 'square', 0.05, 0.08); },
+  fart() { tone(90, 0.55, 'sawtooth', 0.12, 0, 55); noise(0.5, 0.04, 0, 'lowpass', 180); },
+  piano() { const sc = [262, 294, 330, 349, 392, 440, 494, 523]; for (let i = 0; i < 5; i++) tone(pick(sc) * (chance(0.3) ? 2 : 1), 0.5, 'triangle', 0.1, i * 0.14); },
+  scream() { tone(420, 0.9, 'sawtooth', 0.08, 0, 820); tone(630, 0.9, 'sawtooth', 0.05, 0.02, 1100); },
+  laugh() { for (let i = 0; i < 4; i++) tone(rnd(330, 380), 0.09, 'square', 0.05, i * 0.13, 280); },
+  clap() { for (let i = 0; i < 14; i++) noise(0.03, 0.06, i * rnd(0.05, 0.09), 'bandpass', 1800, 1.2); },
+  whoosh() { noise(0.4, 0.06, 0, 'bandpass', 300, 1, 1800); },
+  slurp() { noise(0.3, 0.05, 0, 'bandpass', 900, 3, 1500); },
+  munch() { for (let i = 0; i < 4; i++) noise(0.05, 0.07, i * 0.12, 'bandpass', 1500, 2); },
+  rip() { noise(0.35, 0.09, 0, 'highpass', 2000, 1, 5000); },
+  tape() { noise(0.5, 0.06, 0, 'bandpass', 2400, 3, 1200); },
+  vend() { tone(200, 0.2, 'square', 0.05); noise(0.3, 0.1, 0.2, 'lowpass', 400); },
+  bad() { tone(300, 0.2, 'sawtooth', 0.06, 0, 200); },
+  good() { tone(523, 0.1, 'triangle', 0.08); tone(659, 0.1, 'triangle', 0.08, 0.08); tone(784, 0.18, 'triangle', 0.08, 0.16); },
+  heart() { tone(784, 0.12, 'sine', 0.07); tone(988, 0.2, 'sine', 0.07, 0.1); },
+  bump() { tone(160, 0.06, 'sine', 0.06, 0, 120); },
+};
+
+// =====================================================================
+// 그림 재료(Kenney CC0, assets/CREDITS.txt)
+// =====================================================================
+const IMG = { tiles: new Image(), chars: new Image(), tOK: false, cOK: false };
+IMG.tiles.onload = () => { IMG.tOK = true; };
+IMG.chars.onload = () => { IMG.cOK = true; };
+IMG.tiles.src = 'assets/tiles.png';
+IMG.chars.src = 'assets/chars.png';
+const TN = ('fl_office fl_wood fl_tile fl_gray fl_pantry fl_roof fl_roof2 fl_hall stairs w_top w_face w_face2 g_top g_face win win2 ' +
+  'door door_open door_metal door_metal_open door_stall door_stall_open elev elev_open ' +
+  'rugO_00 rugO_10 rugO_20 rugO_01 rugO_11 rugO_21 rugO_02 rugO_12 rugO_22 rugG_00 rugG_10 rugG_20 rugG_01 rugG_11 rugG_21 rugG_02 rugG_12 rugG_22 ' +
+  'rugT_00 rugT_10 rugT_20 rugT_01 rugT_11 rugT_21 rugT_02 rugT_12 rugT_22 tbl_00 tbl_10 tbl_20 tbl_01 tbl_11 tbl_21 desk_l desk_r desk_s ' +
+  'ch_d ch_u ch_r ch_l wch_d wch_u wch_r wch_l plant plant2 sofa_00 sofa_10 sofa_01 sofa_11 sofa_02 sofa_12 gsofa_00 gsofa_10 gsofa_01 gsofa_11 gsofa_02 gsofa_12 ' +
+  'trophy shield paint_o paint_g wb_l wb_r frames mirror sink counter counter2 fridge_t fridge_b spk spk2 lamp_t lamp_b shelf_bottle shelf_bottle2 piano_l piano_r ' +
+  'books_t books_m books_b clock cab_paper cab cab_bottle drawer monitor cup teapot cup2 food1 food2 food3 bottle sack sack2 scroll book ' +
+  'ac1 ac2 ac3 ac4 box box2 boxes boxes2 box_open box_open2 coffee printer water_t water_b trash ashbin cctv bench vend vend2 crate crate2 trashbag cone ' +
+  'laundry1 laundry2 laundry3 line paper toilet camera ic_excl ic_q ic_heart ic_drop ic_note ic_money ic_skull ic_smile ic_sad ic_angry').split(' ');
+const TI = {}; TN.forEach((n, i) => { TI[n] = i; });
+const CHAR_ROW = { me: 0, boss: 1, park: 2, choi: 3, han: 4, courier: 5 };
+
+// =====================================================================
+// 지도: 한 층(왼쪽) + 옥상(오른쪽, 비상계단으로 이어짐)
+// # 벽  W 창문 벽  E 엘리베이터  Q 옥상 난간  D 나무 문  M 철문  T 화장실 칸 문
+// . 사무실  w 나무 바닥  h 엘리베이터 앞  p 탕비실  s 화장실  g 창고/계단  r 옥상
+// G 유리문(지나감)  S 옥상 가는 계단  U 사무실 내려가는 계단  B 1층 내려가는 계단
+// =====================================================================
+const MAIN = [
+  '################################',
+  '###W###W####W##W#W###E#E####W###',
+  '#wwwwwwwww#........#hhhhhh#ggSS#',
+  '#wwwwwwwww#........#hhhhhh#ggSS#',
+  '#wwwwwwwww#........#hhhhhh#gggg#',
+  '#wwwwwwwww#........#hhhhhhMgggg#',
+  '#wwwwwwwww#........#hhhhhh#gggg#',
+  '#wwwwwwwww#........#hhhhhh#ggBB#',
+  '#wwwwwwwww#........#hhhhhh#ggBB#',
+  '#####D#########D#####GG#########',
+  '#......................#ppppppp#',
+  '#......................#ppppppp#',
+  '#......................#ppppppp#',
+  '#.......................ppppppp#',
+  '#.......................ppppppp#',
+  '#......................#ppppppp#',
+  '#......................#ppppppp#',
+  '#......................#ppppppp#',
+  '#......................#ppppppp#',
+  '#......................#ppppppp#',
+  '####D##########D######D#########',
+  '#gggggggg#wwwwwwwwwww#sssssssss#',
+  '#gggggggg#wwwwwwwwwww#sssssssss#',
+  '#gggggggg#wwwwwwwwwww#sssssssss#',
+  '#gggggggg#wwwwwwwwwww#sssssssss#',
+  '#gggggggg#wwwwwwwwwww#sss#T#T#T#',
+  '#gggggggg#wwwwwwwwwww#sss#s#s#s#',
+  '#gggggggg#wwwwwwwwwww#sss#s#s#s#',
+  '################################',
+];
+const ROOF = [
+  'QQQQQQQQQQQQQQQQQQ',
+  'QQQQQQQQQQQQQQQQQQ',
+  'QrrrrrrrrrrrrrrrrQ',
+  'QrrrrrrrrrrrrrrrrQ',
+  'QrrrrrrrrrrrrrrrrQ',
+  'QrrrrrrrrrrrrrrrrQ',
+  'QrrrrrrrrrrrrrrrrQ',
+  'QrrrrrrrrrrrrrrrrQ',
+  'QrrrrrrrrrrrrrrrrQ',
+  'QrrrrrrrrrrrrrrrrQ',
+  'QrrrrrrrrrrrrrrrrQ',
+  'QrrrrrrrrrrrrrrrrQ',
+  'QrrrrrrrrrrrrrrrrQ',
+  'QUUrrrrrrrrrrrrrrQ',
+  'QUUrrrrrrrrrrrrrrQ',
+  'QQQQQQQQQQQQQQQQQQ',
+];
+const MW = 32, RX = 34, W = 52, H = MAIN.length;
+const ROWS = MAIN.map((m, y) => (m.padEnd(MW, ' ').slice(0, MW) + '  ' + (ROOF[y] || '')).padEnd(W, ' ').slice(0, W));
+const cell = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? ' ' : ROWS[y][x]);
+const isWallCh = (c) => c === '#' || c === 'Q' || c === 'W' || c === 'E';
+const isDoorCh = (c) => c === 'D' || c === 'M' || c === 'T';
+const FLOOR = { '.': 'fl_office', w: 'fl_wood', h: 'fl_hall', p: 'fl_pantry', s: 'fl_tile', g: 'fl_gray', r: 'fl_roof', G: 'fl_hall', S: 'stairs', U: 'stairs', B: 'stairs', T: 'fl_tile' };
+const REGION = { main: { x0: 0, y0: 0, x1: MW, y1: H }, roof: { x0: RX, y0: 0, x1: RX + 18, y1: 16 } };
+const regionOf = (x) => (x >= RX - 1 ? 'roof' : 'main');
+const TELE = { S: { x: 37, y: 13, face: 'right' }, U: { x: 28, y: 4, face: 'down' } };
+
+// 문
+const DOORS = {};
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  const c = cell(x, y);
+  if (isDoorCh(c)) DOORS[x + ',' + y] = { x, y, kind: c, open: c === 'T', locked: false };
+}
+const doorAt = (x, y) => DOORS[x + ',' + y] || null;
+DOORS['15,9'].open = true;    // 회의실 문은 늘 열려 있음
+
+// 방 이름(화면 위에 지금 있는 곳을 보여 줌)
+function roomAt(x, y) {
+  x = Math.floor(x); y = Math.floor(y);
+  if (x >= RX - 1) return '옥상';
+  if (y <= 8) return x <= 9 ? '사장실' : x <= 18 ? '회의실' : x <= 25 ? '엘리베이터 앞' : '비상계단';
+  if (y <= 19) return x <= 23 ? '사무실' : '탕비실';
+  return x <= 8 ? '창고' : x <= 20 ? '촬영 스튜디오' : '화장실';
+}
+
+// =====================================================================
+// 가구와 소품
+// =====================================================================
+const OB = [];
+const objSolid = new Uint8Array(W * H), objTall = new Uint8Array(W * H);
+function ob(t, x, y, o) {
+  const r = { t, x, y, solid: true, tall: false, layer: 1, hide: false };
+  if (o) Object.assign(r, o);
+  OB.push(r);
+  if (r.solid) objSolid[y * W + x] = 1;
+  if (r.tall) objTall[y * W + x] = 1;
+  return r;
+}
+const deco = (t, x, y) => ob(t, x, y, { solid: false, layer: 0 });
+const wallDeco = (t, x, y) => ob(t, x, y, { solid: false, layer: 0, wall: true });
+const over = (t, x, y) => ob(t, x, y, { solid: false, layer: 2 });
+const seat = (t, x, y) => ob(t, x, y, { solid: false, layer: 1 });
+const tall = (t, x, y) => ob(t, x, y, { tall: true });
+function rug(k, x, y) { for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) deco('rug' + k + '_' + dx + dy, x + dx, y + dy); }
+function table3(x, y) { for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 3; dx++) ob('tbl_' + dx + dy, x + dx, y + dy); }
+function sofa(k, x, y) { for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 2; dx++) ob(k + '_' + dx + dy, x + dx, y + dy); }
+function desk(x, y, mon) { ob('desk_l', x, y); ob('desk_r', x + 1, y); if (mon) over('monitor', x, y); }
+
+// 사장실
+rug('O', 4, 6); table3(4, 4); over('monitor', 6, 4); over('cup', 4, 4); seat('wch_d', 5, 3);
+sofa('sofa', 8, 5); tall('trophy', 2, 2); tall('shield', 3, 2); tall('books_t', 1, 4); tall('books_b', 1, 5);
+ob('plant', 1, 8); ob('plant2', 9, 2); wallDeco('paint_o', 5, 1); wallDeco('frames', 2, 1);
+// 회의실
+['tbl_00', 'tbl_10', 'tbl_10', 'tbl_20'].forEach((t, i) => ob(t, 13 + i, 4));
+['tbl_01', 'tbl_11', 'tbl_11', 'tbl_21'].forEach((t, i) => ob(t, 13 + i, 5));
+for (let i = 0; i < 4; i++) { seat('ch_d', 13 + i, 3); seat('ch_u', 13 + i, 6); }
+wallDeco('wb_l', 13, 1); wallDeco('wb_r', 14, 1); ob('plant', 18, 2); ob('plant2', 11, 8);
+// 엘리베이터 앞
+ob('plant2', 20, 2); ob('plant', 25, 2); ob('bench', 25, 7); ob('trash', 20, 8); wallDeco('paint_g', 22, 1);
+// 비상계단
+ob('cone', 27, 8);
+// 사무실
+desk(2, 12, true); desk(6, 12, true); desk(10, 12, true); desk(14, 12, true);
+over('cup', 3, 12); over('book', 7, 12); over('cup2', 11, 12); over('paper', 15, 12);
+for (const x of [2, 6, 10, 14]) seat('ch_u', x, 13);
+desk(2, 16, true); seat('ch_u', 2, 17); desk(6, 16, false); over('box', 6, 16); over('box_open', 7, 16);
+tall('cab_paper', 8, 10); tall('cab', 9, 10); ob('printer', 19, 10); over('paper', 19, 10); ob('trash', 17, 10);
+ob('plant', 1, 10); ob('plant2', 13, 10); ob('plant', 1, 19); ob('plant2', 18, 19);
+sofa('gsofa', 20, 16); wallDeco('clock', 12, 9); wallDeco('paint_g', 3, 9);
+// 탕비실
+ob('counter', 24, 10); ob('sink', 25, 10); ob('counter', 26, 10); over('cup', 26, 10); ob('coffee', 27, 10); tall('shelf_bottle', 28, 10);
+tall('fridge_t', 30, 10); tall('fridge_b', 30, 11); tall('vend', 24, 17);
+table3(26, 14); seat('wch_d', 26, 13); seat('wch_d', 28, 13); seat('wch_u', 26, 16); seat('wch_u', 28, 16); over('food1', 27, 14); over('teapot', 26, 14);
+tall('water_t', 30, 17); tall('water_b', 30, 18); ob('trash', 24, 19); ob('plant', 30, 19);
+// 창고
+table3(5, 21); over('box_open', 6, 21); over('box', 7, 21);
+tall('cab', 1, 21); tall('cab_paper', 2, 21); tall('shelf_bottle2', 3, 21);
+tall('boxes', 1, 24); tall('boxes2', 2, 24); tall('boxes', 3, 24); tall('box', 3, 25); tall('boxes2', 3, 26);
+seat('sack', 1, 27); tall('crate', 8, 25); tall('crate2', 8, 26); tall('box2', 6, 27); tall('boxes', 7, 27); ob('trashbag', 8, 27);
+// 촬영 스튜디오
+rug('G', 14, 22); tall('lamp_t', 12, 22); tall('lamp_b', 12, 23); tall('lamp_t', 18, 22); tall('lamp_b', 18, 23);
+tall('spk', 10, 21); tall('spk2', 20, 21); ob('camera', 15, 26); sofa('sofa', 19, 25); ob('piano_l', 10, 26); ob('piano_r', 11, 26);
+// 화장실
+wallDeco('mirror', 24, 20); wallDeco('mirror', 25, 20); ob('sink', 24, 21); ob('sink', 25, 21); ob('trash', 23, 27);
+for (const x of [26, 28, 30]) ob('toilet', x, 27);
+// 옥상
+tall('ac1', 46, 3); tall('ac2', 47, 3); tall('ac3', 48, 3); tall('ac4', 49, 7); ob('bench', 39, 6); ob('bench', 40, 6); ob('ashbin', 43, 8);
+ob('plant2', 35, 2); ob('plant2', 50, 2); ob('plant', 50, 13); tall('laundry1', 36, 4); tall('laundry2', 37, 4); tall('laundry3', 38, 4);
+ob('trashbag', 50, 9);
+// 방귀 쿠션(사장님 몰카 이벤트 때만 보임)
+const CUSHION = seat('food3', 2, 13); CUSHION.hide = true; CUSHION.small = true;
+
+// 사람이 서거나 앉는 자리 [x, y, 바라보는 쪽]
+const SPOT = {
+  boss_chair: [5, 3, 'down'], park_desk: [2, 13, 'up'], choi_desk: [6, 13, 'up'], han_desk: [10, 13, 'up'], my_desk: [14, 13, 'up'],
+  meet_boss: [13, 3, 'down'], meet_park: [14, 3, 'down'], meet_choi: [15, 6, 'up'], meet_han: [14, 6, 'up'], meet_me: [16, 6, 'up'],
+  elev: [21, 2, 'up'], elev2: [23, 2, 'up'],
+  roof_a: [42, 9, 'right'], roof_b: [44, 9, 'left'], roof_c: [43, 10, 'up'], roof_bench: [39, 7, 'up'],
+  pantry_coffee: [27, 11, 'up'], pantry_table: [27, 13, 'down'], pantry_snack: [28, 11, 'up'], pantry_seat: [26, 16, 'up'], pantry_fridge: [29, 11, 'right'],
+  printer: [19, 11, 'up'], storage_pack: [6, 23, 'up'], storage_drop: [4, 22, 'down'],
+  studio_cast: [15, 23, 'down'], studio_cam: [15, 27, 'up'], studio_side: [17, 25, 'left'],
+  toilet_stall: [28, 26, 'down'], toilet_sink: [24, 22, 'up'],
+  behind_me: [15, 14, 'up'], office_mid: [12, 15, 'down'], office_win: [18, 14, 'down'], lounge: [19, 17, 'right'],
+  hall_bench: [24, 7, 'down'], boss_room_mid: [3, 6, 'right'], boss_door_in: [5, 7, 'up'],
+};
+const PATROL = ['office_mid', 'printer', 'pantry_table', 'behind_me', 'office_win', 'lounge', 'hall_bench'];
+
+// =====================================================================
+// 막힘, 시야, 길 찾기
+// =====================================================================
+function solidFor(x, y, who) {
+  const c = cell(x, y);
+  if (c === ' ' || isWallCh(c)) return true;
+  if (objSolid[y * W + x]) return true;
+  if (isDoorCh(c)) {
+    const d = doorAt(x, y);
+    if (who === 'player') return !d.open;
+    if (d.locked && who !== 'boss') return true;
+    return false;
+  }
+  return false;
+}
+function opaque(x, y) {
+  const c = cell(x, y);
+  if (c === ' ' || isWallCh(c)) return true;
+  if (isDoorCh(c)) { const d = doorAt(x, y); return !d.open; }
+  return !!objTall[y * W + x];
+}
+// a에서 b까지 막힘 없이 보이나(타일 단위 좌표)
+function los(ax, ay, bx, by) {
+  const d = Math.hypot(bx - ax, by - ay), n = Math.ceil(d / 0.2);
+  const sx = Math.floor(ax), sy = Math.floor(ay), ex = Math.floor(bx), ey = Math.floor(by);
+  for (let i = 1; i < n; i++) {
+    const x = Math.floor(ax + (bx - ax) * i / n), y = Math.floor(ay + (by - ay) * i / n);
+    if ((x === sx && y === sy) || (x === ex && y === ey)) continue;
+    if (opaque(x, y)) return false;
+  }
+  return true;
+}
+// 4방향 BFS, 계단은 옥상과 이어짐
+function findPath(sx, sy, tx, ty, who) {
+  sx = Math.floor(sx); sy = Math.floor(sy); tx = Math.floor(tx); ty = Math.floor(ty);
+  if (solidFor(tx, ty, who)) {
+    let best = null, bd = 1e9;
+    for (let r = 1; r <= 3 && !best; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const x = tx + dx, y = ty + dy;
+      if (!solidFor(x, y, who)) { const dd = Math.abs(dx) + Math.abs(dy); if (dd < bd) { bd = dd; best = [x, y]; } }
+    }
+    if (!best) return null;
+    tx = best[0]; ty = best[1];
+  }
+  const prev = new Int32Array(W * H).fill(-1), start = sy * W + sx, goal = ty * W + tx;
+  if (start === goal) return [];
+  const q = [start]; prev[start] = start;
+  let qi = 0;
+  while (qi < q.length) {
+    const cur = q[qi++];
+    if (cur === goal) break;
+    const cx = cur % W, cy = (cur - cx) / W;
+    const nb = [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]];
+    const c = cell(cx, cy);
+    if (c === 'S') nb.push([TELE.S.x, TELE.S.y]);
+    if (c === 'U') nb.push([TELE.U.x, TELE.U.y]);
+    for (const [nx, ny] of nb) {
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const k = ny * W + nx;
+      if (prev[k] !== -1 || solidFor(nx, ny, who)) continue;
+      prev[k] = cur; q.push(k);
+    }
+  }
+  if (prev[goal] === -1) return null;
+  const path = [];
+  for (let k = goal; k !== start; k = prev[k]) path.push([k % W, Math.floor(k / W)]);
+  return path.reverse();
+}
+
+// =====================================================================
+// 글: 사람마다 말투가 다르다
+//   도 대표: 예능 MC 출신, 허세, 방송 버릇, 무리수
+//   박 과장: 7년 차 꼰대, 반말, 공 가로채기, 몰래 이직 준비
+//   최 PD: 영상 PD, 피곤하고 시니컬, 욕 섞음, 개인 채널 준비
+//   한 대리: 굿즈 MD, 다정한 척 소문 제조기, 썸 상대
+// =====================================================================
+const NAME = { boss: '도 대표', park: '박 과장', choi: '최 PD', han: '한 대리', courier: '택배 기사님', me: '나' };
+const COMPANY = '(주)도파민컴퍼니';
+
+const L = {
+  boss: {
+    morning: [
+      '굿모닝! 다들 텐션 왜 이래? 장례식이야? 우리 상장할 회사야. 표정 관리 좀.',
+      '막내 왔냐? 어제 내 쇼츠 봤어? 안 봤어? 지금 봐. 내 앞에서. 좋아요도 눌러.',
+      '아 오늘 컨디션 미쳤다. 이런 날은 라이브 켜야 되는데. 최PD 어디 갔어?',
+      '어젯밤에 기획 하나 떠올랐거든? 너무 좋아서 잠을 못 잤어. 근데 까먹었어.',
+      '출근했으면 인사를 해야지. 방송은 인사가 반이야. 다시. 문 열고 들어오는 것부터.',
+      '탕비실 원두 너무 맛없더라. 누가 골랐냐. 아 내가 골랐구나. 그럼 맛있는 거야.',
+    ],
+    work: [
+      '너 지금 바빠 보이는데 진짜 바쁜 거야, 바빠 보이는 거야? 둘 다 재능이긴 해.',
+      '내가 공중파 고정 세 개 할 때 하루에 네 시간 잤어. 너도 그 정도는 해야 사람 되지.',
+      '우리 회사는 수평적이야. 그러니까 내 말에 토 달지 마. 수평으로 들어.',
+      '굿즈가 왜 안 팔리는지 알아? 홍보가 약해서야. 내 얼굴이 덜 들어갔어.',
+      '인턴 월급 얘기는 나중에 하자. 지금 회사가 성장통이야. 성장통 알지? 아픈 거.',
+      '야 이거 봐. 댓글에 ‘도파민 형 늙었다’래. 이거 누가 썼는지 찾아 와. IP 같은 거 있잖아.',
+      '열정페이라는 말 난 싫어해. 우리는 꿈페이야. 꿈을 주잖아, 꿈을.',
+      '막내, 너 인스타 팔로워 몇이야? 300? 아직 일반인이구나. 괜찮아, 나랑 있으면 돼.',
+      '박과장 요즘 좀 이상하지 않아? 눈빛이 딴 데 가 있어. 너 뭐 들은 거 없지?',
+      '나 때는 방송국 막내가 사흘 안 자고 편집했어. 근데 걔네 다 PD 됐잖아. 너도 돼. 안 자면.',
+      '회사는 가족이야. 그러니까 월급 얘기 꺼내면 좀 섭섭하지. 가족끼리 돈 얘기 하냐?',
+      '내가 왕년에 시청률 18% 찍은 사람이야. 너 그때 기저귀 찼지? 찼잖아.',
+      '지금 매출 얼마야? 아 말하지 마. 기분 좋을 때 들을게. 다음 주쯤.',
+    ],
+    late: [
+      '벌써 네 시야? 시간 진짜 빠르다. 근데 매출은 왜 안 빨라.',
+      '퇴근은 자유야. 근데 나 아직 안 갔잖아. 그것도 자유야. 알아서 해.',
+      '나 오늘 일찍 간다. 미팅이야. 아 골프 아니고. 필드에서 하는 미팅.',
+      '오늘 수고했어. 근데 내일은 오늘보다 잘해. 매일 그렇게 하면 돼. 쉽지?',
+    ],
+    over: [
+      '아직 있어? 오 좋아 좋아. 이 그림 좋다. 사내 브이로그로 찍을까? 제목은 ‘불 꺼지지 않는 회사’.',
+      '야근 수당? 그런 단어 어디서 배웠어. 그거 우리 회사 금지어야.',
+      '늦게까지 있는 애가 결국 잘 돼. 내가 그랬거든. 아 나는 늦게까지 술 마셨구나.',
+    ],
+    hi: [
+      '너는 진짜 될 놈이야. 내가 사람 보는 눈은 정확해. 전 매니저 빼고.',
+      '인턴, 너 나중에 내 옆자리 앉아라. 서브 MC 자리. 출연료는 없고.',
+      '요즘 회사 나오는 게 재밌다. 니 덕인가? 아니다, 내 덕이다.',
+    ],
+    lo: [
+      '아 너구나. 아니 그냥. 너 보면 내 스무 살 때 생각나. 그때 내가 좀 한심했거든.',
+      '말 걸지 마. 지금 기 빨려. 니 에너지가 좀 축축해.',
+      '너 우리 회사랑 안 맞는 거 같아. 아니 내가 뭐라는 게 아니라 그냥 느낌이.',
+    ],
+    meeting: [
+      '쉿, 지금 회의 중이야. 받아 적어. 내 말 한 글자도 빼지 말고. 특히 멋있는 거.',
+      '회의 중에 왔다 갔다 하지 마. 집중력 깨져. 내 집중력.',
+    ],
+    shoot: [
+      '지금 카메라 돌아가! 빠져! 아니 잠깐, 리액션 좋으면 들어와.',
+      '컷! 막내 뒤에서 하품했지? 다 찍혔어. 그거 살릴 거야.',
+    ],
+    roof: [
+      '옥상 좋지? 여기서 보면 다 내 거 같아. 사실 이 건물 월세야.',
+      '바람 쐬러 왔냐? 나도. 아 나는 통화하러. 비밀 통화.',
+    ],
+    bossroom: [
+      '노크 했냐? 아 문 열려 있었구나. 그래도 노크는 해. 방송국은 노크 안 하면 잘려.',
+      '내 방 좋지? 저 트로피 진짜야. 연예대상 신인상. 아 그건 우수상이었나.',
+    ],
+    flatter: [
+      '어허 이 친구 보는 눈 있네. 근데 그 말 녹음 한 번 더 해 줄래? 인트로에 쓰게.',
+      '그치? 나 아직 안 죽었지? 박과장한테도 그 말 해 줘. 크게.',
+      '아부인 거 아는데 기분은 좋네. 이게 아부의 힘이야. 배워 둬. 아 이미 하고 있구나.',
+      '너 크게 된다. 내가 키울게. 비료는 니가 사 와.',
+      '오 오 오, 이 친구 물건이네. 박과장! 얘 좀 키워!',
+    ],
+    flatterBad: [
+      '야 그만해. 오늘만 몇 번째야. 아부도 편집점이 있어야지.',
+      '됐고 일이나 해. 칭찬은 결과물로 하는 거야.',
+    ],
+    tbYes: [
+      '오? 오오? 깡 좋다! 이 캐릭터 살리자. 최PD! 얘 다음 촬영 넣어!',
+      '하하하 미쳤네! 대표한테 이러는 인턴 처음 봐. 맘에 든다. 근데 두 번은 안 된다.',
+    ],
+    tbNo: [
+      '너 지금 나한테 뭐라 그랬냐. 내가 방송 짬이 몇 년인데. 시말서 써. 아니 영상으로 찍어 와.',
+      '와. 인턴이 대표한테. 이거 실화냐. 너 내일부터 나오지 마. 농담이야. 반만.',
+      '말조심해. 내가 예능이라 웃고 있는 거지 속은 안 웃어.',
+    ],
+    coffee: [
+      '오 커피? 센스 있네. 근데 나 오늘 디카페인 먹는 날인데. 됐어, 마실게. 니 성의니까.',
+      '이게 내 커피야? 아 맛있다. 니가 탔어? 박과장 거보다 낫다. 이건 비밀.',
+    ],
+    run: ['오 에너지 좋아! 그 에너지로 굿즈 좀 팔아 봐!', '뛰지 마, 뛰는 건 방송에서만.'],
+    busy: ['나 지금 통화 중이야. 이따.', '잠깐만, 지금 인스타 댓글 보는 중이야. 중요한 거야.'],
+    caught: {
+      screen: ['어? 그거 쇼핑몰이야? 일하는 척을 하려면 탭이라도 닫고 해. 아마추어같이.', '너 모니터에 뭐 띄워 놨냐. 다 보여. 나 시력 1.5야.'],
+      resume: ['어? 그거 이력서냐? 와. 서운하다. 나 같은 대표 어디 가서 만나. 연예인 대표야.'],
+      nap: ['자는 거 다 찍었다. 이거 쇼츠 올리면 백만 나와. 초상권? 너 인턴이잖아.', '야 일어나! 여기 찜질방 아니다! 근데 자는 얼굴 좀 웃기다. 한 번 더 자 봐.'],
+      rooftop: ['여기서 뭐 하냐? 바람? 바람 쐰 만큼 이따 늦게 가. 계산 정확하게.', '옥상 땡땡이? 나도 신입 때 많이 했어. 근데 난 안 걸렸지.'],
+      bossroom: ['내 방에서 뭐 해. 어? 뭐 찾냐? 내 지갑은 여기 있다. 휴.', '여기 왜 들어와 있어. 여긴 대표 방이야. 대표 될 때까지 들어오지 마.'],
+      drawer: ['야!!! 너 지금 내 서랍 뒤졌냐? 미쳤어? 너 오늘 끝이야. 짐 싸.'],
+      snack: ['간식 그만 먹어. 그거 다 회사 돈이야. 아니 사실 내 돈이야.', '너 볼이 왜 그렇게 빵빵해. 다람쥐야?'],
+      toilet: ['화장실 칸에서 30분? 장이 안 좋으면 병원을 가. 회사 말고.'],
+      noise: ['누가 피아노 쳤냐! 그거 협찬 받은 거야! 손 떼!', '무슨 소리야! 지금 옆 사무실에서 민원 들어온다!'],
+      any: ['너 지금 뭐 하냐. 근무 시간이다. 시계 봐. 저것도 내 돈으로 산 시계야.', '야 막내. 내가 다 보고 있어. 나 방송 짬이 20년이야. 카메라 각 다 알아.'],
+    },
+    content: ['어? 잠깐 잠깐! 이거 콘텐츠다! 최PD! 지금 이거 찍어! 한 번만 다시 해 봐!', '하하하 미친, 이거 살린다. 조회수 나온다. 너 오늘은 봐준다.'],
+    dayEndGood: ['막내 요즘 괜찮다. 내가 키운 보람 있네.', '쟤는 좀 될 거 같아. 내 감이야.'],
+    dayEndBad: ['막내가 요즘 좀 흐리멍덩해. 편집해야 되나.', '쟤 이름이 뭐였지? 아무튼 쟤.'],
+  },
+
+  park: {
+    morning: [
+      '어이 인턴. 9시 출근이면 8시 40분에 와서 커피 타 놓고 기다리는 거야. 우리 땐 그랬어.',
+      '인사 소리가 작다. 회사는 목소리야. 군대에서 안 배웠냐. 아 안 갔구나. 요즘 애들은.',
+      '어제 메일 봤어? 안 봤지? 퇴근하고도 메일은 보는 거야. 그게 직장인이야.',
+      '오늘 할 일 적어 놨다. 모르는 거 있으면 묻지 말고 알아서 해. 알아서.',
+      '아침부터 표정이 왜 그래. 월급 받는 사람 표정이 아니잖아. 아 인턴이지. 그래도.',
+    ],
+    work: [
+      '그 엑셀 그렇게 하는 거 아니야. 내가 뭐라 그랬어. 아무 말도 안 했지? 그러니까 물어봤어야지.',
+      '내가 니 나이 땐 선배 커피 취향을 다 외웠어. 너 내 커피 뭔지 알아? 모르지? 그게 니 수준이야.',
+      '요즘 애들은 ‘왜요’가 입에 붙었어. 회사에 왜는 없어. 그냥 하는 거야.',
+      '보고는 결론부터. 결론이 뭐냐고. 아니 그건 과정이잖아. 다시.',
+      'MZ라서 그래? 아니 내가 MZ 탓을 하는 게 아니라 니 탓을 하는 거야.',
+      '열정은 좋아. 근데 결과가 없잖아. 결과 없는 열정은 그냥 체력 낭비야.',
+      '대표님이 너 이름 기억하시더라. 좋은 뜻인지 나쁜 뜻인지는 모르겠다.',
+      '허허. 니가 한 거 내가 다 봤어. 보고는 내가 할게. 너는 다음에 해.',
+      '아 커피 좀... 아니다. 내가 시키면 갑질이라고 하겠지. 알아서 생각해 봐.',
+      '이 회사에서 살아남으려면 딱 하나만 알면 돼. 대표님 기분. 나머진 다 부록이야.',
+      '너 그 이어폰 뭐야. 근무 중엔 빼. 아 노이즈 캔슬링? 내 말도 캔슬하려고?',
+      '인턴은 원래 석 달 동안 입 다물고 배우는 거야. 그게 미덕이야.',
+    ],
+    late: [
+      '6시 됐다고 바로 일어나는 거 아니다. 눈치라는 게 있어. 눈치 몰라? 그것도 몰라?',
+      '오늘 한 거 정리해서 보내. 한 줄로. 아니 세 줄로. 아니 그냥 말로 해.',
+    ],
+    over: ['아직 있냐? ...그래, 남아 있는 거 보기 좋다. 근데 나는 간다. 수고.'],
+    hi: [
+      '너 그래도 요즘 애들치곤 괜찮다. 이건 칭찬이야. 자주 안 한다.',
+      '...야, 오늘 저녁에 소주 한잔할래? 아니다. 요즘은 이런 거 물어보면 안 되지. 못 들은 걸로 해.',
+      '내가 너한테 뭐라 하는 거 다 너 잘되라고 하는 거야. 진짜야. 반은.',
+    ],
+    lo: [
+      '너 요즘 나한테 불만 있냐? 표정에 다 써 있어. 표정 관리도 업무야.',
+      '니 평가 내가 쓰는 거 알지? 알면 됐다.',
+      '말 걸지 마라. 오늘은 너 보면 혈압 오른다.',
+    ],
+    meeting: ['회의 중엔 폰 넣어. 아 메모 앱? 그래도 넣어. 손으로 적어.', '조용히 해. 대표님 지금 꽂히셨어. 끼어들면 30분 늘어나.'],
+    shoot: ['촬영 중이다. 조용히 해. 대표님 NG 나면 너 때문이라고 할 거다.'],
+    roof: [
+      '여기까지 따라왔냐. 너 담배 안 피우잖아. 아 바람? 그래, 여긴 바람이 공짜지.',
+      '옥상은 원래 과장급 이상이 오는 데야. 농담이고. 근데 진담이야.',
+      '...대표님 요즘 이상하지 않냐. 아니다, 내가 무슨 말을. 내려가.',
+    ],
+    flatter: [
+      '어? 어. 그래. 니가 뭘 좀 아네. 근데 그런 말은 대표님 앞에서 해야 내가 좋지.',
+      '허허 이 녀석. 립서비스도 실력이다. 오늘 김치찌개는 내가 산다. 공깃밥은 니가.',
+      '그래 그래. 내가 이 회사 7년 버틴 데는 다 이유가 있어. 배워.',
+    ],
+    flatterBad: ['갑자기 왜 이래. 무섭게. 뭐 잘못했냐? 말해. 빨리.', '아부할 시간에 일을 해. 일을.'],
+    tbYes: ['...알았어, 알았어. 니 말대로 해. 대신 대표님한텐 내가 한 걸로 해.'],
+    tbNo: [
+      '뭐? 너 지금 나한테 말대꾸했냐? 와... 내가 이 회사 7년 차야. 7년.',
+      '그래 니 말이 맞다 치자. 그래도 그렇게 말하는 거 아니야. 내가 없어 보이잖아.',
+      '너 그 말 평가표에 그대로 적는다. 토씨 하나 안 틀리고.',
+    ],
+    coffee: ['설탕 넣었냐? 나 블랙인데. ...됐어, 그냥 마실게. 다음부턴 외워.', '오 커피? 그래, 이게 기본이야. 이제야 회사 다니는 사람 같네.'],
+    run: ['복도에서 뛰지 마. 여기 운동장이야?', '야! 뛰지 말라고! 먼지 난다!'],
+    busy: ['나 지금 바빠. 대표님 보고 자료.', '이따 말해. 아니 메일로 해.'],
+    caught: {
+      screen: ['야. 그거 뭐야. 장바구니? 근무 시간에? 시말서 양식 메일로 보낸다.', '모니터 내려. 아니 올려. 아니 끄라고.'],
+      resume: ['이력서? 하. 들어온 지 얼마나 됐다고. 그래 나가라 나가. 대표님께 말씀드린다.'],
+      nap: ['야!! 일어나!! 여기가 찜질방이야? 박스에 침 묻었잖아. 그거 다 팔 거야!'],
+      rooftop: ['여기서 뭐 하냐. 지금 근무 시간이야. 아 나? 나는 과장이잖아.'],
+      bossroom: ['너 거기서 뭐 하냐. 대표님 방에 인턴이 왜 들어가. 나와. 지금.'],
+      drawer: ['너 지금 대표님 서랍 연 거야? 미쳤냐? 이건 내가 보고해야겠다.'],
+      snack: ['그 과자 내가 사다 놓은 거야. 이름 안 써 놨다고 니 거냐?'],
+      toilet: ['화장실 안에서 폰 소리 다 들린다. 유튜브 소리 줄여라. 아니, 끄라고.'],
+      pudding: ['내 푸딩. 박. 정. 철. 뚜껑에 써 놨잖아. 한글 몰라?'],
+      noise: ['무슨 소리야 이게! 너야? 업무 시간에 무슨 짓이야!'],
+      any: ['놀고 있냐? 그래 놀아라. 평가 기간에 보자.', '인턴. 지금 몇 시야. 근무 시간에 그게 뭐 하는 거야.'],
+    },
+    dayEndGood: ['인턴 오늘은 좀 하더라. 내가 가르친 대로.', '쟤 괜찮아. 내가 키웠다고 대표님께 말해 놔.'],
+    dayEndBad: ['쟤는 안 돼. 요즘 애들 특.', '인턴 평가표에 오늘 한 줄 썼다. 안 좋은 쪽으로.'],
+  },
+
+  choi: {
+    morning: [
+      '아 졸려. 말 시키지 마. 아니 시켜. 안 그러면 잔다.',
+      '어제 새벽 세 시까지 편집했다. 대표님이 썸네일 얼굴 1.2배 키우래. 1.2배. 미친.',
+      '인턴 왔어? 어제 대표님 라방 봤어? 보지 마. 정신 건강에 안 좋아.',
+      '커피 마셨어? 안 마셨으면 마셔. 이 회사는 카페인 없이 못 버텨.',
+    ],
+    work: [
+      '아 씨, 렌더링 또 터졌다. 이 컴퓨터 대표님 방송 시절에 쓰던 거래. 유물이야 유물.',
+      '대표님이 또 즉흥으로 뭐 찍자 그러면 나 진짜 사표 낸다. 콘티를 쓰라고, 콘티를.',
+      '인턴, 편집 할 줄 알아? 아니, 모르는 게 낫다. 알면 다 너한테 넘어가.',
+      '이 회사 버티는 법 알려 줄까? 기대를 안 하면 돼. 끝.',
+      '박과장? 신경 꺼. 저 사람 말 반은 라떼고 반은 허세야. 나머지 반은... 아 다 했네.',
+      '젠장, 마이크 배터리 누가 안 갈아 놨어. 아 나구나.',
+      '조회수 3천. 대표님은 이걸 떡상이래. 3천이. 어휴.',
+      '대표님 앞에서 웃을 땐 이 안 보이게 웃어. 진심인 줄 알면 더 시켜.',
+      '점심? 난 패스. 편집하면서 김밥 먹을 거야. 요즘 내 인생이 김밥이야. 둘둘 말려 있어.',
+      '밤샘 편집하면 남는 게 뭔 줄 알아? 다크서클이랑 피드백. ‘좀 더 도파민스럽게.’ 그게 뭔데.',
+      '야 너 손 빠르냐? 아니 묻지도 않았는데 대답하지 마. 일 생긴다.',
+    ],
+    late: ['너는 가. 인턴 야근 시키면 나 노동청 간다. 진짜로.', '아 오늘도 야근각. 괜찮아, 익숙해. 익숙한 게 문제지.'],
+    over: ['아직 있어? 가라니까. 남아 있으면 대표님이 그걸 기준으로 삼는다고.', '...그래, 있을 거면 저기 앉아서 조용히 있어. 같이 망하자.'],
+    hi: [
+      '너 좀 괜찮다. 눈치도 있고 깡도 있고. 이 회사엔 아깝다. 칭찬 아니야. 경고야.',
+      '나중에 내 채널 하면 너 불러 줄게. 월급은 지금보다 적을 수도 있어. 대신 덜 미쳤어.',
+    ],
+    lo: ['용건만 말해. 지금 프레임 하나하나 보고 있어.', '너 대표님 쪽이지? 아냐 됐어. 다들 처음엔 그래.'],
+    meeting: ['회의는 어차피 대표님 독백이야. 고개만 끄덕여. 두 번에 한 번.'],
+    shoot: ['지금 녹화 중이야. 숨도 쉬지 마. 아 숨은 쉬어. 조용히.', '조명 좀 잡아 줄래? 아니 거기 말고. 그래 거기.'],
+    roof: [
+      '여기 오면 좀 살 것 같지? 나도. 근데 오래 있지 마. 대표님이 옥상 CCTV 본다는 소문 있어.',
+      '전자담배 냄새 싫으면 저쪽 가. 안 싫으면 여기 있고.',
+    ],
+    flatter: ['아부는 대표님한테 해. 나한테 하면 소름 돋아.', '칭찬 고맙고. 근데 원하는 게 뭐야. 빨리 말해.'],
+    flatterBad: ['또? 너 진짜 왜 그래. 무섭다.'],
+    tbYes: [
+      '오, 깡 있네. 맘에 들어. 근데 그 깡 대표님한텐 쓰지 마. 너만 다쳐.',
+      '하 그래, 나 좀 예민하지. 인정. 커피 한 잔 사 와. 그럼 화해.',
+    ],
+    tbNo: ['너 지금 나한테 그러는 거야? 대상을 잘못 골랐어. 나는 이미 바닥이야. 더 내려갈 데가 없어.'],
+    coffee: ['오 커피. 살았다. 너 진짜 사람이다.', '이거 탕비실 거지? 그래도 고마워. 카페인은 카페인이니까.'],
+    run: ['뛰지 마. 내 케이블 밟으면 너 죽는다.', '어디 불났어? 아니면 걷자.'],
+    busy: ['나 지금 렌더링 걸어 놨어. 말 걸면 터진다.', '이따. 지금 컷 붙이는 중.'],
+    caught: {
+      screen: ['쇼핑? 나도 장바구니 47개 있어. 결제를 못 할 뿐이지.', '모니터 각도 좀 틀어. 지나가다 다 보인다.'],
+      resume: ['이력서? 잘 생각했어. 근데 회사 컴으로 쓰지 마. 로그 남아.'],
+      nap: ['자려면 창고 안쪽 구석. 거기가 사각지대야. 이건 내가 안 알려 준 거다.'],
+      rooftop: ['땡땡이? 잘하네. 근데 대표님 동선은 피해. 저 양반 눈 하나는 진짜 좋아.'],
+      bossroom: ['거기서 뭐 해? 아 됐다, 말하지 마. 나 아무것도 못 봤어.'],
+      drawer: ['미쳤어? 빨리 닫아. 나 아무것도 못 봤어. 진짜 못 봤어.'],
+      any: ['봤어. 못 본 걸로 할게. 대신 나중에 내 편 해.', 'ㅋㅋ 들켰네. 나한테 들킨 건 안 들킨 거야.'],
+    },
+    dayEndGood: ['인턴 괜찮아. 저런 애가 빨리 나가야 되는데.', '쟤는 버틴다. 걱정이다.'],
+    dayEndBad: ['인턴 오늘 좀 정신없어 보이더라.', '쟤도 곧 나랑 같은 눈이 되겠지.'],
+  },
+
+  han: {
+    morning: [
+      '인턴 씨 굿모닝! 오늘 박과장님 기분 안 좋대요. 주차하다 기둥 긁었대요. 크크, 조심해요.',
+      '아침 먹었어요? 탕비실에 빵 있어요. 협찬 받은 건데 유통기한이 오늘까지라 괜찮아요.',
+      '오늘 머리 좀 다른데요? 아님 말고요. 근데 괜찮아요.',
+    ],
+    work: [
+      '택배 포장 같이 해요. 혼자 하면 현타 와요. 테이프 소리만 들리고.',
+      '이거 비밀인데요, 대표님 어제 라방 동접 11명이었대요. 그중에 셋이 우리 직원.',
+      '최PD님 오늘 건드리지 마요. 렌더링 두 번 날렸대요. 눈이 빨개요.',
+      '인턴 씨는 왜 이 회사 왔어요? 궁금해서요. 저는 대표님 팬이었거든요. 과거형이에요.',
+      '키링 재고가 3천 개예요. 대표님은 이거 다 팔린대요. 무슨 근거로요?',
+      '박과장님 말 다 듣지 마요. 그 사람도 신입 땐 맨날 지각했대요. 최PD님이 그랬어요.',
+      '회사 단톡방에 대표님 셀카 올라오면 하트 바로 눌러야 돼요. 늦으면 기억해요. 진짜로.',
+      '점심 뭐 먹어요? 저 오늘 다이어트 중인데 떡볶이는 괜찮잖아요. 떡은 쌀이고 쌀은 식물이니까.',
+    ],
+    late: ['벌써 다섯 시! 이 시간이 제일 길어요. 시계가 고장 난 거 같아요.', '오늘 퇴근하고 뭐 해요? 아니 그냥요. 그냥 물어본 거예요.'],
+    over: ['아직 안 갔어요? 같이 나갈래요? 엘베 혼자 타기 무서워서요. 크크 거짓말.'],
+    hi: [
+      '인턴 씨랑 얘기하면 시간이 빨리 가요. 이거 좋은 거죠? 업무적으로요.',
+      '솔직히 인턴 씨 오고 나서 회사 다닐 맛 나요. 아 이런 말 하면 안 되나.',
+    ],
+    lo: ['아 네. 좀 바빠서요. 나중에 얘기해요.', '인턴 씨 요즘 좀 변했다? 아니 그냥요.'],
+    meeting: ['쉿, 회의 중이에요. 대표님 말 끊으면 30분 늘어나요.'],
+    shoot: ['촬영 중이에요! 나도 저기 들어가 보고 싶다. 아니 안 들어갈래요.'],
+    roof: ['여기 바람 좋죠? 나 여기서 몰래 운 적도 있어요. 크크 농담. 반만요.', '최PD님 담배 냄새 배요. 근데 여기 말고 숨을 데가 없잖아요.'],
+    flatter: ['어머 고마워요. 뭐 필요한 거 있어요? 빨리 말해요, 기분 좋을 때.', '헐 진짜요? 오늘 화장 잘 먹었나. 크크.'],
+    flatterBad: ['인턴 씨 오늘 왜 이렇게 칭찬해요? 무슨 일 있어요?'],
+    tbYes: ['아... 맞는 말이긴 한데. 그렇게 콕 집으니까 좀 아프네요.'],
+    tbNo: ['그렇게까지 말할 건 없잖아요. 나 좀 서운하다.', '와... 인턴 씨 그런 사람이었구나. 알겠어요.'],
+    coffee: ['헐 나 주는 거예요? 감동. 이거 기억할게요.', '커피 고마워요. 근데 나 시럽 두 번인데. 크크 괜찮아요.'],
+    run: ['어머 깜짝아! 어디 가요?', '뛰다 넘어져요! 바닥에 테이프 있어요!'],
+    busy: ['잠깐만요, 지금 송장 뽑는 중이에요.', '아 이따 얘기해요! 대표님이 찾아요.'],
+    caught: {
+      any: ['어머 들켰다. 아니 내가 들킨 게 아니라 인턴 씨가. 괜찮아요, 나 입 무거워요. 아마도?', '크크 땡땡이 장인이네. 다음엔 나도 불러요.'],
+      screen: ['뭐 봐요? 아 쇼핑? 나도 그거 장바구니에 있는데. 크크.'],
+      nap: ['자요? 크크 귀엽다. 아니 그게 아니라, 박과장님 오면 어쩌려고요.'],
+    },
+    keep: ['봤어요. 근데 못 본 걸로 할게요. 대신 나중에 떡볶이.', '쉿. 우리끼리 비밀. 크크.'],
+    dayEndGood: ['인턴 씨 오늘 좀 멋있었어요. 아 업무적으로요.', '인턴 씨 있어서 오늘 덜 지루했어요.'],
+    dayEndBad: ['인턴 씨 오늘 좀 피곤해 보이더라.', '오늘 인턴 씨랑 얘기를 별로 못 했네.'],
+  },
+
+  courier: {
+    talk: ['택배요! 도만수 대표님 앞으로 다섯 박스. 여기 사인 좀요.', '이 회사 택배 진짜 많네요. 거의 다 대표님 개인 거예요. 뭘 이렇게 사시나.', '엘베 좀 잡아 주실래요? 아 감사합니다. 요즘 엘베가 제일 무서워요.'],
+  },
+};
+
+// 한대리 썸 단계
+const ROM = [
+  { ask: '같이 커피 마실래요?', yes: '지금요? 좋아요. 탕비실 커피지만 분위기는 카페로 해요.', need: 5 },
+  { ask: '점심 둘이 먹을래요?', yes: '둘이요? 박과장님이 물어보면 업무 얘기라고 해요. 크크.', need: 12 },
+  { ask: '퇴근하고 밥 먹을래요?', yes: '...좋아요. 근데 회사 근처는 말고요. 여긴 눈이 너무 많아.', need: 20 },
+  { ask: '주말에 뭐 해요?', yes: '주말이요? 아직 계획 없어요. 인턴 씨가 계획이 될 수도 있고요.', need: 28 },
+  { ask: '우리 사귈래요?', yes: '...이거 몰카 아니죠? 대표님 짓 아니죠? 좋아요.', need: 36 },
+];
+const ROM_NO = ['아 그건 좀 이른 거 같아요. 크크 천천히 해요.', '음... 오늘은 좀 그래요. 기분 나쁜 건 아니고요.', '인턴 씨 오늘 왜 이렇게 급해요? 크크.'];
+
+// =====================================================================
+// 소문: 말끝은 ‘~다고 하더라’에 붙도록 동사로 끝낸다
+// =====================================================================
+const RUMOR = {
+  me_pudding: '인턴이 박과장 푸딩을 몰래 먹었다',
+  me_nap: '인턴이 창고 박스 뒤에서 잔다',
+  me_resume: '인턴이 몰래 이력서를 쓴다',
+  me_drawer: '인턴이 사장실 서랍을 뒤졌다',
+  me_rooftop: '인턴이 근무 시간에 옥상에 가 있다',
+  me_toilet: '인턴은 화장실 한 번 가면 30분 있다',
+  me_shop: '인턴이 근무 시간에 쇼핑한다',
+  me_stock: '인턴이 주식하다 물렸다',
+  me_gossip: '인턴이 단톡에서 선배들 욕을 한다',
+  me_late: '인턴이 첫 주부터 지각했다',
+  me_flatter: '인턴이 대표님한테 아부를 엄청 한다',
+  me_salt: '인턴이 과장님 커피에 소금을 넣었다',
+  me_prank: '인턴이 과장님 의자에 방귀 쿠션을 깔았다',
+  me_snack: '인턴이 탕비실 간식을 싹쓸이했다',
+  me_scream: '인턴이 옥상에서 미친 듯이 소리를 질렀다',
+  me_bosschair: '인턴이 대표님 의자에 앉아 있었다',
+  me_flirt: '인턴이랑 한대리가 썸을 탄다',
+  me_photobomb: '인턴이 촬영 화면에 자꾸 끼어든다',
+  me_snitch: '인턴이 들은 얘기를 다 옮기고 다닌다',
+  me_piano: '인턴이 협찬받은 피아노를 막 쳤다',
+  me_whiteboard: '인턴이 화이트보드에 과장님 캐리커처를 그렸다',
+  me_goods: '인턴이 굿즈를 몰래 챙겨 갔다',
+  me_early: '인턴이 몰래 일찍 퇴근했다',
+  me_parcel: '인턴이 대표님 택배를 몰래 뜯었다',
+  me_away: '인턴이 근무 시간에 자리를 비우고 사라진다',
+  park_job: '박과장이 몰래 이직 준비를 한다',
+  choi_quit: '최PD가 개인 채널 파서 나가려고 한다',
+  boss_fake: '대표님이 구독자를 돈 주고 샀다',
+  boss_wig: '대표님이 가발을 쓴다',
+  boss_debt: '회사 통장이 바닥나서 월급이 밀릴 수도 있다',
+  han_side: '한대리가 회사 재고로 몰래 부업을 한다',
+};
+const SECRET_OF = { park_job: 'park', choi_quit: 'choi', boss_fake: 'boss', boss_wig: 'boss', boss_debt: 'boss', han_side: 'han' };
+// 내 소문을 아는 사람이 나한테 하는 말
+const RT = {
+  park: {
+    me_pudding: '내 푸딩 먹은 거 너지? 박. 정. 철. 뚜껑에 써 놨잖아. 한글 몰라?',
+    me_nap: '창고에서 잤다며? 박스에 침 흘렸으면 그거 니가 사라.',
+    me_resume: '이력서 쓴다며? 그래, 써라 써. 경력 1주. 거기 내 이름은 쓰지 마.',
+    me_drawer: '너 대표님 서랍 열었다며. 미쳤냐? 나도 7년 동안 거긴 안 열어 봤다.',
+    me_rooftop: '옥상 단골이라며? 거기 내 자리야. 니가 거기 있으면 난 어디 가.',
+    me_toilet: '화장실 한 번 가면 30분이라며. 변비면 약을 먹어. 회사에서 해결하지 말고.',
+    me_shop: '근무 시간에 쇼핑한다며? 월급 받기도 전에 쓰는 건 무슨 배짱이냐.',
+    me_stock: '주식 물렸다며? 허허. 나도 물렸어. 3년째. 말 걸지 마.',
+    me_gossip: '단톡에서 내 욕 한다며. 괜찮아. 나도 니 욕 해. 단톡 없이, 대놓고.',
+    me_late: '첫 주에 지각했다며. 대단하다, 진짜.',
+    me_flatter: '대표님한테 아부 쩐다며? 나도 해 봤는데 7년 해도 과장이야.',
+    me_salt: '내 커피에 소금 넣은 거 너지? 증거는 없다. 근데 알아. 다 알아.',
+    me_prank: '그 방귀 쿠션. 너지? 대표님이 다 불었어. 웃으면서.',
+    me_snack: '간식 싹 털었다며? 그거 내가 사다 놓은 거야. 영수증도 있어.',
+    me_scream: '옥상에서 소리 지른 게 너라며? 건물 관리실에서 전화 왔었다.',
+    me_bosschair: '대표님 의자에 앉았다며. 그 의자 나도 안 앉아 봤어.',
+    me_flirt: '너 한대리랑 뭐 있냐? 사내 연애는 안 돼. 규정엔 없어. 내가 싫어.',
+    me_photobomb: '촬영에 자꾸 낀다며? 관종이냐? 요즘은 그걸 재능이라고 하나.',
+    me_snitch: '너 입 가볍다며. 앞으로 너 있을 땐 아무 말도 안 한다.',
+    me_whiteboard: '화이트보드 그거. 내 머리 그렇게 반짝이지 않아. 지워.',
+  },
+  choi: {
+    me_pudding: '과장님 푸딩 니가 먹었다며? 미친 ㅋㅋㅋ 존경한다.',
+    me_nap: '창고에서 잤다며. 거기 좋지? 나도 거기서 세 번 잤어.',
+    me_resume: '이력서 쓴다며? 잘 생각했어. 근데 들키지는 마.',
+    me_drawer: '사장실 뒤졌다며? 뭐 나왔어? 아 말하지 마. 알면 공범이야.',
+    me_rooftop: '옥상 자주 온다며. 거기 내 구역이기도 하니까 담배 냄새는 참아.',
+    me_toilet: '화장실 30분 소문 돌던데. 그거 박과장이 재고 있는 거야. 진짜로 시계 봐.',
+    me_shop: '쇼핑 걸렸다며. 탭은 시크릿 모드로. 이건 기본이야.',
+    me_stock: '주식 물렸어? 뭐 샀는데. 아 말하지 마. 나도 같은 거 샀을까 봐 무섭다.',
+    me_gossip: '단톡 뒷담화 들켰다며. 단톡은 원래 새. 그게 단톡이야.',
+    me_late: '지각했다며? 대표님보다 늦게만 안 오면 돼. 그 양반 10시 반에 와.',
+    me_flatter: '아부 장인이라던데. 그래, 살아남는 방법은 여러 개지.',
+    me_salt: '과장님 커피 소금 니 짓이지? 최고다. 근데 다음엔 설탕 열 스푼으로 해.',
+    me_prank: '방귀 쿠션 촬영본 내가 편집했어. 소리 좀 키웠다.',
+    me_snack: '간식 털었다며? 초코파이 하나는 내 거였는데. 하나 빚진 걸로 해.',
+    me_scream: '옥상에서 소리 질렀다며? 잘했어. 나도 할까 하다가 참았는데.',
+    me_bosschair: '대표님 의자 어땠어? 푹신해? 그 의자 우리 석 달 치 월급이야.',
+    me_flirt: '한대리랑 썸? 다 티 나. 둘 다 엘베에서 눈 피하잖아.',
+    me_photobomb: '촬영에 계속 끼던데. 근데 그 컷 반응 좋더라. 계속 껴.',
+    me_snitch: '고자질했다며? 그건 좀 아니다. 여긴 서로 모르는 척하면서 버티는 데야.',
+  },
+  han: {
+    me_pudding: '과장님 푸딩 진짜 먹었어요? 나 그 얘기 듣고 커피 뿜었잖아요. 크크.',
+    me_nap: '창고에서 잤다면서요? 담요 갖다 줄까요? 농담이에요. 근데 진짜 있어요.',
+    me_resume: '이력서 쓴다면서요... 벌써 가려고요? 아니 뭐, 그냥 물어본 거예요.',
+    me_drawer: '사장실 뒤졌다는 소문 돌던데... 진짜예요? 나한테만 말해 줘요.',
+    me_rooftop: '옥상 자주 간다면서요? 다음에 나도 불러요. 땡땡이 파트너 구해요.',
+    me_toilet: '화장실 30분 소문은 박과장님이 낸 거예요. 시계 보고 있었대요. 소름.',
+    me_shop: '쇼핑하다 걸렸다면서요? 뭐 샀어요? 링크 보내 줘요.',
+    me_stock: '주식 물렸다면서요? 괜찮아요. 나도 코인 물렸어요. 같이 버텨요.',
+    me_gossip: '단톡 뒷담화 걸렸다면서요... 혹시 내 얘기도 했어요? 아니죠?',
+    me_late: '지각했다면서요? 괜찮아요. 박과장님만 뭐라 하는 거예요.',
+    me_flatter: '대표님한테 아부 잘한다던데요? 크크 그거 나도 배우고 싶어요.',
+    me_salt: '과장님이 아침에 커피 마시다 퉤 했대요. 혹시...? 크크 말 안 할게요.',
+    me_prank: '방귀 쿠션 진짜 웃겼어요. 과장님 얼굴 빨개진 거 봤어요?',
+    me_snack: '간식 털었다면서요. 내 젤리도 먹었죠? 괜찮아요, 대신 다음에 사 와요.',
+    me_scream: '옥상에서 소리 지른 거 인턴 씨였어요? 나도 따라 지를 뻔했어요.',
+    me_bosschair: '대표님 의자 앉았다면서요? 어땠어요? 사장 된 기분이에요?',
+    me_flirt: '...우리 얘기 돌던데요. 어떡해요. 크크. 아니 뭐 어떡하긴.',
+    me_photobomb: '촬영 영상에 인턴 씨 계속 나오던데요? 댓글에 저 사람 누구냐고 난리예요.',
+    me_snitch: '인턴 씨가 그 얘기 퍼뜨렸다면서요. 나도 조심해야겠다.',
+  },
+  boss: {
+    me_pudding: '푸딩 사건 들었다. 박과장 푸딩 먹었다며? 콘텐츠다. 다음엔 찍으면서 먹어.',
+    me_nap: '창고에서 잤다며? 나 몰래 자면 근무 태만, 나 앞에서 자면 콘텐츠야. 알지?',
+    me_resume: '이력서 쓴다며? 서운하다. 나 같은 대표 어디서 만나. 연예인 대표야.',
+    me_drawer: '너 내 방 서랍 열었다며. 뭐 봤어. 말해. 아니 말하지 마. 그냥 잊어.',
+    me_rooftop: '옥상 자주 간다며? 바람 쐬는 건 좋아. 근데 쐰 만큼 일해야지.',
+    me_toilet: '화장실에서 30분? 나 방송할 땐 화장실 3분이었어. 생방이라.',
+    me_shop: '근무 시간에 쇼핑한다며? 우리 굿즈몰에서 하면 봐줄게.',
+    me_stock: '주식 한다며? 뭐 샀어. 우리 회사 상장하면 그거 사. 언젠가.',
+    me_gossip: '단톡에서 뒷담화한다며? 내 얘기는 했냐? 안 했으면 서운하다.',
+    me_late: '지각했다며. 나도 지각해. 근데 나는 대표잖아.',
+    me_flatter: '너 나한테 아부 잘한다고 소문났더라. 좋아. 계속해. 근데 티는 내지 마.',
+    me_salt: '박과장 커피에 소금? 하하하 그거 찍었어야지! 아깝다!',
+    me_prank: '방귀 쿠션 레전드였다. 조회수 2만. 너 덕분이야. 출연료는 없어.',
+    me_snack: '탕비실 간식 싹쓸이한 게 너라며? 그거 다 협찬이야. 먹었으면 리뷰 써.',
+    me_scream: '옥상에서 소리 지른 게 너냐? 성량 좋다. 다음 라방 오프닝 해.',
+    me_bosschair: '내 의자 앉았다며? 어땠어? 대표 될 상이야? 꿈 깨.',
+    me_flirt: '너 한대리랑 뭐 있냐? 오 이거 사내 연애 콘텐츠 각인데. 찍어도 돼?',
+    me_photobomb: '촬영 때 자꾸 끼더라? 댓글 반응이 좋아. 계속 껴. 내 옆에서만.',
+    me_snitch: '너 소식 빠르더라. 좋은 재능이야. 나한테만 써.',
+    me_early: '어제 몰래 일찍 갔다며? 나도 알아. 다 알아. CCTV 있어.',
+  },
+};
+// 소문을 들은 사람의 반응
+const HEAR = {
+  boss: {
+    park_job: '뭐? 박과장이? ...알았어. 너는 모르는 척해. 이거 재밌어지겠네.',
+    choi_quit: '최PD가 나간다고? 걔 없으면 편집 누가 해. ...너 편집 배워. 오늘부터.',
+    han_side: '회사 재고로 부업? 한대리가? 허허. 이건 내가 직접 얘기한다.',
+    self: '그거 누가 그래? 어? 누가 그래! ...너도 그 얘기 하고 다니냐?',
+    any: '그래? 그런 얘기는 나한테만 해. 아 이미 했구나.',
+  },
+  park: {
+    boss_fake: '...그거 진짜야? 난 몰랐어. 너도 모른 척해. 진짜로.',
+    boss_debt: '역시. 내가 이럴 줄 알았어. 빨리 나가야... 아니다. 못 들은 걸로 해.',
+    choi_quit: '최PD가? 하 이 회사 진짜 끝났네. 나한테 말한 건 비밀로 해.',
+    han_side: '한대리가? 재고로? 그거 횡령이야. 대표님 알면 난리 난다.',
+    boss_wig: '...나도 알았어. 회식 때 바람 불어서. 그 얘기 다시는 하지 마라.',
+    self: '누가 그래? 누가!! ...너 이거 어디서 들었어. 말해. 빨리.',
+    any: '그런 얘기 하고 다니지 마라. 근데 더 들은 거 있으면 나한테만 말해.',
+  },
+  choi: {
+    boss_fake: '알아. 편집하다 봤어. 댓글이 다 ‘좋은 영상 감사합니다’야. 3천 개가 똑같아.',
+    park_job: '과장님이? 잘됐네. 가서 거기 애들 괴롭히겠지.',
+    han_side: '알아. 나 거기서 키링 샀어. 직원가로.',
+    boss_wig: '편집할 때 그거 보정 내가 해. 머리 쪽만 따로.',
+    boss_debt: '아 씨. 월급 밀리면 나 진짜 나간다. 이번엔 진짜.',
+    self: '누가 그래. ...한대리지? 걔 입은 진짜. 맞아, 근데 아직 아니야. 조용히 해.',
+    any: '그래서 뭐. 이 회사에서 그 정도는 뉴스도 아니야.',
+  },
+  han: {
+    park_job: '헐 대박. 이거 최PD님한테 말해도 돼요? 아 벌써 했다. 크크.',
+    choi_quit: 'PD님 나가면 나 혼자 남는데... 아 우울해.',
+    boss_fake: '어쩐지 댓글에 외국 이름이 많더라. 크크 어떡해.',
+    boss_debt: '월급 밀리면 나 카드값 어떡해요. 진짜요? 진짜 진짜?',
+    boss_wig: '크크크 미친. 아 미안해요 웃으면 안 되는데 크크크.',
+    self: '...그거 누구한테 들었어요? 나 진짜 큰일 나요. 인턴 씨만 알고 있어요. 제발.',
+    any: '헐 진짜요? 와 이 회사 진짜 드라마다.',
+  },
+};
+
+// =====================================================================
+// 사람끼리 하는 얘기(지나가면 들린다)
+// =====================================================================
+const CONVO = [
+  // 탕비실
+  { where: 'pantry', who: ['han', 'choi'], lines: [['han', 'PD님 어제 몇 시에 갔어요?'], ['choi', '갔다는 말이 맞나. 새벽 세 시에 의자에서 눈 떴어.'], ['han', '헐 회사에서 잤어요?'], ['choi', '회사가 날 재웠지. 자장가는 렌더링 팬 소리.']] },
+  { where: 'pantry', who: ['choi', 'han'], lines: [['choi', '대표님 오늘 또 뭐 찍자 그럴 거 같지 않아?'], ['han', '아까 엘베에서 혼잣말로 레전드 각 그러던데요.'], ['choi', '아 씨. 오늘 퇴근 글렀다.']] },
+  { where: 'pantry', who: ['han', 'choi'], learn: ['park_job'], lines: [['han', '박과장님 요즘 점심때 어디 가요? 맨날 혼자 나가던데.'], ['choi', '몰라. 면접 보러 다니는 거 아냐?'], ['han', '에이 설마요.'], ['choi', '그 사람 요즘 구두 닦고 와. 7년 동안 안 닦던 구두를.']] },
+  { where: 'pantry', who: ['choi', 'han'], learn: ['han_side'], lines: [['choi', '너 그 키링 부업 아직 해?'], ['han', '쉿! PD님 진짜!'], ['choi', '탕비실에 누가 있다고.'], ['han', '벽에도 귀가 있어요. 특히 이 회사 벽은.']] },
+  { where: 'pantry', who: ['han', 'choi'], learn: ['boss_debt'], lines: [['han', '커피 원두 바뀐 거 알아요?'], ['choi', '응. 더 싼 걸로.'], ['han', '대표님 요즘 돈 아끼나 봐요.'], ['choi', '아끼는 게 아니라 없는 거겠지. 통장이.']] },
+  { where: 'pantry', who: ['park', 'han'], lines: [['park', '한대리, 그거 내 머그잔 아니냐?'], ['han', '아 과장님 거였어요? 씻어 놓을게요.'], ['park', '됐어. 그냥 써. 대신 내 푸딩은 건드리지 마라.'], ['han', '네에. 이름 써 놓으셨잖아요. 박. 정. 철.']] },
+  { where: 'pantry', who: ['park', 'han'], lines: [['park', '요즘 인턴 어떠냐?'], ['han', '괜찮던데요? 눈치도 빠르고.'], ['park', '눈치가 빠르면 일을 해야지.'], ['han', '과장님 신입 땐 어땠는데요?'], ['park', '...일이나 해.']] },
+  // 옥상
+  { where: 'roof', who: ['park', 'choi'], lines: [['park', '대표님 또 굿즈 만 개 얘기하더라.'], ['choi', '작년엔 오천 개였죠. 창고에 사천팔백 개 있고요.'], ['park', '그 얘기 하지 마라. 대표님 귀에 들어가면 또 할인 행사 한다.']] },
+  { where: 'roof', who: ['choi', 'park'], learn: ['park_job'], lines: [['choi', '과장님 요즘 넥타이 매고 다니시던데요. 어디 가세요?'], ['park', '가긴 어딜 가. 그냥 매고 싶어서 맸다.'], ['choi', '넥타이 매고 싶은 날이 매주 화요일이구나.'], ['park', '...담배나 피워.']] },
+  { where: 'roof', who: ['park', 'choi'], lines: [['park', '인턴 걔 어떠냐?'], ['choi', '괜찮던데요. 과장님보다 눈치 빨라요.'], ['park', '뭐?'], ['choi', '농담이에요. 반은.']] },
+  { where: 'roof', who: ['park', 'choi'], learn: ['boss_debt'], ev: 'ev_debt', lines: [['park', '회사 통장 봤냐?'], ['choi', '제가 그걸 어떻게 봐요.'], ['park', '다음 달 월급 밀릴 수도 있다더라. 경리 아줌마가 울더라.'], ['choi', '아 씨, 진짜요? 저 카드값...'], ['park', '나도 몰라. 나는 아무 말도 안 했다.']] },
+  { where: 'roof', who: ['choi', 'park'], learn: ['boss_fake'], lines: [['choi', '대표님 구독자 이번 달에 만 명 늘었대요.'], ['park', '광고도 안 했는데?'], ['choi', '그러니까요. 댓글이 다 좋은 영상 감사합니다예요. 토씨 하나 안 틀리고.'], ['park', '...모른 척해. 우리 월급 거기서 나와.']] },
+  { where: 'roof', who: ['han', 'choi'], learn: ['choi_quit'], lines: [['han', 'PD님 채널 구독자 얼마나 됐어요?'], ['choi', '312명.'], ['han', '와 언제 3만 돼요?'], ['choi', '그날 사표 쓴다. 날짜는 이미 정해 놨어.']] },
+  { where: 'roof', who: ['han', 'choi'], learn: ['boss_wig'], lines: [['han', '대표님 머리 요즘 풍성해지지 않았어요?'], ['choi', '...저번에 창고로 온 납작한 박스 기억나?'], ['han', '헐 설마.'], ['choi', '편집할 때 앞머리 경계선 지우는 게 내 일이야.']] },
+  { where: 'roof', who: ['choi', 'han'], learn: ['me_flirt'], need: () => G.rom >= 2, lines: [['choi', '너 요즘 인턴이랑 자주 붙어 있더라?'], ['han', '에이 업무 얘기예요.'], ['choi', '업무 얘기를 웃으면서 해?'], ['han', '...PD님 담배 다 탔어요.']] },
+  { where: 'roof', who: ['choi', 'han'], lines: [['choi', '오늘 대표님 라방 제목 뭔지 알아?'], ['han', '뭔데요?'], ['choi', '도파민의 진심 토크.'], ['han', '진심이 있어요?'], ['choi', '그러니까.']] },
+  // 회의실
+  { where: 'meeting', who: ['boss', 'park', 'choi'], lines: [['boss', '자 이번 분기 목표! 굿즈 만 개!'], ['park', '대표님, 작년에 오천 개 목표였는데...'], ['boss', '그래서 두 배 하자는 거야. 숫자는 꿈이야. 꿈은 크게.'], ['choi', '(작게) 창고는 작은데.']] },
+  { where: 'meeting', who: ['boss', 'choi', 'park'], lines: [['boss', '요즘 쇼츠가 대세래. 우리도 하루에 세 개씩 올리자.'], ['choi', '편집하는 사람 저 하나인데요.'], ['boss', '인턴 있잖아.'], ['park', '인턴은 택배 해야죠.'], ['boss', '택배하면서 찍어. 브이로그. 제목은 인턴의 하루.']] },
+  { where: 'meeting', who: ['boss', 'choi'], lines: [['boss', '구독자 이번 달에 만 명 늘었어. 내 매력이지.'], ['choi', '광고 안 했는데 신기하네요.'], ['boss', '그게 알고리즘의 간택이야. 다음 안건.']] },
+  { where: 'meeting', who: ['boss', 'park', 'choi'], lines: [['boss', '나 다음 달에 공중파 복귀 얘기 있다.'], ['park', '와, 대표님 축하드립니다!'], ['boss', '아직 비밀이야. 단톡에 올리지 마.'], ['choi', '(작게) 작년에도 그 얘기 하셨는데.']] },
+  { where: 'meeting', who: ['boss', 'park'], lines: [['boss', '박과장, 지난번 기획서 그거 누가 썼어?'], ['park', '제, 제가 썼습니다.'], ['boss', '좋더라. 근데 인턴 아이디어 같던데?'], ['park', '...같이 했습니다.']] },
+  { where: 'meeting', who: ['boss', 'park', 'choi'], lines: [['boss', '회식 언제 할까? 이번 주 금요일?'], ['park', '좋습니다!'], ['choi', '저 금요일 마감인데요.'], ['boss', '마감도 회식 가서 해. 노트북 들고.']] },
+  // 스튜디오
+  { where: 'studio', who: ['boss', 'choi'], lines: [['boss', '안녕하세요 여러분, 도파민입니다! 오늘은 우리 회사 굿즈를...'], ['choi', '컷. 대표님 굿즈 거꾸로 드셨어요.'], ['boss', '거꾸로 든 게 콘셉트야. 다시 가.']] },
+  { where: 'studio', who: ['boss', 'choi'], lines: [['boss', '이 키링이 말이죠, 원가가 무려... 아 이거 편집해.'], ['choi', '네.'], ['boss', '아니 남겨. 솔직한 게 요즘 먹혀.'], ['choi', '원가 말씀하실 거예요?'], ['boss', '아니. 편집해.']] },
+  { where: 'studio', who: ['boss', 'choi'], lines: [['boss', '최PD, 내 왼쪽 얼굴이 낫지?'], ['choi', '둘 다 똑같아요.'], ['boss', '그럼 둘 다 찍어. 투샷으로.']] },
+  { where: 'studio', who: ['boss', 'choi'], lines: [['boss', '리액션! 리액션이 약해! 최PD 웃어!'], ['choi', '저 카메라 뒤에 있는데요.'], ['boss', '카메라도 느껴. 니 웃음을.']] },
+  { where: 'studio', who: ['boss', 'choi'], lines: [['boss', '오늘 라이브 동접 몇이야?'], ['choi', '열한 명이요.'], ['boss', '열한 명이면 축구 한 팀이야. 대박이지.'], ['choi', '그중 셋이 우리 직원이에요.']] },
+];
+// 혼잣말, 통화(엿들을 수 있다)
+const SOLO = {
+  park_roof: ['하... 7년이다 7년.', '담배 끊어야 되는데. 이 회사 다니는 동안은 못 끊는다.', '여보세요? 네, 박정철입니다. 아 네, 면접... 네 네.'],
+  choi_roof: ['312명. 312명...', '아 씨 렌더링 걸어 놓고 왔는데 터졌으면 죽는다.'],
+  park_toilet: [
+    { learn: ['park_job'], lines: [['park', '네, 박정철입니다. 다음 주 화요일 면접 가능합니다.'], ['park', '아뇨 지금 회사는... 네, 좀 불안해서요. 대표가 방송 욕심만 있어서.'], ['park', '연봉은 조금만 올려 주시면... 네. 네. 감사합니다.']] },
+    { learn: ['park_job', 'boss_debt'], ev: 'ev_debt', lines: [['park', '어 여보. 아니 회사 괜찮아. 월급? 나오겠지. 아마.'], ['park', '경리가 그러는데 통장에 두 달 치도 없대.'], ['park', '...걱정 마. 나 이번에 옮길 거야. 진짜로.']] },
+  ],
+  boss_call: [
+    { learn: ['boss_fake', 'boss_debt'], ev: 'ev_call', lines: [['boss', '어 형님! 네네. 투자요? 하죠 하죠.'], ['boss', '굿즈요? 완판이죠. 창고요? 아 창고는 사진 찍으시면 안 되고.'], ['boss', '구독자는 걱정 마세요. 그거 다 돈 주고... 아니 투자해서 늘린 거라 안 빠져요.'], ['boss', '애들 월급이요? 열정으로 버티는 애들이에요. 한 달쯤은 괜찮아요.']] },
+    { lines: [['boss', '여보세요, 방송국이죠? 도만수입니다. 그 파일럿 건... 아 다른 분으로요?'], ['boss', '...아 네. 다음에 또 불러 주세요. 네. 네에.'], ['boss', '(작게) 젠장. 젠장 젠장. 내가 누군데.']] },
+  ],
+};
+
+// =====================================================================
+// 내 속마음
+// =====================================================================
+const ME = {
+  work: ['엑셀 셀 병합 풀다가 내 인생도 풀렸으면.', '일하니까 시간이 안 간다. 무슨 원리냐 이게.', '이 메일 보내면 박과장이 다시 하겠지. 미리 두 번 쓴다.', '굿즈 상세 페이지 오타 세 개 찾았다. 아무도 안 고쳐 놨네.', '파일 이름 최종_진짜최종_이거진짜. 누가 만든 거야.'],
+  shop: ['장바구니 23만 원. 월급날 결제하면 돼. 월급날이 언제더라.', '새벽배송 내일 도착. 내일의 내가 기뻐하겠지.', '무선 청소기 샀다. 자취방 네 평인데.', '키보드 또 샀다. 타자 치는 게 즐거우면 일도 즐겁겠지. 아니겠지.'],
+  stockUp: ['+6%! 오늘 점심 두 번 먹어도 된다.', '빨간불이다. 회사에서 처음 웃었다.', '수익 났다. 이걸로 퇴사 자금 1% 모았다.'],
+  stockDown: ['-14%. 아 씨, 손절을 못 하겠다.', '단톡에서 무조건 간다던 종목. 무조건 내려가네.', '파란불 보니까 바다 보는 기분이다. 빠져 죽을 것 같은 바다.'],
+  resume: ['자기소개서 첫 줄. 저는 웃음이 많은 사람입니다. 지우자.', '경력: 인턴 1주. 주요 업무: 생존.', '포트폴리오에 택배 포장 300개 넣어도 되나.', '지원 동기: 여기서 나가고 싶어서. 이것도 지우자.'],
+  nap: ['5분만... 박스 냄새 좋다.', '꿈에서도 박과장이 나왔다. 꿈에서도 다시 하래.', '여기 진짜 아무도 몰라. 나만의 6성급 호텔.'],
+  roof: ['하늘 좋다. 퇴사하기 딱 좋은 날씨.', '저 아래 사람들 다 출근했겠지. 다 같이 망했네.', '바람 분다. 이대로 날아가면 출근 안 해도 되나.'],
+  toilet: ['여기가 회사에서 제일 편한 데라니. 좀 슬프다.', '옆 칸에서 한숨 소리. 다들 힘들구나.', '휴지가 한 칸 남았다. 이 회사 상황이랑 비슷하네.'],
+  snack: ['초코파이 세 개째. 이건 정이 아니라 허기다.', '과자 봉지 소리 너무 크다. 아무도 못 들었겠지.', '이 젤리 누구 거지. 이미 먹었으니 내 거.'],
+  clock: ['시계 보니까 3분 지났다. 3분.', '초침 소리가 내 심장 소리보다 크다.', '6시까지 얼마나 남았나 계산해 봤다. 계산하지 말걸.'],
+  gossip: ['단톡 켜자마자 메시지 87개. 다들 회사가 싫구나.', '박과장 얘기 꺼내자 단톡이 불탔다.'],
+  meme: ['고양이 영상 보다가 웃음 터질 뻔했다. 참자 참아.', '아 이거 미쳤다 ㅋㅋ 아 소리 났다.'],
+  late: ['5분만 잤는데 45분이 지났다. 시간이 이상하다.'],
+  stress: ['머리가 지끈거린다. 오늘 좀 쉬어야겠다.', '숨이 턱 막힌다. 옥상이라도 갈까.'],
+};
+
+// 동기 단톡(다른 회사 인턴들, 가끔 울린다)
+const DANTOK = [
+  '민지: 야 우리 팀장 오늘 회의에서 열정페이를 칭찬으로 씀 ㅋㅋㅋ 미친',
+  '준호: 부장 셀카에 좋아요 실수로 두 번 눌러서 취소됨. 알림 갔겠지. 끝났다',
+  '서연: 점심시간 10분 남음. 근데 주문한 거 아직 안 나옴. 인생',
+  '준호: 우리 회사 탕비실 커피믹스 사장님이 개수 셈 ㄹㅇ',
+  '민지: 퇴근 5분 전에 일 주는 사람 특: 본인은 6시 정각에 감',
+  '서연: 오늘도 엘베에서 대표랑 단둘이. 12층이 120층 같았음',
+  '준호: 단톡방 이름 탈출은 지능순으로 바꾸자',
+  '민지: 너네 대표 방송인이라며 사인 받아 와 ㅋㅋ 중고로 팔게',
+  '서연: 정규직 전환 면담함. 좀 더 지켜보자래. 3개월째 지켜봄',
+  '준호: 팀장이 내 자리 지나갈 때마다 모니터 봄. 그래서 엑셀을 배경 화면으로 해 놨음',
+  '민지: 야 오늘 몇 시 퇴근? 치맥 ㄱ?',
+  '서연: 우리 회사 워크숍 장소가 사장님 별장임. 청소 시키려는 거 아님?',
+  '준호: 방금 화장실에서 우리 팀장 통화 들음. 이직한대 ㅋㅋㅋ 나만 알아야지',
+  '민지: 인턴 월급으로 월세 내고 나니 2만 원 남음. 이게 사회생활?',
+];
+
+// =====================================================================
+// 하루 시작, 할 일, 점심
+// =====================================================================
+const DAY_INTRO = [
+  '월요일, 출근 첫날이다. 대표님이 예능 MC 시절 별명을 회사 이름으로 썼다. 그래서 ' + COMPANY + '다.',
+  '화요일. 어제가 꿈이었으면 했는데 알람이 울렸다.',
+  '수요일. 반 왔다. 아직 반 남았다.',
+  '목요일. 대표님이 단톡에 ‘내일 회식 각?’이라고 올렸다. 아무도 답을 안 했다.',
+  '금요일. 인턴 첫 주 평가가 오늘 나온다. 아마도.',
+];
+const TASK_DEF = {
+  pack: (n) => ({ id: 'pack', need: n, done: 0, label: '택배 포장 ' + n + '개 (창고 포장대)' }),
+  coffee: (n) => ({ id: 'coffee', need: n, done: 0, label: '커피 심부름 ' + n + '잔 (탕비실에서 타서 갖다 드리기)' }),
+  minutes: () => ({ id: 'minutes', need: 1, done: 0, label: '회의록 쓰기 (11시 회의실)' }),
+  shoot: () => ({ id: 'shoot', need: 1, done: 0, label: '촬영 보조 (1시 반 스튜디오 조명)' }),
+};
+const DAY_TASKS = [
+  ['pack:3', 'coffee:1', 'minutes'], ['pack:4', 'shoot', 'minutes'], ['coffee:3', 'pack:3', 'shoot'],
+  ['minutes', 'pack:5', 'coffee:2'], ['shoot', 'minutes', 'pack:3'],
+];
+const TASK_LINE = [
+  '오늘 할 일 적어 놨다. 택배 세 개, 회의록, 대표님 커피. 모르면 묻지 말고 알아서.',
+  '오늘은 촬영 보조랑 회의록, 택배 네 개. 어제처럼 하면 안 된다. 어제 뭐 했는지 기억도 안 나지만.',
+  '커피 세 잔. 대표님, 나, 최PD. 그리고 택배랑 촬영. 커피 먼저.',
+  '회의록, 택배 다섯 개, 커피 두 잔. 목요일이라고 풀어지지 마.',
+  '금요일이다. 촬영, 회의록, 택배. 끝까지 해. 평가는 금요일에 다 결정 나.',
+];
+const LUNCH = {
+  team: [
+    [['park', '김치찌개 셋. 아 넷. 인턴도 먹지? 메뉴 통일이 팀워크야.'], ['choi', '저는 계란말이 추가요. 제 돈으로.'], ['han', '과장님 오늘 넥타이 예쁘네요. 어디 가세요?'], ['park', '...밥이나 먹어.']],
+    [['han', '인턴 씨 회사 어때요? 솔직하게.'], ['choi', '솔직하게 말하면 잘려.'], ['park', '우리 땐 회사 어떠냐고 물어보는 사람도 없었어.'], ['choi', '그래서 과장님이 그렇게 된 거예요.']],
+    [['park', '내가 신입 때는 선배가 밥 먹기 전에 숟가락을 놔 드렸어.'], ['choi', '그 선배 지금 뭐 해요?'], ['park', '...치킨집.'], ['han', '크크크.']],
+  ],
+  boss: [
+    [['boss', '오늘은 내가 쏜다! 근데 여기 사진 찍어서 올려. 대표님이 사 주신 점심, 태그 달고.'], ['boss', '내가 방송할 때 이 집 단골이었어. 사장님이 날 몰라보네. 요즘 눈이 침침하신가.'], ['boss', '너 나 어떻게 생각해? 솔직하게. 아니 솔직하게 말고 좋게.']],
+    [['boss', '스테이크 먹어. 법카야. 아 법카 한도 찼나. 일단 먹어.'], ['boss', '내가 너만 할 때 꿈이 뭐였는 줄 알아? 연예대상. 받았어. 우수상.'], ['boss', '너도 꿈 있지? 그 꿈 우리 회사에서 이뤄. 연봉은 꿈으로 줄게.']],
+  ],
+  alone: ['편의점 삼각김밥. 혼자라서 좋다. 진짜로.', '혼밥. 아무도 나한테 숟가락 놓으라고 안 한다. 천국이다.', '공원 벤치에서 샌드위치. 비둘기가 내 상사보다 친절하다.'],
+};
+
+// =====================================================================
+// 사장님의 즉석 이벤트(방송 버릇)
+// =====================================================================
+const EVENTS = {
+  live: { title: '즉석 라이브', shout: '자자자 여러분! 지금 라이브 켭니다! 막내 스튜디오로 튀어 와! 초록 천 위로! 1분!', goal: '스튜디오 초록 천 위로', mins: 50, at: 'studio' },
+  snack: { title: '간식 쟁탈전', shout: '탕비실 간식 제일 먼저 집는 사람! 오늘 다섯 시 퇴근권 준다! 시작!', goal: '탕비실 간식 털기', mins: 40, at: 'snack' },
+  ladder: { title: '점심값 사다리', shout: '점심값 사다리 탔다! 이미 탔어! 결과 발표한다!' },
+  mimic: { title: '성대모사 타임', shout: '막내! 이리 와 봐! 성대모사 하나 해 봐! 지금!' },
+  prank: { title: '몰카 공모', shout: '쉿. 막내, 이리 와 봐. 재밌는 거 하자.' },
+  challenge: { title: '춤 챌린지', shout: '지금 챌린지 찍는다! 인턴 센터! 스튜디오 초록 천 집합!', goal: '스튜디오 초록 천 위로', mins: 50, at: 'studio' },
+  hoesik: { title: '급 회식', shout: '오늘 회식이다! 빠지는 사람 없지? 없지? 좋아! 여섯 시 반 고깃집!' },
+};
+
+// =====================================================================
+// 결말
+// =====================================================================
+const ENDINGS = {
+  fired: { t: '잘림', d: '월요일에 산 텀블러를 금요일까지 못 채우고 챙겨 나왔다. 박과장은 요즘 애들은 끈기가 없다고 했고, 대표님은 내 퇴사 소식을 쇼츠로 올렸다. 조회수 4천. 그 회사 영상 중에 제일 잘 나왔다.' },
+  burnout: { t: '번아웃', d: '오후 세 시, 모니터 글자가 갑자기 외계어로 보였다. 정신 차려 보니 병원이었다. 의사는 쉬라고 했고 박과장은 주말에 쉬면 되지 않냐고 문자를 보냈다. 차단했다. 처음으로 기분이 좋았다.' },
+  quit: { t: '스스로 퇴사', d: '옥상에서 받은 전화가 합격 전화였다. 사직서는 한 줄. 감사했습니다. 사실 안 감사했다. 대표님은 너 같은 애는 어디 가도 똑같다고 했다. 그 말 그대로 돌려드리고 싶었는데 참았다. 엘리베이터 안에서 혼자 소리 질렀다.' },
+  expose: { t: '회사 비밀 폭로', d: '익명 게시판에 올린 글이 하룻밤 만에 퍼졌다. 방송인 출신 대표, 구독자 구매에 월급 밀릴 판. 다음 날 회사 앞에 기자 둘이 서 있었다. 대표님은 사과 영상을 찍었고 최PD가 그걸 편집했다. 회사 채널 역대 최고 조회수였다.' },
+  romance: { t: '사내 연애 공개', d: '금요일 회식 2차, 대표님이 너네 둘 뭐 있지 하면서 마이크를 들이밀었다. 한대리가 먼저 네 했다. 박과장은 소주잔을 떨어뜨렸고 최PD는 드디어, 하고 중얼거렸다. 다음 주부터 같이 출근한다. 엘리베이터에서 손은 안 잡는다. 아직은.' },
+  stock: { t: '주식 대박 퇴사', d: '근무 시간에 몰래 산 그 종목이 금요일에 상한가를 찍었다. 오후 3시 31분, 조용히 노트북을 덮었다. 단톡방에 오늘부로 출근 안 합니다라고 남겼다. 박과장이 너 미쳤냐고 답했다. 응, 좀.' },
+  youtuber: { t: '회사 채널 떡상', d: '촬영 화면에 자꾸 끼어든 내 얼굴이 밈이 됐다. 도파민 뒤에 그 인턴 영상이 120만을 찍었다. 대표님은 나를 고정 출연자로 쓰겠다고 했다. 계약서에 초상권은 회사 귀속이라고 써 있었다. 서명했다. 바보같이.' },
+  parkseat: { t: '과장 자리 차지', d: '박과장의 이직 얘기가 대표님 귀에 들어간 날, 사무실 공기가 바뀌었다. 박과장은 짐을 쌌고 나는 그 자리를 물려받았다. 인턴인데 과장 일을 한다. 월급은 인턴이다. 의자가 아직 따뜻했다. 좀 미안했다. 아주 조금.' },
+  righthand: { t: '사장님 오른팔', d: '대표님이 내 어깨를 잡고 오늘부터 내 오른팔이라고 했다. 명함이 새로 나왔다. 대표 보좌 겸 서브 MC. 월급은 그대로고 출연료도 없다. 대신 매일 밤 라방에 나간다. 동접 15명. 그중 셋은 우리 엄마 친구다.' },
+  fulltime: { t: '정규직 전환', d: '금요일 6시, 대표님이 사장실로 불렀다. 정규직 가자. 연봉 얘기는 나중에. 박과장은 자기가 키웠다고 떠들고 다녔고 최PD는 도망칠 기회 놓쳤다며 커피를 사 줬다. 다음 주부터 진짜 직장인이다. 진짜로 큰일 났다.' },
+  thief: { t: '월급 루팡 레전드', d: '일주일 동안 일한 시간을 세어 보니 네 시간쯤 됐다. 아무도 몰랐다. 금요일에 대표님이 인턴 성실하더라, 연장 가자고 했다. 박과장은 아직 내 이름을 모른다. 다음 주엔 옥상에 의자를 하나 더 갖다 놓을 생각이다.' },
+  none: { t: '그냥 계약 종료', d: '금요일 6시. 별일 없었다. 대표님은 내 이름을 두 번 틀렸고 박과장은 수고 한마디를 했다. 출입증을 반납했다. 엘리베이터에서 다음 주에 올 인턴이랑 마주쳤다. 눈이 반짝였다. 말해 줄까 하다가 말았다.' },
+};
+const ENDING_ORDER = ['fired', 'burnout', 'quit', 'expose', 'romance', 'stock', 'youtuber', 'parkseat', 'righthand', 'fulltime', 'thief', 'none'];
+
+// =====================================================================
+// 상태
+// =====================================================================
+let G = null;          // 월~금 한 판(요일 시작마다 저장)
+let D = null;          // 오늘 하루
+let MODE = 'title';    // title | intro | play | summary | ending
+let PAUSED = false;
+const P = { x: 22.5, y: 3.5, face: 'down', walk: 0, moving: false, running: false, act: null, hidden: false, carry: null, stepT: 0,
+  bubble: null, emote: null, teleCd: 0, region: 'main', runCd: 0, lockCd: 0 };
+const NPC_IDS = ['boss', 'park', 'choi', 'han', 'courier'];
+const STAFF = ['boss', 'park', 'choi', 'han'];
+const RANGE = { boss: 6, park: 6.5, choi: 4.5, han: 5, courier: 0 };
+const DIRV = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
+const DIRA = { down: Math.PI / 2, up: -Math.PI / 2, left: Math.PI, right: 0 };
+const NPCS = {};
+function mkNpc(id) {
+  return { id, x: 21.5, y: 2.5, face: 'down', present: false, path: null, pi: 0, gface: 'down', walkT: 0, moving: false, sched: [], si: -1,
+    task: null, at: null, lookT: rnd(3, 8), looking: 0, sus: 0, susCd: 0, emote: null, bubble: null, hold: 0, waitT: 0, follow: false, stall: false, soloT: rnd(4, 9), smokeT: 0 };
+}
+NPC_IDS.forEach((id) => { NPCS[id] = mkNpc(id); });
+
+function newGame() {
+  return { v: 1, day: 0, stress: 20, eye: 40, rel: { boss: 0, park: 0, choi: 0, han: 6 }, rom: 0, resume: 0, interview: false,
+    evid: {}, rum: {}, flags: {}, said: {}, caught: 0, slackMin: 0, workTotal: 0, photobomb: 0, stream: 0, flatter: 0, joins: 0,
+    stockPos: 0, stockVal: 0, spent: 0, drawerN: 0, parcelN: 0, printN: [], playSec: 0 };
+}
+function newDay() {
+  const tasks = DAY_TASKS[G.day].map((s) => { const [k, n] = s.split(':'); return TASK_DEF[k](+n || 1); });
+  return { tasks, caughtBy: { boss: 0, park: 0, choi: 0, han: 0 }, log: [], learned: [], work: 0, slack0: G.slackMin, eye0: G.eye, stress0: G.stress,
+    rel0: Object.assign({}, G.rel), relDay: { boss: 0, park: 0, choi: 0, han: 0 }, talked: {}, flatterDay: 0, cvUsed: {}, cvCd: {}, realT: 0,
+    evq: [], event: null, hoesik: false, kalte: false, prank: null, lunch: null, lunchShared: false, bossLocked: false, wantLock: false, shoo: false,
+    pudding: true, salt: false, drawing: false, parcels: 0, toiletMin: 0, ate: false, ended: false, late: false, lateSeen: false, romToday: 0,
+    spreadT: 0, convoT: 0, dantokT: rnd(25, 45), stressT: 0, warnedStress: false, sixShown: false, leaveCause: '', parkSoft: G.flags.parkSoft || false };
+}
+
+// 수치
+function addEye(v) { if (!v) return; G.eye = clamp(G.eye + v, 0, 100); floatText((v > 0 ? '눈도장 +' : '눈도장 ') + v, v > 0 ? '#ffd23f' : '#ff7a6a'); }
+function addStress(v) { if (!v) return; G.stress = clamp(G.stress + v, 0, 100); if (Math.abs(v) >= 3) floatText((v > 0 ? '스트레스 +' : '스트레스 ') + v, v > 0 ? '#ff9a8a' : '#8fe3b0'); }
+function addRel(id, v) { if (!v || !(id in G.rel)) return; G.rel[id] = clamp(G.rel[id] + v, -100, 100); D.relDay[id] += v; }
+function addWork(v) { D.work += v; G.workTotal += v; floatText('일 +' + v, '#9fd0ff'); }
+function taskDone(id, n) {
+  const t = D.tasks.find((k) => k.id === id);
+  if (!t || t.done >= t.need) return false;
+  t.done = Math.min(t.need, t.done + (n || 1));
+  if (t.done >= t.need) { toast('할 일 끝: ' + t.label.replace(/ \(.*\)$/, ''), 'task'); SFX.good(); }
+  return true;
+}
+const taskLeft = (id) => { const t = D.tasks.find((k) => k.id === id); return t ? t.need - t.done : 0; };
+
+// 소문
+const knows = (who, id) => !!(G.rum[id] && G.rum[id].indexOf(who) >= 0);
+const knowCount = (id) => (G.rum[id] || []).filter((w) => w !== 'me').length;
+function learn(who, id, quiet) {
+  if (!RUMOR[id]) return false;
+  const a = G.rum[id] || (G.rum[id] = []);
+  if (a.indexOf(who) >= 0) return false;
+  a.push(who);
+  if (who === 'me' && !quiet) { toast((id.indexOf('me_') === 0 ? '내 소문이 돈다: ' : '들었다: ') + RUMOR[id], 'rumor'); D.learned.push(id); }
+  return true;
+}
+function gainEv(id) {
+  if (G.evid[id]) return;
+  G.evid[id] = 1;
+  const n = Object.keys(G.evid).length;
+  toast('회사 비밀 증거 ' + n + '개째' + (n >= 2 ? ' (내 컴퓨터에서 폭로할 수 있다)' : ''), 'ev');
+  Playtest.event('evidence', { n });
+}
+const evCount = () => Object.keys(G.evid).length;
+
+// =====================================================================
+// 말풍선, 알림, 떠오르는 글자
+// =====================================================================
+const MSGS = [], TOASTS = [], FLOATS = [], FX = [];
+let BANNER = null, FADE = null, FLASH = 0;
+function msg(who, text) { MSGS.push({ who, text, t: 0, life: 3.4 + text.length * 0.055 }); if (MSGS.length > 40) MSGS.shift(); }
+function toast(text, kind) { TOASTS.push({ text, kind: kind || '', t: 0 }); if (TOASTS.length > 4) TOASTS.shift(); }
+function banner(text, sub, life) { BANNER = { text, sub: sub || '', t: 0, life: life || 2.8 }; }
+function floatText(text, color) { FLOATS.push({ text, color, t: 0, x: P.x, y: P.y - 1.3 - FLOATS.length * 0.35 }); if (FLOATS.length > 6) FLOATS.shift(); }
+function bubble(ent, text, life) { ent.bubble = { text, t: 0, life: life || (2.4 + text.length * 0.055), think: false }; }
+function say(id, text, panel) {
+  const ent = id === 'me' ? P : NPCS[id];
+  if (ent) bubble(ent, text);
+  if (panel !== false) msg(id, text);
+  SFX.pop();
+}
+function think(text) { if (!text) return; bubble(P, text); P.bubble.think = true; msg('me', text); }
+function emote(ent, icon, life) { ent.emote = { icon, t: 0, life: life || 1.6 }; }
+function fadeDo(fn, dur) { FADE = { t: 0, dur: dur || 0.5, fn, done: false }; }
+function puff(x, y, kind) { FX.push({ x, y, kind: kind || 'smoke', t: 0, life: kind === 'z' ? 1.6 : 1.4, vx: rnd(-0.15, 0.15) }); if (FX.length > 60) FX.shift(); }
+
+// =====================================================================
+// 사람들: 시간표대로 움직인다
+// =====================================================================
+function buildSched(id, day) {
+  const S = [], j = (t) => t + ri(-3, 3);
+  const add = (t, kind, arg) => S.push({ t, kind, arg });
+  if (id === 'boss') {
+    add(j(day === 2 ? 648 : 628), 'arrive', 'boss_chair');
+    add(658, 'go', 'meet_boss'); add(702, 'go', 'boss_chair');
+    add(j(716), 'away');
+    add(j(788), 'arrive', 'boss_chair');
+    add(806, 'go', 'studio_cast'); add(900, 'go', 'boss_chair');
+    add(928, 'lock'); add(958, 'unlock');
+    add(965, 'patrol'); add(1022, 'go', 'boss_chair');
+    if (day === 2) { add(1080, 'patrol'); add(1150, 'away'); } else add(j(day === 4 ? 1076 : 1052), 'away');
+  } else if (id === 'park') {
+    if (G.flags.parkOut) return S;
+    add(526, 'arrive', 'park_desk');
+    add(546, 'go', 'pantry_fridge'); add(566, 'go', 'park_desk');
+    add(j(598), 'go', 'roof_a'); add(j(636), 'go', 'park_desk');
+    add(656, 'go', 'meet_park'); add(702, 'go', 'park_desk');
+    add(720, 'away'); add(j(781), 'arrive', 'park_desk');
+    add(j(832), 'stall'); add(872, 'go', 'park_desk');
+    add(893, 'go', 'roof_a'); add(936, 'go', 'park_desk');
+    add(j(958), 'go', 'behind_me'); add(976, 'go', 'park_desk');
+    add(j(1086), 'away');
+  } else if (id === 'choi') {
+    add(j(558), 'arrive', 'pantry_table'); add(596, 'go', 'choi_desk');
+    add(636, 'go', 'studio_cam'); add(652, 'go', 'meet_choi'); add(702, 'go', 'choi_desk');
+    add(723, 'away'); add(j(784), 'arrive', 'choi_desk');
+    add(798, 'go', 'studio_cam'); add(900, 'go', 'roof_b'); add(936, 'go', 'choi_desk');
+    add(day === 4 ? 1095 : j(1195), 'away');
+  } else if (id === 'han') {
+    const diet = day === 1 || day === 3;
+    add(j(538), 'arrive', 'han_desk');
+    add(548, 'go', 'pantry_coffee'); add(591, 'go', 'han_desk');
+    add(j(630), 'go', 'storage_pack'); add(j(692), 'go', 'han_desk');
+    if (diet) { add(722, 'go', 'pantry_seat'); add(j(776), 'go', 'han_desk'); } else { add(721, 'away'); add(j(783), 'arrive', 'han_desk'); }
+    add(838, 'go', 'storage_pack'); add(878, 'go', 'han_desk');
+    add(897, 'go', 'roof_c'); add(933, 'go', 'pantry_table'); add(950, 'go', 'han_desk');
+    add(j(1018), 'go', 'printer'); add(1033, 'go', 'han_desk');
+    add(G.rom >= 3 ? 1120 : j(1083), 'away');
+  } else if (id === 'courier') {
+    if (day === 0 || day === 2 || day === 3) { add(j(858), 'arrive', 'storage_drop'); add(888, 'away'); }
+  }
+  return S.sort((a, b) => a.t - b.t);
+}
+const nearP = (n, r) => regionOf(n.x) === P.region && dist(n.x, n.y, P.x, P.y) < r;
+const faceToward = (n, x, y) => { const dx = x - n.x, dy = y - n.y; return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); };
+function placeAtElev(n) { const e = chance(0.5) ? SPOT.elev : SPOT.elev2; n.x = e[0] + 0.5; n.y = e[1] + 0.5; n.face = 'down'; n.present = true; ELEVT[e[0]] = 1.3; }
+function goTo(n, spot) {
+  const s = typeof spot === 'string' ? SPOT[spot] : spot;
+  if (!s) return;
+  n.at = typeof spot === 'string' ? spot : null;
+  n.gface = s[2] || 'down';
+  const p = findPath(n.x, n.y, s[0], s[1], n.id);
+  if (p === null) { n.x = s[0] + 0.5; n.y = s[1] + 0.5; n.path = null; arrived(n); return; }
+  n.path = p; n.pi = 0;
+  if (!p.length) { n.path = null; arrived(n); }
+}
+function leaveStall(n) {
+  if (!n.stall) return;
+  n.stall = false;
+  const d = doorAt(n.stallX || 28, 25); if (d) d.open = true;
+  if (nearP(n, 9)) SFX.flush();
+}
+function startTask(n, task) {
+  n.task = task; n.follow = false; n.waitT = 0; n.looking = 0; n.evTask = null;
+  leaveStall(n);
+  const k = task.kind;
+  if (k === 'arrive') {
+    if (!n.present) { placeAtElev(n); if (P.region === 'main' && dist(P.x, P.y, n.x, n.y) < 9) SFX.elev(); }
+    goTo(n, task.arg);
+  } else if (k === 'go') { if (!n.present) placeAtElev(n); goTo(n, task.arg); }
+  else if (k === 'away') { if (n.present) goTo(n, chance(0.5) ? 'elev' : 'elev2'); }
+  else if (k === 'stall') { n.stallX = (P.hidden && P.region === 'main' && Math.abs(P.x - 28.5) < 0.6 && P.y > 25) ? 30 : 28; goTo(n, [n.stallX, 26, 'down']); }
+  else if (k === 'lock') goTo(n, 'boss_chair');
+  else if (k === 'unlock') { unlockBoss(); goTo(n, 'boss_chair'); }
+  else if (k === 'patrol') goTo(n, pick(PATROL));
+}
+function arrived(n) {
+  const k = n.task ? n.task.kind : '';
+  n.face = n.gface;
+  if (n.follow) return;
+  if (k === 'away') { ELEVT[Math.floor(n.x)] = 1.3; n.present = false; n.at = null; if (nearP(n, 9)) SFX.elev(); return; }
+  if (k === 'stall') {
+    const d = doorAt(n.stallX || 28, 25); if (d) d.open = false;
+    n.stall = true; if (nearP(n, 8)) SFX.doorShut();
+    if (n.id === 'park') startSolo(pick(SOLO.park_toilet), true);
+  }
+  if (k === 'lock') D.wantLock = true;
+  if (k === 'patrol') n.waitT = rnd(3, 6);
+  if (n.id === 'courier' && n.at === 'storage_drop') {
+    D.parcels += 3;
+    if (nearP(n, 7)) say('courier', pl('courier', L.courier.talk));
+  }
+  if (n.id === 'park' && n.at === 'park_desk' && D.prank === 'set') prankFire();
+  if (n.id === 'park' && n.at === 'park_desk' && D.salt === true) { D.salt = 'done'; later(1.5, () => { if (NPCS.park.present) { say('park', '퉤! 퉤!! 이거 누가 소금 넣었어!!', nearP(NPCS.park, 9)); emote(NPCS.park, 'ic_angry', 2.5); } }); }
+  if (n.id === 'boss' && n.at === 'meet_boss' && D.drawing === true) {
+    D.drawing = 'seen';
+    say('boss', '이거 누가 그렸어? 하하하 박과장 똑같다! 머리 반짝이는 거 봐!', nearP(n, 8));
+    later(2.6, () => { if (NPCS.park.present) say('park', '...누구야. 누가 그렸어.', nearP(NPCS.park, 8)); });
+    addEye(knows('boss', 'me_whiteboard') ? 3 : 0);
+  }
+}
+function unlockBoss() { const d = doorAt(5, 9); if (d) { d.locked = false; d.open = true; } D.bossLocked = false; D.wantLock = false; }
+function npcMove(n, dt, tm) {
+  if (n.hold > 0) { n.hold -= dt; n.moving = false; return; }
+  if (!n.path) { n.moving = false; return; }
+  if (n.pi >= n.path.length) { n.path = null; n.moving = false; arrived(n); return; }
+  const tx = n.path[n.pi][0], ty = n.path[n.pi][1], cx = tx + 0.5, cy = ty + 0.5;
+  if (Math.abs(cx - n.x) + Math.abs(cy - n.y) > 2.2) { n.x = cx; n.y = cy; n.pi++; return; }   // 계단 순간 이동
+  const c = cell(tx, ty);
+  if (isDoorCh(c)) {
+    const d = doorAt(tx, ty);
+    if (!d.open && (!d.locked || n.id === 'boss')) { d.open = true; if (nearP(n, 8)) SFX.door(); }
+  }
+  const sp = CFG.NPC * Math.min(tm, 3) * dt;
+  const dx = cx - n.x, dy = cy - n.y, dd = Math.hypot(dx, dy);
+  if (dd <= sp) { n.x = cx; n.y = cy; n.pi++; } else { n.x += dx / dd * sp; n.y += dy / dd * sp; }
+  if (dd > 0.01) n.face = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+  n.moving = true; n.walkT += dt * Math.min(tm, 3);
+}
+function npcIdle(n, dt) {
+  if (n.path || n.hold > 0 || !n.present) return;
+  const k = n.task && n.task.kind;
+  if (k === 'patrol' && !n.follow) { n.waitT -= dt; if (n.waitT <= 0) goTo(n, pick(PATROL)); return; }
+  if (n.at && /_desk$/.test(n.at)) {
+    if (n.looking > 0) { n.looking -= dt; if (n.looking <= 0) n.face = n.gface; return; }
+    n.lookT -= dt;
+    if (n.lookT <= 0) { n.looking = rnd(1.3, 2.4); n.face = pick(['down', 'left', 'right', 'down']); n.lookT = n.id === 'park' ? rnd(3, 6) : rnd(6, 12); }
+  } else if (n.at && (n.at.indexOf('roof') === 0 || n.at.indexOf('pantry') === 0 || n.at === 'storage_pack')) {
+    if (n.looking > 0) { n.looking -= dt; return; }
+    n.lookT -= dt;
+    if (n.lookT <= 0) { n.face = pick(['down', 'left', 'right', 'up', n.gface]); n.lookT = rnd(2.5, 5); }
+  }
+  // 담배 연기, 혼잣말
+  if (n.at === 'roof_a' || n.at === 'roof_b') {
+    n.smokeT -= dt; if (n.smokeT <= 0) { n.smokeT = rnd(0.9, 1.6); puff(n.x + 0.2, n.y - 0.9); }
+    n.soloT -= dt;
+    if (n.soloT <= 0 && !CV) {
+      n.soloT = rnd(9, 15);
+      const pool = n.id === 'park' ? SOLO.park_roof : n.id === 'choi' ? SOLO.choi_roof : null;
+      if (pool) { const s = pl(n.id + 'solo', pool); bubble(n, s); if (nearP(n, 6)) { msg(n.id, s); if (/면접/.test(s)) learn('me', 'park_job'); } }
+    }
+  }
+}
+// 소리가 나면 근처 사람들이 그쪽을 본다
+function noiseAt(x, y, r) {
+  const reg = regionOf(x);
+  for (const id of STAFF) {
+    const n = NPCS[id];
+    if (!n.present || n.stall || regionOf(n.x) !== reg || dist(n.x, n.y, x, y) > r) continue;
+    if (!n.path) { n.face = faceToward(n, x, y); n.looking = 2.6; n.lookT = 4; }
+    emote(n, 'ic_q', 1.2);
+  }
+}
+
+// 소문이 사람 사이로 번진다
+function spreadTick() {
+  const ids = STAFF.filter((id) => NPCS[id].present);
+  for (let i = 0; i < ids.length; i++) for (let k = i + 1; k < ids.length; k++) {
+    const a = NPCS[ids[i]], b = NPCS[ids[k]];
+    if (regionOf(a.x) !== regionOf(b.x) || dist(a.x, a.y, b.x, b.y) > 2.6) continue;
+    for (const id in G.rum) {
+      const ka = knows(a.id, id), kb = knows(b.id, id);
+      if (ka === kb) continue;
+      const src = ka ? a.id : b.id, dst = ka ? b.id : a.id;
+      if (SECRET_OF[id] === dst) continue;
+      if (chance(src === 'han' ? 0.16 : 0.06)) learn(dst, id);
+    }
+  }
+}
+function spreadAmong(ids, p) {
+  for (const id in G.rum) {
+    if (!ids.some((w) => knows(w, id))) continue;
+    for (const w of ids) if (!knows(w, id) && SECRET_OF[id] !== w && chance(p)) learn(w, id);
+  }
+}
+
+// =====================================================================
+// 사람끼리 대화(가까이 있으면 들린다)
+// =====================================================================
+let CV = null;
+const ROOMKEY = { '탕비실': 'pantry', '옥상': 'roof', '회의실': 'meeting', '촬영 스튜디오': 'studio' };
+const REACT = {
+  han: ['헐 진짜요? 크크 미쳤다.', '와 인턴 씨 그렇게 안 봤는데.', '크크 대박. 나만 몰랐어?'],
+  choi: ['ㅋㅋ 미친. 인턴 재밌네.', '그래서 뭐. 나도 그랬어.', '그 정도면 이 회사 체질이다.'],
+  park: ['요즘 애들 진짜... 내가 신입 땐 상상도 못 했다.', '그래? 평가표에 적어야겠네.', '허 참. 기가 막혀서.'],
+  boss: ['오 그거 찍었어야 했는데!', '하하하 걔 캐릭터 좋네!', '그래? 그거 콘텐츠다.'],
+};
+function rumorTell(a, id) {
+  const r = RUMOR[id];
+  if (a === 'han') return '그 얘기 들었어요? ' + r + '고 하던데요? 크크.';
+  if (a === 'choi') return '야 그거 알아? ' + r + '고 하더라.';
+  if (a === 'park') return '그 얘기 들었냐? ' + r + '고 하던데.';
+  return '그거 알아? ' + r + '고 하더라!';
+}
+function dynRumorConvo(here) {
+  for (const a of shuffle(here.slice())) for (const b of here) {
+    if (a === b) continue;
+    for (const id in G.rum) {
+      if (id.indexOf('me_') !== 0) continue;
+      if (knows(a, id) && !knows(b, id)) return { lines: [[a, rumorTell(a, id)], [b, pl('react' + b, REACT[b])]], spreadTo: b, rid: id };
+    }
+  }
+  return null;
+}
+function convoTick() {
+  if (CV) return;
+  const byRoom = {};
+  for (const id of STAFF) {
+    const n = NPCS[id];
+    if (!n.present || n.path || n.stall || n.follow) continue;
+    const rk = ROOMKEY[roomAt(n.x, n.y)];
+    if (rk) (byRoom[rk] = byRoom[rk] || []).push(id);
+  }
+  for (const rk in byRoom) {
+    const here = byRoom[rk];
+    if (here.length < 2 || (D.cvCd[rk] || 0) > G.time) continue;
+    const cands = CONVO.filter((c, i) => c.where === rk && !D.cvUsed[i] && c.who.every((w) => here.indexOf(w) >= 0) && (!c.need || c.need()));
+    const dyn = (rk === 'pantry' || rk === 'roof') ? dynRumorConvo(here) : null;
+    if (dyn && (chance(0.5) || !cands.length)) CV = { lines: dyn.lines, i: -1, t: 0, learn: [], heard: false, dyn };
+    else if (cands.length) { const c = pick(cands); D.cvUsed[CONVO.indexOf(c)] = 1; CV = { lines: c.lines, i: -1, t: 0, learn: c.learn || [], ev: c.ev, heard: false }; }
+    if (CV) { D.cvCd[rk] = G.time + 22; return; }
+  }
+}
+function startSolo(s, overhear) { if (!s) return; CV = { lines: s.lines, i: -1, t: 0.6, learn: s.learn || [], ev: s.ev, heard: false, solo: overhear }; }
+function canHear(n) {
+  if (P.region !== regionOf(n.x)) return false;
+  if (CV && CV.solo) return roomAt(P.x, P.y) === roomAt(n.x, n.y);
+  return dist(P.x, P.y, n.x, n.y) < 6.5;
+}
+function convoUpdate(dt) {
+  if (!CV) return;
+  CV.t -= dt;
+  if (CV.t > 0) return;
+  CV.i++;
+  if (CV.i >= CV.lines.length) { finishConvo(); return; }
+  const who = CV.lines[CV.i][0], text = CV.lines[CV.i][1], n = NPCS[who];
+  if (!n || !n.present) { CV = null; return; }
+  const other = CV.lines.find((l) => l[0] !== who);
+  if (other && !n.path && !n.stall) { const o = NPCS[other[0]]; if (o && o.present) n.face = faceToward(n, o.x, o.y); }
+  bubble(n, text);
+  if (canHear(n)) { msg(who, text); CV.heard = true; }
+  CV.t = 2.2 + text.length * 0.045;
+}
+function finishConvo() {
+  const c = CV; CV = null;
+  if (c.dyn) learn(c.dyn.spreadTo, c.dyn.rid);
+  const speakers = c.lines.map((l) => l[0]);
+  for (const id of c.learn) for (const w of speakers) if (SECRET_OF[id] !== w) learn(w, id);
+  if (c.heard) { for (const id of c.learn) learn('me', id); if (c.ev) gainEv(c.ev); }
+}
+
+// =====================================================================
+// 딴짓, 시야, 들킴
+// =====================================================================
+const LATER = [];
+function later(sec, fn) { LATER.push({ t: sec, fn }); }
+const TYPE_NAME = { screen: '모니터 딴짓', resume: '이력서', nap: '낮잠', rooftop: '옥상 땡땡이', bossroom: '사장실 무단 침입', drawer: '서랍 뒤지기', snack: '간식 털기',
+  pudding: '푸딩 도둑질', toilet: '화장실 잠수', noise: '소음', idle: '멍때리기', snoop: '훔쳐보기', parcel: '택배 뜯기', goods: '굿즈 빼돌리기', stream: '혼자 방송',
+  whiteboard: '화이트보드 낙서', salt: '커피 테러' };
+const workHours = () => G.time < CFG.WORK_END && !(G.time >= CFG.LUNCH_A && G.time < CFG.LUNCH_B);
+const inRoom = (id, room) => NPCS[id].present && roomAt(NPCS[id].x, NPCS[id].y) === room;
+const meetingOn = () => G.time >= 658 && G.time < 706 && inRoom('boss', '회의실');
+const shootOn = () => G.time >= 806 && G.time < 904 && inRoom('boss', '촬영 스튜디오');
+function slackState() {
+  if (P.act) return P.act.slack && (P.act.always || workHours()) ? P.act.slack : null;
+  if (!workHours()) return null;
+  const room = roomAt(P.x, P.y);
+  if (room === '옥상') return 'rooftop';
+  if (room === '사장실' && D.trespass) return 'bossroom';
+  return null;
+}
+function canSee(n, type) {
+  if (!n.present || n.stall || P.hidden || regionOf(n.x) !== P.region) return false;
+  const d = dist(n.x, n.y, P.x, P.y);
+  const maxd = (type === 'screen' || type === 'resume' || type === 'snoop') ? 3.2 : RANGE[n.id];
+  if (d > maxd) return false;
+  if (d > 0.9) {
+    const a = Math.atan2(P.y - n.y, P.x - n.x);
+    let da = Math.abs(a - DIRA[n.face]); if (da > Math.PI) da = 2 * Math.PI - da;
+    if (da > CFG.CONE_HALF) return false;
+  }
+  return los(n.x, n.y - 0.3, P.x, P.y - 0.3);
+}
+function detectUpdate(dt) {
+  const st = slackState();
+  for (const id of STAFF) {
+    const n = NPCS[id];
+    if (n.susCd > 0) n.susCd -= dt;
+    if (!st || n.susCd > 0 || !canSee(n, st)) { n.sus = Math.max(0, n.sus - dt * 1.5); continue; }
+    if (n.sus === 0) { emote(n, 'ic_q', 1); SFX.sus(); }
+    n.sus += dt;
+    if (n.sus >= CFG.SEE_TIME) { n.sus = 0; n.susCd = 14; caught(n, st); }
+  }
+}
+function caught(n, type) {
+  const id = n.id, act = P.act;
+  const rumor = act && act.rumor ? act.rumor : (type === 'rooftop' ? 'me_rooftop' : null);
+  if (act) endAct(false);
+  n.hold = 2.2; n.face = faceToward(n, P.x, P.y);
+  emote(n, 'ic_excl', 2.4);
+  D.caughtBy[id]++;
+  Playtest.event('caught', { kind: id + ':' + type });
+  if ((id === 'choi' || id === 'han') && type === 'rooftop') { say(id, pl(id + 'roof', L[id].roof)); return; }
+  SFX.caught(); FLASH = 0.5;
+  const pool = L[id].caught;
+  const key = pool[type] ? type : ((type === 'resume' || type === 'snoop') && pool.screen) ? 'screen' : (type === 'pudding' && pool.snack) ? 'snack' : 'any';
+  let text = pl(id + 'c' + key, pool[key] || pool.any);
+  if (id === 'boss') {
+    G.caught++;
+    if (type === 'drawer') {
+      if (G.flags.drawerOnce || G.eye < 55) { G.flags.fired = true; banner('짐 싸', '대표님 서랍을 뒤지다 걸렸다', 3.2); }
+      else { G.flags.drawerOnce = true; addEye(-30); }
+      addStress(15);
+    } else if (type !== 'resume' && chance(0.28)) { text = pl('bosscontent', L.boss.content); addEye(4); G.photobomb++; SFX.shutter(); }
+    else { addEye(type === 'resume' ? -15 : -9); addStress(8); }
+  } else if (id === 'park') {
+    if (D.parkSoft) text = '...못 본 걸로 한다. 우리 서로 아는 거 있잖아.';
+    else { G.caught++; addRel('park', -8); addStress(10); G.eye = clamp(G.eye - 2, 0, 100); }
+  } else if (id === 'choi') addRel('choi', 1);
+  else if (id === 'han' && G.rom >= 2) { say(id, pl('hankeep', L.han.keep)); addRel('han', 1); D.log.push('한대리가 봤지만 덮어 줬다'); return; }
+  if (rumor) learn(id, rumor);
+  say(id, text);
+  D.log.push(NAME[id] + '한테 들킴: ' + (TYPE_NAME[type] || '딴짓'));
+}
+
+// =====================================================================
+// 행동(누르면 시간이 빨리 흐르면서 몸짓과 소리가 난다)
+// =====================================================================
+function startAct(a) {
+  if (P.act) endAct(false);
+  P.act = Object.assign({ t: 0, tickT: 0.2, grace: 0.35, mul: 1, dur: 2, anim: 'stand' }, a);
+  P.moving = false;
+  if (a.at) { P.x = a.at[0]; P.y = a.at[1]; }
+  if (a.face) P.face = a.face;
+  if (a.hidden) P.hidden = true;
+  if (a.sfx) a.sfx();
+  if (a.think) think(pl('me' + a.label, a.think));
+  SFX.select();
+}
+function actUpdate(dt) {
+  const a = P.act;
+  a.t += dt; a.grace -= dt;
+  if (a.tick && (a.tickT -= dt) <= 0) { a.tickT = a.tick; if (a.onTick) a.onTick(a); }
+  if (a.grace <= 0 && inputMag() > 0.35) { endAct(false); return; }
+  if (a.t >= a.dur) endAct(true);
+}
+function endAct(done) {
+  const a = P.act; if (!a) return;
+  P.act = null; P.hidden = false;
+  if (a.slack && (a.always || workHours())) G.slackMin += a.t * CFG.MIN_PER_SEC * a.mul;
+  if (a.onEnd) a.onEnd(done);
+  if (done && a.done) a.done();
+  else if (!done && a.partial) a.partial(a.t / a.dur);
+}
+
+// =====================================================================
+// 상호작용 대상(지도 위 물건)
+// =====================================================================
+const INT = [];
+function it(id, name, x, y, r, acts, on, pri) { INT.push({ id, name, x, y, r, acts, on, pri: pri || 0 }); }
+function A(label, run, ok, why, show) { return { label, run, ok: ok !== false, why: why || '', show: show !== false }; }
+const SIT = (x, y, face) => ({ at: [x, y], face });
+
+it('pc', '내 컴퓨터', 14.5, 12.9, 1.15, () => {
+  const s = SIT(14.5, 13.5, 'up');
+  return [
+    A('일하기', () => startAct(Object.assign({ label: '일하는 중', dur: 4.5, mul: 6, anim: 'type', tick: 0.6, onTick: () => SFX.type(4), think: ME.work,
+      done: () => { const ot = G.time >= CFG.WORK_END; addWork(ot ? 12 : 8); addStress(4); if (ot && inRoom('boss', '사무실')) addEye(2); } }, s))),
+    A('몰래 쇼핑', () => startAct(Object.assign({ label: '쇼핑 중', dur: 3.5, mul: 5, anim: 'type', slack: 'screen', rumor: 'me_shop', tick: 0.9, onTick: () => SFX.tick(), think: ME.shop,
+      done: () => { const c = ri(3, 25); G.spent += c; addStress(-10); toast('결제 ' + c + '만 원. 잔고는 생각하지 말자', ''); SFX.cash(); } }, s))),
+    A(G.stockPos ? '주식 보기' : '주식 시작하기 (단톡 추천주)', () => startAct(Object.assign({ label: '주식 보는 중', dur: 3, mul: 5, anim: 'type', slack: 'screen', rumor: 'me_stock', done: stockCheck }, s))),
+    A('몰래 이력서 쓰기 (' + G.resume + '%)', () => startAct(Object.assign({ label: '이력서 쓰는 중', dur: 4, mul: 6, anim: 'type', slack: 'resume', rumor: 'me_resume', tick: 0.6, onTick: () => SFX.type(3), think: ME.resume,
+      done: () => { G.resume = Math.min(100, G.resume + 25); toast('이력서 ' + G.resume + '%' + (G.resume >= 75 ? ' (옥상 난간에서 전화 면접 가능)' : ''), ''); addStress(-4); } }, s)), G.resume < 100, '이력서 다 썼다'),
+    A('단톡 뒷담화', () => startAct(Object.assign({ label: '단톡 하는 중', dur: 3.2, mul: 5, anim: 'type', slack: 'screen', rumor: 'me_gossip', tick: 0.8, onTick: () => SFX.tick(),
+      done: () => { addStress(-12); toast(pick(DANTOK), 'dantok'); SFX.ding(); think(pl('megossip', ME.gossip)); } }, s))),
+    A('웃긴 영상 보기', () => startAct(Object.assign({ label: '영상 보는 중', dur: 3, mul: 4, anim: 'type', slack: 'screen', rumor: 'me_shop', think: ME.meme,
+      onEnd: (done) => { if (done && chance(0.5)) { SFX.laugh(); think('푸흡!! ...아 소리 났다.'); noiseAt(P.x, P.y, 7); } }, done: () => addStress(-9) }, s))),
+    A('익명 게시판에 폭로하기', () => confirmMenu('진짜 올릴까? 되돌릴 수 없다.', () => startAct(Object.assign({ label: '폭로 글 쓰는 중', dur: 4.5, mul: 3, anim: 'type', slack: 'screen', tick: 0.5, onTick: () => SFX.type(5),
+      done: () => { G.flags.exposed = true; banner('글을 올렸다', '조회수가 미친 듯이 오른다', 3); Playtest.event('expose', {}); SFX.ding(); think('올렸다. 손이 떨린다.'); } }, s))), evCount() >= 2, '증거가 2개는 있어야 한다 (' + evCount() + '/2)'),
+    A('사직서 쓰기', () => confirmMenu('사직서를 낸다. 오늘로 끝이다.', () => startAct(Object.assign({ label: '사직서 쓰는 중', dur: 3, mul: 3, anim: 'type', tick: 0.5, onTick: () => SFX.type(3),
+      done: () => { G.flags.quit = true; if (NPCS.boss.present) say('boss', '뭐? 사직서? 너 같은 애는 어디 가도 똑같아.'); later(2.4, () => endDay('퇴사')); } }, s))), G.interview, '다른 데 붙어야 낼 수 있다', G.resume > 0),
+  ];
+});
+function stockCheck() {
+  if (!G.stockPos) { G.stockPos = 50; G.stockVal = 50; toast('단톡방 추천주에 50만 원 넣었다. 무조건 간다고 했다', ''); think('이제 나도 투자자다.'); SFX.cash(); return; }
+  let r = rnd(-0.2, 0.17);
+  if (G.day === 4 && G.time > 840 && chance(0.2)) r = rnd(4, 6);
+  else if (G.day >= 3 && chance(0.08)) r = rnd(0.8, 1.5);
+  G.stockVal = Math.max(1, Math.round(G.stockVal * (1 + r)));
+  const pnl = G.stockVal - G.stockPos;
+  if (r >= 0) { SFX.cash(); think(r > 1 ? '상한가. 상한가? 이거 실화냐.' : pl('stup', ME.stockUp)); addStress(-6); }
+  else { SFX.bad(); think(pl('stdown', ME.stockDown)); addStress(r < -0.1 ? 8 : 3); }
+  toast('주식 평가액 ' + G.stockVal + '만 원 (' + (pnl >= 0 ? '+' : '') + pnl + ')', '');
+}
+const parkAtDesk = () => NPCS.park.present && dist(NPCS.park.x, NPCS.park.y, 2.5, 13.5) < 1.3;
+it('parkpc', '박과장 자리', 2.5, 12.9, 1.1, () => [
+  A('과장님 모니터 훔쳐보기', () => startAct({ label: '훔쳐보는 중', dur: 3, mul: 3, anim: 'stand', slack: 'snoop', always: true, face: 'up',
+    done: () => { learn('me', 'park_job'); think('채용 사이트 탭이 열 개. 다 영상팀 과장 자리다.'); } }), !parkAtDesk(), '과장님이 앉아 있다'),
+  A('의자에 방귀 쿠션 깔기', () => startAct({ label: '쿠션 까는 중', dur: 2, mul: 2, anim: 'stand', slack: 'snoop', always: true, rumor: 'me_prank',
+    done: () => { D.prank = 'set'; CUSHION.hide = false; think('완벽하다. 이제 앉기만 하면 된다.'); SFX.tick(); } }), D.prank === 'go' && !parkAtDesk(), '과장님이 앉아 있다', D.prank === 'go'),
+]);
+function prankFire() {
+  D.prank = 'done';
+  later(0.6, () => {
+    CUSHION.hide = true;
+    SFX.fart(); say('park', '뿌우웅... 아 뭐야!!! 누구야!!!', nearP(NPCS.park, 12)); emote(NPCS.park, 'ic_angry', 3); noiseAt(2.5, 13.5, 10);
+    if (NPCS.boss.present) later(1.2, () => { say('boss', '하하하하 레전드! 최PD 찍었어? 찍었냐고!', nearP(NPCS.boss, 14)); SFX.laugh(); });
+    addEye(8); G.joins++; learn('boss', 'me_prank', true);
+    if (chance(0.5)) learn('park', 'me_prank'); else addRel('park', -3);
+    Playtest.event('prank', {});
+  });
+}
+it('exdesk', '퇴사자 자리', 2.5, 16.9, 1.1, () => [
+  A('서랍 열어 보기', () => startAct({ label: '서랍 여는 중', dur: 1.6, mul: 2, anim: 'stand', face: 'up', done: () => {
+    if (!G.flags.note) { G.flags.note = 1; msg('me', '쪽지: 도망쳐. 3개월 버티면 정규직 시켜 준다는 말 믿지 마. 나도 들었어. 김주임.'); think('...전 인턴 김주임. 소름 돋는다.'); addStress(2); }
+    else if (!G.flags.ramen) { G.flags.ramen = 1; think('컵라면 하나. 유통기한 작년. 먹을까 말까. 먹었다.'); addStress(-5); SFX.slurp(); D.ate = true; }
+    else think('빈 서랍. 김주임 흔적은 이제 없다.');
+  } })),
+]);
+it('clock', '벽시계', 12.5, 10.1, 1.0, () => [A('시계만 쳐다보기', () => startAct({ label: '멍때리는 중', dur: 3.5, mul: 7, anim: 'stand', face: 'up', slack: 'idle', think: ME.clock, done: () => addStress(-3) }))]);
+const PRINTS = [
+  { t: '박정철 경력기술서(최종).hwp. 지원 분야: 영상팀 과장.', learn: 'park_job' },
+  { t: '채널 운영 계획서. 목표 구독자 3만. 퇴사 예정일 칸에 연필로 동그라미.', learn: 'choi_quit' },
+  { t: '구독자 늘려 드립니다 서비스 결제 확인서. 1만 명. 결제자 도만수.', learn: 'boss_fake', ev: 'ev_print' },
+  { t: '개인 쇼핑몰 발주서. 도파민 키링 30개, 매입가 0원.', learn: 'han_side' },
+  { t: '인턴 평가표(작성 중). 작성자 박정철. 눈치: 하. 질문: 많음. 존재감: 모르겠음.', stress: 4 },
+  { t: '도파민 복귀 프로젝트 기획안. 희망 출연료 3천. 섭외 상황: 미정.' },
+  { t: '점심 메뉴 투표 결과. 1위 김치찌개(박과장 1표). 기권 3표.' },
+  { t: '굿즈 원가표. 키링 원가 280원, 판매가 1만 2천 원. 맨 밑에 손글씨로 절대 유출 금지.', ev: 'ev_cost' },
+];
+function readPrint() {
+  const left = PRINTS.map((p, i) => i).filter((i) => G.printN.indexOf(i) < 0);
+  if (!left.length) { think('새로 나온 건 없다. 토너만 떨어져 간다.'); return; }
+  const i = pick(left); G.printN.push(i);
+  const p = PRINTS[i];
+  msg('me', '출력물: ' + p.t);
+  if (p.learn) learn('me', p.learn);
+  if (p.ev) gainEv(p.ev);
+  if (p.stress) addStress(p.stress);
+}
+it('printer', '복합기', 19.5, 11.0, 1.1, () => [
+  A('남의 출력물 보기', () => startAct({ label: '출력물 뒤지는 중', dur: 2.2, mul: 3, anim: 'stand', face: 'up', slack: 'snoop', always: true, done: readPrint })),
+  A('내 이력서 출력하기', () => startAct({ label: '출력 중', dur: 2.5, mul: 2, anim: 'stand', face: 'up', slack: 'resume', rumor: 'me_resume', sfx: () => noise(1.5, 0.05, 0, 'bandpass', 700, 2),
+    done: () => { think('뜨끈한 이력서. 아무도 못 봤겠지.'); if (chance(0.35)) learn('han', 'me_resume'); addStress(-3); } }), G.resume >= 50, '이력서가 반은 써져야 한다', G.resume > 0),
+]);
+it('plant', '화분', 13.5, 11.0, 0.8, () => [A('화분에 물 주기', () => startAct({ label: '물 주는 중', dur: 1.6, mul: 2, anim: 'stand', face: 'up', sfx: SFX.slurp,
+  done: () => { if (NPCS.park.present && nearP(NPCS.park, 7)) say('park', '그거 조화야. 물 주면 곰팡이 핀다.'); else think('잎이 플라스틱 같다. ...플라스틱이다.'); addRel('han', 1); } }))]);
+it('lsofa', '라운지 소파', 19.5, 17.5, 1.0, () => [A('소파에서 쉬기', () => startAct({ label: '쉬는 중', dur: 4, mul: 6, anim: 'sit', face: 'right', slack: 'idle', rumor: 'me_away', done: () => addStress(-9) }))]);
+// 탕비실
+it('coffee', '커피 머신', 27.5, 11.0, 0.95, () => [
+  A('내 커피 타기', () => startAct({ label: '커피 내리는 중', dur: 2.6, mul: 3, anim: 'stand', face: 'up', sfx: SFX.coffee,
+    done: () => { addStress(-5); think(pl('mecoffee', ['카페인 들어간다. 사람 된다.', '원두가 또 바뀌었다. 더 싼 걸로.', '이 커피 맛은 월급 맛이다. 쓰다.'])); } })),
+  A('심부름 커피 타기 (' + taskLeft('coffee') + '잔 남음)', () => startAct({ label: '커피 타는 중', dur: 2.6, mul: 3, anim: 'stand', face: 'up', sfx: SFX.coffee,
+    done: () => { P.carry = 'coffee'; think('누구한테 드리지. 사람한테 가서 커피 드리기.'); } }), taskLeft('coffee') > 0 && !P.carry, P.carry ? '이미 들고 있다' : '오늘 심부름은 끝났다', taskLeft('coffee') > 0),
+]);
+it('mug', '과장님 머그컵', 26.5, 11.0, 0.75, () => [
+  A('커피에 소금 넣기', () => startAct({ label: '소금 넣는 중', dur: 1.8, mul: 2, anim: 'stand', face: 'up', slack: 'salt', always: true, rumor: 'me_salt',
+    done: () => { D.salt = true; think('한 스푼. 아니 두 스푼.'); addStress(-8); } }), D.salt === false, '이미 넣었다'),
+  A('머그컵 씻어 놓기', () => startAct({ label: '설거지 중', dur: 2, mul: 3, anim: 'stand', face: 'up', sfx: () => noise(1.2, 0.04, 0, 'bandpass', 1500, 1),
+    done: () => { addRel('park', 2); think('7년 묵은 커피 자국. 안 지워진다.'); } })),
+]);
+it('snack', '간식 선반', 28.5, 11.0, 0.85, () => [A('간식 털기', () => startAct({ label: '간식 먹는 중', dur: 2.6, mul: 3, anim: 'eat', face: 'up', slack: 'snack', rumor: 'me_snack',
+  tick: 0.6, onTick: () => SFX.munch(), think: ME.snack, done: () => { addStress(-7); D.ate = true; eventSnack(); } }))]);
+it('fridge', '냉장고', 29.6, 11.4, 0.95, () => [
+  A('박과장 푸딩 몰래 먹기', () => startAct({ label: '푸딩 먹는 중', dur: 2.4, mul: 3, anim: 'eat', face: 'right', slack: 'pudding', always: true, rumor: 'me_pudding', sfx: SFX.slurp,
+    done: () => { D.pudding = false; D.ate = true; addStress(-10); think('뚜껑에 박. 정. 철. 맛있다. 복수의 맛이다.'); later(rnd(40, 80), puddingFound); } }), D.pudding, '이미 먹었다'),
+  A('냉장고 정리하기', () => startAct({ label: '정리하는 중', dur: 3.5, mul: 5, anim: 'stand', face: 'right',
+    done: () => { D.fridgeDone = true; addRel('han', 3); addRel('choi', 1); addWork(3); think('유통기한 3주 지난 단백질 쉐이크. 대표님 거다. 버렸다.'); } }), !D.fridgeDone, '오늘은 정리했다'),
+]);
+function puddingFound() {
+  const p = NPCS.park;
+  if (MODE !== 'play' || !p.present) return;
+  say('park', '내 푸딩 누가 먹었어!! 박정철이라고 써 놨잖아!!', nearP(p, 14)); emote(p, 'ic_angry', 2.5); noiseAt(p.x, p.y, 8);
+  if (!knows('park', 'me_pudding') && NPCS.han.present) later(2.2, () => say('han', '저 아니에요! 저 다이어트 중이에요!', nearP(NPCS.han, 14)));
+}
+it('vend', '자판기', 25.1, 17.5, 0.9, () => [A('음료 뽑기', () => startAct({ label: '뽑는 중', dur: 1.4, mul: 2, anim: 'stand', face: 'left', sfx: SFX.vend,
+  done: () => { addStress(-3); G.spent += 0.15; think('제로 콜라. 제로인 건 내 통장도.'); } }))]);
+it('water', '정수기', 29.5, 17.6, 0.9, () => [A('물 마시며 숨 돌리기', () => startAct({ label: '물 마시는 중', dur: 1.6, mul: 3, anim: 'stand', face: 'right', sfx: SFX.slurp, done: () => addStress(-2) }))]);
+// 창고
+it('pack', '포장대', 6.5, 23.0, 1.2, () => [A('택배 포장하기' + (taskLeft('pack') ? ' (' + taskLeft('pack') + '개 남음)' : ''), () => startAct({ label: '포장하는 중', dur: 3.2, mul: 5, anim: 'stand', face: 'up',
+  tick: 0.9, onTick: () => SFX.tape(), done: () => { addWork(6); taskDone('pack'); addStress(2);
+    if (chance(0.35)) think(pl('mepack', ['뽁뽁이 터뜨리는 게 오늘 유일한 낙이다.', '키링 3천 개 중에 하나 포장했다. 2,999개 남았다.', '송장에 대표님 사인이 인쇄돼 있다. 정성 없다.'])); } }))]);
+const PARCELS = [
+  { t: '납작한 상자. 머리카락 뭉치가... 아니 이건 가발이다. 앞머리 달린 거.', learn: 'boss_wig' },
+  { t: '서류 봉투. 가짜 리뷰 알바 계약서. 별점 5점 하나에 300원.', learn: 'boss_fake', ev: 'ev_box' },
+  { t: '다이어트 보조제 열두 통. 대표님 다이어트 중이셨구나.', stress: -2 },
+  { t: '자서전 인생은 생방송이다 500권. 반품 딱지가 붙어 있다.', stress: -3 },
+];
+function openParcel() { const p = PARCELS[G.parcelN++]; msg('me', p.t); if (p.learn) learn('me', p.learn); if (p.ev) gainEv(p.ev); if (p.stress) addStress(p.stress); think('...다시 테이프 붙여 놓자.'); }
+it('parcel', '대표님 개인 택배', 6.6, 26.2, 0.95, () => [A('몰래 뜯어 보기', () => startAct({ label: '뜯는 중', dur: 2.8, mul: 3, anim: 'stand', face: 'down', slack: 'parcel', always: true, rumor: 'me_parcel',
+  sfx: SFX.rip, done: openParcel }), G.parcelN < PARCELS.length, '더 뜯을 게 없다')]);
+it('goods', '굿즈 상자', 7.4, 25.6, 0.9, () => [A('키링 몰래 챙기기', () => startAct({ label: '챙기는 중', dur: 1.5, mul: 2, anim: 'stand', face: 'right', slack: 'goods', always: true, rumor: 'me_goods',
+  done: () => { G.flags.keyring = (G.flags.keyring || 0) + 1; think('중고 마켓에 올리면 3천 원. 내 시급의 3분의 1.'); addStress(-3); } }))]);
+it('nap', '박스 뒤 구석', 1.6, 26.4, 1.3, () => [A('박스 뒤에서 낮잠', () => startAct({ label: '자는 중', dur: 6, mul: 9, anim: 'sleep', slack: 'nap', rumor: 'me_nap', at: [1.5, 26.5], face: 'down',
+  tick: 1.4, onTick: () => { SFX.snore(); puff(P.x + 0.3, P.y - 1, 'z'); }, think: ME.nap, done: () => addStress(-22) }))]);
+// 촬영 스튜디오
+it('lamp', '조명', 13.0, 23.0, 1.0, () => [A('조명 잡기 (촬영 보조)', () => startAct({ label: '조명 잡는 중', dur: 5, mul: 5, anim: 'stand', face: 'left',
+  done: () => { addWork(15); taskDone('shoot'); addRel('choi', 3); if (NPCS.choi.present) say('choi', '오 각도 좋다. 그대로. 숨 쉬지 마.', nearP(NPCS.choi, 9)); } }), shootOn(), '촬영할 때만 (1시 반~3시)')]);
+function photobomb() {
+  G.photobomb++; SFX.shutter(); emote(P, 'ic_smile');
+  if (chance(0.45) || G.eye > 70) { say('boss', '어? 어?! 이 친구 들어와! 리액션 좋다! 최PD 이거 살려!'); addEye(6); Playtest.event('photobomb', { kind: 'good' }); }
+  else { say('boss', '야!! 컷! 컷! 막내 빠져! 아까 그 컷 좋았는데!'); addEye(-6); addRel('choi', -2); Playtest.event('photobomb', { kind: 'bad' }); }
+  if (NPCS.choi.present) later(2.2, () => say('choi', pick(['ㅋㅋ 미친. 이거 쓴다.', '아 씨, 다시 찍어야 돼.', '...근데 웃기긴 하다.'])));
+  learn('choi', 'me_photobomb', true); learn('boss', 'me_photobomb', true);
+}
+it('rug', '초록 천', 15.5, 23.5, 1.5, () => shootOn() ? [
+  A('화면에 끼어들기', photobomb),
+] : [
+  A('혼자 라이브 켜기', () => startAct({ label: '혼자 방송 중', dur: 4.5, mul: 5, anim: 'stand', face: 'down', slack: 'stream', rumor: 'me_photobomb', tick: 1.1, onTick: () => { if (chance(0.5)) SFX.laugh(); },
+    done: () => { G.stream++; addStress(-10); const v = ri(2, 40); toast('혼자 라이브 끝. 시청자 최고 ' + v + '명', ''); think(v > 25 ? '어? 생각보다 많이 봤다.' : '시청자 2명. 한 명은 우리 엄마.'); } })),
+], null, 0.8);
+it('piano', '피아노', 10.9, 25.2, 1.0, () => [A('피아노 쳐 보기', () => startAct({ label: '연주 중', dur: 2.5, mul: 2, anim: 'stand', face: 'up', slack: 'noise', rumor: 'me_piano',
+  sfx: SFX.piano, tick: 0.8, onTick: () => { SFX.piano(); noiseAt(P.x, P.y, 9); }, done: () => { addStress(-6); think('젓가락 행진곡. 내가 칠 수 있는 유일한 곡.'); } }))]);
+it('ssofa', '촬영용 소파', 18.6, 26.0, 1.0, () => [A('소파에 누워 있기', () => startAct({ label: '누워 있는 중', dur: 4.5, mul: 7, anim: 'sleep', face: 'right', slack: 'nap', rumor: 'me_nap',
+  tick: 1.4, onTick: () => puff(P.x + 0.3, P.y - 1, 'z'), done: () => addStress(-14) }))]);
+// 화장실
+function hideStall(sx, phone) {
+  const d = doorAt(sx, 25);
+  startAct({ label: phone ? '폰 보는 중' : '숨어 있는 중', dur: phone ? 5 : 6, mul: phone ? 6 : 5, anim: 'sit', hidden: true, at: [sx + 0.5, 26.6], face: 'down',
+    sfx: () => { if (d) d.open = false; SFX.doorShut(); },
+    think: phone ? ME.toilet : ['칸 안은 조용하다. 바깥 소리가 다 들린다.', '숨 참자. 누가 들어왔다.'],
+    onEnd: () => { if (d) d.open = true; SFX.door(); },
+    done: () => addStress(phone ? -9 : -5) });
+}
+for (const sx of [26, 28, 30]) {
+  it('stall' + sx, '화장실 칸', sx + 0.5, 26.4, 0.8, () => {
+    const busy = NPCS.park.stall && (NPCS.park.stallX || 28) === sx;
+    return [A('칸에 숨기 (문 잠금)', () => hideStall(sx, false), !busy, '사람 있다'), A('변기에 앉아 폰 하기', () => hideStall(sx, true), !busy, '사람 있다')];
+  });
+}
+it('mirror', '거울', 24.6, 22.0, 1.1, () => [
+  A('표정 연습', () => startAct({ label: '표정 연습 중', dur: 2.2, mul: 2, anim: 'stand', face: 'up',
+    done: () => { addStress(-3); think(pl('memirror', ['웃는 연습. 입꼬리 올리고. ...무섭다.', '네 알겠습니다! 네 알겠습니다! 톤 좋고.', '대표님 앞 표정, 과장님 앞 표정, 한대리 앞 표정. 셋 다 다르다.'])); } })),
+  A('세수하기', () => startAct({ label: '세수 중', dur: 1.6, mul: 2, anim: 'stand', face: 'up', sfx: () => noise(1.2, 0.05, 0, 'bandpass', 1800, 1),
+    done: () => { addStress(-2); think('정신 차리자. 아직 오늘 반도 안 갔다.'); } })),
+]);
+// 사장실
+function eavesdrop() {
+  const call = D.call || (D.call = G.flags.callHeard ? SOLO.boss_call[1] : SOLO.boss_call[0]);
+  let i = 0;
+  startAct({ label: '엿듣는 중', dur: 2.4 * call.lines.length + 1, mul: 1.5, anim: 'stand', face: 'up', slack: 'snoop', always: true, rumor: 'me_snitch', tick: 2.4,
+    onTick: () => { if (i < call.lines.length) { msg('boss', call.lines[i][1]); i++; } },
+    done: () => { for (const id of call.learn || []) learn('me', id); if (call.ev) gainEv(call.ev); G.flags.callHeard = 1; think('...다 들었다.'); },
+    partial: () => { if (i >= 2) for (const id of call.learn || []) learn('me', id); } });
+}
+it('bossdoor', '사장실 문', 5.5, 10.1, 0.9, () => [
+  A('문에 귀 대기', eavesdrop),
+  A('노크하기', () => { SFX.knock(); later(0.9, () => say('boss', pick(['지금 통화 중이야! 이따 와!', '누구야! 바빠!', '들어오지 마! 중요한 통화야!']))); }),
+], () => D.bossLocked);
+const DRAWER = [
+  { t: '구독자 구매 영수증. 1만 명, 1,980만 원. 결제 메모: 알고리즘 투자.', learn: 'boss_fake', ev: 'ev_receipt' },
+  { t: '', evalSheet: true },
+  { t: '독촉장 사본 세 장. 빨간 글씨로 최종 통보.', learn: 'boss_debt', ev: 'ev_debt' },
+  { t: '전 매니저한테 받은 각서. 다시는 도만수 매니저 안 함.', stress: -3 },
+];
+function openDrawer() {
+  const d = DRAWER[G.drawerN % DRAWER.length]; G.drawerN++;
+  const t = d.evalSheet ? '인턴 평가표. 막내 눈도장 ' + G.eye + '점. 메모: ' + (G.eye >= 60 ? '쓸 만함. 키울까?' : G.eye >= 35 ? '애매함. 더 보자.' : '이름이 뭐였지?') : d.t;
+  msg('me', t); if (d.learn) learn('me', d.learn); if (d.ev) gainEv(d.ev); if (d.stress) addStress(d.stress); SFX.tick();
+}
+const bossInRoom = () => inRoom('boss', '사장실');
+it('bossdesk', '대표님 책상', 5.5, 4.6, 1.5, () => [A('서랍 뒤지기', () => startAct({ label: '서랍 뒤지는 중', dur: 4.5, mul: 3, anim: 'stand', slack: 'drawer', always: true, rumor: 'me_drawer',
+  tick: 0.9, onTick: () => SFX.tick(), done: openDrawer }), !bossInRoom(), '대표님이 있다')]);
+it('bosschair', '대표님 의자', 5.5, 3.4, 0.8, () => [A('대표님 의자에 앉아 보기', () => startAct({ label: '대표 체험 중', dur: 3, mul: 4, anim: 'sit', at: [5.5, 3.5], face: 'down', slack: 'bossroom', always: true, rumor: 'me_bosschair',
+  done: () => { addStress(-8); think(pl('mechair', ['푹신하다. 이 의자 내 석 달 치 월급이다.', '도만수 대표입니다. 아 이거 중독된다.', '여기 앉으면 다 내 거 같다. 월세인데.'])); } }), !bossInRoom(), '대표님이 있다')]);
+it('trophy', '트로피 장식장', 2.9, 3.1, 1.0, () => [A('트로피 들어 보기', () => startAct({ label: '구경 중', dur: 2, mul: 2, anim: 'stand', face: 'up', slack: 'bossroom', always: true,
+  done: () => { if (chance(0.15)) { SFX.bump(); noiseAt(P.x, P.y, 8); think('떨어뜨렸다. 플라스틱이라 다행이다. 아니 플라스틱이었어?'); } else think('생각보다 가볍다. 밑에 우수상 스티커. 그 밑에 참가상 글씨가 비친다.'); } }))]);
+it('books', '대표님 책장', 2.1, 4.9, 1.0, () => [A('자서전 꺼내 보기', () => startAct({ label: '읽는 중', dur: 2.5, mul: 4, anim: 'stand', face: 'left', slack: 'bossroom', always: true,
+  done: () => { addStress(-3); think('인생은 생방송이다, 도만수 지음. 서명이 미리 다 돼 있다. 98권 남았다.'); } }))]);
+it('bsofa', '사장실 소파', 7.4, 6.5, 1.0, () => [A('소파에 드러눕기', () => startAct({ label: '드러누운 중', dur: 4, mul: 6, anim: 'sleep', face: 'right', slack: 'bossroom', always: true, rumor: 'me_bosschair',
+  done: () => addStress(-12) }))]);
+it('photo', '방송 시절 액자', 5.5, 2.15, 0.7, () => [A('액자 보기', () => { think('20년 전 예능 시상식 사진. 대표님 옆에 선 사람들은 지금 다 유명하다. 대표님만 여기 있다.'); SFX.tick(); })]);
+// 회의실
+it('mtable', '회의 테이블', 15.0, 5.0, 2.4, () => meetingOn() ? [
+  A('회의록 쓰기', () => startAct({ label: '받아 적는 중', dur: 5, mul: 5, anim: 'type', tick: 0.5, onTick: () => SFX.type(3),
+    done: () => { addWork(15); taskDone('minutes'); addEye(2); think('숫자는 꿈이다. 이것도 적어야 하나.'); } }), taskLeft('minutes') > 0, '이미 썼다'),
+  A('회의 중에 졸기', () => startAct({ label: '조는 중', dur: 4, mul: 4, anim: 'sleep', slack: 'nap', rumor: 'me_nap', tick: 1.2, onTick: () => puff(P.x + 0.3, P.y - 1, 'z'), done: () => addStress(-12) })),
+] : [
+  A('테이블에 엎드려 자기', () => startAct({ label: '자는 중', dur: 4.5, mul: 7, anim: 'sleep', slack: 'nap', rumor: 'me_nap', tick: 1.3, onTick: () => { SFX.snore(); puff(P.x + 0.3, P.y - 1, 'z'); }, done: () => addStress(-14) })),
+], () => roomAt(P.x, P.y) === '회의실', 1.0);
+it('wb', '화이트보드', 14.0, 2.15, 0.9, () => [
+  A('과장님 캐리커처 그리기', () => startAct({ label: '그리는 중', dur: 3, mul: 3, anim: 'stand', face: 'up', slack: 'whiteboard', always: true, rumor: 'me_whiteboard', tick: 0.6,
+    onTick: () => noise(0.2, 0.03, 0, 'highpass', 3000), done: () => { D.drawing = true; addStress(-8); think('대머리에 반짝이 세 개. 완벽하다.'); } }), D.drawing === false, '이미 그렸다'),
+  A('그림 지우기', () => { D.drawing = false; think('증거 인멸 완료.'); SFX.tick(); }, D.drawing === true, '', D.drawing === true),
+]);
+// 엘리베이터, 계단
+function elevActs() {
+  const t = G.time, out = [];
+  if (t >= 700 && t < 778 && !D.lunch) {
+    out.push(A('팀이랑 점심 먹으러 가기', () => goLunch('team'), t < 735, '팀은 벌써 나갔다'));
+    out.push(A('대표님 따라가서 얻어먹기', () => goLunch('boss'), t < 730 && D.bossSeen, D.bossSeen ? '대표님은 벌써 나갔다' : '대표님이 아직 안 왔다'));
+    out.push(A('혼자 편의점 점심', () => goLunch('alone')));
+  }
+  if (D.hoesik && t >= CFG.WORK_END) out.push(A('회식 가기', () => endDay('회식')));
+  if (t >= CFG.WORK_END) out.push(A('퇴근하기', () => endDay(t >= CFG.WORK_END + 40 ? '야근' : '퇴근')));
+  else {
+    out.push(A('편의점 다녀오기 (몰래)', () => sneakOut(false)));
+    out.push(A(D.kalte && t >= 1020 ? '퇴근하기 (5시 퇴근권)' : '조퇴하기 (몰래)', earlyLeave));
+  }
+  return out;
+}
+it('elevA', '엘리베이터', 21.5, 2.05, 1.0, elevActs);
+it('elevB', '엘리베이터', 23.5, 2.05, 1.0, elevActs);
+it('stairsB', '1층 계단', 29.6, 7.6, 1.4, () => [A('몰래 내려가서 커피 사 오기', () => sneakOut(true), G.time < CFG.WORK_END, '퇴근 시간이다. 엘리베이터 타자')]);
+it('hbench', '벤치', 24.6, 7.5, 0.9, () => [A('앉아서 폰 보기', () => startAct({ label: '폰 보는 중', dur: 3.5, mul: 5, anim: 'phone', face: 'down', slack: 'idle', rumor: 'me_away',
+  done: () => { addStress(-7); toast(pick(DANTOK), 'dantok'); SFX.ding(); } }))]);
+// 옥상
+it('rbench', '옥상 벤치', 39.9, 7.0, 1.2, () => [
+  A('벤치에 누워 땡땡이', () => startAct({ label: '누워 있는 중', dur: 5, mul: 8, anim: 'sleep', face: 'up', slack: 'rooftop', rumor: 'me_rooftop', think: ME.roof,
+    tick: 1.5, onTick: () => puff(P.x + 0.3, P.y - 1, 'z'), done: () => addStress(-18) })),
+  A('하늘 보며 멍때리기', () => startAct({ label: '멍때리는 중', dur: 3, mul: 5, anim: 'stand', face: 'up', slack: 'rooftop', rumor: 'me_rooftop', think: ME.roof, done: () => addStress(-8) })),
+]);
+function interviewDone() {
+  if (chance(0.7)) { G.interview = true; banner('합격 전화', '다음 주부터 나올 수 있냐고 한다', 3); SFX.good(); think('붙었다. 붙었다고? 이제 내 컴퓨터로 사직서를 쓸 수 있다.'); Playtest.event('interview', { kind: 'pass' }); }
+  else { think('떨어졌다. 열정페이 괜찮냐고 해서 아니라고 했더니.'); addStress(8); G.resume = Math.max(50, G.resume - 25); Playtest.event('interview', { kind: 'fail' }); }
+}
+it('rail', '난간', 42.5, 2.1, 1.1, () => [
+  A('소리 지르기', () => startAct({ label: '소리 지르는 중', dur: 1.6, mul: 1, anim: 'stand', face: 'up', slack: 'noise', rumor: 'me_scream', sfx: SFX.scream,
+    done: () => { addStress(-25); noiseAt(P.x, P.y, 20); if (chance(0.5)) learn('han', 'me_scream'); think('아아아아악!!! ...시원하다.'); } })),
+  A('몰래 전화 면접 보기', () => startAct({ label: '전화 면접 중', dur: 6, mul: 4, anim: 'phone', face: 'up', slack: 'resume', rumor: 'me_resume', tick: 2, onTick: () => SFX.tick(), done: interviewDone }),
+    G.resume >= 75 && !G.interview, G.interview ? '이미 붙었다' : '이력서를 더 써야 한다 (' + G.resume + '%)', G.resume > 0),
+  A('도시 내려다보기', () => startAct({ label: '내려다보는 중', dur: 2.5, mul: 4, anim: 'stand', face: 'up', slack: 'rooftop', think: ME.roof, done: () => addStress(-5) })),
+]);
+it('ac', '실외기', 47.5, 4.1, 1.3, () => [A('실외기 뒤에 숨어 있기', () => startAct({ label: '숨어 있는 중', dur: 5, mul: 7, anim: 'sit', face: 'down', hidden: true,
+  think: ['실외기 바람이 뜨겁다. 그래도 사무실보다 낫다.', '여기 있으면 아무도 못 찾는다. 나도 나를 못 찾겠다.'], tick: 1.5, onTick: () => noise(1.4, 0.03, 0, 'lowpass', 300), done: () => addStress(-12) }))]);
+
+// =====================================================================
+// 사람한테 하는 행동
+// =====================================================================
+const FLAT_ME = {
+  boss: ['대표님 오늘 화면발 진짜 좋으세요. 방송 복귀하셔도 되겠어요.', '대표님 같은 분 밑에서 일하는 게 꿈이었어요. 진짜로요.', '어제 라방 봤어요! 동접 적은 게 이상할 정도였어요.'],
+  park: ['과장님 엑셀 단축키 쓰시는 거 보고 반했어요.', '과장님 없으면 이 회사 안 돌아가죠.', '과장님 넥타이 오늘 진짜 잘 어울리세요.'],
+  choi: ['PD님 편집 진짜 미쳤어요. 영화 같아요.', 'PD님 다크서클도 멋있어요.'],
+  han: ['대리님 오늘 머리 예쁘세요.', '대리님이 포장하면 택배도 선물 같아요.'],
+};
+const TB_ME = {
+  boss: ['대표님, 그건 꿈페이가 아니라 그냥 안 주시는 거잖아요.', '대표님 라방 동접 11명이에요. 그중 셋은 저희고요.', '수평적이라면서 왜 대표님 말만 맞아요?'],
+  park: ['과장님, 그거 제가 한 건데 왜 과장님이 보고하세요?', '물어보면 생각 좀 하라 하시고 안 물어보면 왜 안 물어보냐 하시잖아요.', '과장님도 신입 때 맨날 지각하셨다면서요.'],
+  choi: ['PD님 저한테 짜증 내실 거면 렌더링 컴퓨터를 바꾸세요.', 'PD님도 맨날 옥상 가시잖아요.'],
+  han: ['대리님 소문 좀 그만 내세요. 저 다 알아요.', '대리님 말 반은 지어낸 거죠?'],
+};
+function npcActs(n) {
+  const id = n.id;
+  if (id === 'courier') return [A('말 걸기', () => say('courier', pl('courier', L.courier.talk))), A('사인해 드리기', () => { say('courier', '감사합니다! 대표님 거 창고에 놨어요.'); addWork(2); })];
+  const out = [A('말 걸기', () => talkTo(n))];
+  if (P.carry === 'coffee') out.push(A('커피 드리기', () => giveCoffee(n)));
+  out.push(A('아부하기', () => flatter(n)));
+  out.push(A('들이받기', () => talkBack(n)));
+  const rums = Object.keys(G.rum).filter((r) => knows('me', r) && r.indexOf('me_') !== 0);
+  out.push(A('소문 퍼뜨리기', () => gossipMenu(n), rums.length > 0, '아는 소문이 없다'));
+  if (id === 'han' && ROM[G.rom]) out.push(A('썸: ' + ROM[G.rom].ask, () => romance(n), D.romToday < 2, '오늘은 이만하자'));
+  const sec = Object.keys(SECRET_OF).find((r) => SECRET_OF[r] === id && knows('me', r));
+  if (sec) out.push(A('약점 들이밀기', () => blackmail(n, sec)));
+  return out;
+}
+function turnTo(n) { n.face = faceToward(n, P.x, P.y); n.looking = 3; n.lookT = 5; }
+function talkTo(n) {
+  const id = n.id; turnTo(n);
+  const room = roomAt(n.x, n.y);
+  let text = null;
+  if (meetingOn() && room === '회의실' && L[id].meeting) { text = pl(id + 'meet', L[id].meeting); if (id === 'boss') addEye(-2); }
+  else if (shootOn() && room === '촬영 스튜디오' && L[id].shoot) text = pl(id + 'shoot', L[id].shoot);
+  else {
+    const rk = Object.keys(RT[id] || {}).find((k) => knows(id, k) && !G.said[id + ':' + k]);
+    if (rk && chance(0.8)) { text = RT[id][rk]; G.said[id + ':' + rk] = 1; }
+    else if (id === 'han' && G.rel.han >= 10 && chance(0.45) && tellSecret(n)) return;
+    else if (id === 'choi' && G.rel.choi >= 18 && chance(0.3) && tellSecret(n)) return;
+    else if (room === '옥상' && L[id].roof) text = pl(id + 'roof', L[id].roof);
+    else if (room === '사장실' && id === 'boss') text = pl('bossroom', L.boss.bossroom);
+    else if (G.rel[id] >= 35 && chance(0.5)) text = pl(id + 'hi', L[id].hi);
+    else if (G.rel[id] <= -25 && chance(0.6)) text = pl(id + 'lo', L[id].lo);
+    else { const t = G.time, key = t < 660 ? 'morning' : t >= CFG.WORK_END ? 'over' : t >= 990 ? 'late' : 'work'; text = pl(id + key, L[id][key] || L[id].work); }
+  }
+  say(id, text);
+  D.talked[id] = (D.talked[id] || 0) + 1;
+  if (D.talked[id] <= 2) addRel(id, 1);
+  if (id === 'han' && G.rom >= 1) emote(n, 'ic_heart', 1.2);
+}
+function tellSecret(n) {
+  const cand = Object.keys(G.rum).filter((r) => knows(n.id, r) && !knows('me', r) && SECRET_OF[r] !== n.id);
+  if (!cand.length) return false;
+  const r = pick(cand);
+  say(n.id, n.id === 'han' ? '이거 진짜 비밀인데요... ' + RUMOR[r] + '고 하더라고요. 나한테 들었다고 하면 안 돼요.' : '너만 알고 있어. ' + RUMOR[r] + '고 하더라.');
+  learn('me', r);
+  return true;
+}
+function flatter(n) {
+  const id = n.id; turnTo(n);
+  D.flatterDay++;
+  say('me', pl('meflat' + id, FLAT_ME[id]));
+  const much = D.flatterDay > 3;
+  later(1.3, () => {
+    let text;
+    if (id === 'boss') {
+      if (much) { text = pl('bossfb', L.boss.flatterBad); addEye(-2); }
+      else { text = pl('bossf', L.boss.flatter); addEye(4); addRel('boss', 3); G.flatter++; emote(n, 'ic_heart'); }
+      if (NPCS.choi.present && nearP(NPCS.choi, 6)) addRel('choi', -2);
+      for (const w of ['park', 'choi', 'han']) if (NPCS[w].present && nearP(NPCS[w], 6) && chance(0.5)) learn(w, 'me_flatter');
+    } else if (id === 'park') {
+      if (much) text = pl('parkfb', L.park.flatterBad); else { text = pl('parkf', L.park.flatter); addRel('park', G.rel.park < 30 ? 5 : 2); emote(n, 'ic_smile'); }
+      addStress(3);
+    } else if (id === 'choi') { text = pl('choif', much ? L.choi.flatterBad : L.choi.flatter); addRel('choi', -1); emote(n, 'ic_drop'); }
+    else { text = pl('hanf', much ? L.han.flatterBad : L.han.flatter); addRel('han', much ? 0 : 3); emote(n, 'ic_heart'); }
+    say(id, text);
+  });
+}
+function talkBack(n) {
+  const id = n.id; turnTo(n);
+  say('me', pl('metb' + id, TB_ME[id]));
+  later(1.4, () => {
+    let text;
+    if (id === 'boss') {
+      if (chance(G.eye > 55 ? 0.45 : 0.25)) { text = pl('bosstby', L.boss.tbYes); addEye(5); emote(n, 'ic_smile'); }
+      else { text = pl('bosstbn', L.boss.tbNo); addEye(-12); emote(n, 'ic_angry'); }
+      addStress(-12);
+    } else if (id === 'park') {
+      if (D.parkSoft) { text = pl('parktby', L.park.tbYes); addStress(-14); }
+      else { text = pl('parktbn', L.park.tbNo); addRel('park', -12); addStress(-14); emote(n, 'ic_angry'); }
+    } else if (id === 'choi') { text = pl('choitb', chance(0.75) ? L.choi.tbYes : L.choi.tbNo); addRel('choi', 4); addStress(-8); }
+    else { text = pl('hantb', chance(0.3) ? L.han.tbYes : L.han.tbNo); addRel('han', -6); addStress(-5); emote(n, 'ic_drop'); if (G.rom > 0 && chance(0.5)) G.rom--; }
+    say(id, text);
+    Playtest.event('talkback', { kind: id });
+  });
+}
+function gossipMenu(n) {
+  const rums = Object.keys(G.rum).filter((r) => knows('me', r) && r.indexOf('me_') !== 0);
+  openMenu(NAME[n.id] + '한테 무슨 얘기를 흘릴까?', rums.map((r) => A(RUMOR[r], () => tellRumor(n, r))));
+}
+function tellRumor(n, r) {
+  const id = n.id; turnTo(n);
+  say('me', '그거 들으셨어요? ' + RUMOR[r] + '고 하던데요.');
+  later(1.5, () => {
+    const already = knows(id, r);
+    let text;
+    if (SECRET_OF[r] === id) { text = HEAR[id].self; addRel(id, -15); emote(n, 'ic_angry'); learn(id, 'me_snitch'); if (id === 'boss') addEye(-10); }
+    else if (already) text = pick(['알아. 다 아는 얘기야.', '그거 벌써 다 돌았어.', '나도 들었어. 너 늦다.']);
+    else { text = (HEAR[id] && HEAR[id][r]) || HEAR[id].any; learn(id, r); if (chance(0.4)) learn(id, 'me_snitch'); addRel(id, id === 'han' ? 3 : 1); if (id === 'boss' && SECRET_OF[r]) addEye(3); }
+    say(id, text);
+    Playtest.event('gossip', { kind: r });
+  });
+}
+function giveCoffee(n) {
+  P.carry = null; const id = n.id; turnTo(n);
+  say('me', pick(['커피 드세요.', '커피 타 왔어요.', '여기 커피요.']));
+  later(1.0, () => { say(id, pl(id + 'coffee', L[id].coffee)); taskDone('coffee'); addWork(5); addRel(id, 2); if (id === 'boss') addEye(2); emote(n, 'ic_smile'); });
+}
+function romance(n) {
+  const st = ROM[G.rom]; turnTo(n);
+  D.romToday++;
+  say('me', st.ask);
+  later(1.4, () => {
+    if (G.rel.han >= st.need || (G.rom < 4 && G.rel.han >= st.need - 4 && chance(0.5))) {
+      say('han', st.yes); G.rom++; addRel('han', 4); emote(n, 'ic_heart', 2.2); SFX.heart(); addStress(-6);
+      Playtest.event('romance', { n: G.rom });
+      for (const w of ['boss', 'park', 'choi']) { const o = NPCS[w]; if (o.present && nearP(o, 7) && los(o.x, o.y - 0.3, P.x, P.y - 0.3)) learn(w, 'me_flirt'); }
+      if (G.rom >= 5) banner('사귀기로 했다', '회사엔 아직 비밀', 2.8);
+    } else { say('han', pl('romno', ROM_NO)); addRel('han', -1); emote(n, 'ic_drop'); }
+  });
+}
+function blackmail(n, sec) {
+  const id = n.id; turnTo(n);
+  say('me', pick(['저 그 얘기 알아요. ', '근데 저 다 들었거든요. ']) + RUMOR[sec] + '는 거.');
+  later(1.5, () => {
+    if (id === 'park') { say('park', '...너 그거 어디서... 알았어. 알았다고. 앞으로 너 하는 거 못 본 걸로 할게. 대신 입 다물어.'); D.parkSoft = true; G.flags.parkSoft = true; addRel('park', -20); emote(n, 'ic_drop', 2); }
+    else if (id === 'choi') { say('choi', '와, 너 무서운 애구나. 좋아. 그래서 원하는 게 뭔데. 아 없어? 더 무섭네.'); addRel('choi', 5); }
+    else if (id === 'han') { say('han', '...인턴 씨가 그런 사람인 줄 몰랐어요. 말 안 할 거죠? 제발요.'); addRel('han', -15); G.rom = Math.max(0, G.rom - 2); emote(n, 'ic_sad', 2); }
+    else if (chance(G.eye >= 50 ? 0.55 : 0.3)) { say('boss', '...허. 너 지금 나 협박하냐? 배짱 좋다. 이건 우리끼리 얘기야. 너 앞으로 내 사람 해.'); addEye(25); G.flags.bossDeal = true; G.flatter += 2; }
+    else { say('boss', '너 지금 뭐라 그랬어? 너 같은 애 하나 자르는 거 일도 아니야. 짐 싸.'); G.flags.fired = true; banner('짐 싸라고 한다', '대표님을 협박하다 잘렸다', 3); }
+    Playtest.event('blackmail', { kind: id });
+  });
+}
+
+// =====================================================================
+// 사장님 즉석 이벤트
+// =====================================================================
+function scheduleEvents() {
+  const d = G.day, q = [];
+  if (d === 0) q.push({ t: 706, id: 'ladder' }, { t: 975, id: 'live' });
+  else if (d === 1) q.push({ t: 645, id: 'mimic' }, { t: 980, id: 'snack' });
+  else if (d === 2) q.push({ t: 797, id: 'prank' }, { t: 985, id: 'challenge' });
+  else if (d === 3) q.push({ t: 975, id: pick(['live', 'snack']) }, { t: 1008, id: 'hoesik' });
+  else q.push({ t: 972, id: pick(['mimic', 'challenge']) }, { t: 1010, id: 'hoesik' });
+  D.evq = q;
+}
+function eventTick() {
+  if (D.event) { eventUpdate(); return; }
+  const e = D.evq[0];
+  if (!e || G.time < e.t) return;
+  D.evq.shift();
+  if (!NPCS.boss.present || D.bossLocked || MENU) return;
+  startEvent(e.id);
+}
+function startEvent(id) {
+  const ev = EVENTS[id], b = NPCS.boss;
+  D.event = { id, until: G.time + (ev.mins || 0) };
+  banner(ev.title, '도파민 대표의 즉석 이벤트', 2.6);
+  say('boss', ev.shout); SFX.clap(); emote(b, 'ic_note', 2);
+  Playtest.event('bossEvent', { kind: id });
+  noiseAt(b.x, b.y, 30);
+  if (id === 'ladder') { resolveLadder(); return; }
+  if (id === 'hoesik') { D.hoesik = true; D.event = null; toast('오늘 6시 반 회식. 6시 넘으면 엘리베이터에서 회식 가기', 'task'); return; }
+  if (id === 'mimic' || id === 'prank') { b.follow = true; b.fT = 0; b.path = null; D.event.until = G.time + 35; return; }
+  if (ev.at === 'studio') holdFor(b, 'studio_cast');
+  if (ev.at === 'snack') { holdFor(b, 'pantry_table'); const h = NPCS.han; if (h.present && !h.stall) holdFor(h, 'pantry_snack'); }
+  toast('목표: ' + ev.goal, 'task');
+}
+const onRug = () => P.region === 'main' && P.x >= 14 && P.x < 17 && P.y >= 22 && P.y < 25;
+function holdFor(n, spot) { if (!n.evTask) n.evTask = n.task; n.task = { kind: 'go', arg: spot }; goTo(n, spot); }
+function resumeTask(n) { n.follow = false; if (n.evTask) { n.task = n.evTask; n.evTask = null; } if (n.task) startTask(n, n.task); }
+function followUpdate(n, dt) {
+  n.fT = (n.fT || 0) - dt;
+  if (n.fT > 0) return;
+  n.fT = 0.6;
+  const p = findPath(n.x, n.y, P.x, P.y, n.id);
+  if (p && p.length) { n.path = p.slice(0, Math.max(0, p.length - 1)); n.pi = 0; if (!n.path.length) n.path = null; }
+}
+function eventUpdate() {
+  const e = D.event, ev = EVENTS[e.id], b = NPCS.boss;
+  if (!b.present) { D.event = null; return; }
+  if (e.id === 'mimic' || e.id === 'prank') {
+    if (P.region === regionOf(b.x) && dist(b.x, b.y, P.x, P.y) < 1.7 && !MENU && !P.act) { b.follow = false; b.path = null; b.face = faceToward(b, P.x, P.y); D.event = null; eventChoice(e.id); return; }
+    if (G.time > e.until) { say('boss', '막내 어디 갔어? 재미없게. 됐어.', nearP(b, 12)); addEye(-3); D.event = null; resumeTask(b); }
+    return;
+  }
+  if (ev.at === 'studio') {
+    if (onRug()) { D.event = null; eventChoice(e.id); return; }
+    if (G.time > e.until) { D.event = null; say('boss', e.id === 'live' ? '막내 어디 갔어? 됐어, 박과장 나와! 박과장 춤 춰!' : '센터가 없어? 그럼 내가 센터 한다. 원래 내 자리야.', nearP(b, 14)); addEye(-6); addRel('park', -3); resumeTask(b); }
+    return;
+  }
+  if (ev.at === 'snack' && G.time > e.until) { D.event = null; if (NPCS.han.present) say('han', '크크 내가 먹었다! 다섯 시 퇴근권 내 거!', nearP(NPCS.han, 14)); resumeTask(b); if (NPCS.han.present) resumeTask(NPCS.han); }
+}
+function eventSnack() {
+  if (!D.event || D.event.id !== 'snack') return;
+  D.event = null; D.kalte = true;
+  banner('다섯 시 퇴근권', '5시 넘으면 엘리베이터에서 당당하게 퇴근', 2.8);
+  say('boss', '오 막내가 제일 빨랐다! 5시 퇴근권 줄게! 근데 진짜 가면 서운하다?'); addEye(3); G.joins++; SFX.good();
+  resumeTask(NPCS.boss); if (NPCS.han.present) resumeTask(NPCS.han);
+}
+function resolveLadder() {
+  D.event = null;
+  const r = Math.random();
+  later(2.4, () => {
+    if (r < 0.34) { say('boss', '사다리 결과! 막내가 쏜다! 하하하 축하해!'); G.spent += 8; addStress(10); later(1.5, () => think('점심값 8만 원. 내 일당보다 많다.')); SFX.bad(); }
+    else if (r < 0.67) { say('boss', '사다리 결과! 박과장이 쏜다! 박과장 지갑 열어!'); if (NPCS.park.present) later(1.6, () => say('park', '...또 나야?')); SFX.laugh(); }
+    else { say('boss', '사다리 결과! 어? 내가 걸렸네. ...법카로 하자.'); addStress(-4); SFX.laugh(); }
+  });
+}
+function eventChoice(id) {
+  const b = NPCS.boss, done = () => resumeTask(b);
+  SFX.clap();
+  if (id === 'live') {
+    openMenu('즉석 라이브. 카메라 돈다. 뭐 할래?', [
+      A('굿즈 홍보 멘트 날리기', () => { say('me', '여러분 이 키링 사면 대표님이 직접 포장해 드려요!'); later(1.5, () => { say('boss', '어? 내가? ...그래 해 줄게! 채팅창 봐, 12명이 하트 눌렀어!'); addEye(8); G.joins++; G.photobomb++; done(); }); }),
+      A('대표님 성대모사', () => { say('me', '자자자 여러분~ 이거 각 나왔다~ 레전드 찍자~'); later(1.5, () => { if (chance(0.65)) { say('boss', '하하하 미친! 나 그렇게 안 해! 아 하는구나! 최고다!'); addEye(9); } else { say('boss', '...나 그렇게 안 하는데. 채팅창 조용해졌다.'); addEye(-5); } G.joins++; G.photobomb++; done(); }); }),
+      A('카메라에 대고 살려 주세요', () => { say('me', '살려 주세요. 여기 사람 있어요.'); later(1.5, () => { say('boss', '하하... 하. 컷. 막내야, 그거 편집... 아니 남겨. 반응 좋네?'); if (NPCS.choi.present) later(1.8, () => say('choi', 'ㅋㅋㅋ 미친 이거 쓴다.')); addRel('choi', 6); G.photobomb += 2; addEye(chance(0.5) ? 4 : -6); done(); }); }),
+    ], { must: true });
+  } else if (id === 'challenge') {
+    openMenu('춤 챌린지. 내가 센터다. 어떻게 할까?', [
+      A('죽어라 춘다', () => { say('me', '(온몸을 던진다)'); later(1.4, () => { say('boss', '오오오 이 친구 진심이다! 이거 쇼츠 간다!'); addEye(7); addStress(8); G.photobomb++; G.joins++; done(); }); }),
+      A('대충 손만 흔든다', () => { say('me', '(손목만 까딱)'); later(1.4, () => { say('boss', '그게 춤이야? 의욕이 없어 의욕이. 아 됐다.'); addEye(-2); done(); }); }),
+      A('박과장을 센터로 민다', () => { say('me', '오늘 센터는 과장님이 하셔야죠!'); later(1.4, () => { say('boss', '오 좋다! 박과장 센터! 박과장 나와!'); if (NPCS.park.present) later(1.5, () => say('park', '...아 왜 나야!')); addEye(5); addRel('park', -8); G.joins++; done(); }); }),
+    ], { must: true });
+  } else if (id === 'mimic') {
+    openMenu('대표님이 성대모사를 시킨다. 다들 쳐다본다.', [
+      A('대표님 성대모사', () => { say('me', '자 여러분! 이거 각 나왔다! 레전드!'); later(1.4, () => { if (chance(0.7)) { say('boss', '하하하 미친놈! 똑같아! 나 진짜 저래?'); addEye(7); } else { say('boss', '...나 그렇게 안 해. 재미없다.'); addEye(-5); } G.joins++; done(); }); }),
+      A('박과장 성대모사', () => { say('me', '어이 인턴. 그건 니 생각이고. 우리 땐 말이야.'); later(1.4, () => { say('boss', '하하하하 박과장이다! 똑같아!'); addEye(6); G.joins++; if (NPCS.park.present && nearP(NPCS.park, 10)) { later(1.6, () => say('park', '...너 그거 나야? 나 그렇게 안 해.')); addRel('park', -10); } done(); }); }),
+      A('못 하겠습니다', () => { say('me', '저 그런 거 못 해요...'); later(1.4, () => { say('boss', '재미없는 애네. 예능은 거절하는 순간 끝나는 거야.'); addEye(-6); addStress(4); done(); }); }),
+    ], { must: true });
+  } else if (id === 'prank') {
+    openMenu('대표님이 속삭인다. 박과장 의자에 방귀 쿠션 깔자. 니가 해. 나는 찍을게.', [
+      A('제가 하겠습니다', () => { say('me', '제가 하겠습니다.'); later(1.2, () => { say('boss', '역시! 과장 자리 가서 깔아 놔. 앉는 순간 대박 난다.'); D.prank = 'go'; toast('목표: 과장님 없을 때 과장님 자리에서 쿠션 깔기', 'task'); done(); }); }),
+      A('싫습니다', () => { say('me', '그건 좀...'); later(1.2, () => { say('boss', '의리 없네. 나중에 내가 몰카 당할 때 구해 주지 마.'); addEye(-4); done(); }); }),
+    ], { must: true });
+  }
+}
+
+// =====================================================================
+// 점심, 몰래 나가기, 조퇴
+// =====================================================================
+function warpTo(t) {
+  G.time = t; CV = null;
+  for (const id of NPC_IDS) {
+    const n = NPCS[id];
+    leaveStall(n);
+    let si = -1;
+    for (let i = 0; i < n.sched.length; i++) if (n.sched[i].t <= t) si = i;
+    n.si = si; n.path = null; n.hold = 0; n.follow = false; n.task = si >= 0 ? n.sched[si] : null;
+    if (si < 0 || n.task.kind === 'away') { n.present = false; n.at = null; continue; }
+    const k = n.task.kind;
+    const spot = k === 'stall' ? 'toilet_sink' : (k === 'lock' || k === 'unlock') ? 'boss_chair' : k === 'patrol' ? pick(PATROL) : n.task.arg;
+    const s = SPOT[spot]; if (!s) continue;
+    n.present = true; n.x = s[0] + 0.5; n.y = s[1] + 0.5; n.face = s[2]; n.gface = s[2]; n.at = spot; n.waitT = rnd(2, 5);
+    if (id === 'boss') D.bossSeen = true;
+  }
+  if (D.bossLocked && (t >= 958 || t < 930)) unlockBoss();
+}
+function goLunch(kind) {
+  D.lunch = kind; SFX.elev();
+  fadeDo(() => {
+    warpTo(781);
+    P.x = 22.5; P.y = 2.6; P.face = 'down'; snapCam();
+    D.ate = true;
+    if (kind === 'team') {
+      addRel('park', 3); addRel('choi', 2); addRel('han', 3); addStress(-4);
+      spreadAmong(['park', 'choi', 'han'], 0.5);
+      const cand = Object.keys(G.rum).filter((r) => !knows('me', r) && ['park', 'choi', 'han'].some((w) => knows(w, r)));
+      if (cand.length) later(9, () => learn('me', pick(cand)));
+    } else if (kind === 'boss') { addEye(6); addRel('boss', 4); addStress(5); }
+    else addStress(-12);
+    banner('점심 끝', kind === 'team' ? '김치찌개. 메뉴 통일이 팀워크라고 한다' : kind === 'boss' ? '대표님이 쏜 점심. 사진은 세 장 찍었다' : '혼밥. 평화로웠다', 2.6);
+    if (kind === 'alone') later(0.8, () => think(pick(LUNCH.alone)));
+    else pick(LUNCH[kind]).forEach((l, i) => later(0.8 + i * 2.6, () => msg(l[0], l[1])));
+    Playtest.event('lunch', { kind });
+  }, 0.7);
+}
+function sneakOut(stairs) {
+  SFX.whoosh();
+  fadeDo(() => {
+    const t0 = G.time;
+    warpTo(Math.min(CFG.WORK_END - 1, t0 + 25));
+    if (stairs) { P.x = 28.5; P.y = 6.5; P.face = 'up'; } else { P.x = 22.5; P.y = 2.6; P.face = 'down'; }
+    snapCam();
+    let seen = null;
+    if (workHours()) for (const id of ['boss', 'park']) if (NPCS[id].present && chance((id === 'boss' ? 0.3 : 0.4) * (stairs ? 0.6 : 1))) { seen = id; break; }
+    G.slackMin += 25;
+    if (seen) { learn(seen, 'me_away'); if (seen === 'boss') addEye(-6); else addRel('park', -6); later(0.8, () => say(seen, seen === 'boss' ? '막내 어디 갔다 왔어? 아까 자리 비었던데. 내가 다 봐.' : '어디 갔다 왔냐. 자리 비운 거 30분. 내가 시계 봤다.')); }
+    else { addStress(-10); later(0.8, () => think('편의점 커피. 회사 커피보다 세 배 비싸고 열 배 맛있다.')); }
+  }, 0.6);
+}
+function earlyLeave() {
+  if (D.kalte && G.time >= 1020) { endDay('퇴근권'); return; }
+  confirmMenu('몰래 조퇴한다. 걸리면 끝장이다.', () => {
+    let seen = null;
+    for (const id of ['boss', 'park']) { const n = NPCS[id]; if (n.present && regionOf(n.x) === 'main' && chance(id === 'boss' ? 0.55 : 0.7)) { seen = id; break; } }
+    if (seen === 'boss') { addEye(-14); learn('boss', 'me_early'); } else if (seen === 'park') { addRel('park', -10); learn('park', 'me_early'); G.eye = clamp(G.eye - 4, 0, 100); } else addStress(-10);
+    D.earlySeen = seen;
+    endDay('조퇴');
+  });
+}
+
+// =====================================================================
+// 하루 시작과 끝, 결말
+// =====================================================================
+function overnightSpread() {
+  for (const id in G.rum) for (const w of STAFF) if (!knows(w, id) && SECRET_OF[id] !== w && (G.rum[id] || []).some((k) => k !== 'me') && chance(0.35)) learn(w, id);
+}
+function beginDay(late) {
+  D = newDay();
+  for (const k in DOORS) { const d = DOORS[k]; d.locked = false; d.open = d.kind === 'T' || k === '15,9'; }
+  CUSHION.hide = true;
+  for (const id of NPC_IDS) { Object.assign(NPCS[id], mkNpc(id)); NPCS[id].sched = buildSched(id, G.day); }
+  overnightSpread(); scheduleEvents();
+  MSGS.length = 0; TOASTS.length = 0; FLOATS.length = 0; FX.length = 0; LATER.length = 0; CV = null; BANNER = null; MENU = null;
+  P.act = null; P.carry = null; P.hidden = false; P.bubble = null; P.emote = null; P.teleCd = 0;
+  warpTo(late ? CFG.LATE_START : CFG.START);
+  P.x = 22.5; P.y = 2.6; P.face = 'down'; P.region = 'main'; snapCam();
+  D.late = !!late;
+  if (late) addStress(-10);
+  MODE = 'play'; PAUSED = false;
+  banner(DAYN[G.day], late ? '지각이다. 조용히 자리까지 가자' : '오늘도 살아남자', 2.6);
+  later(2.2, () => { const w = NPCS.park.present ? 'park' : 'choi'; say(w, w === 'park' ? TASK_LINE[G.day] : '과장님 없으니까 할 일은 내가 말해 줄게. 화면 위 할 일 봐.', true); });
+  if (G.day === 0) {
+    TODO = true; later(7, () => { TODO = false; });
+    later(3.6, () => toast(TOUCH ? '사람이나 물건 가까이 가면 오른쪽 버튼에 이름이 뜬다. 누르면 할 수 있는 짓이 나온다' : '사람이나 물건 가까이 가서 E나 스페이스. 할 수 있는 짓이 다 나온다', 'task'));
+    later(9, () => toast('사람들 앞 부채꼴이 시야다. 딴짓하다 그 안에 들어가면 들킨다', 'task'));
+  }
+  Playtest.setIdle(false); Playtest.fightStart();
+  saveGame();
+}
+function dayUpdate(dt) {
+  const tm = P.act ? P.act.mul : 1;
+  G.time += dt * CFG.MIN_PER_SEC * tm;
+  D.realT += dt; G.playSec += dt;
+  for (let i = LATER.length - 1; i >= 0; i--) { const l = LATER[i]; l.t -= dt; if (l.t <= 0) { LATER.splice(i, 1); try { l.fn(); } catch (e) { /* */ } } }
+  if (MODE !== 'play') return;
+  for (const id of NPC_IDS) {
+    const n = NPCS[id];
+    while (n.si + 1 < n.sched.length && G.time >= n.sched[n.si + 1].t) { n.si++; if (n.follow) n.task = n.sched[n.si]; else startTask(n, n.sched[n.si]); }
+    if (n.present) { if (n.follow) followUpdate(n, dt); npcMove(n, dt, tm); npcIdle(n, dt); }
+  }
+  if (NPCS.boss.present) { D.bossSeen = true; if (G.time >= CFG.WORK_END + 30) D.bossSeenLate = true; }
+  const rm = roomAt(P.x, P.y);
+  if (rm !== D.lastRoom) { D.trespass = rm === '사장실' && !inRoom('boss', '사장실'); D.lastRoom = rm; }
+  if (D.wantLock) {
+    const b = NPCS.boss;
+    if (b.present && roomAt(b.x, b.y) === '사장실' && !b.path) {
+      if (roomAt(P.x, P.y) === '사장실') { if (!D.shoo) { D.shoo = true; say('boss', '나가 있어. 통화해야 돼. 문 닫는다.'); } }
+      else { const d = doorAt(5, 9); d.open = false; d.locked = true; D.bossLocked = true; D.wantLock = false; if (nearP(b, 12)) SFX.doorShut(); }
+    }
+  }
+  if (D.bossLocked && G.time >= 958) unlockBoss();
+  if (shootOn() && onRug() && !D.pbDone && !P.act) { D.pbDone = true; photobomb(); }
+  eventTick();
+  D.convoT -= dt; if (D.convoT <= 0) { D.convoT = 1.2; convoTick(); }
+  convoUpdate(dt);
+  D.spreadT -= dt; if (D.spreadT <= 0) { D.spreadT = 2; spreadTick(); }
+  detectUpdate(dt);
+  if (!D.lunchShared && G.time >= 782) {
+    D.lunchShared = true;
+    spreadAmong(['park', 'choi', 'han'].filter((id) => NPCS[id].present), 0.5);
+    if (!D.ate) { G.stress = clamp(G.stress + 8, 0, 100); think('점심을 걸렀다. 배고파서 예민하다.'); }
+  }
+  if (!P.act && slackState()) G.slackMin += dt * CFG.MIN_PER_SEC;
+  if (roomAt(P.x, P.y) === '화장실') { D.toiletMin += dt * CFG.MIN_PER_SEC * tm; if (D.toiletMin > 45 && !D.toiletRumor && NPCS.park.present) { D.toiletRumor = true; learn('park', 'me_toilet'); } }
+  D.stressT += dt * CFG.MIN_PER_SEC * tm;
+  if (D.stressT >= 40) { D.stressT = 0; if (workHours() && !slackState()) G.stress = clamp(G.stress + 1, 0, 100); }
+  if (G.stress >= 85 && !D.warnedStress) { D.warnedStress = true; think(pick(ME.stress)); }
+  D.dantokT -= dt; if (D.dantokT <= 0) { D.dantokT = rnd(50, 85); toast(pick(DANTOK), 'dantok'); SFX.ding(); }
+  if (D.late && !D.lateChecked && P.region === 'main' && P.y >= 10) {
+    D.lateChecked = true;
+    const p = NPCS.park;
+    if (p.present && dist(p.x, p.y, P.x, P.y) < 11 && los(p.x, p.y - 0.3, P.x, P.y - 0.3) && (canSee(p, 'late') || chance(0.45))) {
+      p.face = faceToward(p, P.x, P.y); emote(p, 'ic_excl', 2); SFX.caught();
+      say('park', '지금 몇 시야. ' + fmt(G.time) + '. 첫 주부터 대단하다, 진짜.'); addRel('park', -6); learn('park', 'me_late'); D.log.push('지각하다 박과장한테 걸림');
+    } else think('아무도 못 봤다. 아마도.');
+  }
+  if (!D.sixShown && G.time >= CFG.WORK_END) { D.sixShown = true; banner('6시', D.hoesik ? '회식이다. 엘리베이터로' : '퇴근할 거면 엘리베이터로. 남으면 야근이다', 3); SFX.elev(); }
+  if (D.ended) return;
+  if (G.stress >= 100) { D.ended = true; banner('눈앞이 하얘졌다', '스트레스가 꽉 찼다', 3); later(2.6, () => endDay('쓰러짐')); }
+  else if (G.flags.fired) { D.ended = true; later(3, () => endDay('잘림')); }
+  else if (D.hoesik && G.time >= 1115) { D.ended = true; banner('회식 끌려간다', '', 2); later(1.6, () => endDay('회식')); }
+  else if (G.time >= CFG.HARD_END) { D.ended = true; banner('9시. 막차 시간', '집에 가자', 2.4); later(2, () => endDay('야근')); }
+}
+function applyConsequences() {
+  const left = D.tasks.filter((t) => t.done < t.need);
+  D.left = left.map((t) => t.label.replace(/ \(.*\)$/, ''));
+  if (D.leaveCause !== '잘림' && D.leaveCause !== '퇴사') for (let i = 0; i < left.length; i++) { addRel('park', -4); G.eye = clamp(G.eye - 3, 0, 100); }
+  if (D.leaveCause === '야근' && G.time >= CFG.WORK_END + 60) { if (G.day === 2 || D.bossSeenLate) G.eye = clamp(G.eye + 3, 0, 100); G.stress = clamp(G.stress + 5, 0, 100); }
+  const F = G.flags, once = (k, fn) => { if (!F[k]) { F[k] = 1; fn(); } };
+  if (knows('boss', 'me_resume')) once('c_resume', () => { G.eye = clamp(G.eye - 10, 0, 100); D.log.push('대표님 귀에 내 이력서 얘기가 들어갔다'); });
+  for (const r of ['me_nap', 'me_rooftop', 'me_shop', 'me_toilet', 'me_away', 'me_early', 'me_late']) if (knows('boss', r)) once('c_' + r, () => { G.eye = clamp(G.eye - 3, 0, 100); });
+  if (knows('boss', 'han_side')) once('c_han', () => { if (knows('han', 'me_snitch')) G.rel.han = clamp(G.rel.han - 10, -100, 100); D.log.push('한대리가 대표님 방에 불려 갔다'); });
+  if (knows('boss', 'park_job') && !F.parkOut && G.day >= 1 && G.day < 4 && G.rel.park <= 10 && G.eye >= 40) { F.parkOut = true; D.log.push('박과장이 대표님 방에 들어갔다 나오더니 짐을 쌌다'); }
+}
+function immediateEnding() {
+  if (G.flags.fired || G.eye <= 0) return 'fired';
+  if (G.stress >= 100) return 'burnout';
+  if (G.flags.quit) return 'quit';
+  if (G.flags.exposed) return 'expose';
+  return null;
+}
+function finalEnding() {
+  const im = immediateEnding(); if (im) return im;
+  if (G.rom >= 5 && (G.flags.hoesikHan || knowCount('me_flirt') >= 2)) return 'romance';
+  if (G.stockPos && G.stockVal - G.stockPos >= 200) return 'stock';
+  if (G.photobomb + G.stream >= 5) return 'youtuber';
+  if (G.flags.parkOut) return 'parkseat';
+  if (G.eye >= 82 && G.flatter >= 5) return 'righthand';
+  if (G.eye >= 60 && G.workTotal >= 200 && G.caught <= 4) return 'fulltime';
+  if (G.slackMin >= 240 && G.caught <= 1) return 'thief';
+  return 'none';
+}
+let SUM = null;
+function endDay(cause) {
+  if (MODE !== 'play') return;
+  if (P.act) endAct(false);
+  if (MENU) MENU = null;
+  D.leaveCause = cause;
+  MODE = 'leaving';
+  const go = () => {
+    applyConsequences();
+    const ending = immediateEnding() || (G.day >= 4 ? finalEnding() : null);
+    buildSummary(cause, ending);
+    MODE = 'summary'; SEL = 0;
+    const caughtN = D.caughtBy.boss + D.caughtBy.park + D.caughtBy.choi + D.caughtBy.han;
+    Playtest.fightEnd({ result: ending ? ((ending === 'fired' || ending === 'burnout') ? 'lose' : 'win') : 'day', seconds: Math.round(D.realT), cause: ending ? ENDINGS[ending].t : cause,
+      summary: { '요일': DAYN[G.day], '퇴근': cause, '일 점수': D.work, '땡땡이 분': Math.round(G.slackMin - D.slack0), '들킨 횟수': caughtN, '눈도장': Math.round(G.eye),
+        '스트레스': Math.round(G.stress), '아는 소문': Object.keys(G.rum).filter((r) => knows('me', r)).length, '증거': evCount(), '썸': G.rom, '결말': ending ? ENDINGS[ending].t : '' } });
+    Playtest.setIdle(true);
+    if (ending) { recordEnding(ending); store.del(SKEY); G.ending = ending; }
+    else { G.stress = clamp(G.stress - 12, 0, 100); G.day++; saveGame(); }
+  };
+  const hoe = D.hoesik && ['조퇴', '잘림', '쓰러짐', '퇴사'].indexOf(cause) < 0;
+  if (cause === '퇴근' || cause === '야근' || cause === '회식' || cause === '퇴근권') SFX.elev();
+  fadeDo(() => { if (hoe) { MODE = 'scene'; hoesikMenu(go); } else go(); }, 0.8);
+}
+function hoesikMenu(after) {
+  openMenu('회식. 고깃집. 어디 앉을까?', [
+    A('대표님 옆에서 건배사', () => { D.scene = [['boss', '막내 건배사 해 봐! 짧고 굵게!'], ['me', '도파민을 위하여! 우리 월급을 위하여!'], ['boss', '월급은 빼! 하하하!']]; G.eye = clamp(G.eye + 8, 0, 100); G.stress = clamp(G.stress + 10, 0, 100); G.joins++; D.log.push('회식: 대표님 옆에서 건배사'); after(); }),
+    A('한대리 옆자리', () => { D.scene = [['han', '여기 앉아요. 고기는 내가 구울게요. 인턴 씨는 먹기만 해요.']]; G.rel.han = clamp(G.rel.han + 6, -100, 100); if (G.rom >= 3) { G.flags.hoesikHan = true; for (const w of ['boss', 'park', 'choi']) learn(w, 'me_flirt'); D.scene.push(['choi', '...둘이 너무 티 난다. 고기 탄다.']); D.log.push('회식: 한대리 옆자리. 다들 눈치챘다'); } else D.log.push('회식: 한대리 옆자리'); G.stress = clamp(G.stress - 6, 0, 100); after(); }),
+    A('1차만 하고 몰래 튀기', () => { D.scene = [['me', '화장실 간다고 하고 나왔다. 막차는 탔다. 단톡에 박과장이 어디 갔냐고 세 번 물었다.']]; G.stress = clamp(G.stress - 10, 0, 100); G.eye = clamp(G.eye - 4, 0, 100); D.log.push('회식: 1차만 하고 튐'); after(); }),
+  ], { must: true });
+}
+function buildSummary(cause, ending) {
+  const relTxt = STAFF.map((id) => { const v = Math.round(G.rel[id] - D.rel0[id]); return NAME[id] + ' ' + (v > 0 ? '+' : '') + v; }).join('   ');
+  const caughtTxt = STAFF.filter((id) => D.caughtBy[id]).map((id) => NAME[id] + ' ' + D.caughtBy[id] + '번').join(', ') || '없음';
+  const doneT = D.tasks.filter((t) => t.done >= t.need).length;
+  let who = STAFF[0], best = -1;
+  for (const id of STAFF) { const v = Math.abs(D.relDay[id]); if (v > best) { best = v; who = id; } }
+  const quip = pl(who + 'de', D.relDay[who] >= 0 ? L[who].dayEndGood : L[who].dayEndBad);
+  SUM = {
+    title: DAYN[G.day] + ' 끝', cause,
+    rows: [
+      ['일', D.work + '점 (할 일 ' + doneT + '/' + D.tasks.length + ')'],
+      ['땡땡이', Math.round(G.slackMin - D.slack0) + '분'],
+      ['들킴', caughtTxt],
+      ['눈도장', Math.round(D.eye0) + ' → ' + Math.round(G.eye)],
+      ['스트레스', Math.round(D.stress0) + ' → ' + Math.round(G.stress)],
+      ['관계', relTxt],
+    ],
+    log: D.log.slice(-4).concat(D.left && D.left.length ? ['안 한 일: ' + D.left.join(', ')] : []),
+    rumors: D.learned.slice(-3).map((r) => RUMOR[r]),
+    quip: [who, quip], ending, scene: D.scene || [],
+  };
+}
+function recordEnding(k) { const s = store.json(EKEY, {}); s[k] = 1; store.set(EKEY, JSON.stringify(s)); }
+function saveGame() { try { store.set(SKEY, JSON.stringify({ v: 1, G })); } catch (e) { /* */ } }
+function loadGame() {
+  const s = store.json(SKEY, null);
+  if (!s || !s.G || typeof s.G.day !== 'number' || s.G.day > 4) return null;
+  const g = Object.assign(newGame(), s.G);
+  g.rel = Object.assign(newGame().rel, s.G.rel || {});
+  return g;
+}
+
+// =====================================================================
+// 화면 크기, 카메라
+// =====================================================================
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let DPR = 1, CW = 0, CH = 0, VW = 0, VH = 0, SCALE = 3, TS = 48, OX = 0, OY = 0;
+let TOUCH = false, PUI = false;
+try { TOUCH = window.matchMedia('(pointer: coarse)').matches; } catch (e) { /* */ }
+const CAM = { x: 22 * 16, y: 4 * 16 };
+const ELEVT = { 21: 0, 23: 0 };
+const JOY = { active: false, id: null, cx: 0, cy: 0, dx: 0, dy: 0, mag: 0, r: 60, hx: 0, hy: 0 };
+const ABTN = { x: 0, y: 0, r: 50, press: 0 };
+let HITS = [], TARGET = null, TODO = false, TITLE_T = 0, SEL = 0, BTNS = [];
+function resize() {
+  DPR = Math.min(3, window.devicePixelRatio || 1);
+  const w = window.innerWidth || 360, h = window.innerHeight || 640;
+  CW = Math.max(1, Math.round(w * DPR)); CH = Math.max(1, Math.round(h * DPR));
+  cv.width = CW; cv.height = CH; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  PUI = TOUCH && h > w * 1.15;
+  VW = CW; VH = PUI ? Math.round(CH * 0.6) : CH;
+  SCALE = Math.max(2, Math.floor(Math.min(VW, VH) / (16 * CFG.VIEW_TILES)));
+  TS = 16 * SCALE;
+  const u = DPR;
+  if (PUI) {
+    const ph = CH - VH;
+    JOY.r = Math.min(CW * 0.16, ph * 0.3); JOY.hx = CW * 0.27; JOY.hy = VH + ph * 0.62;
+    ABTN.r = Math.min(CW * 0.13, ph * 0.24); ABTN.x = CW * 0.78; ABTN.y = VH + ph * 0.62;
+  } else {
+    JOY.r = 56 * u; JOY.hx = 100 * u; JOY.hy = CH - 100 * u;
+    ABTN.r = 46 * u; ABTN.x = CW - 92 * u; ABTN.y = CH - 96 * u;
+  }
+  if (MODE === 'play' && G) snapCam();
+}
+function camTarget() { return [P.x * 16, (P.y - 0.4) * 16]; }
+function clampCam(x, y) {
+  const r = REGION[P.region] || REGION.main, hw = VW / SCALE / 2, hh = VH / SCALE / 2;
+  const x0 = r.x0 * 16, x1 = r.x1 * 16, y0 = r.y0 * 16, y1 = r.y1 * 16;
+  x = (x1 - x0 <= hw * 2) ? (x0 + x1) / 2 : clamp(x, x0 + hw, x1 - hw);
+  y = (y1 - y0 <= hh * 2) ? (y0 + y1) / 2 : clamp(y, y0 + hh, y1 - hh);
+  return [x, y];
+}
+function snapCam() { const t = clampCam.apply(null, camTarget()); CAM.x = t[0]; CAM.y = t[1]; }
+function camUpdate(dt) { const t = clampCam.apply(null, camTarget()); const k = 1 - Math.pow(0.002, dt); CAM.x += (t[0] - CAM.x) * k; CAM.y += (t[1] - CAM.y) * k; }
+
+// =====================================================================
+// 입력: 키보드(WASD/방향키, Shift, E/스페이스, Esc), 터치(조이스틱, 행동 버튼)
+// =====================================================================
+const KEYS = {};
+function inputVec() {
+  if (MENU || MODE !== 'play' || PAUSED) return [0, 0, 0];
+  let x = 0, y = 0;
+  if (KEYS.KeyA || KEYS.ArrowLeft) x -= 1;
+  if (KEYS.KeyD || KEYS.ArrowRight) x += 1;
+  if (KEYS.KeyW || KEYS.ArrowUp) y -= 1;
+  if (KEYS.KeyS || KEYS.ArrowDown) y += 1;
+  if (JOY.active) { x += JOY.dx; y += JOY.dy; }
+  const m = Math.hypot(x, y);
+  if (m > 1) { x /= m; y /= m; }
+  return [x, y, Math.min(1, m)];
+}
+const inputMag = () => inputVec()[2];
+const runHeld = () => !!(KEYS.ShiftLeft || KEYS.ShiftRight || (JOY.active && JOY.mag > 0.9));
+function boxFree(x, y) {
+  const x0 = Math.floor(x - 0.28), x1 = Math.floor(x + 0.28), y0 = Math.floor(y - 0.1), y1 = Math.floor(y + 0.32);
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (solidFor(tx, ty, 'player')) return false;
+  return true;
+}
+function bumpDoor(dx, dy) {
+  const tx = Math.floor(P.x + dx * 0.5), ty = Math.floor(P.y + 0.1 + dy * 0.5);
+  if (!isDoorCh(cell(tx, ty))) { if (P.lockCd <= 0) { P.lockCd = 0.5; SFX.bump(); } return; }
+  const d = doorAt(tx, ty);
+  if (d.open) return;
+  if (d.locked) { if (P.lockCd <= 0) { P.lockCd = 3; SFX.knock(); think('잠겨 있다. 안에서 통화 소리가 난다.'); } return; }
+  if (d.kind === 'T' && NPCS.park.stall && tx === (NPCS.park.stallX || 28)) { if (P.lockCd <= 0) { P.lockCd = 3; say('park', '사람 있어!'); } return; }
+  d.open = true; SFX.door();
+}
+function runNear(dt) {
+  P.runCd -= dt;
+  if (P.runCd > 0) return;
+  for (const id of STAFF) {
+    const n = NPCS[id];
+    if (n.present && !n.stall && regionOf(n.x) === P.region && dist(n.x, n.y, P.x, P.y) < 2.3) {
+      P.runCd = 7; turnTo(n); say(id, pl(id + 'run', L[id].run)); if (id === 'park') addRel('park', -1); return;
+    }
+  }
+}
+function playerUpdate(dt) {
+  if (P.teleCd > 0) P.teleCd -= dt;
+  if (P.lockCd > 0) P.lockCd -= dt;
+  if (P.act) { actUpdate(dt); P.moving = false; return; }
+  const v = inputVec();
+  if (v[2] > 0.12) {
+    const run = runHeld();
+    const sp = (run ? CFG.RUN : CFG.WALK) * dt * (JOY.active ? clamp(v[2] * 1.3, 0.45, 1) : 1);
+    const nx = P.x + v[0] * sp, ny = P.y + v[1] * sp;
+    if (Math.abs(v[0]) > 0.05) { if (boxFree(nx, P.y)) P.x = nx; else if (Math.abs(v[0]) > 0.6) bumpDoor(v[0] > 0 ? 1 : -1, 0); }
+    if (Math.abs(v[1]) > 0.05) { if (boxFree(P.x, ny)) P.y = ny; else if (Math.abs(v[1]) > 0.6) bumpDoor(0, v[1] > 0 ? 1 : -1); }
+    P.face = Math.abs(v[0]) > Math.abs(v[1]) ? (v[0] > 0 ? 'right' : 'left') : (v[1] > 0 ? 'down' : 'up');
+    P.moving = true; P.running = run;
+    P.walk += dt * (run ? 1.7 : 1.1);
+    P.stepT -= dt;
+    if (P.stepT <= 0) { P.stepT = run ? 0.2 : 0.3; P.stepAlt = !P.stepAlt; SFX.step(P.stepAlt, run); }
+    if (run) runNear(dt);
+  } else { P.moving = false; P.running = false; }
+  const c = cell(Math.floor(P.x), Math.floor(P.y));
+  if ((c === 'S' || c === 'U') && P.teleCd <= 0 && !FADE) {
+    P.teleCd = 1.5; const tg = TELE[c]; SFX.whoosh();
+    fadeDo(() => { P.x = tg.x + 0.5; P.y = tg.y + 0.5; P.face = tg.face; P.region = regionOf(P.x); snapCam(); P.teleCd = 1.0; banner(c === 'S' ? '옥상' : '비상계단', '', 1.2); }, 0.35);
+  }
+  P.region = regionOf(P.x);
+}
+function findTarget() {
+  const v = DIRV[P.face], fx = P.x + v[0] * 0.55, fy = P.y + v[1] * 0.55;
+  let best = null, bd = 1e9;
+  for (const id of NPC_IDS) {
+    const n = NPCS[id];
+    if (!n.present || n.stall || regionOf(n.x) !== P.region) continue;
+    const d = Math.min(dist(fx, fy, n.x, n.y), dist(P.x, P.y, n.x, n.y) + 0.25);
+    if (d < 1.3 && d < bd) { bd = d; best = { npc: n, name: NAME[id], x: n.x, y: n.y - 1.15 }; }
+  }
+  for (const t of INT) {
+    if (regionOf(t.x) !== P.region || (t.on && !t.on())) continue;
+    const d = Math.min(dist(fx, fy, t.x, t.y), dist(P.x, P.y, t.x, t.y) + 0.2), sc = d + 0.15 - (t.pri || 0);
+    if (d < t.r && sc < bd) { bd = sc; best = { it: t, name: t.name, x: t.x, y: t.y - 0.55 }; }
+  }
+  return best;
+}
+function interact() {
+  audioWake();
+  if (MODE !== 'play' || PAUSED || (FADE && !FADE.done)) return;
+  if (MENU) { menuPick(MENU.sel); return; }
+  if (P.act) { endAct(false); SFX.back(); return; }
+  const t = TARGET;
+  if (!t) {
+    emote(P, 'ic_q', 0.8); SFX.tick();
+    if (chance(0.35)) think(pick(['여긴 아무것도 없다.', '뭐 하려고 했더라.', '허공에 손짓. 누가 봤으면 이상하게 봤겠다.', '할 거 찾는 척. 이것도 일이다.']));
+    return;
+  }
+  if (t.npc) { openMenu(NAME[t.npc.id], npcActs(t.npc)); turnTo(t.npc); return; }
+  const acts = t.it.acts().filter((a) => a.show !== false);
+  if (!acts.length) { think('지금은 할 게 없다.'); SFX.tick(); return; }
+  if (acts.length === 1 && acts[0].ok) { acts[0].run(); return; }
+  openMenu(t.it.name, acts);
+}
+
+// 메뉴
+let MENU = null;
+function openMenu(title, items, opt) {
+  const vis = items.filter((i) => i.show !== false);
+  const first = vis.findIndex((i) => i.ok);
+  MENU = { title, items: vis, sel: first < 0 ? 0 : first, must: !!(opt && opt.must), t: 0 };
+  SFX.pop();
+}
+function confirmMenu(text, yes) { openMenu(text, [A('응, 한다', yes), A('아니, 관두자', () => SFX.back())]); }
+function menuPick(i) {
+  if (!MENU) return;
+  const item = MENU.items[i];
+  if (!item) return;
+  if (!item.ok) { SFX.bad(); toast(item.why || '지금은 못 한다', ''); return; }
+  MENU = null; SFX.select();
+  item.run();
+}
+function menuClose() { if (MENU && !MENU.must) { MENU = null; SFX.back(); } }
+function menuMove(d) { if (!MENU || !MENU.items.length) return; MENU.sel = (MENU.sel + d + MENU.items.length) % MENU.items.length; SFX.tick(); }
+
+function onKey(code) {
+  if (code === 'KeyM') { setMute(AU.on); toast(AU.on ? '소리를 켰다' : '소리를 껐다', ''); return; }
+  if (MENU) {
+    if (code === 'ArrowUp' || code === 'KeyW') menuMove(-1);
+    else if (code === 'ArrowDown' || code === 'KeyS') menuMove(1);
+    else if (code === 'KeyE' || code === 'Space' || code === 'Enter' || code === 'NumpadEnter') menuPick(MENU.sel);
+    else if (code === 'Escape' || code === 'KeyQ' || code === 'Backspace') menuClose();
+    else if (/^Digit[1-9]$/.test(code)) menuPick(+code.slice(5) - 1);
+    return;
+  }
+  if (MODE === 'play') {
+    if (PAUSED) {
+      if (code === 'Escape' || code === 'KeyP') { PAUSED = false; SFX.back(); return; }
+      screenKey(code); return;
+    }
+    if (code === 'Escape' || code === 'KeyP') { PAUSED = true; SEL = 0; SFX.tick(); return; }
+    if (code === 'KeyE' || code === 'Space' || code === 'Enter' || code === 'NumpadEnter') interact();
+    else if (code === 'Tab' || code === 'KeyT') { TODO = !TODO; SFX.tick(); }
+    return;
+  }
+  screenKey(code);
+}
+function screenKey(code) {
+  if (!BTNS.length) return;
+  if (code === 'ArrowUp' || code === 'KeyW' || code === 'ArrowLeft' || code === 'KeyA') { SEL = (SEL - 1 + BTNS.length) % BTNS.length; SFX.tick(); }
+  else if (code === 'ArrowDown' || code === 'KeyS' || code === 'ArrowRight' || code === 'KeyD' || code === 'Tab') { SEL = (SEL + 1) % BTNS.length; SFX.tick(); }
+  else if (code === 'KeyE' || code === 'Space' || code === 'Enter' || code === 'NumpadEnter') { const b = BTNS[clamp(SEL, 0, BTNS.length - 1)]; if (b) b.fn(); }
+  else if (/^Digit[1-9]$/.test(code)) { const b = BTNS[+code.slice(5) - 1]; if (b) b.fn(); }
+}
+window.addEventListener('keydown', (e) => {
+  audioWake();
+  const c = e.code || '';
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].indexOf(c) >= 0) e.preventDefault();
+  const was = KEYS[c]; KEYS[c] = true;
+  if (was && e.repeat) return;
+  onKey(c);
+});
+window.addEventListener('keyup', (e) => { KEYS[e.code || ''] = false; });
+window.addEventListener('blur', () => { for (const k in KEYS) KEYS[k] = false; JOY.active = false; });
+function inJoyZone(x, y) { return PUI ? (y > VH && x < CW * 0.58) : (x < CW * 0.5 && y > CH * 0.35); }
+cv.addEventListener('pointerdown', (e) => {
+  audioWake();
+  try { cv.focus(); } catch (er) { /* */ }
+  if (e.pointerType === 'touch' && !TOUCH) { TOUCH = true; resize(); }
+  const x = e.clientX * DPR, y = e.clientY * DPR;
+  for (let i = HITS.length - 1; i >= 0; i--) {
+    const h = HITS[i];
+    if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) { e.preventDefault(); h.fn(); return; }
+  }
+  if (MODE !== 'play' || PAUSED || MENU || !TOUCH) return;
+  if (dist(x, y, ABTN.x, ABTN.y) < ABTN.r * 1.3) { ABTN.press = 0.18; interact(); return; }
+  if (inJoyZone(x, y)) {
+    JOY.active = true; JOY.id = e.pointerId; JOY.cx = x; JOY.cy = y; JOY.dx = 0; JOY.dy = 0; JOY.mag = 0;
+    try { cv.setPointerCapture(e.pointerId); } catch (er) { /* */ }
+  }
+});
+cv.addEventListener('pointermove', (e) => {
+  if (!JOY.active || e.pointerId !== JOY.id) return;
+  const x = e.clientX * DPR, y = e.clientY * DPR;
+  let dx = (x - JOY.cx) / JOY.r, dy = (y - JOY.cy) / JOY.r;
+  const m = Math.hypot(dx, dy);
+  if (m > 1) { dx /= m; dy /= m; }
+  JOY.dx = dx; JOY.dy = dy; JOY.mag = Math.min(1, m);
+});
+const joyEnd = (e) => { if (e.pointerId === JOY.id) { JOY.active = false; JOY.dx = JOY.dy = JOY.mag = 0; } };
+cv.addEventListener('pointerup', joyEnd);
+cv.addEventListener('pointercancel', joyEnd);
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (MODE === 'play') PAUSED = true; JOY.active = false; for (const k in KEYS) KEYS[k] = false; } });
+
+// =====================================================================
+// 그리기 도구
+// =====================================================================
+const COLOR = { boss: '#d29bff', park: '#8ec5ff', choi: '#ff9d9d', han: '#7fe6c4', courier: '#f0c87a', me: '#ffe08a' };
+const WRAPC = new Map();
+function setFont(px, w) { ctx.font = (w || 500) + ' ' + Math.round(px * DPR) + 'px ' + FONT; }
+function wrapText(text, maxW) {
+  const key = ctx.font + '|' + maxW + '|' + text;
+  const hit = WRAPC.get(key); if (hit) return hit;
+  const out = [];
+  for (const para of String(text).split('\n')) {
+    let cur = '';
+    for (const w of para.split(' ')) {
+      const test = cur ? cur + ' ' + w : w;
+      if (ctx.measureText(test).width <= maxW) { cur = test; continue; }
+      if (cur) out.push(cur);
+      if (ctx.measureText(w).width <= maxW) { cur = w; continue; }
+      let part = '';
+      for (const ch of w) { if (part && ctx.measureText(part + ch).width > maxW) { out.push(part); part = ch; } else part += ch; }
+      cur = part;
+    }
+    out.push(cur);
+  }
+  if (WRAPC.size > 600) WRAPC.clear();
+  WRAPC.set(key, out);
+  return out;
+}
+function rrect(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function panel(x, y, w, h, fill, stroke) { rrect(x, y, w, h, 10 * DPR); ctx.fillStyle = fill || 'rgba(22,19,31,0.9)'; ctx.fill(); if (stroke) { ctx.lineWidth = 2 * DPR; ctx.strokeStyle = stroke; ctx.stroke(); } }
+function hit(x, y, w, h, fn) { HITS.push({ x, y, w, h, fn }); }
+function tileAt(name, dx, dy, size) {
+  const i = TI[name]; if (i === undefined || !IMG.tOK) return;
+  ctx.drawImage(IMG.tiles, (i % 16) * 16, Math.floor(i / 16) * 16, 16, 16, dx, dy, size, size);
+}
+function textC(t, x, y) { ctx.textAlign = 'center'; ctx.fillText(t, x, y); ctx.textAlign = 'left'; }
+function bigButton(label, x, y, w, h, fn, idx, sub) {
+  const focused = idx === SEL;
+  rrect(x, y, w, h, 12 * DPR);
+  ctx.fillStyle = focused ? '#ffd860' : 'rgba(255,255,255,0.1)'; ctx.fill();
+  ctx.lineWidth = 2 * DPR; ctx.strokeStyle = focused ? '#fff2b8' : 'rgba(255,255,255,0.25)'; ctx.stroke();
+  ctx.fillStyle = focused ? '#24193a' : '#f4efe6';
+  setFont(sub ? 16 : 17, 700); ctx.textBaseline = 'middle';
+  textC(label, x + w / 2, y + h / 2 - (sub ? 8 * DPR : 0));
+  if (sub) { setFont(12, 500); ctx.fillStyle = focused ? '#3b2d55' : 'rgba(244,239,230,0.65)'; textC(sub, x + w / 2, y + h / 2 + 11 * DPR); }
+  ctx.textBaseline = 'alphabetic';
+  hit(x, y, w, h, () => { SEL = idx; audioWake(); fn(); });
+  BTNS.push({ fn });
+}
+
+// =====================================================================
+// 세상 그리기
+// =====================================================================
+function drawWorld() {
+  const r = REGION[P.region] || REGION.main;
+  OX = Math.round(VW / 2 - CAM.x * SCALE); OY = Math.round(VH / 2 - CAM.y * SCALE);
+  const tx0 = Math.max(r.x0, Math.floor(-OX / TS) - 1), tx1 = Math.min(r.x1 - 1, Math.ceil((VW - OX) / TS) + 1);
+  const ty0 = Math.max(0, Math.floor(-OY / TS) - 1), ty1 = Math.min(H - 1, Math.ceil((VH - OY) / TS) + 1);
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    const c = cell(tx, ty);
+    if (c === ' ') continue;
+    const dx = OX + tx * TS, dy = OY + ty * TS;
+    if (isWallCh(c) || c === 'D' || c === 'M') {
+      const b = cell(tx, ty + 1), gray = c === 'Q';
+      const face = c === 'D' || c === 'M' || (!isWallCh(b) && b !== ' ' && !isDoorCh(b));
+      tileAt(gray ? (face ? 'g_face' : 'g_top') : (face ? 'w_face' : 'w_top'), dx, dy, TS);
+      if (c === 'W') tileAt('win', dx, dy, TS);
+      else if (c === 'E') tileAt(ELEVT[tx] > 0 ? 'elev_open' : 'elev', dx, dy, TS);
+      else if (c === 'D') { const d = doorAt(tx, ty); tileAt(d.open ? 'door_open' : 'door', dx, dy, TS); }
+      else if (c === 'M') { const d = doorAt(tx, ty); tileAt(d.open ? 'door_metal_open' : 'door_metal', dx, dy, TS); }
+    } else {
+      tileAt(FLOOR[c] || 'fl_office', dx, dy, TS);
+      if (c === 'T') { const d = doorAt(tx, ty); tileAt(d.open ? 'door_stall_open' : 'door_stall', dx, dy, TS); }
+    }
+  }
+  for (let layer = 0; layer < 3; layer++) for (const o of OB) {
+    if (o.layer !== layer || o.hide || o.x < tx0 || o.x > tx1 || o.y < ty0 || o.y > ty1) continue;
+    if (o.small) tileAt(o.t, OX + o.x * TS + TS * 0.2, OY + o.y * TS + TS * 0.25, TS * 0.6);
+    else tileAt(o.t, OX + o.x * TS, OY + o.y * TS, TS);
+  }
+}
+function drawCones() {
+  if (MODE !== 'play' || !G) return;
+  const st = slackState();
+  for (const id of STAFF) {
+    const n = NPCS[id];
+    if (!n.present || n.stall || regionOf(n.x) !== P.region) continue;
+    const sx = OX + n.x * TS, sy = OY + (n.y - 0.3) * TS;
+    if (sx < -TS * 8 || sx > VW + TS * 8 || sy < -TS * 8 || sy > VH + TS * 8) continue;
+    const range = RANGE[id], half = CFG.CONE_HALF, base = DIRA[n.face], N = 12;
+    ctx.beginPath(); ctx.moveTo(sx, sy);
+    for (let i = 0; i <= N; i++) {
+      const a = base - half + (2 * half * i) / N, cx = Math.cos(a), cy = Math.sin(a);
+      let d = 0.3;
+      while (d < range) { const x = n.x + cx * d, y = n.y - 0.3 + cy * d; if (opaque(Math.floor(x), Math.floor(y))) break; d += 0.25; }
+      ctx.lineTo(OX + (n.x + cx * d) * TS, OY + (n.y - 0.3 + cy * d) * TS);
+    }
+    ctx.closePath();
+    const strict = id === 'boss' || id === 'park';
+    const a = n.sus > 0 ? 0.3 : st ? (strict ? 0.2 : 0.12) : (strict ? 0.085 : 0.05);
+    ctx.fillStyle = id === 'boss' ? 'rgba(190,110,255,' + a + ')' : id === 'park' ? 'rgba(255,80,80,' + a + ')' : 'rgba(255,225,120,' + a + ')';
+    ctx.fill();
+  }
+}
+function drawChar(id, e, anim, t) {
+  const row = CHAR_ROW[id];
+  const view = e.face === 'up' ? 1 : (e.face === 'left' || e.face === 'right') ? 2 : 0;
+  const flip = e.face === 'right';
+  let frame = 0;
+  if (e.moving) frame = [1, 0, 2, 0][Math.floor((e.walkT !== undefined ? e.walkT : e.walk) * 7) % 4];
+  let yo = 0;
+  if (anim === 'type' || anim === 'eat') yo = (Math.floor(t * 6) % 2) * SCALE;
+  if (anim === 'sit') yo = 2 * SCALE;
+  const x = Math.round(OX + (e.x - 0.5) * TS), y = Math.round(OY + (e.y - 0.82) * TS) + yo;
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath(); ctx.ellipse(OX + e.x * TS, OY + (e.y + 0.14) * TS, TS * 0.3, TS * 0.1, 0, 0, Math.PI * 2); ctx.fill();
+  if (!IMG.cOK) { ctx.fillStyle = COLOR[id] || '#fff'; ctx.fillRect(x + TS * 0.25, y + TS * 0.1, TS * 0.5, TS * 0.8); return; }
+  const sx = (view * 3 + frame) * 16, sy = row * 16;
+  if (anim === 'sleep') {
+    ctx.save(); ctx.translate(x + TS / 2, y + TS * 0.7); ctx.rotate(-Math.PI / 2);
+    ctx.drawImage(IMG.chars, sx, sy, 16, 16, -TS / 2, -TS / 2, TS, TS); ctx.restore();
+    return;
+  }
+  if (flip) { ctx.save(); ctx.translate(x + TS, y); ctx.scale(-1, 1); ctx.drawImage(IMG.chars, sx, sy, 16, 16, 0, 0, TS, TS); ctx.restore(); }
+  else ctx.drawImage(IMG.chars, sx, sy, 16, 16, x, y, TS, TS);
+}
+function drawEntities(t) {
+  const list = [];
+  if (MODE === 'play' || MODE === 'leaving' || MODE === 'scene') list.push({ id: 'me', e: P, y: P.y });
+  for (const id of NPC_IDS) { const n = NPCS[id]; if (n.present && regionOf(n.x) === P.region && !n.stall) list.push({ id, e: n, y: n.y }); }
+  list.sort((a, b) => a.y - b.y);
+  for (const it2 of list) {
+    const e = it2.e, isMe = it2.id === 'me';
+    const anim = isMe && P.act ? P.act.anim : '';
+    if (isMe && P.hidden) ctx.globalAlpha = 0.38;
+    drawChar(it2.id, e, anim, t);
+    ctx.globalAlpha = 1;
+    if (isMe && P.carry === 'coffee' && !P.act) tileAt('cup', OX + (e.x + 0.05) * TS, OY + (e.y - 0.55) * TS, TS * 0.55);
+    if (e.emote) {
+      const k = clamp(e.emote.t / 0.15, 0, 1), bob = Math.sin(e.emote.t * 8) * SCALE;
+      const sz = TS * 0.6 * k;
+      tileAt(e.emote.icon, OX + e.x * TS - sz / 2, OY + (e.y - 1.35) * TS - sz / 2 + bob, sz);
+    }
+    if (!isMe && e.sus > 0) {
+      const p = clamp(e.sus / CFG.SEE_TIME, 0, 1), cxp = OX + e.x * TS, cyp = OY + (e.y - 1.9) * TS;
+      ctx.lineWidth = 3 * DPR; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(cxp, cyp, 9 * DPR, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#ffcc33'; ctx.beginPath(); ctx.arc(cxp, cyp, 9 * DPR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); ctx.stroke();
+    }
+    if (!isMe && !e.bubble && MODE === 'play' && dist(e.x, e.y, P.x, P.y) < 4.2) {
+      setFont(11, 700); const nm = NAME[it2.id], w = ctx.measureText(nm).width + 10 * DPR;
+      const nx = OX + e.x * TS - w / 2, ny = OY + (e.y - 0.98) * TS - 16 * DPR;
+      rrect(nx, ny, w, 15 * DPR, 6 * DPR); ctx.fillStyle = 'rgba(20,17,28,0.7)'; ctx.fill();
+      ctx.fillStyle = COLOR[it2.id]; ctx.textBaseline = 'middle'; textC(nm, nx + w / 2, ny + 7.5 * DPR); ctx.textBaseline = 'alphabetic';
+    }
+  }
+}
+function drawFx() {
+  for (const f of FX) {
+    const k = f.t / f.life, x = OX + (f.x + f.vx * f.t) * TS, y = OY + (f.y - f.t * 0.6) * TS;
+    if (regionOf(f.x) !== P.region) continue;
+    if (f.kind === 'z') { setFont(12 + k * 6, 800); ctx.fillStyle = 'rgba(220,230,255,' + (1 - k) + ')'; ctx.fillText('z', x, y); }
+    else { ctx.fillStyle = 'rgba(225,225,232,' + (0.55 * (1 - k)) + ')'; ctx.beginPath(); ctx.arc(x, y, (3 + k * 7) * DPR, 0, Math.PI * 2); ctx.fill(); }
+  }
+  for (const f of FLOATS) {
+    const k = f.t / 1.6, x = OX + f.x * TS, y = OY + (f.y - k * 0.8) * TS;
+    setFont(13, 800); ctx.globalAlpha = clamp(1.4 - k, 0, 1);
+    ctx.lineWidth = 3 * DPR; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.textAlign = 'center'; ctx.strokeText(f.text, x, y);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, x, y); ctx.textAlign = 'left'; ctx.globalAlpha = 1;
+  }
+}
+function drawBubbles() {
+  const ents = [['me', P]];
+  for (const id of NPC_IDS) { const n = NPCS[id]; if (n.bubble && n.present && regionOf(n.x) === P.region) ents.push([id, n]); }
+  const placed = [];
+  const maxW = Math.min(200 * DPR, VW * 0.56);
+  for (const pair of ents) {
+    const id = pair[0], e = pair[1], b = e.bubble;
+    if (!b) continue;
+    const a = clamp(Math.min(b.t / 0.12, (b.life - b.t) / 0.3), 0, 1);
+    if (a <= 0) continue;
+    setFont(12.5, b.think ? 500 : 600);
+    const lines = wrapText(b.text, maxW - 16 * DPR);
+    const lh = 16 * DPR, w = Math.min(maxW, Math.max.apply(null, lines.map((l) => ctx.measureText(l).width)) + 16 * DPR), h = lines.length * lh + 10 * DPR;
+    const ax = OX + e.x * TS, ay = OY + (e.y - 1.05) * TS - (e.stall ? -TS * 0.3 : 0);
+    let x = clamp(ax - w / 2, 6 * DPR, VW - w - 6 * DPR), y = ay - h - 8 * DPR;
+    y = Math.max(y, 56 * DPR);
+    for (let k = 0; k < 6; k++) { const hitR = placed.find((r) => x < r.x + r.w && x + w > r.x && y < r.y + r.h && y + h > r.y); if (!hitR) break; y = hitR.y - h - 4 * DPR; }
+    placed.push({ x, y, w, h });
+    ctx.globalAlpha = a;
+    rrect(x, y, w, h, 8 * DPR);
+    ctx.fillStyle = b.think ? 'rgba(236,232,255,0.96)' : 'rgba(255,253,246,0.97)'; ctx.fill();
+    ctx.lineWidth = 2 * DPR; ctx.strokeStyle = id === 'me' ? '#b8a24a' : (COLOR[id] || '#888'); ctx.stroke();
+    if (!b.think) { ctx.beginPath(); ctx.moveTo(clamp(ax, x + 10 * DPR, x + w - 10 * DPR) - 5 * DPR, y + h - 1); ctx.lineTo(clamp(ax, x + 10 * DPR, x + w - 10 * DPR), y + h + 6 * DPR); ctx.lineTo(clamp(ax, x + 10 * DPR, x + w - 10 * DPR) + 5 * DPR, y + h - 1); ctx.fillStyle = 'rgba(255,253,246,0.97)'; ctx.fill(); }
+    else { ctx.fillStyle = 'rgba(236,232,255,0.96)'; ctx.beginPath(); ctx.arc(clamp(ax, x + 8 * DPR, x + w - 8 * DPR), y + h + 5 * DPR, 3 * DPR, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = b.think ? '#4b3f78' : '#2a2433';
+    lines.forEach((l, i) => ctx.fillText(l, x + 8 * DPR, y + 5 * DPR + (i + 0.78) * lh));
+    ctx.globalAlpha = 1;
+  }
+}
+function drawActRing(t) {
+  if (!P.act) return;
+  const a = P.act, p = clamp(a.t / a.dur, 0, 1), x = OX + P.x * TS, y = OY + (P.y - 1.55) * TS;
+  ctx.lineWidth = 4 * DPR; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(x, y, 11 * DPR, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = a.slack ? '#ff9d5c' : '#7ee0a0'; ctx.beginPath(); ctx.arc(x, y, 11 * DPR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); ctx.stroke();
+  setFont(11, 700); const w = ctx.measureText(a.label).width + 12 * DPR;
+  rrect(x - w / 2, y + 14 * DPR, w, 17 * DPR, 7 * DPR); ctx.fillStyle = 'rgba(20,17,28,0.78)'; ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; textC(a.label, x, y + 22.5 * DPR); ctx.textBaseline = 'alphabetic';
+  if (a.mul >= 3) { setFont(10, 800); ctx.fillStyle = '#ffd860'; textC('x' + a.mul, x, y + 4 * DPR); }
+}
+function drawTargetMark(t) {
+  if (!TARGET || MENU || P.act) return;
+  const x = OX + TARGET.x * TS, y = OY + TARGET.y * TS + Math.sin(t * 6) * 3 * DPR - 8 * DPR;
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 2 * DPR;
+  ctx.beginPath(); ctx.moveTo(x - 6 * DPR, y - 6 * DPR); ctx.lineTo(x + 6 * DPR, y - 6 * DPR); ctx.lineTo(x, y + 2 * DPR); ctx.closePath(); ctx.stroke(); ctx.fill();
+  if (!TOUCH) {
+    setFont(12, 700); const label = 'E  ' + TARGET.name, w = ctx.measureText(label).width + 14 * DPR;
+    rrect(x - w / 2, y - 30 * DPR, w, 20 * DPR, 8 * DPR); ctx.fillStyle = 'rgba(20,17,28,0.82)'; ctx.fill();
+    ctx.fillStyle = '#ffe08a'; ctx.textBaseline = 'middle'; textC(label, x, y - 20 * DPR); ctx.textBaseline = 'alphabetic';
+  }
+}
+
+// =====================================================================
+// 화면 위 정보
+// =====================================================================
+function drawHUD(t) {
+  const u = DPR, pad = 10 * u;
+  // 시계
+  const room = roomAt(P.x, P.y);
+  setFont(18, 800);
+  const clock = DAYS[G.day] + '  ' + fmt(G.time);
+  const cw = Math.max(ctx.measureText(clock).width, (setFont(12, 600), ctx.measureText(room).width)) + 22 * u;
+  panel(pad, pad, cw, 46 * u, 'rgba(20,17,28,0.8)');
+  setFont(18, 800); ctx.fillStyle = G.time >= CFG.WORK_END ? '#9fb4ff' : '#fff'; ctx.fillText(clock, pad + 11 * u, pad + 22 * u);
+  setFont(12, 600); ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.fillText(room, pad + 11 * u, pad + 38 * u);
+  let ly = pad + 52 * u;
+  if (D.event && EVENTS[D.event.id].goal) {
+    setFont(12.5, 700); const left = Math.max(0, Math.ceil(D.event.until - G.time));
+    const s = '목표: ' + EVENTS[D.event.id].goal + ' (' + left + '분)', w = ctx.measureText(s).width + 16 * u;
+    panel(pad, ly, w, 22 * u, 'rgba(70,40,10,0.85)'); ctx.fillStyle = '#ffd860'; ctx.fillText(s, pad + 8 * u, ly + 15.5 * u); ly += 26 * u;
+  }
+  if (P.carry) { setFont(12, 700); const s = '커피 들고 있다. 사람한테 가서 드리자', w = ctx.measureText(s).width + 16 * u; panel(pad, ly, w, 22 * u, 'rgba(40,30,20,0.85)'); ctx.fillStyle = '#f5d7a0'; ctx.fillText(s, pad + 8 * u, ly + 15.5 * u); ly += 26 * u; }
+  if (D.prank === 'go') { setFont(12, 700); const s = '몰카: 과장님 자리에 쿠션 깔기', w = ctx.measureText(s).width + 16 * u; panel(pad, ly, w, 22 * u, 'rgba(40,20,40,0.85)'); ctx.fillStyle = '#e4b8ff'; ctx.fillText(s, pad + 8 * u, ly + 15.5 * u); }
+  // 수치 막대 + 버튼
+  const bw = Math.min(130 * u, CW * 0.3), bx = CW - pad - 40 * u - bw - 8 * u;
+  panel(bx - 8 * u, pad, bw + 16 * u, 46 * u, 'rgba(20,17,28,0.8)');
+  const bar = (yy, label, v, col) => {
+    setFont(10.5, 700); ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillText(label, bx, yy);
+    const by = yy + 3 * u; rrect(bx, by, bw, 7 * u, 3.5 * u); ctx.fillStyle = 'rgba(255,255,255,0.13)'; ctx.fill();
+    rrect(bx, by, Math.max(4 * u, bw * v / 100), 7 * u, 3.5 * u); ctx.fillStyle = col; ctx.fill();
+  };
+  bar(pad + 13 * u, '스트레스 ' + Math.round(G.stress), G.stress, G.stress >= 80 ? '#ff4d4d' : '#ff8a6a');
+  bar(pad + 33 * u, '눈도장 ' + Math.round(G.eye), G.eye, '#ffd23f');
+  // 멈춤 버튼
+  const px = CW - pad - 40 * u;
+  panel(px, pad, 40 * u, 40 * u, 'rgba(20,17,28,0.8)');
+  ctx.fillStyle = '#fff'; ctx.fillRect(px + 13 * u, pad + 12 * u, 5 * u, 16 * u); ctx.fillRect(px + 22 * u, pad + 12 * u, 5 * u, 16 * u);
+  hit(px, pad, 40 * u, 40 * u, () => { PAUSED = true; SEL = 0; SFX.tick(); });
+  // 할 일
+  const done = D.tasks.filter((k) => k.done >= k.need).length;
+  setFont(12.5, 700);
+  const tl = '할 일 ' + done + '/' + D.tasks.length + (TODO ? '  닫기' : ''), tw = ctx.measureText(tl).width + 20 * u, tx = CW - pad - tw, ty = pad + 50 * u;
+  panel(tx, ty, tw, 26 * u, done >= D.tasks.length ? 'rgba(30,70,40,0.85)' : 'rgba(20,17,28,0.8)');
+  ctx.fillStyle = '#fff'; ctx.fillText(tl, tx + 10 * u, ty + 17.5 * u);
+  hit(tx, ty, tw, 26 * u, () => { TODO = !TODO; SFX.tick(); });
+  if (TODO) {
+    setFont(12.5, 600);
+    const lines = D.tasks.map((k) => k.label + (k.need > 1 ? '  ' + k.done + '/' + k.need : ''));
+    const extra = ['', TOUCH ? '왼쪽 아래 끌어서 걷기, 끝까지 밀면 달리기' : 'WASD 걷기, Shift 달리기, E 하기, Esc 멈춤'];
+    const all = lines.concat(extra);
+    const w = Math.min(CW - 2 * pad, Math.max.apply(null, all.map((l) => ctx.measureText(l).width)) + 44 * u), h = all.length * 21 * u + 14 * u;
+    const x = CW - pad - w, y = ty + 32 * u;
+    panel(x, y, w, h, 'rgba(20,17,28,0.92)', 'rgba(255,255,255,0.15)');
+    D.tasks.forEach((k, i) => {
+      const yy = y + 10 * u + i * 21 * u, ok = k.done >= k.need;
+      ctx.strokeStyle = ok ? '#7ee0a0' : 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2 * u; ctx.strokeRect(x + 12 * u, yy + 2 * u, 12 * u, 12 * u);
+      if (ok) { ctx.beginPath(); ctx.moveTo(x + 14 * u, yy + 8 * u); ctx.lineTo(x + 17.5 * u, yy + 12 * u); ctx.lineTo(x + 23 * u, yy + 4 * u); ctx.stroke(); }
+      ctx.fillStyle = ok ? 'rgba(255,255,255,0.5)' : '#fff'; ctx.fillText(lines[i], x + 32 * u, yy + 13 * u);
+    });
+    ctx.fillStyle = 'rgba(255,255,255,0.5)'; setFont(11, 500); ctx.fillText(extra[1], x + 12 * u, y + 10 * u + (lines.length + 1) * 21 * u + 13 * u - 21 * u + 4 * u);
+    hit(x, y, w, h, () => { TODO = false; });
+  }
+}
+function drawToasts() {
+  const u = DPR; let y = (PUI ? 92 : 64) * u + (TODO ? 140 * u : 0);
+  for (const tt of TOASTS) {
+    const a = clamp(Math.min(tt.t / 0.2, (4.2 - tt.t) / 0.5), 0, 1);
+    if (a <= 0) continue;
+    setFont(12.5, 600);
+    const maxW = Math.min(VW - 24 * u, 460 * u), lines = wrapText(tt.text, maxW - 20 * u);
+    const w = Math.max.apply(null, lines.map((l) => ctx.measureText(l).width)) + 20 * u, h = lines.length * 17 * u + 10 * u;
+    const x = (VW - w) / 2;
+    ctx.globalAlpha = a;
+    panel(x, y, w, h, tt.kind === 'rumor' ? 'rgba(70,30,60,0.92)' : tt.kind === 'ev' ? 'rgba(90,25,25,0.94)' : tt.kind === 'task' ? 'rgba(25,60,40,0.92)' : tt.kind === 'dantok' ? 'rgba(30,45,75,0.92)' : 'rgba(20,17,28,0.9)');
+    ctx.fillStyle = tt.kind === 'dantok' ? '#cfe2ff' : '#fff';
+    lines.forEach((l, i) => ctx.fillText(l, x + 10 * u, y + 5 * u + (i + 0.85) * 17 * u));
+    ctx.globalAlpha = 1;
+    y += h + 5 * u;
+  }
+}
+function drawBanner() {
+  if (!BANNER) return;
+  const b = BANNER, a = clamp(Math.min(b.t / 0.2, (b.life - b.t) / 0.4), 0, 1);
+  if (a <= 0) return;
+  const u = DPR, cy = VH * 0.36;
+  ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(15,12,22,0.72)'; ctx.fillRect(0, cy - 34 * u, VW, b.sub ? 72 * u : 56 * u);
+  setFont(26, 900); ctx.fillStyle = '#ffe08a'; ctx.textBaseline = 'middle'; textC(b.text, VW / 2, cy - 6 * u);
+  if (b.sub) { setFont(13, 600); ctx.fillStyle = 'rgba(255,255,255,0.85)'; textC(b.sub, VW / 2, cy + 22 * u); }
+  ctx.textBaseline = 'alphabetic'; ctx.globalAlpha = 1;
+}
+function drawMsgPanel() {
+  const u = DPR;
+  const live = MSGS.filter((m) => m.t < m.life + 0.4);
+  if (PUI) {
+    const x = 12 * u, y = VH + 8 * u, w = CW - 24 * u, h = (CH - VH) * 0.3;
+    panel(x, y, w, h, 'rgba(255,255,255,0.05)');
+    const show = MSGS.slice(-2);
+    let yy = y + 8 * u;
+    setFont(13, 600);
+    show.forEach((m, i) => {
+      const latest = i === show.length - 1;
+      ctx.globalAlpha = latest ? 1 : 0.5;
+      const nm = NAME[m.who] || '';
+      setFont(latest ? 13.5 : 12, 700);
+      ctx.fillStyle = COLOR[m.who] || '#fff'; ctx.fillText(nm, x + 10 * u, yy + 13 * u);
+      const nw = ctx.measureText(nm).width + 8 * u;
+      setFont(latest ? 13.5 : 12, 500); ctx.fillStyle = '#f2eee6';
+      const lines = wrapText(m.text, w - nw - 22 * u).slice(0, latest ? 3 : 1);
+      lines.forEach((l, k) => ctx.fillText(l, x + 10 * u + nw, yy + 13 * u + k * 17 * u));
+      yy += lines.length * 17 * u + 4 * u;
+    });
+    ctx.globalAlpha = 1;
+    return;
+  }
+  if (!live.length) return;
+  const m = live[live.length - 1];
+  const a = clamp(Math.min(m.t / 0.15, (m.life + 0.4 - m.t) / 0.4), 0, 1);
+  const w = Math.min(VW * 0.86, 620 * u), nm = NAME[m.who] || '';
+  setFont(14.5, 500);
+  const lines = wrapText(m.text, w - 24 * u).slice(0, 4);
+  const h = 26 * u + lines.length * 20 * u, x = (VW - w) / 2, y = CH - h - (TOUCH ? 150 * u : 18 * u);
+  ctx.globalAlpha = a;
+  panel(x, y, w, h, 'rgba(18,15,26,0.88)', (COLOR[m.who] || '#888'));
+  setFont(12.5, 800); ctx.fillStyle = COLOR[m.who] || '#fff'; ctx.fillText(nm, x + 12 * u, y + 18 * u);
+  setFont(14.5, 500); ctx.fillStyle = '#f2eee6';
+  lines.forEach((l, i) => ctx.fillText(l, x + 12 * u, y + 38 * u + i * 20 * u));
+  ctx.globalAlpha = 1;
+}
+function drawControls(t) {
+  if (!TOUCH || MENU) return;
+  const u = DPR;
+  // 조이스틱
+  const bx = JOY.active ? JOY.cx : JOY.hx, by = JOY.active ? JOY.cy : JOY.hy;
+  ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.beginPath(); ctx.arc(bx, by, JOY.r, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 2 * u; ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.stroke();
+  const kx = bx + JOY.dx * JOY.r, ky = by + JOY.dy * JOY.r;
+  ctx.fillStyle = JOY.mag > 0.9 ? 'rgba(255,200,90,0.8)' : 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.arc(kx, ky, JOY.r * 0.42, 0, Math.PI * 2); ctx.fill();
+  if (!JOY.active && PUI) { setFont(11, 600); ctx.fillStyle = 'rgba(255,255,255,0.4)'; textC('끌어서 걷기', JOY.hx, JOY.hy + JOY.r + 16 * u); }
+  // 행동 버튼
+  const pr = ABTN.press > 0 ? 0.92 : 1, r = ABTN.r * pr;
+  const has = !!TARGET || !!P.act;
+  ctx.fillStyle = P.act ? 'rgba(255,140,90,0.85)' : has ? 'rgba(255,216,96,0.92)' : 'rgba(255,255,255,0.14)';
+  ctx.beginPath(); ctx.arc(ABTN.x, ABTN.y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 3 * u; ctx.strokeStyle = has ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.3)'; ctx.stroke();
+  const label = P.act ? '그만' : TARGET ? TARGET.name : '살펴보기';
+  setFont(label.length > 5 ? 12 : 14, 800); ctx.fillStyle = has ? '#2a1f3d' : 'rgba(255,255,255,0.7)';
+  const lines = wrapText(label, r * 1.6).slice(0, 2);
+  ctx.textBaseline = 'middle';
+  lines.forEach((l, i) => textC(l, ABTN.x, ABTN.y + (i - (lines.length - 1) / 2) * 15 * u));
+  ctx.textBaseline = 'alphabetic';
+}
+function drawMenu() {
+  if (!MENU) return;
+  const u = DPR, n = MENU.items.length;
+  const w = Math.min(CW - 24 * u, 560 * u);
+  setFont(14.5, 700);
+  const tl = wrapText(MENU.title, w - 28 * u);
+  const titleH = tl.length * 20 * u + 18 * u;
+  const maxH = CH * (PUI ? 0.78 : 0.82);
+  const ih = clamp((maxH - titleH - 16 * u) / Math.max(1, n), 34 * u, 48 * u);
+  const h = titleH + ih * n + 14 * u;
+  const x = (CW - w) / 2, y = PUI ? CH - h - 10 * u : Math.min(CH - h - 16 * u, CH * 0.5 - h / 2 + 60 * u);
+  ctx.fillStyle = 'rgba(8,6,14,0.45)'; ctx.fillRect(0, 0, CW, CH);
+  if (!MENU.must) hit(0, 0, CW, CH, menuClose);
+  panel(x, y, w, h, 'rgba(26,22,38,0.97)', 'rgba(255,224,138,0.5)');
+  hit(x, y, w, h, () => {});
+  ctx.fillStyle = '#ffe08a'; setFont(14.5, 700);
+  tl.forEach((l, i) => ctx.fillText(l, x + 14 * u, y + 24 * u + i * 20 * u));
+  MENU.items.forEach((it2, i) => {
+    const iy = y + titleH + i * ih, sel = i === MENU.sel;
+    rrect(x + 8 * u, iy + 2 * u, w - 16 * u, ih - 4 * u, 8 * u);
+    ctx.fillStyle = sel ? (it2.ok ? 'rgba(255,216,96,0.95)' : 'rgba(120,110,130,0.6)') : 'rgba(255,255,255,0.06)'; ctx.fill();
+    setFont(ih > 40 * u ? 15 : 13.5, 700);
+    ctx.fillStyle = sel && it2.ok ? '#24193a' : it2.ok ? '#f4efe6' : 'rgba(244,239,230,0.38)';
+    ctx.textBaseline = 'middle';
+    const num = (i < 9 && !TOUCH ? (i + 1) + '  ' : '');
+    const lab = wrapText(num + it2.label, w - 40 * u - (it2.ok ? 0 : 150 * u))[0];
+    ctx.fillText(lab + (wrapText(num + it2.label, w - 40 * u - (it2.ok ? 0 : 150 * u)).length > 1 ? '…' : ''), x + 20 * u, iy + ih / 2);
+    if (!it2.ok && it2.why) { setFont(11, 500); ctx.fillStyle = 'rgba(255,190,160,0.7)'; ctx.textAlign = 'right'; ctx.fillText(wrapText(it2.why, 150 * u)[0], x + w - 18 * u, iy + ih / 2); ctx.textAlign = 'left'; }
+    ctx.textBaseline = 'alphabetic';
+    hit(x + 8 * u, iy, w - 16 * u, ih, () => { if (MENU) { MENU.sel = i; menuPick(i); } });
+  });
+  if (!MENU.must) { setFont(11, 500); ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.textAlign = 'right'; ctx.fillText(TOUCH ? '바깥 누르면 닫기' : 'Esc 닫기', x + w - 12 * u, y + h - 6 * u); ctx.textAlign = 'left'; }
+}
+
+// =====================================================================
+// 첫 화면, 출근 전, 하루 정리, 결말, 멈춤
+// =====================================================================
+function dim(a) { ctx.fillStyle = 'rgba(14,11,22,' + a + ')'; ctx.fillRect(0, 0, CW, CH); }
+function colLayout() { const u = DPR, w = Math.min(CW - 32 * u, 460 * u); return { u, w, x: (CW - w) / 2 }; }
+function drawTitle(t) {
+  P.region = 'main';
+  CAM.x = (16 + Math.sin(t * 0.05) * 9) * 16; CAM.y = (13 + Math.cos(t * 0.04) * 6) * 16;
+  const c = clampCam(CAM.x, CAM.y); CAM.x = c[0]; CAM.y = c[1];
+  const savedVH = VH; VH = CH;
+  drawWorld();
+  [['park', 'park_desk'], ['choi', 'choi_desk'], ['han', 'pantry_coffee'], ['boss', 'studio_cast']].forEach((p) => { const s = SPOT[p[1]]; drawChar(p[0], { x: s[0] + 0.5, y: s[1] + 0.5, face: s[2], moving: false, walk: 0 }, '', t); });
+  VH = savedVH;
+  dim(0.62);
+  const L2 = colLayout(), u = L2.u;
+  let y = CH * 0.2;
+  setFont(40, 900); ctx.fillStyle = '#ffe08a'; textC('인턴 생존기', CW / 2, y);
+  y += 30 * u; setFont(14, 600); ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  wrapText(COMPANY + '에서 인턴으로 일주일만 버티면 된다. 일해도 되고 안 해도 된다. 대신 들키지만 마.', L2.w).forEach((l) => { textC(l, CW / 2, y); y += 20 * u; });
+  y += 18 * u;
+  if (!drawTitle.c || clockT - drawTitle.ct > 1) { drawTitle.c = { s: loadGame() }; drawTitle.ct = clockT; }
+  const save = drawTitle.c.s;
+  BTNS = [];
+  bigButton('새로 시작', L2.x, y, L2.w, 54 * u, () => { G = newGame(); store.del(SKEY); MODE = 'intro'; SEL = 0; SFX.select(); }, 0, '월요일 첫 출근');
+  y += 64 * u;
+  if (save) { bigButton('이어 하기', L2.x, y, L2.w, 54 * u, () => { G = save; MODE = 'intro'; SEL = 0; SFX.select(); }, 1, DAYN[save.day] + ' 아침부터'); y += 64 * u; }
+  y += 8 * u;
+  setFont(12.5, 500); ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  const help = TOUCH ? '왼쪽 아래 끌어서 걷기, 끝까지 밀면 달리기. 오른쪽 버튼으로 하기.' : 'WASD나 방향키로 걷기, Shift 달리기, E나 스페이스로 하기, Esc 멈춤.';
+  wrapText(help, L2.w).forEach((l) => { textC(l, CW / 2, y); y += 18 * u; });
+  y += 10 * u;
+  const seen = store.json(EKEY, {}), got = ENDING_ORDER.filter((k) => seen[k]);
+  setFont(12, 600); ctx.fillStyle = 'rgba(255,224,138,0.8)';
+  textC('모은 결말 ' + got.length + '/' + ENDING_ORDER.length, CW / 2, y); y += 18 * u;
+  if (got.length) { setFont(11.5, 500); ctx.fillStyle = 'rgba(255,255,255,0.5)'; wrapText(got.map((k) => ENDINGS[k].t).join(', '), L2.w).forEach((l) => { textC(l, CW / 2, y); y += 16 * u; }); }
+  setFont(10.5, 500); ctx.fillStyle = 'rgba(255,255,255,0.35)'; textC('그림: Kenney (CC0)', CW / 2, CH - 14 * u);
+}
+function drawIntro(t) {
+  dim(1);
+  const L2 = colLayout(), u = L2.u;
+  let y = CH * 0.24;
+  setFont(34, 900); ctx.fillStyle = '#ffe08a'; textC(DAYN[G.day], CW / 2, y);
+  y += 34 * u; setFont(15, 500); ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  wrapText(DAY_INTRO[G.day], L2.w).forEach((l) => { textC(l, CW / 2, y); y += 22 * u; });
+  y += 6 * u; setFont(12.5, 500); ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  wrapText('알람이 울린다. 8시 12분.', L2.w).forEach((l) => { textC(l, CW / 2, y); y += 18 * u; });
+  y += 22 * u;
+  BTNS = [];
+  bigButton('바로 일어나 출근', L2.x, y, L2.w, 56 * u, () => { SFX.elev(); beginDay(false); }, 0, '8시 52분 도착');
+  y += 66 * u;
+  bigButton('5분만 더 자기', L2.x, y, L2.w, 56 * u, () => { SFX.snore(); beginDay(true); }, 1, '스트레스는 줄지만 지각 각');
+}
+function drawSummary(t) {
+  dim(0.9);
+  const L2 = colLayout(), u = L2.u, S = SUM;
+  if (!S) return;
+  let y = 40 * u;
+  setFont(26, 900); ctx.fillStyle = '#ffe08a'; textC(S.title, CW / 2, y);
+  y += 22 * u; setFont(13, 600); ctx.fillStyle = 'rgba(255,255,255,0.65)'; textC(S.cause, CW / 2, y);
+  y += 22 * u;
+  for (const sl of S.scene) {
+    setFont(13, 700); ctx.fillStyle = COLOR[sl[0]] || '#fff'; ctx.fillText(NAME[sl[0]], L2.x, y);
+    setFont(13, 500); ctx.fillStyle = '#f2eee6'; const ls = wrapText(sl[1], L2.w - 70 * u);
+    ls.forEach((l, i) => ctx.fillText(l, L2.x + 70 * u, y + i * 18 * u)); y += ls.length * 18 * u + 4 * u;
+  }
+  if (S.scene.length) y += 8 * u;
+  for (const row of S.rows) {
+    setFont(13, 700); ctx.fillStyle = 'rgba(255,224,138,0.9)'; ctx.fillText(row[0], L2.x, y);
+    setFont(13, 500); ctx.fillStyle = '#f2eee6';
+    const lines = wrapText(row[1], L2.w - 70 * u);
+    lines.forEach((l, i) => ctx.fillText(l, L2.x + 70 * u, y + i * 18 * u));
+    y += lines.length * 18 * u + 6 * u;
+  }
+  const extra = S.log.concat(S.rumors.map((r) => '들은 소문: ' + r));
+  if (extra.length) {
+    y += 4 * u; setFont(12.5, 500); ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    for (const e2 of extra.slice(0, 7)) { const lines = wrapText(e2, L2.w); lines.forEach((l) => { ctx.fillText(l, L2.x, y); y += 17 * u; }); y += 2 * u; }
+  }
+  y += 8 * u;
+  setFont(13, 700); ctx.fillStyle = COLOR[S.quip[0]]; ctx.fillText(NAME[S.quip[0]] + ' 한마디', L2.x, y); y += 18 * u;
+  setFont(13.5, 500); ctx.fillStyle = '#fff';
+  wrapText(S.quip[1], L2.w).forEach((l) => { ctx.fillText(l, L2.x, y); y += 19 * u; });
+  y = Math.min(Math.max(y + 16 * u, CH * 0.6), CH - 72 * u);
+  BTNS = [];
+  if (S.ending) bigButton('결말 보기', L2.x, y, L2.w, 54 * u, () => { MODE = 'ending'; SEL = 0; SFX.good(); }, 0);
+  else bigButton(DAYN[G.day] + ' 출근하기', L2.x, y, L2.w, 54 * u, () => { MODE = 'intro'; SEL = 0; SFX.select(); }, 0, '저장했다. 나중에 이어 해도 된다');
+}
+function drawEnding(t) {
+  dim(0.94);
+  const L2 = colLayout(), u = L2.u, k = SUM && SUM.ending, E = ENDINGS[k] || ENDINGS.none;
+  let y = CH * 0.14;
+  setFont(13, 700); ctx.fillStyle = 'rgba(255,255,255,0.6)'; textC('결말', CW / 2, y);
+  y += 36 * u; setFont(30, 900); ctx.fillStyle = '#ffe08a'; textC(E.t, CW / 2, y);
+  y += 30 * u; setFont(14.5, 500); ctx.fillStyle = '#f2eee6';
+  wrapText(E.d, L2.w).forEach((l) => { ctx.fillText(l, L2.x, y); y += 22 * u; });
+  y += 14 * u; setFont(12.5, 500); ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  const st = '눈도장 ' + Math.round(G.eye) + ', 스트레스 ' + Math.round(G.stress) + ', 일 ' + G.workTotal + '점, 땡땡이 ' + Math.round(G.slackMin) + '분, 들킨 횟수 ' + G.caught + ', 아는 소문 ' + Object.keys(G.rum).filter((r) => knows('me', r)).length + '개';
+  wrapText(st, L2.w).forEach((l) => { ctx.fillText(l, L2.x, y); y += 18 * u; });
+  const seen = store.json(EKEY, {}), got = ENDING_ORDER.filter((x) => seen[x]).length;
+  y += 8 * u; setFont(13, 700); ctx.fillStyle = 'rgba(255,224,138,0.85)'; ctx.fillText('모은 결말 ' + got + '/' + ENDING_ORDER.length, L2.x, y);
+  y = Math.min(Math.max(y + 24 * u, CH * 0.62), CH - 132 * u);
+  BTNS = [];
+  bigButton('처음부터 다시', L2.x, y, L2.w, 52 * u, () => { G = newGame(); MODE = 'intro'; SEL = 0; SFX.select(); }, 0, '다른 결말을 찾아서');
+  bigButton('첫 화면', L2.x, y + 62 * u, L2.w, 46 * u, () => { MODE = 'title'; SEL = 0; G = null; SFX.back(); }, 1);
+}
+function drawPause() {
+  dim(0.75);
+  const L2 = colLayout(), u = L2.u;
+  let y = CH * 0.25;
+  setFont(28, 900); ctx.fillStyle = '#ffe08a'; textC('잠깐 멈춤', CW / 2, y);
+  y += 26 * u; setFont(12.5, 500); ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  wrapText((TOUCH ? '왼쪽 아래 끌어서 걷기, 끝까지 밀면 달리기, 오른쪽 버튼으로 하기.' : 'WASD 걷기, Shift 달리기, E 하기, Tab 할 일, M 소리, Esc 멈춤.') + ' 사람들 앞 부채꼴이 시야다. 딴짓하다 거기 들어가면 들킨다.', L2.w).forEach((l) => { textC(l, CW / 2, y); y += 18 * u; });
+  y += 18 * u;
+  BTNS = [];
+  bigButton('계속하기', L2.x, y, L2.w, 52 * u, () => { PAUSED = false; SFX.back(); }, 0);
+  bigButton(AU.on ? '소리 끄기' : '소리 켜기', L2.x, y + 62 * u, L2.w, 46 * u, () => { setMute(AU.on); }, 1);
+  bigButton('첫 화면으로', L2.x, y + 118 * u, L2.w, 46 * u, () => { PAUSED = false; MODE = 'title'; SEL = 0; G = null; Playtest.setIdle(true); SFX.back(); }, 2, '오늘 아침부터 이어 할 수 있다');
+}
+
+// =====================================================================
+// 돌리기
+// =====================================================================
+function tickTimers(dt) {
+  for (const m of MSGS) m.t += dt;
+  for (let i = TOASTS.length - 1; i >= 0; i--) { TOASTS[i].t += dt; if (TOASTS[i].t > 4.4) TOASTS.splice(i, 1); }
+  for (let i = FLOATS.length - 1; i >= 0; i--) { FLOATS[i].t += dt; if (FLOATS[i].t > 1.6) FLOATS.splice(i, 1); }
+  for (let i = FX.length - 1; i >= 0; i--) { FX[i].t += dt; if (FX[i].t > FX[i].life) FX.splice(i, 1); }
+  if (BANNER) { BANNER.t += dt; if (BANNER.t > BANNER.life) BANNER = null; }
+  const ents = [P].concat(NPC_IDS.map((id) => NPCS[id]));
+  for (const e of ents) {
+    if (e.bubble) { e.bubble.t += dt; if (e.bubble.t > e.bubble.life) e.bubble = null; }
+    if (e.emote) { e.emote.t += dt; if (e.emote.t > e.emote.life) e.emote = null; }
+  }
+  for (const k in ELEVT) if (ELEVT[k] > 0) ELEVT[k] -= dt;
+  if (FLASH > 0) FLASH -= dt;
+  if (ABTN.press > 0) ABTN.press -= dt;
+  if (FADE) {
+    FADE.t += dt;
+    if (!FADE.done && FADE.t >= FADE.dur) { FADE.done = true; const fn = FADE.fn; try { fn(); } catch (e) { console.error(e); } }
+    if (FADE && FADE.t >= FADE.dur * 2) FADE = null;
+  }
+}
+function update(dt) {
+  tickTimers(dt);
+  if (MODE !== 'play' || PAUSED || MENU) return;
+  if (FADE && !FADE.done) return;
+  playerUpdate(dt);
+  dayUpdate(dt);
+  if (MODE !== 'play') return;
+  camUpdate(dt);
+  TARGET = P.act ? null : findTarget();
+}
+function render(t) {
+  HITS = []; BTNS = [];
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#141019'; ctx.fillRect(0, 0, CW, CH);
+  if (MODE === 'title') { drawTitle(t); return; }
+  if (MODE === 'intro') { drawIntro(t); return; }
+  if (MODE === 'summary') { drawSummary(t); return; }
+  if (MODE === 'ending') { drawEnding(t); return; }
+  if (!G || !D) return;
+  if (MODE === 'scene') { dim(1); drawMenu(); return; }
+  ctx.save();
+  try {
+  ctx.beginPath(); ctx.rect(0, 0, VW, VH); ctx.clip();
+  drawWorld();
+  drawCones();
+  drawEntities(t);
+  drawFx();
+  if (G.time > CFG.WORK_END - 20) { ctx.fillStyle = 'rgba(16,20,60,' + clamp((G.time - (CFG.WORK_END - 20)) / 220, 0, 0.32) + ')'; ctx.fillRect(0, 0, VW, VH); }
+  drawTargetMark(t);
+  drawActRing(t);
+  drawBubbles();
+  if (FLASH > 0) { ctx.fillStyle = 'rgba(255,40,40,' + (FLASH * 0.45) + ')'; ctx.fillRect(0, 0, VW, VH); }
+  if (G.stress >= 85) {
+    const g = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.7);
+    g.addColorStop(0, 'rgba(120,0,0,0)'); g.addColorStop(1, 'rgba(150,0,20,' + (0.25 + Math.sin(t * 4) * 0.08) + ')');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+  }
+  drawBanner();
+  } finally { ctx.restore(); }
+  if (PUI) { ctx.fillStyle = '#1d1928'; ctx.fillRect(0, VH, CW, CH - VH); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(0, VH, CW, 2 * DPR); }
+  drawHUD(t);
+  drawToasts();
+  drawMsgPanel();
+  drawControls(t);
+  drawMenu();
+  if (PAUSED && MODE === 'play') drawPause();
+  if (FADE) { const k = FADE.t < FADE.dur ? FADE.t / FADE.dur : 2 - FADE.t / FADE.dur; ctx.fillStyle = 'rgba(10,8,16,' + clamp(k, 0, 1) + ')'; ctx.fillRect(0, 0, CW, CH); }
+}
+let lastTs = 0, clockT = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  const dt = lastTs ? Math.min(0.05, Math.max(0, (ts - lastTs) / 1000)) : 0.016;
+  lastTs = ts; clockT += dt;
+  try { update(dt); } catch (e) { if (!frame.eu) { frame.eu = true; console.error(e); } }
+  try { render(clockT); } catch (e) { if (!frame.er) { frame.er = true; console.error(e); } }
+}
+resize();
+Playtest.init({ slug: 'intern-roam', title: '인턴 생존기' });
+Playtest.setIdle(true);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
