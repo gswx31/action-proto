@@ -1,0 +1,67 @@
+술상 캐릭터 재료 출처 (Credits)
+================================
+
+캐릭터 모델은 전부 Polygonal Mind의 "100Avatars" 오픈소스 아바타 시리즈에서 가져왔어요.
+- 배포처: Open Source Avatars  https://www.opensourceavatars.com
+  (목록 데이터 https://github.com/ToxSam/open-source-avatars , 파일은 Arweave에 영구 저장)
+- 라이선스: CC0 1.0 (퍼블릭 도메인 기증)  https://creativecommons.org/publicdomain/zero/1.0/
+  각 원본 VRM 파일 안의 라이선스 칸에도 licenseName "CC0", commercialUssage "Allow"로 적혀 있어요.
+- CC0라 표시 의무는 없지만, 예전 1차분 저장소(https://github.com/PolygonalMind/100Avatars)에는
+  CC BY 4.0으로 적혀 있었어서, 안전하게 모든 모델에 아래 표시 문구를 붙여 둬요.
+  표시 문구: "Characters from 100Avatars by Polygonal Mind (https://www.polygonalmind.com), CC0 / CC BY 4.0. Modified for this game."
+
+게임용으로 바꾼 점(모든 모델 공통): VRM을 작은 glb로 다시 묶음. 텍스처 2048px PNG -> 512px JPEG,
+표정 모프는 blink, a, joy, angry, sorrow 다섯 개만 남김(위치만, 드문 저장), 흔들 뼈 설정(VRM 확장) 뺌.
+
+
+1) pig.glb  (김 부장 자리, 돼지)
+   이름: Lord Piggington (100Avatars 3차 #204)
+   만든 이: Polygonal Mind / VIPE (VRM author: VIPEDeployer)
+   주소: https://arweave.net/1TdUiEB97Rsvvx47BiesyOAc1YvzZpeRqIZUZpxqkPU
+   라이선스: CC0 1.0
+   바꾼 점: 공통만
+
+2) cat.glb  (민지 자리, 고양이)
+   이름: Two-Tails (100Avatars 3차 #284)
+   만든 이: Polygonal Mind / VIPE
+   주소: https://arweave.net/JE2Ix9bF-9x6r4ovLKsgMoNf6QJQf_NbmTLSq9Hp_OM
+   라이선스: CC0 1.0
+   바꾼 점: 겉옷 초록 -> 분홍
+
+3) bear.glb  (수학과 형 자리, 곰)
+   이름: Teddy (100Avatars 1차 #011)
+   만든 이: Polygonal Mind
+   주소: https://arweave.net/KbaYR3YmtjweLgEcJAWekeh3MNAlF9ZWOYJkbNfi8MM
+   라이선스: CC0 1.0 (VRM 파일 표기). 1차분 옛 저장소 표기는 CC BY 4.0이라 표시 문구를 붙임:
+     "Teddy" by Polygonal Mind (100Avatars), https://github.com/PolygonalMind/100Avatars ,
+     CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ , modified (reduced for the game).
+   바꾼 점: 공통만
+
+4) dog.glb  (왕 씨 자리, 개)
+   이름: Kiba (100Avatars 3차 #213)
+   만든 이: Polygonal Mind / VIPE (VRM author: VIPEDeployer)
+   주소: https://arweave.net/Nf6SIdJuYGYzUMJKNgKq44Zr-lCZS4No_FYtR6BFBYM
+   라이선스: CC0 1.0
+   바꾼 점: 윗옷 민트 -> 검정
+
+5) fox.glb  (다섯 번째 친구 자리, 여우)
+   이름: Megan The Fox (100Avatars 3차 #278)
+   만든 이: Polygonal Mind / VIPE
+   주소: https://arweave.net/up4WzT0YJfXv9woGseCIQnBSq3eH8KWASJJbNtuvEWY
+   라이선스: CC0 1.0
+   바꾼 점: 겉옷 보라 -> 청록
+
+6) hands.glb  (혼자 할 때 내 1인칭 두 팔)
+   이름: Eugenia (100Avatars 3차 #226) 의 두 팔만 잘라 냄
+   만든 이: Polygonal Mind / VIPE
+   주소: https://arweave.net/saOexMViu7mqSeaXfQzNIPrKWQ0nqkSf-FpOQjZfBcU
+   라이선스: CC0 1.0
+   바꾼 점: 팔 말고 다 지움, 두 텍스처를 1024x512 한 장으로 붙임, 소매 청록 -> 파랑
+
+7) vendor/ (코드)
+   three.js 0.187.0 addons: loaders/GLTFLoader.js, utils/BufferGeometryUtils.js, utils/SkeletonUtils.js
+   만든 이: three.js authors  https://github.com/mrdoob/three.js
+   주소: https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/
+   라이선스: MIT (vendor/LICENSE), 고치지 않음
+
+캐릭터에 붙는 소품(넥타이 머리띠, 안경, 금목걸이, 금귀걸이, 볼 홍조, 소주잔)은 chars.js가 도형으로 직접 만들어요.

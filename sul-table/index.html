@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="3">
+<meta name="build" content="4">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#140d09">
 <title>술게임 술상</title>
@@ -12,8 +12,13 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#
 #ui{position:fixed;left:0;top:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
 .pb{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));display:none;align-items:center;justify-content:center;gap:12px;box-sizing:border-box;border:3px solid #2a1a10;border-radius:22px;background:rgba(250,240,220,.84);color:#2a1a10;font:900 24px/1.1 "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;touch-action:none;-webkit-tap-highlight-color:transparent;cursor:pointer;padding:0 14px;box-shadow:0 5px 0 rgba(0,0,0,.5);white-space:nowrap}
 .pb.show{display:flex}
-.pb.on{background:#ffe9a8;box-shadow:0 1px 0 rgba(0,0,0,.5);margin-bottom:-4px}
+.pb.on{background:#ffe9a8;box-shadow:0 1px 0 rgba(0,0,0,.5);margin-bottom:-4px;transform:scale(.96)}
 .pb.off{opacity:.36}
+.pb.no{animation:nope .3s}
+@keyframes nope{0%,100%{translate:0 0}25%{translate:-10px 0}50%{translate:9px 0}75%{translate:-5px 0}}
+/* 버튼 하나만 쓰는 게임(할리갈리 종, 눈치게임 일어서기): 가운데 버튼을 크게 */
+body.padBig #bC{width:min(40vw,420px);height:min(26vh,128px);font-size:30px}
+body.port.padBig #bC{width:46vw;height:min(13vh,108px)}
 .pb .k{background:#2a1a10;color:#fff;border-radius:10px;padding:5px 11px;font-size:21px}
 body.touch .pb .k{display:none}
 body.touch .pb{font-size:27px}
@@ -161,7 +166,9 @@ const CFG = {
   ],
   STREAK_MAX: 2,             // 연패 가산 최대 +2잔
   ROULETTE_MIN: 0.2, ROULETTE_DIV: 30, ROULETTE_STEP: 0.2,
-  T_PICK: 3, T_REVEAL: 2, T_INTRO: 2.4, T_LOSE: 1.4, T_PENALTY: 5, T_ROULETTE: 4, T_TOAST: 1.4, T_END: 3.6,
+  T_PICK: 3.6, T_REVEAL: 2, T_INTRO: 2.4, T_LOSE: 1.6, T_PENALTY: 5, T_ROULETTE: 4, T_TOAST: 2.0, T_TALK: 2.8, T_END: 3.6,
+  PICK_SHOW: [6, 6, 3, 6],   // 지명 카드가 몇 장 보이나(취기 단계별). 만취는 다 보이되 번지고 자리가 바뀌어요
+  PICK_BAN: 2,               // 최근 이만큼 라운드에 한 게임은 못 골라요 (직전 금지 + 최근 3라운드 안에 한 번)
 
   // 369
   S_BEAT0: 1.25, S_BEAT_MUL: 0.977, S_BEAT_MIN: 0.72, // 대답 박자(초), 숫자마다 짧아짐
@@ -185,6 +192,36 @@ const CFG = {
   B_BOT_DUCK_MUL: 0.85, B_SELF_MUL: 0.55,
   B_ERR_DIR: 0.015, B_ERR_DRUNK: 0.12, B_ERR_TARGET: 0.01, B_FALSE: 0.004, B_FALSE_DRUNK: 0.05,
 
+  // 할리갈리: 돌아가며 카드를 넘기고, 같은 과일이 딱 5개면 종
+  H_DECK: 6,                 // 처음에 한 사람이 가진 카드 수 (차례에 카드가 없으면 져요)
+  H_TURN0: 1.25, H_TURN_MUL: 0.975, H_TURN_MIN: 0.62, // 카드 넘기는 박자(초). 내 차례에 안 넘기면 저절로 넘어가요
+  H_GRACE: 0.35,             // 맞게 친 사람 바로 뒤에 친 건 봐줘요(초)
+  H_BOT_RT: 0.48, H_BOT_RT_SKILL: 0.42, // 봇이 5를 보고 종 치는 데 걸리는 시간
+  H_MISS: 0.04, H_MISS_DRUNK: 0.32,     // 봇이 5를 못 보고 지나치는 확률
+  H_FALSE: 0.005, H_FALSE_NEAR: 0.035, H_FALSE_DRUNK: 0.1, // 봇이 잘못 치는 확률 (4개나 6개일 때 더)
+  H_BLUR: [0, 0.6, 1.6, 3],  // 취하면 과일이 겹쳐 보여요(내 화면)
+
+  // 더 게임 오브 데스: 박자마다 지목, 이번 바퀴에 이미 나온 사람을 짚으면 져요
+  D_BEAT0: 1.05, D_BEAT_MUL: 0.965, D_BEAT_MIN: 0.55,
+  D_BOT_RT: 0.28, D_BOT_RT_SKILL: 0.3,
+  D_ERR_BASE: 0.012, D_ERR_SKILL: 0.05, D_ERR_DEPTH: 0.05, D_ERR_FAST: 0.12, D_ERR_DRUNK: 0.22, D_LATE_DRUNK: 0.07,
+  D_MARK: [1, 0.55, 0.2, 0], // 이미 나온 사람 표시가 얼마나 보이나(취기 단계별). 만취면 기억만으로
+
+  // 눈치게임: 아무나 일어서며 다음 숫자, 같이 일어서면 둘 다, 끝까지 못 일어선 한 명도 져요
+  N_WIN: 0.15,               // 이 안에 같이 일어서면 동시
+  N_EAGER: [0.22, 0.75], N_WAIT: [0.9, 3.4], N_START: 0.5,
+  N_BLUR: [0, 1.5, 4, 7],    // 취하면 지금 숫자가 흐려져요(내 화면)
+
+  // 참참참: 공격 한 명 대 나머지 전원, 손이 간 쪽으로 고개를 돌린 수비는 다 져요
+  C_BEAT0: 0.52, C_BEAT_MUL: 0.97, C_BEAT_MIN: 0.36, // 참 참 참 사이(초)
+  C_SHOW: 0.12,              // 셋째 참 이만큼 전에 손 방향이 정해져 보여요
+  C_LATE: 0.32,              // 셋째 참 뒤 이 안에 고개를 돌려야 해요
+  C_GAP: 0.9,                // 한 판 끝나고 다음 공격까지
+  C_SHOW_DRUNK: [0, 0.03, 0.06, 0.1], // 취하면 손 방향이 늦게 보여요(내 화면)
+  C_FLIP: [0, 0.05, 0.12, 0.22],     // 취하면 몸이 배신해요(내 좌우 입력이 뒤집힐 확률)
+  C_READ: 0.6, C_READ_DRUNK: 0.55, C_FLIP_BOT: 0.22, // 봇 수비가 손을 읽는 확률, 취하면 깎임, 몸 배신
+  C_FOLLOW: 0.6,             // 일찍 돌린 사람 쪽으로 공격 봇이 손을 보내는 확률(실력 곱)
+
   // 봇 공통
   BOT_DRUNK_SLOW: 0.0032,    // 취기 1당 반응이 느려지는 초
   BOT_JIT: 0.06,
@@ -192,12 +229,13 @@ const CFG = {
   BOT_PICK_T: [1.0, 2.2],    // 봇이 게임을 고르는 데 걸리는 시간
   BOT_NOISE: 0.25,           // 봇 지명 노이즈
   STYLE: { snipe: { snipe: 1, self: 0.3, noise: 1 }, self: { snipe: 0.3, self: 1, noise: 1 }, random: { snipe: 0.15, self: 0.15, noise: 3 } },
-  // s369, bang = 게임 실력(0~1), react = 빵야 반응(초), limit = 주량, habit = 반응 버릇
+  // s369, bang, halli, death, nunchi, cham = 게임 실력(0~1), react = 빵야 반응(초), limit = 주량, habit = 반응 버릇과 말투
+  // animal = 자리 열쇠(chars.js의 key). 화면에 나오는 동물 이름은 CHARS의 species예요
   BOTS: [
-    { name: '김 부장', animal: '너구리', limit: 70, s369: 0.6, bang: 0.35, react: 0.47, style: 'snipe', pitch: 0.55, rate: 1.15, habit: 'boss' },
-    { name: '민지', animal: '고양이', limit: 50, s369: 0.45, bang: 0.8, react: 0.34, style: 'self', pitch: 1.7, rate: 1.45, habit: 'cool' },
-    { name: '수학과 형', animal: '곰', limit: 55, s369: 0.9, bang: 0.3, react: 0.5, style: 'self', pitch: 1.0, rate: 1.3, habit: 'nerd' },
-    { name: '왕 씨', animal: '수탉', limit: 85, s369: 0.4, bang: 0.55, react: 0.42, style: 'random', pitch: 0.4, rate: 1.0, habit: 'loud' },
+    { name: '김 부장', animal: '너구리', limit: 70, s369: 0.6, bang: 0.35, halli: 0.4, death: 0.6, nunchi: 0.72, cham: 0.5, react: 0.47, style: 'snipe', pitch: 0.55, rate: 1.15, habit: 'boss' },
+    { name: '민지', animal: '고양이', limit: 50, s369: 0.45, bang: 0.8, halli: 0.85, death: 0.5, nunchi: 0.45, cham: 0.75, react: 0.34, style: 'self', pitch: 1.7, rate: 1.45, habit: 'cool' },
+    { name: '수학과 형', animal: '곰', limit: 55, s369: 0.9, bang: 0.3, halli: 0.68, death: 0.88, nunchi: 0.3, cham: 0.35, react: 0.5, style: 'self', pitch: 1.0, rate: 1.3, habit: 'nerd' },
+    { name: '왕 씨', animal: '수탉', limit: 85, s369: 0.4, bang: 0.55, halli: 0.35, death: 0.4, nunchi: 0.62, cham: 0.62, react: 0.42, style: 'random', pitch: 0.4, rate: 1.0, habit: 'loud' },
   ],
 
   // 그림: 낮은 해상도로 그려서 픽셀이 보이게 키워요
@@ -252,6 +290,92 @@ const HABIT = {
   sly: { win: 'smirk', lose: 'faceDown', tease: 'point', laughHz: 260, form: 1100,
     winSay: ['헤헤', '이럴 줄 알았지', '눈치 빠르지?'], loseSay: ['어라?', '이건 좀 억울한데', '아 잠깐만'], teaseSay: ['어서 마셔', '헤헤헤'], hes: ['어디 보자...', '음?'] },
 };
+// 판 사이 술자리 수다 (봇 말투마다). {n} = 상대 이름, {g} = 게임 이름. 상황에 맞는 칸에서 골라요
+//   toast 건배사, meStreak 내가 연패, meDrunk 내가 많이 취함, meLead 내가 제일 멀쩡, tease 진 봇 놀림, worry 필름 직전 걱정,
+//   self 자기가 취함, late 막차, idle 아무 얘기, taunt 지명 도발, back 놀림받고 받아치기, cut 누가 뻗음, live 룰렛 버팀, nice 내가 잘함
+const CHAT = {
+  boss: {
+    toast: ['자 오늘 고생했다! 위하여!', '우리 팀을 위하여!', '자자 잔 들어, 건배!', '내가 선창한다, 위하여!'],
+    meStreak: ['막내 또 걸렸어? 허허', '막내야 너 오늘 운이 영 아니다', '이거 막내 몰아주기 아니야?', '막내 보니까 내 신입 때 생각난다'],
+    meDrunk: ['막내 괜찮아? 물 좀 줄까', '얼굴이 홍당무다 야', '막내 내일 출근은 할 수 있겠어?', '천천히 해 천천히'],
+    meLead: ['막내가 제일 멀쩡하네? 수상한데', '너 혹시 몰래 버리는 거 아니야?', '막내 다음 판은 각오해라', '이야 막내 술 세네'],
+    tease: ['{n}, 그것도 못 해?', '{n} 오늘 왜 이래 허허', '{n}, 내가 다 봤다'],
+    worry: ['{n}, 너 눈 풀렸다', '{n} 괜찮냐? 택시 불러 줘?', '{n} 좀 쉬어 가'],
+    self: ['어우 나 벌써 핑 돈다', '부장이 이러면 안 되는데', '아 내일 아침 회의 있는데'],
+    late: ['벌써 막차야? 시간 빠르다', '막차는 원래 독하지', '이제 진짜 마지막이다 진짜로'],
+    idle: ['요즘 애들은 회식을 안 좋아해', '내가 왕년에 영업할 때는 말이야', '이 집 닭발이 진짜 맛있다니까', '사장님 여기 계란말이 하나요!', '다음 주 워크숍 다들 오지?'],
+    taunt: ['{n}, {g} 약하지?', '자 {g}! {n} 긴장해', '{g} 간다, {n} 너 노린다'],
+    back: ['어허 부장한테', '나 아직 안 죽었어', '두고 봐라'],
+    cut: ['아이고 {n} 갔다', '{n} 택시 태워 보내자'],
+    live: ['오 버텼네', '{n} 생각보다 세네'],
+    nice: ['오 막내 제법인데', '그렇지 그렇지'],
+  },
+  cool: {
+    toast: ['짠 하자 짠', '오늘도 무사히, 짠!', '건배! 빨리빨리'],
+    meStreak: ['또 너야? 진짜 웃기다', '오늘 완전 걸리는 날이네', '아 너 이거 일부러 지는 거지', '연속이네 대박'],
+    meDrunk: ['야 너 얼굴 완전 빨개', '괜찮아? 눈이 반쯤 감겼어', '물 마셔 물', '너 지금 말 꼬였어'],
+    meLead: ['뭐야 너 왜 이렇게 멀쩡해', '너 다음에 내가 저격한다', '흥 운 좋은 거야', '너 잘하네? 짜증 나'],
+    tease: ['{n}, 완전 허당이다', '{n} 그걸 틀려?', '아 {n} 진짜 미쳤나 봐'],
+    worry: ['{n}, 너 괜찮아?', '{n} 졸려 보여', '{n} 이제 물만 마셔요'],
+    self: ['아 씨 나 좀 어지러워', '나 화장실 좀', '잠깐 나 기억이 가물가물해'],
+    late: ['벌써 막차라고?', '막차 끊기기 전에 가야 되는데', '이거 끝나면 진짜 집에 간다'],
+    idle: ['이 노래 좋다', '나 요즘 운동 시작했어', '다음엔 노래방 가자', '여기 사진 찍으면 예쁘겠다', '아 내일 수업 있는데'],
+    taunt: ['{n}, {g} 해 봐', '{g}! 이번엔 {n} 차례야', '{n} 이거 못하잖아'],
+    back: ['뭐래', '너나 잘해', '아 진짜 짜증 나'],
+    cut: ['헐 {n} 갔어', '{n} 잘 가'],
+    live: ['오 살았네', '{n} 버티는 거 봐'],
+    nice: ['오 좀 하는데?', '헐 빠르다'],
+  },
+  nerd: {
+    toast: ['자 기댓값을 위하여!', '건배, 확률은 우리 편이다', '짠! 오늘 표본 좋다'],
+    meStreak: ['연속으로 질 확률이 얼마인지 알아?', '후배야 이건 통계적으로 이상치야', '너 패턴이 너무 뻔해', '또 졌네, 데이터가 쌓인다'],
+    meDrunk: ['후배 지금 반응 속도 많이 떨어졌어', '너 지금 초점이 안 맞아', '물 한 잔 마시고 해', '취기 그래프가 우상향이네'],
+    meLead: ['후배 지금 제일 유리한 위치야', '너만 집중 견제하는 게 최적이야', '흠 너 계산이 빠르네', '변수는 너야'],
+    tease: ['{n}, 그건 계산 실수야', '{n} 지금 확률 무시했지?', '역시 {n}, 예상대로야'],
+    worry: ['{n} 주량 거의 다 찼어', '{n}, 지금 위험 구간이야', '{n} 쉬어, 숫자가 안 좋아'],
+    self: ['어 잠깐 숫자가 두 개로 보여', '나 지금 몇 잔째지', '계산이 안 돼 계산이'],
+    late: ['막차면 벌주가 네 잔이야', '막차는 분산이 커져', '마지막 구간 들어왔다'],
+    idle: ['나 어제 과제하다 밤샜어', '이 테이블 둘레 재 볼까', '군대에서 이런 거 맨날 했는데', '교수님이 내 논문 또 반려했어', '너네 몬티 홀 문제 알아?'],
+    taunt: ['{n}, {g} 승률 제일 낮잖아', '자 {g} 간다, {n} 기록 다 봤어', '{n}한테는 이게 최적이야'],
+    back: ['그건 표본이 적어서 그래', '아직 수렴 안 했어', '다음엔 맞춘다'],
+    cut: ['{n} 필름 끊겼다, 예상보다 빠르네', '{n} 아웃'],
+    live: ['{n} 확률을 이겼네', '오 버텼다'],
+    nice: ['오 정확한데', '후배 계산 빠르다'],
+  },
+  loud: {
+    toast: ['자 다 같이 원 투 쓰리 짠!', '위하여! 크하하', '오늘 밤은 길다! 짠!'],
+    meStreak: ['크하하 막내 또야?', '막내 오늘 제삿날이네!', '또 걸렸어? 미친 거 아니야 크하하', '막내 자리를 바꿔 봐 자리를'],
+    meDrunk: ['막내 얼굴이 고추장이다!', '어이 막내 자면 안 돼', '막내 혀 꼬였다 크하하', '막내 숨 좀 쉬고 해'],
+    meLead: ['막내 혼자 멀쩡하네? 어이 다들 막내 잡아!', '막내 너무 잘한다 수상해', '막내 다음 판 각오해라 크하하', '어이 막내 혹시 선수야?'],
+    tease: ['{n}, 그걸 왜 틀려 크하하', '{n} 오늘 집에 못 간다', '어이 {n} 정신 차려!'],
+    worry: ['{n} 괜찮아? 얼굴 하얗다', '{n} 이제 쉬어 쉬어', '어이 {n} 눈 떠!'],
+    self: ['어우 천장이 돈다', '아 씨 나 취했나', '나 아직 멀쩡해! 진짜야!'],
+    late: ['막차다 막차!', '벌써 막차야? 아쉽네', '마지막은 화끈하게 가자'],
+    idle: ['사장님 여기 계란말이 하나 더요!', '끝나고 노래방 가는 거다', '내가 젊었을 때 말이야', '이 집 삼십 년 됐대', '오늘 축구 봤어? 미쳤더라'],
+    taunt: ['{n}, {g} 간다 크하하', '{g}! 각오해라 {n}', '자 {g}! {n} 떨지 마'],
+    back: ['뭐야 나한테 그래?', '크하하 두고 보자', '이거 무효야 무효!'],
+    cut: ['{n} 뻗었다! 크하하', '아이고 {n} 집에 보내'],
+    live: ['크하하 {n} 살았다!', '{n} 질기네'],
+    nice: ['오 막내 좋다!', '크하하 잘한다'],
+  },
+  sly: {
+    toast: ['짠 짠 짠!', '오늘 우리 우정을 위하여', '건배! 헤헤'],
+    meStreak: ['너 또야? 헤헤', '너 오늘 완전 표적이다', '연패 축하해', '와 이건 좀 불쌍하다'],
+    meDrunk: ['너 눈 풀렸어', '괜찮냐 진짜로', '너 지금 휘청거려', '물 마시고 해'],
+    meLead: ['너 너무 멀쩡한데?', '다음 판은 너다 헤헤', '운 좋네 진짜', '너 견제 들어간다'],
+    tease: ['{n}, 그걸 왜 해', '{n} 진짜 웃긴다', '{n} 귀엽네 헤헤'],
+    worry: ['{n} 쉬어라', '{n} 눈 감기려 한다', '{n} 괜찮아?'],
+    self: ['어 나 좀 돈다', '잠깐 나 몇 잔이었지', '아 씨 핑 돈다'],
+    late: ['막차네 벌써', '마지막 판이다 헤헤', '끝나면 해장국 먹자'],
+    idle: ['여기 분위기 좋다', '다음 주에 또 모이자', '내 친구가 여기 사장님 알아', '아 배고파', '어제 꿈에 너 나왔어'],
+    taunt: ['{n}, {g} 어때?', '{g} 간다, {n} 각오해', '헤헤 {n} {g} 약하지'],
+    back: ['뭐래 헤헤', '아니거든', '두고 봐'],
+    cut: ['{n} 갔네', '잘 가 {n}'],
+    live: ['{n} 살았네', '오 버텼어'],
+    nice: ['오 잘하네', '헤헤 제법이다'],
+  },
+};
+function fillLine(s, n, g) { return String(s).replace(/\{n\}/g, n || '').replace(/\{g\}/g, g || ''); }
 
 // =====================================================================
 // 도구
@@ -268,8 +392,18 @@ const r1 = (n) => Math.round(n * 10) / 10;
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 function PT(fn, a, b) { try { const P = window.Playtest; if (P && typeof P[fn] === 'function') P[fn](a, b); } catch (e) { /* kit missing */ } }
 const F = '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif';
-const GAMES = { s369: { name: '369', say: '삼육구!' }, bang: { name: '빵야빵야', say: '빵야빵야!' } };
-const GAME_IDS = ['s369', 'bang'];
+const GAMES = {
+  s369: { name: '369', say: '삼육구!' },
+  bang: { name: '빵야빵야', say: '빵야빵야!' },
+  halli: { name: '할리갈리', say: '할리갈리!' },
+  death: { name: '더 게임 오브 데스', say: '더 게임 오브 데스!' },
+  nunchi: { name: '눈치게임', say: '눈치게임!' },
+  cham: { name: '참참참', say: '참참참!' },
+};
+const GAME_IDS = ['s369', 'bang', 'halli', 'death', 'nunchi', 'cham'];
+const perGame = (v) => { const o = {}; for (const g of GAME_IDS) o[g] = typeof v === 'function' ? v(g) : v; return o; };
+// 할리갈리 과일: 카드 하나 = 과일 하나가 1~5개 (코드 = 과일 * 5 + 개수 - 1)
+const FRUITS = [{ name: '딸기', col: '#e8333a', dark: '#8a1418' }, { name: '바나나', col: '#ffd23f', dark: '#a07a10' }, { name: '라임', col: '#6cc23a', dark: '#2a6a14' }, { name: '자두', col: '#8a3aa8', dark: '#3e1450' }];
 const KD = ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
 function korNum(n) {
   if (n <= 0) return '영';
@@ -358,7 +492,15 @@ function vox(f0, f1, dur, vol, when, form) {
 }
 const SFX = {
   clink(w) { tone('sine', 2650, 2600, 0.35, 0.2, w); tone('sine', 3900, 3850, 0.25, 0.11, w); tone('triangle', 5400, 5400, 0.12, 0.05, w); noise(0.03, 0.14, 'highpass', 4000, 1, w); },
-  clap(w) { noise(0.08, 0.7, 'bandpass', 1400, 0.7, w); noise(0.04, 0.35, 'highpass', 2800, 1, w); },
+  clap(w, vol) { const v = vol || 0.7; noise(0.08, v, 'bandpass', 1300 + Math.random() * 300, 0.7, w); noise(0.04, v * 0.5, 'highpass', 2800, 1, w); },
+  // 할리갈리 종: 맑은 '땡'
+  bell(w) { tone('sine', 2093, 2090, 0.7, 0.22, w); tone('sine', 3140, 3135, 0.5, 0.1, w); tone('triangle', 4186, 4180, 0.25, 0.05, w); noise(0.02, 0.2, 'highpass', 5000, 1, w); },
+  tock(w) { tone('square', 900, 900, 0.05, 0.08, w); tone('sine', 180, 120, 0.08, 0.25, w); },
+  // 막힌 입력: 낮고 짧게 '뚝'
+  nope(w) { tone('square', 220, 160, 0.09, 0.07, w); tone('square', 180, 130, 0.08, 0.05, (w || 0) + 0.07); },
+  swish(w) { noise(0.14, 0.3, 'bandpass', 2400, 0.9, w); },
+  tap(w) { tone('triangle', 1250, 900, 0.045, 0.1, w); noise(0.02, 0.12, 'highpass', 3000, 1, w); },
+  myturn(w) { tone('triangle', 1046, 1046, 0.07, 0.11, w); tone('triangle', 1568, 1568, 0.09, 0.09, (w || 0) + 0.06); },
   bang(w) { tone('square', 1100, 140, 0.18, 0.16, w); noise(0.14, 0.42, 'lowpass', 2200, 1, w); tone('sine', 1600, 400, 0.08, 0.14, (w || 0) + 0.02); },
   gulp(w) { tone('sine', 280, 110, 0.2, 0.45, w); noise(0.1, 0.15, 'lowpass', 500, 1, (w || 0) + 0.05); },
   heart(w) { tone('sine', 62, 40, 0.16, 0.9, w); tone('sine', 58, 38, 0.14, 0.65, (w || 0) + 0.21); },
@@ -432,9 +574,13 @@ function hush() { try { if (window.speechSynthesis) window.speechSynthesis.cance
 // =====================================================================
 let MY_SEAT = 0;
 function seatConfig() {
-  return [{ human: true, name: '나', animal: '', limit: CFG.MY_LIMIT, s369: 0.5, bang: 0.5, react: 0.45, style: '', pitch: 1.0, rate: 1.3, habit: '' }]
+  return [Object.assign({ human: true, name: '나', animal: '', limit: CFG.MY_LIMIT, react: 0.45, style: '', pitch: 1.0, rate: 1.3, habit: '' }, perGame(0.5))]
     .concat(CFG.BOTS.map((b) => Object.assign({ human: false }, b)));
 }
+// 3D 캐릭터(chars.js)를 불러왔으면 화면에 나오는 동물 이름은 새 모습(돼지, 개)으로
+const CH = { on: false, mod: null, pending: null, loading: true };
+const charSeat = (s) => !!(RIGS[s] && RIGS[s].char);
+function speciesOf(a) { const L = CH.on && CH.mod ? CH.mod.CHARS : null; const c = L ? L.find((x) => x.key === a) : null; return c ? c.species : a; }
 // 온라인: 친구는 들어온 순서대로 이 동물이 되고, 남는 동물은 그 동물의 봇이 앉아요 (여우는 친구 전용)
 const LOOK_ORDER = ['여우', '너구리', '고양이', '곰', '수탉'];
 const LOOK_TAG = { '여우': '#d8752e', '너구리': '#6a625a', '고양이': '#8a8a98', '곰': '#6e4a2e', '수탉': '#c0392b' };
@@ -442,7 +588,7 @@ const FOX_VOICE = { pitch: 1.3, rate: 1.4, habit: 'sly' };
 // 친구 자리: 나가면 봇이 이어받으니 봇 칸(실력, 버릇, 목소리)도 채워 둬요
 function humanSeat(name, animal) {
   const b = CFG.BOTS.find((x) => x.animal === animal) || FOX_VOICE;
-  return { human: true, name, animal, limit: CFG.MY_LIMIT, s369: 0.5, bang: 0.5, react: 0.45, style: 'random', pitch: b.pitch, rate: b.rate, habit: b.habit };
+  return Object.assign({ human: true, name, animal, limit: CFG.MY_LIMIT, react: 0.45, style: 'random', pitch: b.pitch, rate: b.rate, habit: b.habit }, perGame(0.5));
 }
 // 대기실 목록으로 자리 다섯을 채워요
 function onlineSeats(lob) {
@@ -459,7 +605,10 @@ function onlineSeats(lob) {
 // =====================================================================
 // 판 진행(sim): 규칙, 라운드, 취기, 판정, 봇 판단이 전부 여기 있고 화면은 읽기만 해요
 //   사건: { seat, action, t, ... }를 S.inq에 넣어요. 사람 입력도 봇 행동도 같은 모양이에요
-//     action L(왼손: 369 숫자, 빵 왼쪽) R(오른손: 369 박수 n번, 빵 오른쪽) S(숙이기) N(target 지목) C(game 고르기)
+//     action L(왼손: 369 숫자, 빵 왼쪽, 할리갈리 카드 넘기기, 데스 왼쪽 옆 지목, 참참참 왼쪽)
+//            R(오른손: 369 박수 n번, 빵 오른쪽, 할리갈리 종, 데스 오른쪽 옆 지목, 참참참 오른쪽)
+//            S(가운데: 빵 숙이기, 할리갈리 종, 눈치게임 일어서기) N(target 지목) C(game 고르기)
+//   진 사람은 여럿일 수 있어요(눈치게임 동시, 참참참 같은 쪽): S.losers, 첫 사람이 S.loser
 //   알림: S.fx에 { type, ... }를 쌓으면 화면 쪽이 꺼내 소리, 말풍선, 몸짓으로 보여 줘요
 //   무작위: S.rng 하나(시드 있는 난수)만 써요. 상태(S.rng.s)를 넘기면 새 방장이 그대로 이어 써요
 //   온라인: S.online이면 판정 창이 S.slack만큼 넓어요. 사람 자리(hs)는 나가면 봇이 이어받아요(simTakeOver)
@@ -472,12 +621,12 @@ function srandS(seed) {
 }
 function makeSim(seed, seats, opt) {
   opt = opt || {};
-  const players = seats.map((c, i) => Object.assign({}, c, {
-    seat: i, id: i, hs: !!c.human, drunk: 0, alive: true, plays: { s369: 0, bang: 0 }, losses: { s369: 0, bang: 0 }, picks: { s369: 0, bang: 0 },
-    glasses: 0, toasts: 0, rBonus: 0, rank: 0, outRound: 0,
+  const players = seats.map((c, i) => Object.assign({}, perGame(0.5), c, {
+    seat: i, id: i, hs: !!c.human, drunk: 0, alive: true, plays: perGame(0), losses: perGame(0), picks: perGame(0),
+    glasses: 0, toasts: 0, rBonus: 0, rank: 0, outRound: 0, streak: 0, lostLast: false,
   }));
   return { seed, rng: srandS(seed), T: 0, players, round: 0, stage: 'idle', st: 0, sd: {}, chooser: 0, prevLoser: -1, streak: 0,
-    game: null, loser: -1, reason: '', curGame: '', inq: [], fx: [], ep: 0, totalGlasses: 0, over: false,
+    game: null, loser: -1, losers: [], reason: '', curGame: '', hist: [], rq: [], inq: [], fx: [], ep: 0, totalGlasses: 0, over: false,
     first: opt.first || 0, online: !!opt.online, slack: opt.online ? CFG.NET_SLACK : 0, gid: opt.id || '', cfg: opt.cfg || null };
 }
 const sr = () => S.rng();
@@ -513,9 +662,12 @@ function botTarget(p, lastId) {
 // 말하기, 몸짓, 소리는 알림으로만 내보내요
 const say = (seat, text, o) => fx('say', Object.assign({ seat, text }, o || {}));
 const act = (seat, anim, dur, to, n) => fx('act', { seat, anim, dur, to, n });
-const sfx = (name, w) => fx('sfx', { name, w });
+// seat가 붙은 소리는 그 사람이 낸 소리예요. 내가 누를 때 화면에서 먼저 냈으면 내 화면은 다시 안 내요
+const sfx = (name, w, seat) => fx('sfx', seat == null ? { name, w } : { name, w, seat });
+// 잘했어요 알림: 화면이 '좋아!', '아슬아슬!' 같은 팝업과 소리로 보여 줘요
+const good = (seat, kind, o) => fx('good', Object.assign({ seat, kind }, o || {}));
 
-// ---- 라운드 진행: 지명 → 공개 → 미니게임 → 벌주 → 필름 룰렛 → 건배 ----
+// ---- 라운드 진행: 지명 → 공개 → 미니게임 → 벌주 → 필름 룰렛 → 건배 → 수다 ----
 function simBegin() { nextRound(); }
 function nextRound() {
   S.round++;
@@ -523,24 +675,34 @@ function nextRound() {
   if (S.round === 1) ch = S.first;                              // 첫 판은 막내(혼자면 나, 온라인이면 마지막에 온 친구)가 골라요
   else if (S.players[S.prevLoser] && S.players[S.prevLoser].alive) ch = S.prevLoser;
   else ch = nb(Math.max(0, S.prevLoser), 1);
-  S.chooser = ch; S.game = null; S.loser = -1; S.reason = ''; S.curGame = '';
+  S.chooser = ch; S.game = null; S.loser = -1; S.losers = []; S.reason = ''; S.curGame = '';
   S.inq.length = 0;
-  setStage('pick', { decided: false, choice: null, doneAt: 0, timeout: false, leader: leaderFor(ch) });
+  const ban = bannedGames();
+  setStage('pick', { decided: false, choice: null, doneAt: 0, timeout: false, leader: leaderFor(ch), ban });
   const c = S.players[ch];
   if (!c.human) botEv(ch, 'C', S.T + srnd(CFG.BOT_PICK_T[0], CFG.BOT_PICK_T[1]), { game: botChooseGame(c) });
-  fx('pick', { seat: ch });
+  fx('pick', { seat: ch, ban });
 }
+// 지명 제약(기획서 4절): 직전 게임 연속 금지, 같은 게임은 최근 3라운드 안에 한 번 = 최근 두 라운드에 한 게임은 쉬어요
+function bannedGames() { return S.hist.slice(-CFG.PICK_BAN).filter((g, i, a) => a.indexOf(g) === i); }
+function allowedGames() { const b = (S.sd && S.sd.ban) || []; return GAME_IDS.filter((g) => b.indexOf(g) < 0); }
 function leaderFor(chId) {
   let best = null;
   for (const p of simAlive()) { if (p.id === chId) continue; if (!best || p.drunk < best.drunk - 0.01 || (Math.abs(p.drunk - best.drunk) < 0.01 && sr() < 0.5)) best = p; }
   return best ? best.id : -1;
 }
 function weakness(p, g) { return p.human ? (p.losses[g] + 0.5) / (p.plays[g] + 1) : 1 - p[g]; }
-// 봇 지명: 선두의 가장 약한 게임 + 자기 잘하는 게임 + 노이즈 (성향마다 비중이 달라요)
+// 봇 지명: 선두의 가장 약한 게임 + 자기 잘하는 게임 + 노이즈 (성향마다 비중이 달라요). 취하면 셋 중에서만 봐요
 function botChooseGame(b) {
+  let list = allowedGames();
+  if (tierOf(b.drunk) >= 2 && list.length > 3) {
+    list = list.slice();
+    for (let i = list.length - 1; i > 0; i--) { const j = (sr() * (i + 1)) | 0; const t = list[i]; list[i] = list[j]; list[j] = t; }
+    list = list.slice(0, 3);
+  }
   const Lid = leaderFor(b.id), L = Lid >= 0 ? S.players[Lid] : null, w = CFG.STYLE[b.style] || CFG.STYLE.snipe;
-  let best = GAME_IDS[0], bs = -1e9;
-  for (const g of GAME_IDS) {
+  let best = list[0], bs = -1e9;
+  for (const g of list) {
     const s = (L ? weakness(L, g) : 0) * w.snipe + b[g] * w.self + (sr() - 0.5) * 2 * CFG.BOT_NOISE * w.noise;
     if (s > bs) { bs = s; best = g; }
   }
@@ -549,16 +711,19 @@ function botChooseGame(b) {
 function updPick() {
   const d = S.sd, ch = S.players[S.chooser];
   if (d.decided) { if (S.st >= d.doneAt) beginReveal(d.choice); return; }
-  if (ch.human && S.st >= CFG.T_PICK + S.slack) choose(spick(GAME_IDS), true);
+  if (ch.human && S.st >= CFG.T_PICK + S.slack) choose(spick(allowedGames()), true);
 }
 function choose(g, timeout) {
   const d = S.sd; if (d.decided) return;
   d.decided = true; d.choice = g; d.doneAt = S.st + 0.6; d.timeout = !!timeout;
-  S.players[S.chooser].picks[g]++;
-  fx('chosen', { seat: S.chooser, game: g, timeout: !!timeout });
+  const c = S.players[S.chooser];
+  c.picks[g]++;
+  let line = '', to = -1;
+  if (!c.human && d.leader >= 0 && sr() < 0.75) { const L = S.players[d.leader]; to = L.id; line = chatLine(c, 'taunt', callName(c, L), GAMES[g].name); }
+  fx('chosen', { seat: S.chooser, game: g, timeout: !!timeout, line, to });
 }
 function beginReveal(g) {
-  S.curGame = g;
+  S.curGame = g; S.hist.push(g);
   setStage('reveal', { g });
   fx('reveal', { game: g, seat: S.chooser });
 }
@@ -567,35 +732,42 @@ function startMini(g) {
   setStage('intro', { g });
   fx('intro', { game: g, seat: S.chooser });
 }
-function loseRound(pid, reason) {
+// 진 사람: 한 명이거나 여럿(눈치게임 동시, 참참참 같은 쪽)
+function loseRound(pids, reason) {
   if (S.stage !== 'game') return;
-  const p = S.players[pid];
-  S.loser = pid; S.reason = reason;
-  p.losses[S.curGame]++;
+  const L = (Array.isArray(pids) ? pids : [pids]).filter((id, i, a) => a.indexOf(id) === i && S.players[id] && S.players[id].alive);
+  if (!L.length) return;
+  S.losers = L; S.loser = L[0]; S.reason = reason;
+  for (const id of L) S.players[id].losses[S.curGame]++;
   setStage('lose', {});
   S.inq.length = 0;
-  fx('lose', { seat: pid, reason, game: S.curGame });
+  fx('lose', { seat: L[0], seats: L, reason, game: S.curGame });
 }
 function beginPenalty() {
-  const p = S.players[S.loser], ph = phaseOf(S.round);
-  if (S.loser === S.prevLoser) S.streak++; else S.streak = 0;
-  const bonus = Math.min(CFG.STREAK_MAX, S.streak);
-  const n = ph.glasses + bonus;
-  S.prevLoser = S.loser;
-  setStage('penalty', { n, bonus, step: 0 });
-  fx('penalty', { seat: p.id, n, bonus });
+  const ph = phaseOf(S.round), list = [];
+  for (const p of simAlive()) { const lost = S.losers.indexOf(p.id) >= 0; p.streak = lost ? (p.lostLast ? p.streak + 1 : 0) : 0; p.lostLast = lost; }
+  for (const id of S.losers) { const p = S.players[id], bonus = Math.min(CFG.STREAK_MAX, p.streak); list.push({ id, n: ph.glasses + bonus, bonus }); }
+  S.streak = list[0].bonus;
+  S.prevLoser = S.losers.length > 1 ? spick(S.losers) : S.loser; // 여럿이 지면 그중 한 명이 다음 게임을 골라요
+  setStage('penalty', { list, n: list[0].n, bonus: list[0].bonus, step: 0 });
+  fx('penalty', { seat: S.loser, seats: S.losers.slice(), n: list[0].n, bonus: list[0].bonus });
 }
 function updPenalty() {
-  const d = S.sd, p = S.players[S.loser];
-  if (d.step === 0 && S.st >= 1.25) { d.step = 1; fx('drink', { seat: p.id, n: d.n }); }
+  const d = S.sd;
+  if (d.step === 0 && S.st >= 1.25) { d.step = 1; for (const x of d.list) fx('drink', { seat: x.id, n: x.n }); }
   if (d.step === 1 && S.st >= 2.35) {
     d.step = 2;
-    p.drunk += d.n * CFG.GLASS; p.glasses += d.n; S.totalGlasses += d.n;
-    fx('drank', { seat: p.id, n: d.n });
+    for (const x of d.list) { const p = S.players[x.id]; p.drunk += x.n * CFG.GLASS; p.glasses += x.n; S.totalGlasses += x.n; fx('drank', { seat: p.id, n: x.n }); }
   }
   if (S.st >= CFG.T_PENALTY) {
-    if (phaseOf(S.round).roulette && p.drunk > p.limit) beginRoulette(p); else beginToast();
+    S.rq = phaseOf(S.round).roulette ? d.list.map((x) => x.id).filter((id) => S.players[id].alive && S.players[id].drunk > S.players[id].limit) : [];
+    nextRoulette();
   }
+}
+// 마신 사람 중 주량을 넘긴 사람마다 차례로 필름 룰렛
+function nextRoulette() {
+  while (S.rq.length) { const p = S.players[S.rq.shift()]; if (p && p.alive && simAlive().length > 1) { beginRoulette(p); return; } }
+  if (simAlive().length <= 1) beginEnd(); else beginToast();
 }
 function beginRoulette(p) {
   const prob = clamp(Math.max(CFG.ROULETTE_MIN, (p.drunk - p.limit) / CFG.ROULETTE_DIV + p.rBonus), 0, 1);
@@ -610,10 +782,13 @@ function updRoulette() {
   while (d.bi < d.beats.length && S.st >= d.beats[d.bi]) { sfx('heart'); d.bi++; }
   if (!d.shown && S.st >= 3.0) {
     d.shown = true;
-    fx('rouletteResult', { seat: p.id, cut: d.cut, prob: d.prob });
+    const by = simAlive().filter((q) => q.id !== p.id && !q.human);
+    let line = '', bySeat = -1;
+    if (by.length && sr() < 0.8) { const b = spick(by); bySeat = b.id; line = chatLine(b, d.cut ? 'cut' : 'live', callName(b, p)); }
+    fx('rouletteResult', { seat: p.id, cut: d.cut, prob: d.prob, by: bySeat, line });
     if (d.cut) eliminate(p); else p.rBonus += CFG.ROULETTE_STEP;
   }
-  if (S.st >= CFG.T_ROULETTE) { if (simAlive().length <= 1) beginEnd(); else beginToast(); }
+  if (S.st >= CFG.T_ROULETTE) nextRoulette();
 }
 function eliminate(p) {
   const n = simAlive().length;
@@ -623,7 +798,8 @@ function eliminate(p) {
 function beginToast() {
   setStage('toast', {});
   for (const p of simAlive()) { p.drunk += CFG.TOAST; p.toasts++; }
-  fx('toast', {});
+  const bots = simAlive().filter((q) => !q.human), lead = bots.length ? spick(bots) : null;
+  fx('toast', { lead: lead ? lead.id : -1, line: lead ? chatLine(lead, 'toast') : '' });
 }
 function beginEnd() {
   const w = simAlive()[0];
@@ -631,6 +807,48 @@ function beginEnd() {
   if (w) w.rank = 1;
   fx('end', { seat: w ? w.id : -1 });
 }
+
+// ---- 판 사이 수다: 상황(연패, 많이 취함, 혼자 멀쩡, 필름 직전, 막차)에 따라 누가 누구에게 말할지 골라요 ----
+// 사람을 부를 때: 혼자 하기의 나는 '막내', '후배'처럼, 온라인 친구는 닉네임으로
+function callName(sp, t) {
+  if (!t) return '';
+  if (!t.human || S.online) return t.name;
+  return sp.habit === 'nerd' ? '후배' : sp.habit === 'boss' || sp.habit === 'loud' ? '막내' : '너';
+}
+function chatLine(sp, kind, n, g) { const L = (CHAT[sp.habit] || CHAT.sly)[kind]; return L && L.length ? fillLine(spick(L), n, g) : ''; }
+function planTalk() {
+  const al = simAlive(), bots = al.filter((q) => !q.human), hums = al.filter((q) => q.human);
+  if (!bots.length) return [];
+  const out = [], sp = spick(bots);
+  let kind = '';
+  const say1 = (p, k, to, n, at) => { const text = chatLine(p, k, n); if (!text) return false; out.push({ seat: p.id, text, to: to == null ? -1 : to, at: at || 0, kind: k }); if (!kind) kind = k; return true; };
+  const late = phaseIdx(S.round + 1) === CFG.PHASES.length - 1 && phaseIdx(S.round) !== phaseIdx(S.round + 1);
+  const h = hums.length ? hums.slice().sort((a, b) => b.streak - a.streak || b.drunk - a.drunk)[0] : null;
+  const lead = al.slice().sort((a, b) => a.drunk - b.drunk)[0];
+  const near = bots.filter((q) => q.drunk > q.limit - 10).sort((a, b) => b.drunk - a.drunk)[0];
+  const lastBot = S.losers.map((id) => S.players[id]).find((q) => q && q.alive && !q.human);
+  const r = sr();
+  if (late) say1(sp, 'late');
+  else if (h && h.streak >= 1 && r < 0.85) say1(sp, 'meStreak', h.id);
+  else if (h && h.drunk >= 58 && r < 0.75) say1(sp, 'meDrunk', h.id);
+  else if (h && lead === h && S.round >= 3 && r < 0.6) say1(sp, 'meLead', h.id);
+  else if (near && r < 0.7) { if (near === sp || sr() < 0.4) say1(near, 'self'); else say1(sp, 'worry', near.id, callName(sp, near)); }
+  else if (lastBot && lastBot !== sp && r < 0.75) { if (say1(sp, 'tease', lastBot.id, callName(sp, lastBot))) say1(lastBot, 'back', sp.id, '', 1.3); }
+  else if (r < 0.93) say1(sp, 'idle', -1);
+  // 나를 놀리거나 견제하면 다른 봇이 가끔 거들어요
+  if ((kind === 'meStreak' || kind === 'meLead') && out.length === 1 && bots.length > 1 && sr() < 0.5) {
+    const o = spick(bots.filter((q) => q.id !== sp.id)), H = HABIT[o.habit] || HABIT.sly;
+    out.push({ seat: o.id, text: spick(kind === 'meStreak' ? H.teaseSay : H.hes.concat(['맞아 맞아'])), to: out[0].to, at: 1.25, kind: 'chime' });
+  }
+  return out;
+}
+function beginTalk() {
+  const lines = S.round >= 1 ? planTalk() : [];
+  if (!lines.length) { nextRound(); return; }
+  setStage('talk', { dur: lines.length > 1 ? CFG.T_TALK : CFG.T_TALK * 0.7 });
+  for (const l of lines) fx('chat', l);
+}
+
 function simStep(dt) {
   if (!S || S.over || S.stage === 'idle') return;
   S.T += dt; S.st += dt;
@@ -638,12 +856,13 @@ function simStep(dt) {
   switch (S.stage) {
     case 'pick': updPick(); break;
     case 'reveal': if (S.st >= CFG.T_REVEAL) startMini(S.curGame); break;
-    case 'intro': if (S.st >= CFG.T_INTRO) { setStage('game'); if (S.curGame === 's369') init369(); else initBang(); } break;
-    case 'game': if (S.curGame === 's369') upd369(); else updBang(); break;
+    case 'intro': if (S.st >= CFG.T_INTRO) { setStage('game'); MINI[S.curGame].init(); } break;
+    case 'game': MINI[S.curGame].upd(); break;
     case 'lose': if (S.st >= CFG.T_LOSE) beginPenalty(); break;
     case 'penalty': updPenalty(); break;
     case 'roulette': updRoulette(); break;
-    case 'toast': if (S.st >= CFG.T_TOAST) { if (simAlive().length <= 1) beginEnd(); else nextRound(); } break;
+    case 'toast': if (S.st >= CFG.T_TOAST) { if (simAlive().length <= 1) beginEnd(); else beginTalk(); } break;
+    case 'talk': if (S.st >= (S.sd.dur || 0)) nextRound(); break;
     case 'end': if (S.st >= CFG.T_END) { S.over = true; fx('over', {}); } break;
     default: break;
   }
@@ -652,11 +871,19 @@ function simStep(dt) {
 function simHandle(e) {
   if (e.ep != null && e.ep !== S.ep) return; // 지난 차례에 예약된 봇 행동
   const p = S.players[e.seat]; if (!p || !p.alive) return;
-  if (S.stage === 'pick') { if (S.chooser === e.seat && !S.sd.decided && e.action === 'C' && GAMES[e.game]) choose(e.game, false); return; }
+  if (S.stage === 'pick') { if (S.chooser === e.seat && !S.sd.decided && e.action === 'C' && GAMES[e.game] && allowedGames().indexOf(e.game) >= 0) choose(e.game, false); return; }
   if (S.stage !== 'game' || !S.game) return;
-  if (S.curGame === 's369') { if (e.action === 'L' || e.action === 'R') act369(e.seat, e.action, e.n || 1); else if (e.action === 'N') point369(e.seat, e.target, false); }
-  else { if (e.action === 'L' || e.action === 'R' || e.action === 'S') actBang(e.seat, e.action, e.t); else if (e.action === 'N') aimBang2(e.seat, e.target); }
+  MINI[S.curGame].act(e);
 }
+// 게임마다 시작, 매 장면, 사건 받기 (판 상태는 전부 S.game 안의 보통 값이라 온라인으로 그대로 보내져요)
+const MINI = {
+  s369: { init: () => init369(), upd: () => upd369(), act: (e) => { if (e.action === 'L' || e.action === 'R') act369(e.seat, e.action, e.n || 1); else if (e.action === 'N') point369(e.seat, e.target, false); } },
+  bang: { init: () => initBang(), upd: () => updBang(), act: (e) => { if (e.action === 'L' || e.action === 'R' || e.action === 'S') actBang(e.seat, e.action, e.t); else if (e.action === 'N') aimBang2(e.seat, e.target); } },
+  halli: { init: () => initHalli(), upd: () => updHalli(), act: (e) => actHalli(e) },
+  death: { init: () => initDeath(), upd: () => updDeath(), act: (e) => actDeath(e) },
+  nunchi: { init: () => initNunchi(), upd: () => updNunchi(), act: (e) => actNunchi(e) },
+  cham: { init: () => initCham(), upd: () => updCham(), act: (e) => actCham(e) },
+};
 
 // ---- 369 (지목형): 내 숫자에 맞게 대답하고 다음 사람을 지목해요 ----
 function init369() {
@@ -687,7 +914,7 @@ function plan369(p, g) {
   if (sr() < pe) err = g.need === 0 ? 'clap' : g.need === 1 ? (sr() < 0.6 ? 'say' : 'double') : (sr() < 0.6 ? 'once' : 'say');
   return { at: g.turnAt + rt, err };
 }
-function clapFx(seat, k, text) { for (let i = 0; i < k; i++) sfx('clap', i * 0.13); act(seat, 'clap', 0.2 + k * 0.13); fx('bubble', { seat, text: text || (k >= 2 ? '짝짝!' : '짝!'), dur: 0.8 }); }
+function clapFx(seat, k, text) { for (let i = 0; i < k; i++) sfx('clap', i * 0.13, seat); act(seat, 'clap', 0.2 + k * 0.13, null, k); fx('bubble', { seat, text: text || (k >= 2 ? '짝짝!' : '짝!'), dur: 0.8 }); }
 function sayNum(seat, n) { act(seat, 'count', 0.55, null, n % 10); say(seat, korNum(n)); }
 function toPoint(g) {
   g.phase = 'point'; g.pointStart = S.T;
@@ -698,14 +925,15 @@ function act369(seat, k, n) {
   const g = S.game;
   if (g.holder !== seat) { if (k === 'R') clapFx(seat, 1); else sayNum(seat, g.n); loseRound(seat, '내 차례가 아닌데 외쳤어요'); return; }
   if (g.phase === 'answer') {
+    const close = (S.T - g.turnAt) / g.beat > 0.78 ? 'close' : 'ok';
     if (k === 'L') {
       sayNum(seat, g.n);
-      if (g.need === 0) toPoint(g); else loseRound(seat, '박수 칠 차례에 숫자를 말했어요');
+      if (g.need === 0) { good(seat, close); toPoint(g); } else loseRound(seat, '박수 칠 차례에 숫자를 말했어요');
     } else {
       if (g.need === 0) { clapFx(seat, n); loseRound(seat, '숫자를 말할 차례에 박수를 쳤어요'); return; }
       clapFx(seat, n, g.claps + n >= 2 ? '짝짝!' : '짝!'); g.claps += n;
       if (g.claps > g.need) { loseRound(seat, '박수를 너무 많이 쳤어요'); return; }
-      if (g.claps >= g.need) { toPoint(g); g.overUntil = S.T + CFG.S_OVERCLAP; }
+      if (g.claps >= g.need) { good(seat, close); toPoint(g); g.overUntil = S.T + CFG.S_OVERCLAP; }
     }
   } else if (g.phase === 'point' && k === 'R' && S.T < g.overUntil) {
     clapFx(seat, 1, '짝짝짝!'); loseRound(seat, '박수를 너무 많이 쳤어요');
@@ -758,7 +986,7 @@ function aimBang2(seat, tid) {
 function fireBang(sid, tid) {
   const g = S.game, two = simAlive().length === 2;
   S.ep++;
-  say(sid, '빵!', { dur: 0.7, focus: false }); sfx('bang'); act(sid, 'shoot', 0.45, tid);
+  say(sid, '빵!', { dur: 0.7, focus: false }); sfx('bang', 0, sid); act(sid, 'shoot', 0.45, tid);
   fx('focus', { seat: tid, dur: 1.0 });
   const L = two ? -1 : nb(tid, 1), R = two ? -1 : nb(tid, -1);
   const sh = { t0: S.T, shooter: sid, target: tid, L, R, two, ducked: -1, shots: {}, winner: -1 };
@@ -788,7 +1016,7 @@ function actBang(seat, k, at) {
   if (g.phase === 'aim') {
     if (g.shooter === seat) { if (two && k !== 'S') fireBang(seat, otherOf(seat)); return; }
     if (k === 'S') { act(seat, 'duck', 0.7); fx('bubble', { seat, text: '으악!', dur: 0.6 }); loseRound(seat, two ? '빵 하기도 전에 숙였어요' : '괜히 숙였어요'); }
-    else { act(seat, 'shoot', 0.45, k === 'L' ? nb(seat, 1) : nb(seat, -1)); fx('bubble', { seat, text: '빵!', dur: 0.6 }); sfx('bang'); loseRound(seat, '괜히 쐈어요'); }
+    else { act(seat, 'shoot', 0.45, k === 'L' ? nb(seat, 1) : nb(seat, -1)); fx('bubble', { seat, text: '빵!', dur: 0.6 }); sfx('bang', 0, seat); loseRound(seat, '괜히 쐈어요'); }
     return;
   }
   if (g.phase !== 'shot') return;
@@ -803,7 +1031,7 @@ function actBang(seat, k, at) {
   } else kind = 'falseShot';
   if (kind === 'wrong') { // 엉뚱한 쪽을 쏜 건 그 사람 옆자리(맞은편 말고) 쪽으로 보여 줘요
     const away = k === 'L' ? nb(seat, 1) : nb(seat, -1);
-    act(seat, 'shoot', 0.45, away); fx('bubble', { seat, text: '빵!', dur: 0.6 }); sfx('bang'); loseRound(seat, '엉뚱한 쪽을 쐈어요'); return;
+    act(seat, 'shoot', 0.45, away); fx('bubble', { seat, text: '빵!', dur: 0.6 }); sfx('bang', 0, seat); loseRound(seat, '엉뚱한 쪽을 쐈어요'); return;
   }
   bangAct(seat, kind, at);
 }
@@ -811,19 +1039,19 @@ function bangAct(pid, kind, t) {
   const g = S.game, sh = g.sh;
   if (!sh || g.phase !== 'shot') return;
   if (pid === sh.target) {
-    if (kind === 'duck') { if (sh.ducked < 0) { sh.ducked = t; act(pid, 'duck', 1.0); say(pid, '으악!', { dur: 0.7, cut: false, focus: false }); } return; }
-    act(pid, 'shoot', 0.45, nb(pid, 1)); fx('bubble', { seat: pid, text: '빵?', dur: 0.7 }); sfx('bang');
+    if (kind === 'duck') { if (sh.ducked < 0) { sh.ducked = t; act(pid, 'duck', 1.0); say(pid, '으악!', { dur: 0.7, cut: false, focus: false }); good(pid, (t - sh.t0) / g.duck > 0.75 ? 'close' : 'ok'); } return; }
+    act(pid, 'shoot', 0.45, nb(pid, 1)); fx('bubble', { seat: pid, text: '빵?', dur: 0.7 }); sfx('bang', 0, pid);
     loseRound(pid, '숙여야 하는데 쐈어요'); return;
   }
   if (sh.two) return;
   if (pid === sh.L || pid === sh.R) {
     const other = pid === sh.L ? sh.R : sh.L;
-    if (kind === 'shoot') { if (sh.shots[pid] == null) { sh.shots[pid] = t; act(pid, 'shoot', 0.45, other); fx('bubble', { seat: pid, text: '빵!', dur: 0.6 }); sfx('bang'); } return; }
+    if (kind === 'shoot') { if (sh.shots[pid] == null) { sh.shots[pid] = t; act(pid, 'shoot', 0.45, other); fx('bubble', { seat: pid, text: '빵!', dur: 0.6 }); sfx('bang', 0, pid); } return; }
     act(pid, 'duck', 0.8); fx('bubble', { seat: pid, text: '으악?', dur: 0.6 }); loseRound(pid, '쏴야 하는데 숙였어요'); return;
   }
   if (pid === sh.shooter && kind !== 'duck') return; // 쏘고 난 술래가 한 번 더 누른 건 봐줘요
   if (kind === 'duck') { act(pid, 'duck', 0.8); fx('bubble', { seat: pid, text: '으악?', dur: 0.6 }); loseRound(pid, '괜히 숙였어요'); }
-  else { act(pid, 'shoot', 0.45, sh.target); fx('bubble', { seat: pid, text: '빵!', dur: 0.6 }); sfx('bang'); loseRound(pid, '괜히 쐈어요'); }
+  else { act(pid, 'shoot', 0.45, sh.target); fx('bubble', { seat: pid, text: '빵!', dur: 0.6 }); sfx('bang', 0, pid); loseRound(pid, '괜히 쐈어요'); }
 }
 function updBang() {
   const g = S.game;
@@ -840,7 +1068,7 @@ function updBang() {
       } else if (tL != null && S.T > tL + tie) { loseRound(sh.R, '늦게 쐈어요'); return; }
       else if (tR != null && S.T > tR + tie) { loseRound(sh.L, '늦게 쐈어요'); return; }
       else if (tL == null && tR == null && S.T > sh.t0 + CFG.B_SHOOT_MAX + S.slack) { loseRound(S.players[sh.R].human ? sh.R : sh.L, '못 쐈어요'); return; }
-      if (sh.ducked >= 0 && tL != null && tR != null) { sh.winner = tL <= tR ? sh.L : sh.R; g.phase = 'rest'; g.restUntil = S.T + CFG.B_NEXT; }
+      if (sh.ducked >= 0 && tL != null && tR != null) { sh.winner = tL <= tR ? sh.L : sh.R; g.phase = 'rest'; g.restUntil = S.T + CFG.B_NEXT; good(sh.winner, 'fast'); }
     } else if (sh.ducked >= 0) { sh.winner = sh.target; g.phase = 'rest'; g.restUntil = S.T + CFG.B_NEXT; }
   } else if (g.phase === 'rest') {
     if (S.T >= g.restUntil) {
@@ -849,6 +1077,221 @@ function updBang() {
       g.duck = Math.max(CFG.B_DUCK_MIN, g.duck * CFG.B_DUCK_MUL);
       aimBang(g.sh.winner);
     }
+  }
+}
+
+// ---- 할리갈리: 돌아가며 카드를 넘기고, 펼친 카드에 같은 과일이 딱 5개면 종을 먼저 친 사람이 깔린 카드를 다 가져가요 ----
+//   5개가 아닌데 치면 그 사람이 져요. 내 차례에 넘길 카드가 없어도 져요 (카드 = 과일 * 5 + 개수 - 1)
+const hFruit = (c) => (c / 5) | 0, hCount = (c) => (c % 5) + 1;
+function hDeck(n) {
+  const d = [];
+  for (let i = 0; i < n; i++) { const f = (sr() * 4) | 0, r = sr(), k = r < 0.36 ? 1 : r < 0.62 ? 2 : r < 0.82 ? 3 : r < 0.94 ? 4 : 5; d.push(f * 5 + k - 1); }
+  return d;
+}
+function hTotals(g) {
+  const t = [0, 0, 0, 0];
+  for (const p of simAlive()) { const pile = g.piles[p.id]; if (pile && pile.length) { const c = pile[pile.length - 1]; t[hFruit(c)] += hCount(c); } }
+  return t;
+}
+function initHalli() {
+  const decks = [], piles = [];
+  for (const p of S.players) { decks.push(p.alive ? hDeck(CFG.H_DECK) : []); piles.push([]); }
+  S.game = { kind: 'halli', decks, piles, turn: S.chooser, turnAt: S.T, due: 0, beat: CFG.H_TURN0, flips: 0, clearAt: -9, fiveAt: -9, lastWin: -1 };
+  hTurn(S.chooser, 0.5);
+}
+function hTurn(pid, wait) {
+  const g = S.game, p = S.players[pid];
+  g.turn = pid; g.turnAt = S.T + (wait || 0); g.due = g.turnAt + g.beat + S.slack;
+  if (!g.decks[pid].length) { loseRound(pid, '넘길 카드가 다 떨어졌어요'); return; }
+  if (!p.human) botEv(pid, 'L', g.turnAt + g.beat * srnd(0.35, 0.8) + p.drunk * 0.002);
+  fx('hturn', { seat: pid });
+}
+function hFlip(pid, auto) {
+  const g = S.game;
+  if (g.turn !== pid || S.T < g.turnAt - 0.001 || !g.decks[pid].length) return;
+  const c = g.decks[pid].shift();
+  g.piles[pid].push(c); g.flips++; S.ep++;
+  sfx('flip', 0, pid); act(pid, 'hit', 0.4, -3 - pid);
+  if (auto && S.players[pid].human) fx('bubble', { seat: pid, text: '저절로 넘어갔어요', dur: 0.8 });
+  const t = hTotals(g), five = t.indexOf(5) >= 0;
+  if (five) g.fiveAt = S.T;
+  fx('hflip', { seat: pid, c, five });
+  g.beat = Math.max(CFG.H_TURN_MIN, g.beat * CFG.H_TURN_MUL);
+  hPlanBots(t, five);
+  hTurn(nb(pid, 1), 0);
+}
+// 봇: 5가 보이면 반응 시간 뒤에 종(가끔 못 봐요), 아니면 아주 가끔 잘못 쳐요 (4나 6일 때, 취할수록 더)
+function hPlanBots(t, five) {
+  const near = t.some((x) => x === 4 || x === 6);
+  for (const p of simAlive()) {
+    if (p.human) continue;
+    const sk = eff(p, 'halli'), dr = p.drunk / 100;
+    if (five) {
+      if (sr() < CFG.H_MISS + Math.pow(dr, 1.5) * CFG.H_MISS_DRUNK * (1.2 - sk)) continue;
+      const rt = CFG.H_BOT_RT + (1 - sk) * CFG.H_BOT_RT_SKILL + p.drunk * CFG.BOT_DRUNK_SLOW + sgauss() * CFG.BOT_JIT;
+      botEv(p.id, 'R', S.T + Math.max(0.22, rt));
+    } else {
+      const pf = CFG.H_FALSE + (near ? CFG.H_FALSE_NEAR * (1.1 - sk) : 0) + Math.pow(dr, 1.5) * CFG.H_FALSE_DRUNK * (1.2 - sk);
+      if (sr() < pf) botEv(p.id, 'R', S.T + Math.max(0.25, CFG.H_BOT_RT + sgauss() * 0.1 + p.drunk * CFG.BOT_DRUNK_SLOW));
+    }
+  }
+}
+function actHalli(e) {
+  const g = S.game, s = e.seat;
+  if (e.action === 'L') { if (g.turn === s) hFlip(s, false); return; }
+  if (e.action !== 'R' && e.action !== 'S') return;
+  sfx('bell', 0, s); act(s, 'hit', 0.45, -2);
+  const t = hTotals(g), f = t.indexOf(5);
+  if (f >= 0) { // 맞게 쳤어요: 깔린 카드를 다 가져가요
+    let n = 0;
+    for (const p of S.players) { const pile = g.piles[p.id]; n += pile.length; while (pile.length) g.decks[s].push(pile.shift()); }
+    g.clearAt = S.T; g.lastWin = s; S.ep++;
+    fx('bellOk', { seat: s, n, fruit: f });
+    good(s, S.T - g.fiveAt < 0.5 ? 'fast' : 'ok', { text: '+' + n + '장' });
+    hTurn(g.turn, 0.35);
+  } else if (S.T - g.clearAt <= CFG.H_GRACE + S.slack) fx('bubble', { seat: s, text: '아 한발 늦었다', dur: 0.8 });
+  else loseRound(s, t.some((x) => x > 5) ? '과일이 5개가 넘는데 종을 쳤어요' : '5개가 아닌데 종을 쳤어요');
+}
+function updHalli() { const g = S.game; if (S.T >= g.due) hFlip(g.turn, true); }
+
+// ---- 더 게임 오브 데스: 박자마다 지목당한 사람이 다음 사람을 지목. 이번 바퀴에 이미 나온 사람을 짚거나 박자를 놓치면 져요 ----
+//   모두 한 번씩 나오면 한 바퀴가 끝나고 새로 세요. 이미 나온 사람 표시는 취할수록 흐려져요(화면 쪽)
+function initDeath() {
+  S.game = { kind: 'death', holder: S.chooser, named: [S.chooser], beat: CFG.D_BEAT0, k: 0, tk: S.T + 0.4, next: -1, cyc: 1, last: -1 };
+  dBeat();
+}
+function dBeat() {
+  const g = S.game, h = S.players[g.holder];
+  S.ep++;
+  g.next = -1; g.k++;
+  if (!simAlive().some((q) => q.id !== g.holder && g.named.indexOf(q.id) < 0)) { g.named = [g.holder]; g.cyc++; fx('dcycle', { seat: g.holder }); }
+  sfx(g.k % 4 === 1 ? 'tock' : 'tick', Math.max(0, g.tk - S.T));
+  fx('dbeat', { seat: g.holder, k: g.k });
+  if (h.human) return;
+  // 봇 판단: 반응 시간, 이미 나온 사람을 헷갈리는 실수, 박자 놓침
+  const sk = eff(h, 'death'), C = CFG, dr = h.drunk / 100;
+  const rt = C.D_BOT_RT + (1 - sk) * C.D_BOT_RT_SKILL + h.drunk * C.BOT_DRUNK_SLOW + sgauss() * C.BOT_JIT * 0.7;
+  if (sr() < 0.004 + Math.pow(dr, 1.5) * C.D_LATE_DRUNK + Math.max(0, g.k - 30) * 0.02 || rt > g.beat + 0.04) return; // 박자를 놓쳐요 (판이 길어지면 점점 더)
+  const valid = simAlive().filter((q) => q.id !== h.id && g.named.indexOf(q.id) < 0);
+  const wrong = simAlive().filter((q) => q.id !== h.id && g.named.indexOf(q.id) >= 0);
+  const pe = C.D_ERR_BASE + (1 - sk) * C.D_ERR_SKILL + (g.named.length - 1) * C.D_ERR_DEPTH * (1.1 - sk) + Math.max(0, C.D_BEAT0 - g.beat) * C.D_ERR_FAST + Math.pow(dr, 1.5) * C.D_ERR_DRUNK;
+  const tgt = wrong.length && sr() < pe ? spick(wrong).id : weightedPick(valid, (q) => (q.human ? C.BOT_TARGET_ME : 1) * (1 + q.drunk / 100)).id;
+  botEv(h.id, 'N', g.tk + Math.max(0.12, Math.min(rt, g.beat - 0.04)), { target: tgt });
+  if (rt > g.beat * 0.62) fx('hes', { seat: h.id, at: Math.max(0, g.tk - S.T) + 0.1 });
+}
+function actDeath(e) {
+  const g = S.game, s = e.seat;
+  if (s !== g.holder || g.next >= 0 || S.T < g.tk - 0.05) return;
+  const tid = e.action === 'N' ? e.target : e.action === 'L' ? nb(s, 1) : e.action === 'R' ? nb(s, -1) : -1;
+  const t = S.players[tid]; if (!t || !t.alive || tid === s) return;
+  act(s, 'point', 0.5, tid); sfx('pop', 0, s); fx('bubble', { seat: s, text: (g.k % 2 ? '너!' : '너!!'), dur: 0.5 });
+  if (g.named.indexOf(tid) >= 0) { loseRound(s, '이번 바퀴에 이미 나온 사람을 짚었어요'); return; }
+  g.next = tid; g.named.push(tid); g.last = s;
+  good(s, (S.T - g.tk) / g.beat > 0.8 ? 'close' : 'ok', { quiet: true });
+}
+function updDeath() {
+  const g = S.game, end = g.tk + g.beat;
+  if (S.T < end) return;
+  if (g.next >= 0) { g.holder = g.next; g.tk = end; g.beat = Math.max(CFG.D_BEAT_MIN, g.beat * CFG.D_BEAT_MUL); dBeat(); }
+  else if (S.T >= end + S.slack + 0.06) loseRound(g.holder, '박자를 놓쳤어요');
+}
+
+// ---- 눈치게임: 순서 없이 아무나 일어서며 다음 숫자. 같이 일어선 사람들이 지고, 끝까지 못 일어선 한 명도 져요 ----
+function initNunchi() {
+  S.game = { kind: 'nunchi', n: 1, stood: [], pend: null, t0: S.T + CFG.N_START, lastAt: S.T };
+  fx('nstart', { at: CFG.N_START });
+  nPlan(S.game.t0);
+}
+// 봇: 숫자가 나올 때마다 언제 일어설지 새로 정해요 (급한 성격, 얼마 안 남음, 취기는 서두르게 해요)
+function nPlan(from) {
+  const g = S.game, left = simAlive().filter((q) => g.stood.indexOf(q.id) < 0);
+  const urg = left.length <= 2 ? 0.5 : left.length === 3 ? 0.25 : 0;
+  for (const p of left) {
+    if (p.human) continue;
+    const sk = eff(p, 'nunchi'), dr = p.drunk / 100;
+    const eager = sr() < 0.2 + (1 - sk) * 0.22 + urg + dr * 0.25;
+    let d = eager ? srnd(CFG.N_EAGER[0], CFG.N_EAGER[1]) : srnd(CFG.N_WAIT[0], CFG.N_WAIT[1]) * (1 - urg * 0.8);
+    d += sgauss() * 0.08;
+    botEv(p.id, 'S', from + Math.max(0.12, d));
+    if (!eager && d > 1.2 && sr() < 0.3) fx('hes', { seat: p.id, at: Math.max(0, from - S.T) + d * 0.45 }); // 눈치 보며 머뭇
+  }
+}
+function actNunchi(e) {
+  const g = S.game, s = e.seat;
+  if (e.action !== 'S' || S.T < g.t0 - 0.05 || g.stood.indexOf(s) >= 0) return;
+  if (g.pend && g.pend.seats.indexOf(s) >= 0) return;
+  if (g.pend && e.t > g.pend.t0 + CFG.N_WIN) { nResolve(); if (S.stage !== 'game') return; }
+  if (!g.pend) g.pend = { n: g.n, t0: e.t, seats: [] };
+  g.pend.seats.push(s);
+  act(s, 'stand', 0);
+  say(s, korNum(g.pend.n) + '!', { dur: 0.9, big: true, cut: false, focus: false });
+  fx('nstand', { seat: s, n: g.pend.n });
+}
+function updNunchi() { const g = S.game; if (g.pend && S.T >= g.pend.t0 + CFG.N_WIN + S.slack) nResolve(); }
+function nResolve() {
+  const g = S.game, pd = g.pend; g.pend = null;
+  if (!pd) return;
+  if (pd.seats.length >= 2) { loseRound(pd.seats, '같이 일어섰어요'); return; }
+  const s = pd.seats[0];
+  g.stood.push(s); g.n++; g.lastAt = S.T; S.ep++;
+  good(s, 'ok', { text: '살았다' });
+  const left = simAlive().filter((q) => g.stood.indexOf(q.id) < 0);
+  if (left.length <= 1) { if (left.length) loseRound(left[0].id, '끝까지 못 일어섰어요'); return; }
+  nPlan(S.T);
+}
+
+// ---- 참참참 (1 대 전원): 공격이 참! 참! 참! 하고 손을 왼쪽이나 오른쪽으로. 손이 간 쪽으로 고개를 돌린 수비는 다 져요 ----
+//   손 방향은 셋째 참 직전(C_SHOW)에야 정해져 보여요. 다 피하면 공격이 옆 사람에게 넘어가요
+function initCham() {
+  S.game = { kind: 'cham', att: S.chooser, beat: CFG.C_BEAT0, r: 0, t0: 0, T3: 0, show: 0, due: 0, dir: '', pend: '', shown: false, beats: 0, turns: {} };
+  chRound(S.chooser, S.T + 0.5);
+}
+function chRound(att, t0) {
+  const g = S.game;
+  S.ep++;
+  g.att = att; g.r++; g.t0 = t0; g.dir = ''; g.pend = ''; g.shown = false; g.turns = {}; g.beats = 0;
+  g.T3 = t0 + 2 * g.beat; g.show = g.T3 - CFG.C_SHOW; g.due = g.T3 + CFG.C_LATE + S.slack;
+  fx('chround', { seat: att, at: Math.max(0, t0 - S.T) });
+  // 봇 수비: 손을 읽고 반대로 돌리거나(읽기), 못 읽으면 미리 찍어요
+  for (const p of simAlive()) {
+    if (p.id === att || p.human) continue;
+    const sk = eff(p, 'cham'), dr = p.drunk / 100;
+    if (sr() < CFG.C_READ * (0.5 + sk * 0.7) * (1 - dr * CFG.C_READ_DRUNK)) botEv(p.id, 'L', g.show + 0.17 + (1 - sk) * 0.14 + p.drunk * 0.0018 + Math.abs(sgauss()) * 0.05, { read: true });
+    else botEv(p.id, sr() < 0.5 ? 'L' : 'R', g.T3 - srnd(0.05, 0.3));
+  }
+}
+function actCham(e) {
+  const g = S.game, s = e.seat;
+  if ((e.action !== 'L' && e.action !== 'R') || S.T < g.t0 - 0.35) return;
+  if (s === g.att) { if (!g.shown && !g.pend) g.pend = e.action; return; }
+  if (g.turns[s] || S.T > g.due) return;
+  let d = e.action;
+  if (e.read) d = g.dir ? (g.dir === 'L' ? 'R' : 'L') : (sr() < 0.5 ? 'L' : 'R');
+  if (e.bot && sr() < Math.pow(S.players[s].drunk / 100, 1.6) * CFG.C_FLIP_BOT) d = d === 'L' ? 'R' : 'L'; // 몸이 배신
+  g.turns[s] = { d, t: e.t };
+  fx('chturn', { seat: s, d });
+}
+function updCham() {
+  const g = S.game;
+  while (g.beats < 3 && S.T >= g.t0 + g.beats * g.beat) { g.beats++; fx('cham', { seat: g.att, k: g.beats }); }
+  if (!g.shown && S.T >= g.show) {
+    g.shown = true;
+    const a = S.players[g.att];
+    if (a.human) { g.dir = g.pend || (sr() < 0.5 ? 'L' : 'R'); if (!g.pend) fx('bubble', { seat: a.id, text: '아무 쪽이나!', dur: 0.7 }); }
+    else {
+      const early = Object.keys(g.turns).map((k) => g.turns[k].d), sk = eff(a, 'cham');
+      g.dir = early.length && sr() < CFG.C_FOLLOW * sk ? spick(early) : (sr() < 0.5 ? 'L' : 'R');
+    }
+    fx('chgo', { seat: g.att, d: g.dir });
+  }
+  if (g.shown && S.T >= g.due) {
+    const lose = [], late = [];
+    for (const p of simAlive()) { if (p.id === g.att) continue; const tr = g.turns[p.id]; if (!tr) late.push(p.id); else if (tr.d === g.dir) lose.push(p.id); }
+    if (lose.length || late.length) { loseRound(lose.concat(late), lose.length ? '손이 간 쪽으로 고개를 돌렸어요' : '고개를 안 돌렸어요'); return; }
+    fx('chmiss', { seat: g.att });
+    for (const p of simAlive()) if (p.id !== g.att) good(p.id, 'ok', { quiet: true, text: '피했다' });
+    g.beat = Math.max(CFG.C_BEAT_MIN, g.beat * CFG.C_BEAT_MUL);
+    chRound(nb(g.att, 1), S.T + CFG.C_GAP);
   }
 }
 
@@ -866,13 +1309,18 @@ function simTakeOver(seat) {
     if (g.holder !== seat) return;
     if (g.phase === 'answer') { if (g.need === 0) botEv(seat, 'L', t); else if (g.need > g.claps) botEv(seat, 'R', t, { n: g.need - g.claps }); }
     else if (g.phase === 'point') botEv(seat, 'N', t, { target: botTarget(p, g.last) });
-  } else if (g.phase === 'aim') {
-    if (g.shooter === seat) botEv(seat, 'N', t, { target: simAlive().length === 2 ? otherOf(seat) : botTarget(p, g.last) });
-  } else if (g.phase === 'shot' && g.sh) {
-    const sh = g.sh;
-    if (sh.target === seat) { if (sh.ducked < 0) botEv(seat, 'S', t); }
-    else if (!sh.two && (seat === sh.L || seat === sh.R) && sh.shots[seat] == null) botEv(seat, sh.target === nb(seat, 1) ? 'L' : 'R', t);
-  }
+  } else if (g.kind === 'bang') {
+    if (g.phase === 'aim') { if (g.shooter === seat) botEv(seat, 'N', t, { target: simAlive().length === 2 ? otherOf(seat) : botTarget(p, g.last) }); }
+    else if (g.phase === 'shot' && g.sh) {
+      const sh = g.sh;
+      if (sh.target === seat) { if (sh.ducked < 0) botEv(seat, 'S', t); }
+      else if (!sh.two && (seat === sh.L || seat === sh.R) && sh.shots[seat] == null) botEv(seat, sh.target === nb(seat, 1) ? 'L' : 'R', t);
+    }
+  } else if (g.kind === 'halli') { if (g.turn === seat) botEv(seat, 'L', Math.max(t, g.turnAt + 0.1)); }
+  else if (g.kind === 'death') {
+    if (g.holder === seat && g.next < 0) { const v = simAlive().filter((q) => q.id !== seat && g.named.indexOf(q.id) < 0); if (v.length) botEv(seat, 'N', Math.max(t, g.tk + 0.1), { target: spick(v).id }); }
+  } else if (g.kind === 'nunchi') { if (g.stood.indexOf(seat) < 0) botEv(seat, 'S', Math.max(t, g.t0) + srnd(0.4, 2.4)); }
+  else if (g.kind === 'cham') { if (g.att !== seat && !g.turns[seat]) botEv(seat, 'L', Math.max(t, g.show + 0.2), { read: true }); }
 }
 function simGiveBack(seat) {
   const p = S.players[seat]; if (!p || !p.hs || p.human) return;
@@ -889,9 +1337,13 @@ const V = {
   mode: 'title', at: 0, paused: false, fast: false, vis: 0, bubbles: [], pops: [], later: [], focus: { pid: -1, until: 0 },
   seats: [], keyFlash: {}, mouse: { x: 0, y: 0, in: false, nx: 0, ny: 0 }, btns: [], pick: null, outq: [], cut: 0, resultAt: 0, result: null,
   spec: false, netGame: '', joinFixed: '', // spec: 온라인 관전(판 중에 들어옴), netGame: 지금(또는 막 끝난) 온라인 판 번호
+  // 누른 순간 화면이 먼저 낸 소리, 몸짓, 말풍선 (sim이 같은 걸 또 알려 오면 겹치지 않게 한 번 건너뛰어요)
+  echo: {}, myAct: { anim: '', at: -9 }, myBub: { text: '', at: -9 }, nope: null, shake: 0, lastGame: '',
+  bellAt: -9, bellBy: -1, flash: null, cham: null, cardAt: [], betray: -9,
 };
 function newSeatsView() {
-  V.seats = S.players.map(() => ({ anim: 'idle', animT: 0, animUntil: 0, animTo: null, mouthUntil: 0, laughUntil: 0, fingers: 1, slapN: 0, gaze: -1, gazeUntil: 0, blinkAt: rnd(0.5, 3), wob: Math.random() * 10 }));
+  V.seats = S.players.map(() => ({ anim: 'idle', animT: 0, animUntil: 0, animTo: null, mouthUntil: 0, laughUntil: 0, fingers: 1, n: 1, slapN: 0, gaze: -1, gazeUntil: 0, blinkAt: rnd(0.5, 3), wob: Math.random() * 10, seq: 0, stand: 0, turnDir: 0, turnUntil: 0 }));
+  V.cardAt = S.players.map(() => -9);
 }
 const ME = () => S.players[MY_SEAT];
 // 관전자는 방장 자리에서 보지만 '나'는 아니에요
@@ -899,9 +1351,11 @@ const isMe = (seat) => seat === MY_SEAT && !V.spec;
 function myTier() { if (!S || V.mode !== 'play' || V.spec || !ME().alive) return 0; return tierOf(ME().drunk); }
 const curPhase = () => (S && (V.mode === 'play' || V.mode === 'result') ? phaseIdx(Math.max(1, S.round)) : 0);
 function iga(p) { return isMe(p.seat) ? '내가' : p.name + (batchim(p.name) ? '이' : '가'); }
+function names(ids) { return ids.map((id) => (isMe(id) ? '나' : S.players[id].name)).join(', '); }
 function bubble(seat, text, dur, big) { V.bubbles = V.bubbles.filter((b) => b.pid !== seat); V.bubbles.push({ pid: seat, text, t0: S.T, dur: dur || 1.1, big: !!big }); }
 function setFocus(seat, dur) { V.focus.pid = seat; V.focus.until = S.T + (dur || CFG.FOCUS_T); }
-function setAnim(seat, a, dur, to) { const v = V.seats[seat]; if (!v) return; v.anim = a; v.animT = S.T; v.animUntil = dur ? S.T + dur : 0; v.animTo = to == null ? null : to; v.slapN = 0; }
+// 몸짓 바꾸기. seq가 바뀌면 3D 캐릭터가 그 순간 바로 새 몸짓을 시작해요
+function setAnim(seat, a, dur, to, n) { const v = V.seats[seat]; if (!v) return; v.anim = a; v.animT = S.T; v.animUntil = dur ? S.T + dur : 0; v.animTo = to == null ? null : to; v.slapN = 0; v.seq++; if (n != null) v.n = n; }
 function shout(seat, text, o) {
   o = o || {};
   bubble(seat, text, o.dur, o.big);
@@ -935,43 +1389,212 @@ function react(seat, kind, tid) {
   } else if (kind === 'tease') {
     setAnim(seat, h.tease, 1.15, tid);
     v.mouthUntil = S.T + 0.8; v.laughUntil = S.T + 1.0;
-    bubble(seat, pickOne(h.teaseSay.concat(['걸렸다!', '마셔라!'])), 1.0);
+    bubble(seat, pickOne(h.teaseSay.concat(['걸렸다!', '아 씨 웃겨'])), 1.0);
     SFX.laugh(h.laughHz, 0.05, 0.12, h.form);
   } else if (kind === 'hes') {
     setAnim(seat, 'think', 0.6);
     bubble(seat, pickOne(h.hes), 0.65);
   }
 }
-const PICK_CARDS = () => ({ cards: [{ g: 's369', from: 0, to: 0, t0: -9 }, { g: 'bang', from: 1, to: 1, t0: -9 }], swaps: [] });
-function cardPos(c, st) { const a = slotPos(c.from), b = slotPos(c.to), k = ease(clamp((st - c.t0) / 0.6, 0, 1)); return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) }; }
-function cardKey(c) { const p = cardPos(c, S.st); return UI.port ? p.y : p.x; }
-// 취하면 지명 카드 자리가 바뀌어요 (내 화면에서만)
-function updPickView() {
-  if (!V.pick && S.stage === 'pick') V.pick = PICK_CARDS(); // 고르는 중에 들어온 친구도 카드가 보이게
-  const d = V.pick; if (!d || S.stage !== 'pick' || S.sd.decided) return;
-  for (let i = 0; i < d.swaps.length; i++) {
-    if (d.swaps[i] > 0 && S.st >= d.swaps[i]) { d.swaps[i] = -1; for (const c of d.cards) { c.from = c.to; c.to = 1 - c.to; c.t0 = S.st; } SFX.pop(); }
+
+// ---- 누른 그 순간: 버튼, 내 손, 소리가 바로 (취기 지연은 판정 시각에만 걸려요) ----
+function localSfx(name) {
+  if (!(charSeat(MY_SEAT) && name === 'clap') && SFX[name]) SFX[name](); // 3D 손이면 손뼉이 마주치는 순간에 소리가 나요
+  const e = V.echo[name];
+  V.echo[name] = { n: (e && e.until > V.at ? e.n : 0) + 1, until: V.at + 1.6 };
+}
+function echoTake(name) { const e = V.echo[name]; if (e && e.until > V.at && e.n > 0) { e.n--; return true; } return false; }
+function localBubble(text, dur) { bubble(MY_SEAT, text, dur || 0.7); V.myBub = { text, at: S.T }; }
+function mine(anim, dur, to, n) { setAnim(MY_SEAT, anim, dur, to, n); V.myAct = { anim, at: S.T }; }
+// 막힌 입력: 무시하지 않고 그 자리에서 까닭을 보여 줘요 (버튼이 흔들리고, 손이 멈칫, 작은 말풍선, 짧은 소리)
+function blocked(k, why) {
+  const el = k === 'F' ? PAD.L : k === 'J' ? PAD.R : k === 'S' ? PAD.C : null;
+  if (el) { el.classList.remove('no'); void el.offsetWidth; el.classList.add('no'); }
+  if (V.mode === 'play' && ME().alive) mine('flinch', 0.4);
+  V.nope = { text: why, at: V.at, k };
+  SFX.nope();
+}
+// 지금 이 입력이 판에서 그냥 무시될지 미리 봐요 (규칙상 지는 입력은 막지 않아요: 369에서 남의 차례에 외치기 등)
+function blockReason(k, id) {
+  const st = S.stage, g = S.game;
+  if (st === 'pick') {
+    if (S.chooser !== MY_SEAT) return iga(S.players[S.chooser]) + ' 고르는 중이야';
+    if (S.sd.decided) return '벌써 골랐어';
+    if (k === 'N') return '카드를 골라';
+    if (k === 'C' || k === 'S') { const gm = k === 'C' ? id : pickCursorGame(); if (!gm) return '안 보이는 카드야'; if ((S.sd.ban || []).indexOf(gm) >= 0) return '방금 해서 쉬는 게임이야'; }
+    return '';
+  }
+  if (st === 'reveal' || st === 'intro') return '아직 시작 전이야';
+  if (st !== 'game' || !g) return st === 'talk' || st === 'toast' ? '지금은 쉬는 중이야' : '이번 판은 끝났어';
+  const queued = V.outq.length > 0;
+  switch (g.kind) {
+    case 's369':
+      if (k === 'N' && !(g.holder === MY_SEAT && g.phase === 'point')) return '지목은 내 숫자 끝나고';
+      if (k === 'S') return '369는 숫자랑 박수만';
+      if (g.holder === MY_SEAT && g.phase === 'point' && (k === 'F' || (k === 'J' && S.T >= g.overUntil))) return '이제 다음 사람을 지목해';
+      return '';
+    case 'bang': {
+      const two = simAlive().length === 2;
+      if (k === 'N') return g.phase === 'aim' && g.shooter === MY_SEAT && !two ? '' : '지목은 술래만 해';
+      if (g.phase === 'rest') return '다음 술래 기다려';
+      if (g.phase === 'aim' && g.shooter === MY_SEAT) { if (!two) return '쏠 사람을 먼저 골라'; if (k === 'S') return '빵을 쏴야지'; return ''; }
+      if (g.phase === 'shot' && g.sh) {
+        const sh = g.sh;
+        if (sh.two && sh.shooter === MY_SEAT) return '벌써 쐈어';
+        if (sh.target === MY_SEAT && k === 'S' && sh.ducked >= 0) return '이미 숙였어';
+        if ((MY_SEAT === sh.L || MY_SEAT === sh.R) && k !== 'S' && sh.shots[MY_SEAT] != null) return '벌써 쐈어';
+        if (!sh.two && sh.shooter === MY_SEAT && MY_SEAT !== sh.L && MY_SEAT !== sh.R && k !== 'S') return '벌써 쐈어';
+      }
+      return '';
+    }
+    case 'halli':
+      if (k === 'F') { if (g.turn !== MY_SEAT) return '아직 내 차례 아냐'; if (S.T < g.turnAt - 0.05) return '잠깐, 아직'; if (V.outq.some((q) => q.k === 'F')) return '벌써 넘겼어'; return ''; }
+      if (k === 'N') return '종을 쳐야지';
+      return '';
+    case 'death': {
+      if (k === 'S') return '사람을 짚어';
+      if (g.holder !== MY_SEAT) return g.next === MY_SEAT ? '박자 기다려, 다음이 나야' : '아직 내 차례 아냐';
+      if (g.next >= 0 || queued) return '벌써 짚었어';
+      if (S.T < g.tk - 0.05) return '박자 기다려';
+      const tid = k === 'N' ? id : k === 'F' ? nb(MY_SEAT, 1) : nb(MY_SEAT, -1);
+      if (tid === MY_SEAT || !S.players[tid] || !S.players[tid].alive) return '그 사람은 못 짚어';
+      return '';
+    }
+    case 'nunchi':
+      if (k !== 'S') return TOUCH ? '일어서기 버튼이야' : '스페이스로 일어서';
+      if (S.T < g.t0 - 0.05) return '아직이야, 시작하고!';
+      if (queued || g.stood.indexOf(MY_SEAT) >= 0 || (g.pend && g.pend.seats.indexOf(MY_SEAT) >= 0)) return '난 벌써 일어났어';
+      return '';
+    case 'cham':
+      if (k !== 'F' && k !== 'J') return '왼쪽 오른쪽만 돼';
+      if (S.T < g.t0 - 0.35) return '다음 판 기다려';
+      if (g.att === MY_SEAT) { if (g.pend || queued) return '벌써 정했어'; if (g.shown) return '손 이미 나갔어'; return ''; }
+      if (g.turns[MY_SEAT] || queued) return '벌써 돌렸어';
+      if (g.shown && S.T > g.due) return '늦었어';
+      return '';
+    default: return '';
   }
 }
+function localFeedback(k, id) {
+  const st = S.stage, g = S.game, me = MY_SEAT;
+  if (st === 'pick') { SFX.ok(); return; }
+  if (st !== 'game' || !g) return;
+  switch (g.kind) {
+    case 's369':
+      if (k === 'F') { V.seats[me].fingers = g.n % 10; mine('count', 0.55, null, g.n % 10); localBubble(korNum(g.n)); SFX.tap(); }
+      else if (k === 'J') { mine('clap', 0.35, null, 1); localSfx('clap'); localBubble('짝!'); }
+      else if (k === 'N') { mine('point', 0.6, id); SFX.tap(); }
+      break;
+    case 'bang':
+      if (k === 'S') { mine('duck', 0.8); SFX.tap(); }
+      else if (k === 'N') { mine('shoot', 0.45, id); localSfx('bang'); }
+      else { mine('shoot', 0.45, k === 'F' ? nb(me, 1) : nb(me, -1)); localSfx('bang'); localBubble('빵!'); }
+      break;
+    case 'halli':
+      if (k === 'F') { mine('hit', 0.4, -3 - me); localSfx('flip'); V.cardAt[me] = S.T; }
+      else { mine('hit', 0.45, -2); localSfx('bell'); V.bellAt = V.at; V.bellBy = me; }
+      break;
+    case 'death': { const tid = k === 'N' ? id : k === 'F' ? nb(me, 1) : nb(me, -1); mine('point', 0.5, tid); localSfx('pop'); localBubble('너!', 0.5); break; }
+    case 'nunchi': V.seats[me].stand = 1; mine('cheer', 0.6); localBubble(korNum(g.pend ? g.pend.n : g.n) + '!', 0.9); SFX.tap(); break;
+    case 'cham':
+      if (g.att === me) { mine('point', 0.8, k === 'F' ? -20 : -21); localSfx('swish'); }
+      else { V.seats[me].turnDir = k === 'F' ? -1 : 1; V.seats[me].turnUntil = S.T + 1.4; localSfx('swish'); }
+      break;
+    default: break;
+  }
+}
+
+// ---- 지명 카드 여섯 장: 최근에 한 게임은 쉬고, 취하면 셋만 보이거나(취함) 번지고 자리가 바뀌어요(만취) ----
+function PICK_CARDS(mineNow) {
+  const t = mineNow ? myTier() : 0, ban = (S.sd && S.sd.ban) || [];
+  const cards = GAME_IDS.map((g, i) => ({ g, from: i, to: i, t0: -9, hidden: false, ban: ban.indexOf(g) >= 0 }));
+  const show = CFG.PICK_SHOW[t];
+  if (show < cards.length) { // 고를 수 있는 것 중 무작위 몇 장만 앞면
+    const open = cards.filter((c) => !c.ban).sort(() => Math.random() - 0.5);
+    open.forEach((c, i) => { if (i >= show) c.hidden = true; });
+  }
+  const P = { cards, swaps: [], cur: 0 };
+  P.cur = Math.max(0, cards.findIndex((c) => !c.ban && !c.hidden));
+  if (mineNow && t >= 3) P.swaps = [rnd(0.6, 1.0), rnd(1.5, 2.0), rnd(2.4, 2.9)];
+  return P;
+}
+function cardPos(c, st) { const a = slotPos(c.from), b = slotPos(c.to), k = ease(clamp((st - c.t0) / 0.6, 0, 1)); return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) }; }
+function pickCursorGame() { const P = V.pick; if (!P) return ''; const c = P.cards.find((x) => x.to === P.cur); return c && !c.hidden ? c.g : ''; }
+// F, J(엄지 버튼 왼쪽, 오른쪽)로 고를 수 있는 카드 사이를 옮겨요
+function movePickCursor(d) {
+  const P = V.pick; if (!P) return;
+  for (let i = 1; i <= 6; i++) { const s = (P.cur + d * i + 60) % 6, c = P.cards.find((x) => x.to === s); if (c && !c.ban && !c.hidden) { P.cur = s; return; } }
+}
+function updPickView() {
+  if (!V.pick && S.stage === 'pick') V.pick = PICK_CARDS(isMe(S.chooser)); // 고르는 중에 들어온 친구도 카드가 보이게
+  const d = V.pick; if (!d || S.stage !== 'pick' || S.sd.decided) return;
+  for (let i = 0; i < d.swaps.length; i++) {
+    if (d.swaps[i] > 0 && S.st >= d.swaps[i]) {
+      d.swaps[i] = -1;
+      const a = (Math.random() * 6) | 0, b = (a + 1 + ((Math.random() * 5) | 0)) % 6;
+      for (const c of d.cards) { if (c.to === a) { c.from = a; c.to = b; c.t0 = S.st; } else if (c.to === b) { c.from = b; c.to = a; c.t0 = S.st; } }
+      SFX.pop();
+    }
+  }
+}
+// 봇이 나 들으라고 하는 수다의 몸짓
+const CHAT_ANIM = { meStreak: 'tease', tease: 'tease', meDrunk: 'watch', worry: 'watch', meLead: 'point', self: 'holdHead', late: 'cheer', chime: 'slap', back: 'smirk', idle: '' };
+// 다른 사람들이 내 결과에 반응해요 (웃음, 야유, 감탄)
+function crowd(kind) {
+  const bots = simAlive().filter((q) => !q.human);
+  if (!bots.length) return;
+  const b = pickOne(bots), h = HABIT[b.habit] || HABIT.sly, v = V.seats[b.id];
+  if (kind === 'nice') {
+    const L = (CHAT[b.habit] || CHAT.sly).nice; bubble(b.id, pickOne(L.concat(['오~', '오오'])), 1.0); v.mouthUntil = S.T + 0.5; setAnim(b.id, 'clapSmall', 0.8); SFX.cheer(0.05);
+  } else if (kind === 'close') { bubble(b.id, pickOne(['오오오', '아슬아슬하네', '와 간당간당']), 0.9); v.mouthUntil = S.T + 0.5; }
+  else if (kind === 'laugh') { for (const q of bots) { V.seats[q.id].laughUntil = S.T + 1.1; SFX.laugh(HABIT[q.habit] ? HABIT[q.habit].laughHz : 200, Math.random() * 0.2, 0.09, HABIT[q.habit] ? HABIT[q.habit].form : 900); } }
+  else if (kind === 'boo') { SFX.boo(0.05); bubble(b.id, pickOne(['우우우', '에이', '아 뭐야']), 0.9); }
+  void h;
+}
+const sideOf = (d) => (d === 'L' ? -20 : -21);
 function applyFx(e) {
   const s = e.seat;
   switch (e.type) {
-    case 'say': shout(s, e.text, e); break;
-    case 'bubble': bubble(s, e.text, e.dur, e.big); break;
-    case 'act': setAnim(s, e.anim, e.dur, e.to); if (e.n != null) V.seats[s].fingers = e.n; break;
-    case 'sfx': if (SFX[e.name]) SFX[e.name](e.w); break;
+    case 'say':
+      if (isMe(s) && V.myBub.text === e.text && S.T - V.myBub.at < 1.2) break; // 누를 때 이미 보여 줬어요
+      shout(s, e.text, e); break;
+    case 'bubble': if (isMe(s) && V.myBub.text === e.text && S.T - V.myBub.at < 1.2) break; bubble(s, e.text, e.dur, e.big); break;
+    case 'act': {
+      if (e.anim === 'stand') { V.seats[s].stand = 1; if (!(isMe(s) && S.T - V.myAct.at < 1.2)) setAnim(s, 'cheer', 0.8); break; }
+      if (isMe(s) && V.myAct.anim === e.anim && S.T - V.myAct.at < 1.0) break; // 누를 때 이미 시작했어요
+      setAnim(s, e.anim, e.dur, e.to, e.n); if (e.n != null && e.anim === 'count') V.seats[s].fingers = e.n;
+      break;
+    }
+    case 'sfx':
+      if (e.seat != null && isMe(e.seat) && echoTake(e.name)) break;
+      if (e.name === 'clap' && e.seat != null && charSeat(e.seat)) break; // 3D 캐릭터는 손뼉이 마주치는 순간 소리를 내요
+      if (SFX[e.name]) SFX[e.name](e.w);
+      break;
     case 'focus': setFocus(s, e.dur); break;
+    case 'good': {
+      if (isMe(s)) {
+        const k = e.kind, big = k === 'fast';
+        if (!(e.quiet && k === 'ok')) {
+          pop(e.text || (k === 'fast' ? '빠르다!' : k === 'close' ? '아슬아슬!' : pickOne(['좋아!', '나이스!', '오케이!'])), s, k === 'close' ? '#ffd36b' : '#9fe08a', big ? 66 : 54);
+          SFX.ok();
+          if (k !== 'ok' || Math.random() < 0.3) crowd(k === 'close' ? 'close' : 'nice');
+        } else if (e.text) pop(e.text, s, '#9fe08a', 46);
+      } else if (!e.quiet && e.kind === 'fast') pop(e.text || '빠르다!', s, '#ffe066', 40);
+      break;
+    }
     case 'pick': {
-      for (const p of simAlive()) setAnim(p.id, 'idle');
+      for (const p of simAlive()) { setAnim(p.id, 'idle'); V.seats[p.id].stand = 0; V.seats[p.id].turnDir = 0; }
       setFocus(s, 2);
-      V.pick = PICK_CARDS();
-      if (s === MY_SEAT) { const t = myTier(); V.pick.swaps = t >= 3 ? [rnd(0.5, 0.9), rnd(1.6, 2.1)] : t === 2 ? [rnd(0.7, 1.3)] : []; }
-      else { bubble(s, pickOne(['음...', '뭐 하지', '골라 볼까', '흐흐']), 1.4); setAnim(s, 'think', 1.6); }
+      V.pick = PICK_CARDS(isMe(s));
+      if (s !== MY_SEAT) { bubble(s, pickOne(['음...', '뭐 하지', '골라 볼까', '흐흐', '이거 할까 저거 할까']), 1.4); setAnim(s, 'think', 1.6); }
       break;
     }
     case 'chosen': {
-      SFX.ok(); setAnim(s, e.game === 's369' ? 'count' : 'gun', 0.9); V.seats[s].fingers = 3;
+      SFX.ok();
+      const anim = { s369: 'count', bang: 'gun', halli: 'slap', death: 'point', nunchi: 'cheer', cham: 'smirk' }[e.game] || 'cheer';
+      setAnim(s, anim, 0.9, anim === 'point' && e.to >= 0 ? e.to : null); V.seats[s].fingers = 3;
       shout(s, e.timeout ? '아 몰라 ' + GAMES[e.game].say : GAMES[e.game].say, { dur: 1.4, big: true });
+      if (e.line) later(0.3, () => { shout(s, e.line, { dur: 1.7, cut: false, focus: false }); V.seats[s].laughUntil = S.T + 0.8; if (e.to >= 0) setAnim(s, 'tease', 1.2, e.to); });
       break;
     }
     case 'reveal': {
@@ -979,7 +1602,7 @@ function applyFx(e) {
       for (const p of simAlive()) {
         if (p.id === s || p.human) continue;
         const good = p[e.game] >= 0.6, pid = p.id; n++; if (good) goods++;
-        const text = good ? pickOne(['좋아!', '가자!', '자신 있어', '오 그거 좋지']) : pickOne(['아 그건 좀', '또 그거야?', '봐줘라', '우우우']);
+        const text = good ? pickOne(['좋아!', '가자!', '자신 있어', '오 그거 좋지', '그거 내 전공이야']) : pickOne(['아 그건 좀', '또 그거야?', '봐줘라', '우우우', '아 씨 그거 싫은데']);
         later(t, () => { bubble(pid, text, 1.1); V.seats[pid].mouthUntil = S.T + 0.4; setAnim(pid, good ? 'cheer' : 'holdHead', 0.8); });
         t += rnd(0.15, 0.35);
       }
@@ -987,64 +1610,110 @@ function applyFx(e) {
       break;
     }
     case 'intro': {
-      const lead = S.players[s];
-      if (e.game === 's369') {
-        speak('삼육구 삼육구', lead);
-        for (const p of simAlive()) { bubble(p.id, '삼육구 삼육구!', 1.8); V.seats[p.id].mouthUntil = S.T + 1.6; setAnim(p.id, 'chant369', 1.8); }
-        [0.35, 0.7, 1.3, 1.65].forEach((w) => SFX.clap(w));
-      } else {
-        speak('빵야 빵야', lead);
-        for (const p of simAlive()) { bubble(p.id, '빵야빵야!', 1.6); V.seats[p.id].mouthUntil = S.T + 1.4; setAnim(p.id, 'gun', 1.8); }
-        SFX.bang(0.45); SFX.bang(1.05);
-      }
+      const lead = S.players[s], al = simAlive(), all = (text, anim, dur) => { for (const p of al) { bubble(p.id, text, dur); V.seats[p.id].mouthUntil = S.T + dur - 0.2; setAnim(p.id, anim, dur); } };
+      if (e.game === 's369') { speak('삼육구 삼육구', lead); all('삼육구 삼육구!', 'chant369', 1.8); if (!CH.on) [0.35, 0.7, 1.3, 1.65].forEach((w) => SFX.clap(w)); }
+      else if (e.game === 'bang') { speak('빵야 빵야', lead); all('빵야빵야!', 'gun', 1.8); SFX.bang(0.45); SFX.bang(1.05); }
+      else if (e.game === 'halli') { speak('할리갈리', lead); all('할리갈리!', 'tense', 1.6); for (let i = 0; i < 6; i++) SFX.flip(0.1 + i * 0.09); }
+      else if (e.game === 'death') { speak('더 게임 오브 데스', lead); all('더 게임 오브 데스!', 'chant', 1.8); if (!CH.on) [0, 0.17, 0.5, 0.67, 1.0, 1.17].forEach((w) => SFX.clap(w)); }
+      else if (e.game === 'nunchi') { speak('눈치 게임 시작', lead); all('눈치게임!', 'tense', 1.6); }
+      else { speak('참 참 참', lead); all('참참참!', 'smirk', 1.4); }
       break;
     }
     case 'turn': if (e.hes) later(CFG.S_GAP + 0.12, () => { const g = S.game; if (g && g.kind === 's369' && g.holder === s && g.phase === 'answer') react(s, 'hes'); }); break;
+    case 'hes': later(e.at || 0, () => { if (S.stage === 'game') react(s, 'hes'); }); break;
     case 'aim': {
       for (const p of simAlive()) if (p.id !== s && !p.human) setAnim(p.id, 'tense', 0);
       setAnim(s, 'aim', 0); setFocus(s, 1.0); bubble(s, '술래', 0.9);
       break;
     }
+    // 할리갈리
+    case 'hturn': setFocus(s, 0.5); if (isMe(s)) SFX.myturn(); break;
+    case 'hflip': V.cardAt[s] = S.T; break;
+    case 'bellOk': {
+      V.bellAt = V.at; V.bellBy = s;
+      later(0.25, () => { setAnim(s, 'cheer', 0.9); bubble(s, isMe(s) ? '내 거!' : pickOne(['내 거!', '땡!', '가져간다!']), 0.9); });
+      for (const q of simAlive()) if (q.id !== s && !q.human && Math.random() < 0.5) { const id = q.id; later(rnd(0.2, 0.45), () => { bubble(id, pickOne(['아 씨', '빠르네', '아 봤는데']), 0.8); setAnim(id, 'holdHead', 0.7); }); }
+      SFX.cheer(0.12);
+      break;
+    }
+    // 더 게임 오브 데스
+    case 'dbeat': setFocus(s, 0.9); if (isMe(s)) later(Math.max(0, S.game ? S.game.tk - S.T : 0), () => SFX.myturn()); break;
+    case 'dcycle': later(0.05, () => { bubble(s, '한 바퀴!', 0.8); SFX.pop(); }); break;
+    // 눈치게임
+    case 'nstart': later(e.at || 0, () => { V.flash = { text: '시작!', at: V.at }; SFX.ok(); }); break;
+    case 'nstand': setFocus(s, 0.8); if (!isMe(s)) SFX.tap(); break;
+    // 참참참
+    case 'chround': {
+      for (const p of S.players) { V.seats[p.id].turnDir = 0; }
+      V.cham = { att: s, at: S.T + (e.at || 0), dir: '', goAt: -9, feint: [Math.random() < 0.5 ? -1 : 1, Math.random() < 0.5 ? -1 : 1] };
+      setFocus(s, 2.5);
+      later(0.05, () => bubble(s, isMe(s) ? '내가 공격!' : '공격!', 0.8));
+      break;
+    }
+    case 'cham': {
+      shout(s, '참!', { dur: 0.42, big: e.k === 3, cut: e.k === 1, focus: false, voice: e.k === 1 });
+      SFX.tick();
+      if (e.k < 3 && !isMe(s) && V.cham) setAnim(s, 'point', 0.26, V.cham.feint[e.k - 1] < 0 ? -20 : -21); // 헛손질은 화면마다 달라요(판정과 무관)
+      break;
+    }
+    case 'chgo': if (V.cham) { V.cham.dir = e.d; V.cham.goAt = S.T; } setAnim(s, 'point', 0.9, sideOf(e.d)); SFX.swish(); break;
+    case 'chturn': {
+      V.seats[s].turnDir = e.d === 'L' ? -1 : 1; V.seats[s].turnUntil = S.T + 1.4;
+      if (!isMe(s)) setAnim(s, 'turnHead', 1.2, sideOf(e.d));
+      break;
+    }
+    case 'chmiss': {
+      later(0.1, () => { bubble(s, isMe(s) ? '아 씨, 다 피했어' : pickOne(['아 씨!', '다 피했어?', '다음엔 잡는다']), 0.9); setAnim(s, 'holdHead', 0.8); });
+      if (!isMe(s)) SFX.boo(0.1);
+      break;
+    }
     case 'lose': {
       V.outq.length = 0;
+      const L = e.seats || [s], meLost = L.some(isMe);
       SFX.buzz(0.05); setFocus(s, 1.6);
-      const fans = simAlive().filter((q) => q.id !== s && !q.human);
+      const fans = simAlive().filter((q) => L.indexOf(q.id) < 0 && !q.human);
       const teaser = fans.length ? pickOne(fans) : null;
       for (const q of fans) { const id = q.id; if (q === teaser) later(rnd(0.15, 0.3), () => react(id, 'tease', s)); else later(rnd(0.1, 0.5), () => react(id, 'win')); }
-      if (teaser) speak(pickOne(['걸렸다!', '마셔라!', '아싸']), teaser);
-      if (!S.players[s].human) later(0.3, () => react(s, 'lose'));
-      else { setAnim(s, 'oops', 1.2); later(0.35, () => bubble(s, pickOne(['아 진짜!', '으아악', '잠깐만', '아 왜!', '이건 아니지']), 1.1)); }
+      if (teaser) speak(pickOne(['걸렸다!', '아싸', '크크 걸렸네']), teaser);
+      L.forEach((id, i) => {
+        if (!S.players[id].human) later(0.3 + i * 0.15, () => react(id, 'lose'));
+        else { setAnim(id, 'oops', 1.2); later(0.35, () => bubble(id, pickOne(['아 진짜!', '으아악', '잠깐만', '아 왜!', '아 씨', '미친 이게 왜']), 1.1)); }
+      });
+      if (meLost) { V.shake = 1; crowd('laugh'); try { if (TOUCH && navigator.vibrate) navigator.vibrate([40, 40, 60]); } catch (er) { /* 진동 없음 */ } }
       PT('event', 'round', { n: S.round, kind: GAMES[e.game].name });
-      if (isMe(s)) PT('event', 'hit', { by: GAMES[e.game].name });
+      if (meLost) PT('event', 'hit', { by: GAMES[e.game].name });
       break;
     }
     case 'penalty': {
+      const L = e.seats || [s];
+      for (const p of S.players) { V.seats[p.id].stand = 0; V.seats[p.id].turnDir = 0; }
       setFocus(s, CFG.T_PENALTY);
-      const others = simAlive().filter((q) => q.id !== s);
+      const others = simAlive().filter((q) => L.indexOf(q.id) < 0);
       for (const q of others) { setAnim(q.id, 'chant', 1.4); bubble(q.id, e.bonus ? '또 너야?' : '마셔라 마셔라!', 1.4); V.seats[q.id].mouthUntil = S.T + 1.3; }
-      setAnim(s, 'idle');
+      for (const id of L) setAnim(id, 'idle');
       const voice = others.find((q) => !q.human) || others[0] || S.players[s];
       speak(e.bonus ? '또 너야? 마셔라 마셔라' : '마셔라 마셔라', voice);
-      [0, 0.17, 0.5, 0.67, 1.0, 1.17].forEach((w) => SFX.clap(w));
+      if (!CH.on) [0, 0.17, 0.5, 0.67, 1.0, 1.17].forEach((w) => SFX.clap(w));
       break;
     }
     case 'drink': {
       setAnim(s, 'drink', 1.1);
-      for (let i = 0; i < Math.min(4, e.n); i++) SFX.gulp(0.25 + i * 0.2);
+      for (let i = charSeat(s) ? 1 : 0; i < Math.min(4, e.n); i++) SFX.gulp(0.25 + i * 0.2);
       bubble(s, e.n > 1 ? '원샷 ' + e.n + '잔' : '원샷!', 1.0);
-      for (const q of simAlive()) if (q.id !== s && !q.human) setAnim(q.id, 'watch', 2.2, s);
+      for (const q of simAlive()) if (q.id !== s && !q.human && S.losers.indexOf(q.id) < 0) setAnim(q.id, 'watch', 2.2, s);
       break;
     }
     case 'drank': {
       setAnim(s, 'flip', 1.2); SFX.flip(); bubble(s, '캬!', 0.8);
       pop('취기 +' + (e.n * CFG.GLASS), s, '#ff7a6b', 52);
-      later(0.25, () => { for (const q of simAlive()) if (q.id !== s && !q.human && Math.random() < 0.6) { setAnim(q.id, 'clapSmall', 0.8); SFX.clap(Math.random() * 0.2); } });
+      later(0.25, () => { for (const q of simAlive()) if (q.id !== s && !q.human && Math.random() < 0.6) { setAnim(q.id, 'clapSmall', 0.8); if (!CH.on) SFX.clap(Math.random() * 0.2); } });
       break;
     }
     case 'roulette': hush(); break;
     case 'rouletteResult':
       PT('event', 'roulette', { n: Math.round(e.prob * 100), kind: e.cut ? '끊김' : '버팀' });
       if (!e.cut) { SFX.ok(); shout(s, '아직 멀쩡해!', { dur: 1.2 }); }
+      if (e.line && e.by >= 0) later(0.55, () => { if (S.players[e.by].alive) shout(e.by, e.line, { dur: 1.4, cut: false, focus: false }); });
       break;
     case 'out':
       setAnim(s, 'out'); SFX.thud();
@@ -1052,11 +1721,26 @@ function applyFx(e) {
       else bubble(s, '쿨...', 1.5);
       break;
     case 'toast': {
-      const al = simAlive();
-      for (const p of al) setAnim(p.id, 'toast', 1.1);
-      SFX.clink(0.28); SFX.clink(0.34); SFX.clink(0.41);
-      const v = al.find((q) => !q.human) || al[0];
-      if (v) { speak('짠!', v); for (const p of al) bubble(p.id, '짠!', 0.9); }
+      const lead = e.lead != null ? e.lead : -1;
+      if (lead >= 0 && e.line && S.players[lead]) { shout(lead, e.line, { dur: 1.2, big: true }); setAnim(lead, 'toast', 1.9); }
+      later(lead >= 0 ? 0.85 : 0.05, () => {
+        const al = simAlive();
+        for (const p of al) if (p.id !== lead) setAnim(p.id, 'toast', 1.1);
+        SFX.clink(0.05); SFX.clink(0.11); SFX.clink(0.18);
+        const v = al.find((q) => !q.human) || al[0];
+        if (v) { if (lead < 0) speak('짠!', v); for (const p of al) bubble(p.id, '짠!', 0.9); }
+      });
+      break;
+    }
+    case 'chat': {
+      later(e.at || 0, () => {
+        const p = S.players[s]; if (!p || !p.alive) return;
+        shout(s, e.text, { dur: 2.0, cut: false, focus: true });
+        const an = CHAT_ANIM[e.kind];
+        if (an) setAnim(s, an, 1.3, an === 'tease' || an === 'watch' || an === 'point' ? (e.to >= 0 ? e.to : null) : null);
+        if (e.kind === 'meStreak' || e.kind === 'tease' || e.kind === 'chime') { V.seats[s].laughUntil = S.T + 1.0; const h = HABIT[p.habit]; if (h) SFX.laugh(h.laughHz, 0.1, 0.1, h.form); }
+        if (e.to >= 0 && !S.players[e.to].human) { const t = e.to; later(0.4, () => setAnim(t, 'watch', 1.2, s)); }
+      });
       break;
     }
     case 'end': {
@@ -1078,6 +1762,8 @@ function drainFx() { if (!S || !S.fx.length) return null; const list = S.fx; S.f
 
 // ---- 판 시작과 끝 ----
 function blurUI() { try { const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); uic.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+// 판마다 새로 시작하는 화면 쪽 기억
+function viewReset() { return { echo: {}, myAct: { anim: '', at: -9 }, myBub: { text: '', at: -9 }, nope: null, shake: 0, bellAt: -9, bellBy: -1, flash: null, cham: null, betray: -9 }; }
 // 혼자 하기 (봇 넷, 네트워크 없이)
 function startGame() {
   if (NET.on) return;
@@ -1086,7 +1772,7 @@ function startGame() {
   MY_SEAT = 0;
   S = makeSim(seed, seatConfig());
   newSeatsView(); rebuildRigs();
-  Object.assign(V, { mode: 'play', paused: false, fast: false, spec: false, netGame: '', bubbles: [], pops: [], later: [], outq: [], cut: 0, result: null, pick: null, focus: { pid: -1, until: 0 } });
+  Object.assign(V, { mode: 'play', paused: false, fast: false, spec: false, netGame: '', bubbles: [], pops: [], later: [], outq: [], cut: 0, result: null, pick: null, focus: { pid: -1, until: 0 } }, viewReset());
   PT('setIdle', false); PT('fightStart');
   simBegin();
   blurUI(); syncPad();
@@ -1100,7 +1786,7 @@ function startOnline(c) {
   MY_SEAT = spec ? (NET.host >= 0 ? NET.host : 0) : NET.me;
   S = makeSim(c.seed >>> 0, seats, { first: clamp(c.first | 0, 0, 4), online: true, id: c.id, cfg: c });
   newSeatsView(); rebuildRigs();
-  Object.assign(V, { mode: 'play', paused: false, fast: false, spec, netGame: c.id, bubbles: [], pops: [], later: [], outq: [], cut: 0, result: null, pick: null, focus: { pid: -1, until: 0 } });
+  Object.assign(V, { mode: 'play', paused: false, fast: false, spec, netGame: c.id, bubbles: [], pops: [], later: [], outq: [], cut: 0, result: null, pick: null, focus: { pid: -1, until: 0 } }, viewReset());
   const now = performance.now();
   NET.stateAt = 0; NET.cfgAt = now; NET.lastState = now; NET.endPending = false; NET.endAt = 0;
   PT('setIdle', false); PT('fightStart');
@@ -1110,23 +1796,20 @@ function startOnline(c) {
 function finish() {
   const me = ME(), win = me.rank === 1;
   const lost = GAME_IDS.map((g) => [g, me.losses[g]]).sort((a, b) => b[1] - a[1]);
-  const most = lost[0][1] > 0 ? (lost[0][1] === lost[1][1] ? '둘 다 ' + lost[0][1] + '번' : GAMES[lost[0][0]].name + ' ' + lost[0][1] + '번') : '한 번도 안 졌어요';
+  const most = lost[0][1] > 0 ? (lost[0][1] === lost[1][1] ? GAMES[lost[0][0]].name + ', ' + GAMES[lost[1][0]].name + ' ' + lost[0][1] + '번씩' : GAMES[lost[0][0]].name + ' ' + lost[0][1] + '번') : '한 번도 안 졌어요';
   const w = S.players.find((p) => p.rank === 1);
   V.result = { rank: me.rank, glasses: me.glasses, toasts: me.toasts, most, rounds: S.round, outRound: me.outRound, winner: w ? (isMe(w.seat) ? '나' : w.name) : '', win, spec: V.spec };
   V.mode = 'result'; V.resultAt = V.at; V.fast = false; V.paused = false;
   hush();
   if (S.online && NET.role === 'host') NET.endPending = true; // 마지막 알림을 보낸 뒤 서버에 판 끝을 알려요
   if (V.spec) { PT('setIdle', true); syncPad(); return; }
-  PT('fightEnd', {
-    result: win ? 'win' : 'lose', seconds: r1(S.T),
-    cause: win ? '끝까지 버텼어요' : me.outRound + '라운드 필름 룰렛에서 끊겼어요',
-    summary: {
-      '등수': me.rank + '등', '라운드': S.round, '마신 벌주': me.glasses + '잔', '건배': me.toasts + '번',
-      '369에서 짐': me.losses.s369, '빵야빵야에서 짐': me.losses.bang, '내가 고른 369': me.picks.s369, '내가 고른 빵야빵야': me.picks.bang,
-      '마지막 취기': Math.round(me.drunk), '우승': w ? (isMe(w.seat) ? '나' : w.name) : '', '화면': UI.port ? '세로' : '가로', '조작': TOUCH ? '터치' : '키보드',
-      '같이 한 사람': S.online ? S.players.filter((p) => p.hs).length + '명' : '혼자',
-    },
-  });
+  const sum = {
+    '등수': me.rank + '등', '라운드': S.round, '마신 벌주': me.glasses + '잔', '건배': me.toasts + '번',
+    '마지막 취기': Math.round(me.drunk), '우승': w ? (isMe(w.seat) ? '나' : w.name) : '', '화면': UI.port ? '세로' : '가로', '조작': TOUCH ? '터치' : '키보드',
+    '같이 한 사람': S.online ? S.players.filter((p) => p.hs).length + '명' : '혼자', '캐릭터': CH.on ? '3D' : '도형',
+  };
+  for (const g of GAME_IDS) { sum[GAMES[g].name + '에서 짐'] = me.losses[g]; sum['내가 고른 ' + GAMES[g].name] = me.picks[g]; }
+  PT('fightEnd', { result: win ? 'win' : 'lose', seconds: r1(S.T), cause: win ? '끝까지 버텼어요' : me.outRound + '라운드 필름 룰렛에서 끊겼어요', summary: sum });
   PT('setIdle', true);
   syncPad();
 }
@@ -1137,22 +1820,31 @@ function finish() {
 function press(k, id) {
   if (!S || V.mode !== 'play' || V.paused || V.spec || !ME().alive || quitOpen()) return;
   const t = myTier();
+  V.keyFlash[k === 'N' ? 'N' + id : k] = V.at;
+  // 내가 고르는 지명: F, J는 카드 사이를 옮기고 스페이스(가운데 버튼)로 정해요. 카드를 바로 눌러도 돼요
+  if (S.stage === 'pick' && S.chooser === MY_SEAT && !S.sd.decided && V.pick && (k === 'F' || k === 'J')) { movePickCursor(k === 'F' ? -1 : 1); SFX.tap(); syncPad(); return; }
+  const why = blockReason(k, id);
+  if (why) { blocked(k, why); syncPad(); return; }
+  if (S.stage === 'pick' && k === 'S') { id = pickCursorGame(); k = 'C'; }
+  // 참참참 수비: 취하면 몸이 배신해서 반대로 돌아가요 (화면에도 그대로 보여요)
+  if (S.stage === 'game' && S.game && S.game.kind === 'cham' && S.game.att !== MY_SEAT && (k === 'F' || k === 'J') && Math.random() < CFG.C_FLIP[t]) {
+    k = k === 'F' ? 'J' : 'F'; V.betray = V.at; V.nope = { text: '어? 몸이 반대로!', at: V.at, k };
+  }
+  localFeedback(k, id);
   let at = S.T + CFG.LAG_MS[t] / 1000 + netSelfLag();
   if ((k === 'F' || k === 'J') && S.stage === 'game' && S.curGame === 'bang') at += CFG.B_AIM_S[t];
-  V.keyFlash[k === 'N' ? 'N' + id : k] = V.at;
   V.outq.push({ k, id, at });
   V.outq.sort((a, b) => a.at - b.at);
+  try { if (TOUCH && navigator.vibrate) navigator.vibrate(12); } catch (e) { /* 진동 없음 */ }
+  syncPad();
 }
 function flushOut(upto) {
   while (V.outq.length && V.outq[0].at <= upto) {
     const q = V.outq.shift();
     if (!S || S.over || V.spec || !ME().alive) continue;
     if (S.stage === 'pick') {
-      if (S.chooser !== MY_SEAT || S.sd.decided || !V.pick) continue;
-      let game = q.id;
-      if (q.k === 'F' || q.k === 'J') { const cs = V.pick.cards.slice().sort((a, b) => cardKey(a) - cardKey(b)); game = (q.k === 'F' ? cs[0] : cs[1]).g; }
-      else if (q.k !== 'C') continue;
-      sendInput({ seat: MY_SEAT, action: 'C', t: q.at, game });
+      if (S.chooser !== MY_SEAT || S.sd.decided || q.k !== 'C' || !GAMES[q.id]) continue;
+      sendInput({ seat: MY_SEAT, action: 'C', t: q.at, game: q.id });
     } else {
       const action = { F: 'L', J: 'R', S: 'S', N: 'N' }[q.k];
       if (action) sendInput({ seat: MY_SEAT, action, t: q.at, target: q.id, n: 1 });
@@ -1345,8 +2037,9 @@ function cleanSeat(x) {
   const num = (v, a, b, d) => (v != null && Number.isFinite(+v) ? clamp(+v, a, b) : d);
   return {
     human: !!x.human, name: cleanNick(x.name) || '손님', animal: own(LOOK_TAG, x.animal) ? x.animal : '너구리',
-    limit: num(x.limit, 20, 150, CFG.MY_LIMIT), s369: num(x.s369, 0, 1, 0.5), bang: num(x.bang, 0, 1, 0.5), react: num(x.react, 0.15, 1.5, 0.45),
+    limit: num(x.limit, 20, 150, CFG.MY_LIMIT), react: num(x.react, 0.15, 1.5, 0.45),
     style: own(CFG.STYLE, x.style) ? x.style : 'random', pitch: num(x.pitch, 0.1, 2, 1), rate: num(x.rate, 0.5, 3, 1.3), habit: own(HABIT, x.habit) ? x.habit : 'cool',
+    ...perGame((g) => num(x[g], 0, 1, 0.5)),
   };
 }
 
@@ -1354,10 +2047,11 @@ function cleanSeat(x) {
 function packS() {
   return {
     T: S.T, st: S.st, sg: S.stage, sd: S.sd, rd: S.round, ch: S.chooser, pl: S.prevLoser, sk: S.streak, gm: S.game,
-    lo: S.loser, rs: S.reason, cg: S.curGame, ep: S.ep, tg: S.totalGlasses, ov: S.over ? 1 : 0, r: S.rng.s, q: S.inq,
+    lo: S.loser, ls: S.losers, rs: S.reason, cg: S.curGame, hi: S.hist.slice(-6), rq: S.rq, ep: S.ep, tg: S.totalGlasses, ov: S.over ? 1 : 0, r: S.rng.s, q: S.inq,
     hr: Math.round(NET.rtt * 1000),
-    P: S.players.map((p) => [p.drunk, p.alive ? 1 : 0, p.glasses, p.toasts, p.rank, p.outRound, p.rBonus, p.human ? 1 : 0,
-      p.plays.s369, p.plays.bang, p.losses.s369, p.losses.bang, p.picks.s369, p.picks.bang]),
+    // 사람마다 [취기, 살았나, 벌주, 건배, 등수, 뻗은 라운드, 룰렛 가산, 사람인가, 연패, 직전에 졌나, 게임마다 한 판 수 x6, 진 수 x6, 고른 수 x6]
+    P: S.players.map((p) => [p.drunk, p.alive ? 1 : 0, p.glasses, p.toasts, p.rank, p.outRound, p.rBonus, p.human ? 1 : 0, p.streak, p.lostLast ? 1 : 0]
+      .concat(GAME_IDS.map((g) => p.plays[g]), GAME_IDS.map((g) => p.losses[g]), GAME_IDS.map((g) => p.picks[g]))),
   };
 }
 // 알림이 생긴 순간은 바로(상태를 같이 얹어서), 그 밖에는 초당 NET_STATE_HZ번
@@ -1406,7 +2100,7 @@ function netSeatsChanged() {
 // 방장이 나가서 내가 방장이 됐어요: 마지막으로 받은 상태에서 그대로 이어 돌려요
 function becomeHost() {
   S.fx = []; NET.stateAt = 0; NET.cfgAt = 0; NET.endPending = false; NET.rttG = {};
-  if (!S.cfg) S.cfg = { id: S.gid, seed: S.seed, first: S.first, seats: S.players.map((p) => ({ human: p.hs, name: p.name, animal: p.animal, limit: p.limit, s369: p.s369, bang: p.bang, react: p.react, style: p.style, pitch: p.pitch, rate: p.rate, habit: p.habit })) };
+  if (!S.cfg) S.cfg = { id: S.gid, seed: S.seed, first: S.first, seats: S.players.map((p) => Object.assign({ human: p.hs, name: p.name, animal: p.animal, limit: p.limit, react: p.react, style: p.style, pitch: p.pitch, rate: p.rate, habit: p.habit }, perGame((g) => p[g]))) };
   if (S.stage === 'idle') simBegin(); // 상태를 하나도 못 받았으면 처음부터
   toast('방장이 바뀌어서 내가 이어서 돌려요');
 }
@@ -1416,11 +2110,15 @@ function applySnap(o) {
   S.stage = o.sg; S.sd = o.sd && typeof o.sd === 'object' ? o.sd : {}; S.round = o.rd | 0; S.chooser = clamp(o.ch | 0, 0, 4);
   S.prevLoser = o.pl == null ? -1 : o.pl | 0; S.streak = o.sk | 0; S.game = o.gm && typeof o.gm === 'object' ? o.gm : null;
   S.loser = o.lo == null ? -1 : o.lo | 0; S.reason = String(o.rs || ''); S.curGame = GAME_IDS.indexOf(o.cg) >= 0 ? o.cg : '';
+  S.losers = Array.isArray(o.ls) ? o.ls.filter((x) => Number.isInteger(x) && x >= 0 && x < 5) : (S.loser >= 0 ? [S.loser] : []);
+  S.hist = Array.isArray(o.hi) ? o.hi.filter((g) => GAME_IDS.indexOf(g) >= 0) : []; S.rq = Array.isArray(o.rq) ? o.rq : [];
   S.ep = o.ep | 0; S.totalGlasses = o.tg | 0; S.over = !!o.ov; S.rng.s = o.r >>> 0; S.inq = Array.isArray(o.q) ? o.q : [];
   if (Array.isArray(o.P)) o.P.forEach((a, i) => {
     const p = S.players[i]; if (!p || !Array.isArray(a)) return;
     p.drunk = +a[0] || 0; p.alive = !!a[1]; p.glasses = a[2] | 0; p.toasts = a[3] | 0; p.rank = a[4] | 0; p.outRound = a[5] | 0; p.rBonus = +a[6] || 0; p.human = !!a[7];
-    p.plays.s369 = a[8] | 0; p.plays.bang = a[9] | 0; p.losses.s369 = a[10] | 0; p.losses.bang = a[11] | 0; p.picks.s369 = a[12] | 0; p.picks.bang = a[13] | 0;
+    p.streak = a[8] | 0; p.lostLast = !!a[9];
+    const n = GAME_IDS.length;
+    GAME_IDS.forEach((g, k) => { p.plays[g] = a[10 + k] | 0; p.losses[g] = a[10 + n + k] | 0; p.picks[g] = a[10 + 2 * n + k] | 0; });
   });
   const lat = clamp((NET.rtt + (o.hr > 0 ? o.hr / 1000 : NET.rtt)) / 2, 0, CFG.NET_LAT_MAX);
   const want = o.T + lat;
@@ -1469,7 +2167,7 @@ function toTitle() {
   setRoomUrl(''); hush();
   MY_SEAT = 0;
   S = makeSim(1, seatConfig()); newSeatsView(); rebuildRigs();
-  Object.assign(V, { mode: 'title', spec: false, fast: false, paused: false, result: null, netGame: '', joinFixed: '', pick: null, bubbles: [], pops: [], later: [], outq: [], cut: 0 });
+  Object.assign(V, { mode: 'title', spec: false, fast: false, paused: false, result: null, netGame: '', joinFixed: '', pick: null, bubbles: [], pops: [], later: [], outq: [], cut: 0 }, viewReset());
   showPanel('menu'); syncPad(); PT('setIdle', true);
 }
 function toLobby() {
@@ -1518,7 +2216,7 @@ function renderLobby() {
     const x = lob ? lob.seats[s] : null, c = pv ? pv[s] : null;
     const row = mkEl('div', 'seat' + (x ? '' : ' bot') + (x && s === NET.me ? ' me' : ''));
     row.appendChild(mkEl('span', 'no', String(s + 1)));
-    if (c) { const an = mkEl('span', 'an', c.animal); an.style.background = LOOK_TAG[c.animal] || '#6a625a'; row.appendChild(an); }
+    if (c) { const an = mkEl('span', 'an', speciesOf(c.animal)), ch = CH.on && CH.mod ? CH.mod.CHARS.find((x) => x.key === c.animal) : null; an.style.background = (ch && ch.tag) || LOOK_TAG[c.animal] || '#6a625a'; row.appendChild(an); }
     row.appendChild(mkEl('span', 'nm', x ? x.name + (s === NET.me ? ' (나)' : '') : c ? c.name + ' (봇)' : '빈자리'));
     if (x && lob.host === s) row.appendChild(mkEl('span', 'hb', '방장'));
     if (x && !x.on) row.appendChild(mkEl('span', 'st', '다시 잇는 중'));
@@ -1832,6 +2530,24 @@ const MESS = [];
 const BOMB = grp(TABLE, polar(-35, 0.46, TABLE_Y)); BOMB.visible = false; // 막차 폭탄주 맥주잔
 mk(GEO.cyl, lam(0xf0be3c, { transparent: true, opacity: 0.85 }), BOMB, [0, 0.065, 0], [0.04, 0.13, 0.04]);
 mk(GEO.cyl, lam(0xfffbe8), BOMB, [0, 0.135, 0], [0.042, 0.02, 0.042]);
+// 할리갈리 종: 불판 위 가운데 (할리갈리 할 때만 보여요)
+const BELL = grp(scene, [0, TABLE_Y + 0.05, 0]); BELL.visible = false;
+{
+  const gold = new THREE.MeshLambertMaterial({ color: 0xe8c040, emissive: 0x3a2a08, flatShading: true });
+  mk(GEO.cyl16, lam(0x2a2a2a), BELL, [0, -0.022, 0], [0.095, 0.022, 0.095], null, true);
+  mk(GEO.half, gold, BELL, [0, -0.012, 0], [0.078, 0.064, 0.078], null, true);
+  mk(GEO.sphLo, gold, BELL, [0, 0.058, 0], 0.017);
+}
+const BELL_TOP = () => new THREE.Vector3(0, TABLE_Y + 0.11, 0);
+function updBell() {
+  const on = V.mode === 'play' && S.curGame === 'halli' && (S.stage === 'intro' || S.stage === 'game' || S.stage === 'lose');
+  BELL.visible = on;
+  if (!on) return;
+  const k = clamp((V.at - V.bellAt) / 0.45, 0, 1), j = k < 1 ? Math.sin(k * 42) * (1 - k) * 0.22 : 0;
+  BELL.rotation.set(j, 0, j * 0.6); BELL.scale.setScalar(1 + (k < 1 ? (1 - k) * 0.18 : 0));
+}
+// 할리갈리 카드 놓는 자리: 그 사람 앞, 술상 위
+function cardSpotW(seat) { const a = seatDeg(seat) * PI / 180, r = 0.43; return new THREE.Vector3(Math.sin(a) * r, TABLE_Y + 0.01, Math.cos(a) * r); }
 // 내 자리 의자는 안 보이지만 다른 사람 의자는 보여요 (자리는 사람과 같이 움직여요)
 
 // ---- 백열등, 전선, 빛기둥, 연기 ----
@@ -2134,11 +2850,73 @@ function buildPerson(p) {
 const RIGS = [];
 // 자리 구성이 바뀌면(혼자, 온라인, 내 자리) 사람을 다시 앉혀요
 function rebuildRigs() {
-  for (const R of RIGS) scene.remove(R.root);
+  if (CH.pending) { CH.mod = CH.pending; CH.pending = null; CH.on = true; } // 다 불러온 3D 캐릭터는 다음에 사람을 앉힐 때부터
+  for (const R of RIGS) { scene.remove(R.root); if (R.c) { try { R.c.dispose(); } catch (e) { /* 이미 치움 */ } } }
   RIGS.length = 0;
-  for (const p of S.players) RIGS.push(buildPerson(p));
+  for (const p of S.players) {
+    let R = null;
+    if (CH.on) { try { R = buildCharRig(p); } catch (e) { console.error(e); R = null; } } // 하나라도 안 되면 그 자리만 도형으로
+    RIGS.push(R || buildPerson(p));
+  }
   RIGS.forEach((R, i) => { R.v = V.seats[i]; });
   shownProps = '';
+}
+
+// ---- 무료 3D 캐릭터(chars.js, 100Avatars): 봇은 makeChar, 내 자리는 1인칭 두 팔(makeHands) ----
+//   의자는 그대로 두고, 게임의 잔 대신 캐릭터가 든 잔을 써요. 몸짓은 setAnim이 바뀌는 그 순간 c.play로 바로 시작해요
+function buildCharRig(p) {
+  const M = CH.mod, mine = p.seat === MY_SEAT;
+  const root = grp(scene), body = grp(root);
+  const R = { p, me: mine, char: true, root, body, lift: 0, seq: -1, lastFocus: -9, focusAt: 0, headW: V3(0, 1.2, 0), chestW: V3(0, 1.0, 0), topW: V3(0, 1.5, 0), glass: null, c: null, sid: -1 };
+  if (mine) {
+    const h = M.makeHands(p.animal && p.animal !== '나' ? p.animal : '나');
+    body.add(h.object3D); R.c = h;
+    h.onHit = (kind) => { if (kind === 'clap') SFX.clap(0, 0.7); else if (kind === 'slam') SFX.slap(); else if (kind === 'gulp') SFX.gulp(); };
+  } else {
+    stool(root, [0, 0, -0.02]);
+    const c = M.makeChar(p.animal || '너구리');
+    body.add(c.object3D); R.c = c;
+    R.headW = c.headW; R.chestW = c.chestW; R.topW = c.topW;
+    c.onHit = (kind) => { if (kind === 'clap') SFX.clap(0, 0.28 + Math.random() * 0.14); else if (kind === 'slam') SFX.slap(); else if (kind === 'gulp') SFX.gulp(); };
+  }
+  R.glass = { g: R.c.glass || body };
+  return R;
+}
+// 화면 쪽 몸짓 이름을 chars.js 몸짓으로
+function playChar(R, v) {
+  const c = R.c, a = v.anim, left = v.animUntil ? Math.max(0.1, v.animUntil - S.T) : 0;
+  const tgt = (to) => (to == null ? null : () => targetW(to, R));
+  switch (a) {
+    case 'idle': c.play('idle'); break;
+    case 'count': c.play('count', { n: v.fingers }); break;
+    case 'clap': c.play('clap', { n: v.n || 1 }); break;
+    case 'aim': c.play('aim', { targets: simAlive().filter((q) => q.id !== R.p.id).map((q) => () => headOf(q.id)), yaw: CAM.yaw }); break;
+    case 'point': case 'shoot': case 'tease': case 'hit': c.play(a, { target: tgt(v.animTo) }); break;
+    case 'watch': c.play('watch', { target: tgt(v.animTo), dur: left || 1.2 }); break;
+    case 'turnHead': c.play('turnTo', { target: tgt(v.animTo), dur: left || 1 }); break;
+    case 'think': c.play('think', left ? { dur: left } : {}); break;
+    default: c.play(a); break; // tense, out, cheer, arms, gun, duck, drink, flip, toast, holdHead, faceDown, slap, slapAngry, smirk, glasses, oops, clapSmall, chant, chant369, flinch
+  }
+}
+function poseChar(R, dt) {
+  const p = R.p, v = R.v, c = R.c;
+  if (V.mode === 'play' && !p.alive) { if (c.anim !== 'slump') c.play('out'); }
+  else if (v.seq !== R.seq) { R.seq = v.seq; playChar(R, v); }
+  else if (v.animUntil && S.T >= v.animUntil && (c.anim === 'tense' || c.anim === 'aim')) c.play('idle'); // 잡고 있던 자세를 풀어요
+  if (R.me) { c.setEye(CAM.eyeL); }
+  else {
+    // 눈치게임에서 일어서면 몸이 올라가요
+    R.lift = damp(R.lift, v.stand && p.alive ? 1 : 0, 8, dt);
+    R.body.position.set(0, R.lift * 0.22, -R.lift * 0.05);
+    R.root.updateMatrixWorld(true);
+    // 어디를 볼지: 참참참 고개 돌리기 > 다 같이 보는 사람 > 둘러보기 (몸짓에 대상이 있으면 몸짓이 먼저)
+    if (v.turnDir && S.T < v.turnUntil) c.lookAt(() => targetW(v.turnDir < 0 ? -20 : -21, R));
+    else c.lookAt(() => lookTarget(R, null));
+    if (S.T < v.mouthUntil) c.talk(0.12);
+    if (S.T < v.laughUntil) c.laugh(0.12);
+  }
+  c.setDrunk(clamp(p.drunk / 100, 0, 1.2));
+  c.update(dt);
 }
 
 // ---- 자리 배치: 가로 세로 화면에 따라 자리를 조금씩 옮겨요 ----
@@ -2275,11 +3053,18 @@ function poseBot(R, dt) {
       }
       lean = 0.14; brow = 0.7; lidAdd = 0.15; break;
     }
+    case 'hit': {
+      const tw = targetW(v.animTo, R);
+      if (tw) { look = tw; const Sh = shoulder(1), d = localOf(R, tw).sub(Sh), dist = Math.min(d.length(), 0.5); d.normalize(); const k = clamp(aT / 0.1, 0, 1); const hp = Sh.clone().addScaledVector(d, dist * (0.45 + 0.55 * k)); hp.y += 0.04 * (1 - k); H1 = hs(hp, V3(0.2, 0, 1), V3(0, -1, 0), POSE.open); }
+      lean = 0.2; brow = 0.5; break;
+    }
+    case 'flinch': lean = 0.0; lidAdd = 0.3; brow = -0.4; break;
+    case 'turnHead': { const tw = targetW(v.animTo, R); if (tw) look = tw; break; }
     case 'point': case 'shoot': case 'tease': {
-      const tid = v.animTo;
-      if (tid != null && S.players[tid]) {
-        look = tid;
-        const tl = localOf(R, headOf(tid)), i = tl.x > 0 ? 0 : 1, Sh = shoulder(i), d = tl.clone().sub(Sh).normalize();
+      const tw = targetW(v.animTo, R);
+      if (tw) {
+        look = tw;
+        const tl = localOf(R, tw), i = tl.x > 0 ? 0 : 1, Sh = shoulder(i), d = tl.clone().sub(Sh).normalize();
         if (an === 'shoot' && aT < 0.14) d.y += 0.5 * (1 - aT / 0.14);
         const hh = hs(Sh.clone().addScaledVector(d, 0.47), d.normalize(), V3(0, -1, 0), an === 'shoot' ? POSE.gun : POSE.point);
         if (i === 0) H0 = hh; else H1 = hh;
@@ -2348,7 +3133,7 @@ function poseBot(R, dt) {
       H1 = hs(hc.clone().add(V3(0.0, -0.08, 0.23)), V3(0, 1, -0.25), V3(0, 0, -1), POSE.point);
       pAdd = Math.sin(aT * 6) * 0.06 - 0.08; brow = 0.5; break;
     }
-    case 'watch': look = v.animTo; lean = 0.12; break;
+    case 'watch': look = v.animTo != null ? targetW(v.animTo, R) : null; lean = 0.12; break;
     case 'oops': { // 걸린 친구: 두 손을 들고 어이없어해요
       H0 = hs(V3(0.24, 0.95 + Math.sin(aT * 6) * 0.02, 0.36), V3(0.5, 0.3, 1), V3(0, 1, 0), POSE.open);
       H1 = hs(V3(-0.24, 0.95 + Math.cos(aT * 6) * 0.02, 0.36), V3(-0.5, 0.3, 1), V3(0, 1, 0), POSE.open);
@@ -2361,8 +3146,9 @@ function poseBot(R, dt) {
     }
     default: break;
   }
-  // 몸통
-  R.torso.position.y = 0.46 - drop;
+  // 몸통 (눈치게임에서 일어서면 몸이 올라가요)
+  R.lift = damp(R.lift || 0, v.stand && p.alive ? 1 : 0, 8, dt);
+  R.torso.position.y = 0.46 - drop + R.lift * 0.2;
   R.torso.rotation.set(lean, R.yaw * 0.3, side);
   R.torso.scale.set(1, 1 + breathe, 1 + breathe * 0.5);
   R.torso.updateMatrix();
@@ -2391,8 +3177,24 @@ function poseBot(R, dt) {
   R.topW.copy(V3(0, 0.47, 0)); R.head.localToWorld(R.topW);
   R.chestW.copy(V3(0, 0.22, 0.2)); R.torso.localToWorld(R.chestW);
 }
+// 몸짓 대상: 0~4 = 그 사람 머리, -2 = 종, -3-k = k번 자리 카드, -20 / -21 = 그 사람 머리에서 내 화면 왼쪽 / 오른쪽
+function targetW(to, R) {
+  if (to == null) return null;
+  if (to >= 0) return S.players[to] ? headOf(to) : null;
+  if (to === -2) return BELL_TOP();
+  if (to <= -3 && to >= -7) return cardSpotW(-3 - to);
+  if (to === -20 || to === -21) {
+    const right = V3(1, 0, 0).applyQuaternion(camera.quaternion); right.y = 0; if (right.lengthSq() < 1e-6) right.set(1, 0, 0); right.normalize();
+    const sx = to === -20 ? -1 : 1;
+    if (R && R.me) { const f = V3(0, 0, -1).applyQuaternion(camera.quaternion); f.y = 0; f.normalize(); return camera.position.clone().addScaledVector(right, sx * 0.8).addScaledVector(f, 0.55).add(V3(0, -0.2, 0)); }
+    const base = R && R.headW ? R.headW.clone() : V3(0, 1.1, 0);
+    return base.addScaledVector(right, sx * 0.9);
+  }
+  return null;
+}
 function lookTarget(R, look) {
   const p = R.p, v = R.v;
+  if (look && look.isVector3) return look;
   if (look === -2) return V3(0, 1.0, 0);
   if (look != null && look >= 0 && S.players[look]) return headOf(look);
   const f = V.focus;
@@ -2464,8 +3266,8 @@ function poseMe(R, dt) {
   let H1 = hs(V3(lerp(-0.18, -0.13, R.fid) + sw2, 0.768, lerp(0.66, 0.74, R.fid)), V3(lerp(0.3, 0.9, R.fid), 0, 1), V3(lerp(0, 0.8, R.fid), -1, 0), R.fid > 0.5 ? POSE.hold : POSE.rest);
   let glass = { mode: 'table' };
   const eye = CAM.eyeL;
-  const hand = (i, tid, pose, recoil) => {
-    const tl = localOf(R, headOf(tid)), Sh = R.sh[i], d = tl.sub(Sh).normalize();
+  const hand = (i, tw, pose, recoil) => {
+    const tl = localOf(R, tw), Sh = R.sh[i], d = tl.sub(Sh).normalize();
     if (recoil) d.y += recoil;
     return hs(Sh.clone().addScaledVector(d, 0.58), d.normalize(), V3(0, -1, 0), pose);
   };
@@ -2491,13 +3293,20 @@ function poseMe(R, dt) {
       H1 = hs(R.sh[1].clone().add(V3(0.08, 0, 0)).addScaledVector(d, 0.58), d, V3(0, -1, 0), POSE.gun); break;
     }
     case 'point': case 'shoot': {
-      if (v.animTo != null && S.players[v.animTo]) {
-        const tl = localOf(R, headOf(v.animTo)), i = tl.x > 0 ? 0 : 1;
-        const hh = hand(i, v.animTo, an === 'shoot' ? POSE.gun : POSE.point, an === 'shoot' && aT < 0.14 ? 0.5 * (1 - aT / 0.14) : 0);
+      const tw = targetW(v.animTo, R);
+      if (tw) {
+        const tl = localOf(R, tw), i = tl.x > 0 ? 0 : 1;
+        const hh = hand(i, tw, an === 'shoot' ? POSE.gun : POSE.point, an === 'shoot' && aT < 0.14 ? 0.5 * (1 - aT / 0.14) : 0);
         if (i === 0) H0 = hh; else H1 = hh;
       }
       break;
     }
+    case 'hit': {
+      const tw = targetW(v.animTo, R);
+      if (tw) { const Sh = R.sh[1], d = localOf(R, tw).sub(Sh), dist = Math.min(d.length(), 0.62); d.normalize(); const k = clamp(aT / 0.09, 0, 1); const hp = Sh.clone().addScaledVector(d, dist * (0.45 + 0.55 * k)); hp.y += 0.04 * (1 - k) + 0.015; H1 = hs(hp, V3(-0.25, -0.1, 1), V3(0, -1, 0), POSE.open); }
+      break;
+    }
+    case 'flinch': { const k = Math.sin(PI * clamp(aT / 0.4, 0, 1)); H0.p.z -= 0.12 * k; H0.p.y += 0.05 * k; H1.p.z -= 0.12 * k; H1.p.y += 0.05 * k; break; }
     case 'duck':
       H0 = hs(V3(0.08, eye.y - 0.27, eye.z + 0.34), V3(-0.7, 0.5, 0.5), V3(0, -0.3, -1), POSE.open); H1 = hs(V3(-0.08, eye.y - 0.25, eye.z + 0.36), V3(0.7, 0.5, 0.5), V3(0, -0.3, -1), POSE.open); break;
     case 'oops': H0 = hs(V3(0.26, 0.9 + Math.sin(aT * 6) * 0.02, 0.56), V3(0.5, 0.2, 1), V3(0, 1, 0), POSE.open); H1 = hs(V3(-0.26, 0.9 + Math.cos(aT * 6) * 0.02, 0.56), V3(-0.5, 0.2, 1), V3(0, 1, 0), POSE.open); break;
@@ -2530,7 +3339,7 @@ function poseMe(R, dt) {
 }
 
 // ---- 내 눈 (카메라) ----
-const CAM = { yaw: 0, pitch: 0, tyaw: 0, tpitch: 0, duck: 0, drink: 0, out: 0, vfov: 60, aspect: 16 / 9, eyeL: V3(0, 1.24, -0.06) };
+const CAM = { yaw: 0, pitch: 0, tyaw: 0, tpitch: 0, duck: 0, drink: 0, out: 0, stand: 0, turn: 0, vfov: 60, aspect: 16 / 9, eyeL: V3(0, 1.24, -0.06) };
 function updCamera(dt) {
   const me = ME(), R = RIGS[MY_SEAT], v = R.v;
   const act = !v.animUntil || S.T < v.animUntil, an = act ? v.anim : 'idle', aT = S.T - v.animT;
@@ -2538,9 +3347,13 @@ function updCamera(dt) {
   CAM.duck = damp(CAM.duck, ducking ? 1 : 0, ducking ? 16 : 6, dt);
   CAM.drink = damp(CAM.drink, drinking ? ease(clamp((aT - 0.15) / 0.4, 0, 1)) : 0, 6, dt);
   CAM.out = damp(CAM.out, outNow ? 1 : 0, 1.5, dt);
+  // 눈치게임에서 일어서면 눈이 올라가고, 참참참 수비로 고개를 돌리면 시야가 휙 돌아가요 (누른 그 순간부터)
+  CAM.stand = damp(CAM.stand, V.mode === 'play' && v.stand && me.alive ? 1 : 0, 10, dt);
+  CAM.turn = damp(CAM.turn, V.mode === 'play' && v.turnDir && S.T < v.turnUntil ? v.turnDir : 0, v.turnDir && S.T < v.turnUntil ? 22 : 6, dt);
+  if (V.shake > 0) V.shake = Math.max(0, V.shake - dt * 2.2);
   const e0 = CFG.EYE, e1 = CFG.EYE_PORT, k = LAY.k;
   CAM.eyeL.set(lerp(e0[0], e1[0], k), lerp(e0[1], e1[1], k), lerp(e0[2], e1[2], k));
-  const loc = V3(CAM.eyeL.x, CAM.eyeL.y - 0.3 * CAM.duck - 0.36 * CAM.out, CAM.eyeL.z + 0.12 * CAM.duck + 0.3 * CAM.out);
+  const loc = V3(CAM.eyeL.x, CAM.eyeL.y - 0.3 * CAM.duck - 0.36 * CAM.out + 0.24 * CAM.stand, CAM.eyeL.z + 0.12 * CAM.duck + 0.3 * CAM.out - 0.08 * CAM.stand);
   camera.position.copy(R.root.localToWorld(loc));
   // 시야각: 가로 화면은 넓게, 세로 화면은 좁고 길게
   const hf = lerp(CFG.HFOV, CFG.HFOV_PORT, k) * PI / 180;
@@ -2553,9 +3366,10 @@ function updCamera(dt) {
   CAM.yaw = damp(CAM.yaw, CAM.tyaw, 6, dt); CAM.pitch = damp(CAM.pitch, CAM.tpitch, 6, dt);
   const sw = tv(CFG.SWAY_RAD, V.vis), st = V.at * TAU * CFG.SWAY_HZ;
   const dw = CAM.drink;
-  const yaw = CAM.yaw + Math.sin(st) * sw;
+  const shk = V.shake * V.shake * 0.03 * Math.sin(V.at * 47);
+  const yaw = CAM.yaw + Math.sin(st) * sw - CAM.turn * 0.55 + shk;
   const pitch = pitch0 + CAM.pitch + Math.sin(st * 0.73 + 1.3) * sw * 0.5 + dw * 0.4 + Math.sin(V.at * 1.2) * dw * 0.03 - CAM.duck * 0.12 + CAM.out * 0.12;
-  const roll = Math.sin(st * 0.81 + 0.4) * sw * 0.8 + Math.sin(V.at * 1.6) * dw * 0.045 + CAM.out * 0.2;
+  const roll = Math.sin(st * 0.81 + 0.4) * sw * 0.8 + Math.sin(V.at * 1.6) * dw * 0.045 + CAM.out * 0.2 + shk * 0.8 + CAM.turn * 0.04;
   camera.rotation.set(pitch, yaw, roll);
   camera.updateMatrixWorld(true);
 }
@@ -2589,7 +3403,6 @@ function toUI(cx, cy) { return { x: (cx - UI.ox) / UI.k, y: (cy - UI.oy) / UI.k 
 const _pv = new THREE.Vector3();
 function proj(w) { _pv.copy(w).project(camera); return { x: ((_pv.x * 0.5 + 0.5) * UI.cw - UI.ox) / UI.k, y: ((-_pv.y * 0.5 + 0.5) * UI.ch - UI.oy) / UI.k, ok: _pv.z < 1 && _pv.z > -1 }; }
 function projR(w, m) { const d = Math.max(0.1, camera.position.distanceTo(w)); return m / (d * Math.tan(camera.fov * PI / 360)) * (UI.ch / 2) / UI.k; }
-function slotPos(i) { return UI.port ? { x: CX(), y: i ? 1290 : 770 } : { x: CX() + (i ? 300 : -300), y: 600 }; }
 
 // ---- 그리기 도구 ----
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
@@ -2643,7 +3456,8 @@ const hintY = () => UI.padTop - z(UI.port ? 70 : 64);
 function picking() {
   if (!S || V.mode !== 'play' || S.stage !== 'game' || !S.game || V.spec || !ME().alive) return false;
   const g = S.game;
-  return (g.kind === 's369' && g.holder === MY_SEAT && g.phase === 'point') || (g.kind === 'bang' && g.phase === 'aim' && g.shooter === MY_SEAT && simAlive().length > 2);
+  return (g.kind === 's369' && g.holder === MY_SEAT && g.phase === 'point') || (g.kind === 'bang' && g.phase === 'aim' && g.shooter === MY_SEAT && simAlive().length > 2)
+    || (g.kind === 'death' && g.holder === MY_SEAT && g.next < 0);
 }
 function drawTags(title) {
   const pk = picking();
@@ -2666,10 +3480,10 @@ function drawTags(title) {
       ctx.fillStyle = '#fff'; ctx.fillRect(bx + bw * clamp(p.limit / 120, 0, 1) - 2, by - 4, 4, 20);
       if (!p.alive) text('뻗었어요', 0, -46, 28, '#ff8a7a', 'center', '900');
     } else {
-      const b = p;
+      const b = p, best = GAME_IDS.reduce((m, g) => (b[g] > b[m] ? g : m), GAME_IDS[0]);
       panel(-170, 30, 340, 120, 14, 0.82);
-      text(b.animal + '   주량 ' + b.limit, 0, 56, 24, '#ffd36b', 'center', '800');
-      text(b.s369 >= 0.6 ? '369 잘해요' : b.bang >= 0.6 ? '빵야빵야 잘해요' : '둘 다 그저 그래요', 0, 90, 24, '#cfe8c0', 'center', '800');
+      text(speciesOf(b.animal) + '   주량 ' + b.limit, 0, 56, 24, '#ffd36b', 'center', '800');
+      fitText(GAMES[best].name + ' 잘해요', 0, 90, 24, '#cfe8c0', 320, 'center', '800');
       text(STYLE_TXT[b.style], 0, 124, 22, '#e8d8c0', 'center', '700');
     }
     ctx.restore();
@@ -2750,6 +3564,137 @@ function drawSign(ready) {
   }
   ctx.restore();
 }
+// ---- 할리갈리: 술상 가운데 펼친 카드 (3D 자리에 2D로 또렷하게). 취하면 과일이 겹쳐 보여 세기 어려워요 ----
+function drawFruit(f, x, y, r) {
+  ctx.save(); ctx.translate(x, y); ctx.lineWidth = Math.max(1.5, r * 0.12); ctx.strokeStyle = FRUITS[f].dark;
+  if (f === 0) { // 딸기
+    ctx.fillStyle = FRUITS[0].col; ctx.beginPath(); ctx.moveTo(0, r); ctx.bezierCurveTo(-r * 1.2, r * 0.1, -r, -r * 0.8, 0, -r * 0.6); ctx.bezierCurveTo(r, -r * 0.8, r * 1.2, r * 0.1, 0, r); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#3a9a2a'; poly([[-r * 0.5, -r * 0.6], [0, -r * 0.95], [r * 0.5, -r * 0.6], [0, -r * 0.45]]); ctx.fill();
+    ctx.fillStyle = '#ffe9a8'; for (const [a, b] of [[-0.3, -0.1], [0.3, -0.1], [0, 0.25], [-0.25, 0.5], [0.25, 0.5]]) { circle(a * r, b * r, r * 0.07); ctx.fill(); }
+  } else if (f === 1) { // 바나나
+    ctx.strokeStyle = FRUITS[1].dark; ctx.lineWidth = r * 0.62; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(r * 0.35, -r * 0.35, r * 0.95, PI * 0.55, PI * 1.05); ctx.stroke();
+    ctx.strokeStyle = FRUITS[1].col; ctx.lineWidth = r * 0.45; ctx.beginPath(); ctx.arc(r * 0.35, -r * 0.35, r * 0.95, PI * 0.55, PI * 1.05); ctx.stroke(); ctx.lineCap = 'butt';
+  } else if (f === 2) { // 라임
+    ctx.fillStyle = FRUITS[2].col; circle(0, 0, r * 0.88); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#c8f0a0'; circle(0, 0, r * 0.6); ctx.fill();
+    ctx.strokeStyle = FRUITS[2].col; ctx.lineWidth = Math.max(1, r * 0.08); for (let i = 0; i < 6; i++) { const a = i * PI / 3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6); ctx.stroke(); }
+  } else { // 자두
+    ctx.fillStyle = FRUITS[3].col; circle(0, r * 0.08, r * 0.85); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ell(-r * 0.3, -r * 0.2, r * 0.2, r * 0.12, -0.6); ctx.fill();
+    ctx.fillStyle = '#3a9a2a'; ell(r * 0.25, -r * 0.82, r * 0.28, r * 0.12, -0.5); ctx.fill();
+  }
+  ctx.restore();
+}
+const PIPS = [[[0, 0]], [[-0.45, -0.45], [0.45, 0.45]], [[-0.5, -0.5], [0, 0], [0.5, 0.5]], [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]], [[-0.5, -0.5], [0.5, -0.5], [0, 0], [-0.5, 0.5], [0.5, 0.5]]];
+function drawFruitCard(x, y, r, c, blur, k, mark) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, 1); ctx.rotate(-0.04);
+  const w = r * 1.9, h = r * 1.9;
+  ctx.fillStyle = c < 0 ? 'rgba(255,250,235,0.18)' : '#fffdf4'; rr(-w / 2, -h / 2, w, h, r * 0.18); ctx.fill();
+  ctx.strokeStyle = mark || '#2a1a10'; ctx.lineWidth = mark ? Math.max(4, r * 0.1) : Math.max(2, r * 0.05); ctx.stroke();
+  if (c >= 0) {
+    const f = hFruit(c), n = hCount(c), fr = r * 0.32, sp = r * 0.78;
+    if (blur > 0.05) { ctx.globalAlpha = 0.32; for (const o of [[1, 0.4], [-0.8, -0.6]]) for (const [a, b] of PIPS[n - 1]) drawFruit(f, a * sp + o[0] * blur * r * 0.12 + Math.sin(V.at * 1.4) * blur * 2, b * sp + o[1] * blur * r * 0.1, fr); ctx.globalAlpha = 1 - Math.min(0.45, blur * 0.12); }
+    for (const [a, b] of PIPS[n - 1]) drawFruit(f, a * sp, b * sp, fr);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+function drawHalli(g) {
+  const blur = tv(CFG.H_BLUR, V.vis), live = S.stage === 'game';
+  for (const p of S.players) {
+    if (!p.alive) continue;
+    const w = cardSpotW(p.id), s = proj(w); if (!s.ok) continue;
+    const r = clamp(projR(w, 0.075), 34, 120);
+    const pile = g.piles[p.id] || [], top = pile.length ? pile[pile.length - 1] : -1;
+    const k = clamp((S.T - (V.cardAt[p.id] || -9)) / 0.16, 0.08, 1);
+    const turn = live && g.turn === p.id;
+    drawFruitCard(s.x, s.y, r, top, blur, k, turn ? (Math.sin(V.at * 12) > 0 ? '#ffd23f' : '#ff9a3d') : '');
+    const n = (g.decks[p.id] || []).length;
+    panel(s.x - 46, s.y + r + 6, 92, 34, 10, 0.75); text('카드 ' + n, s.x, s.y + r + 24, 22, n <= 1 ? '#ff8a7a' : '#fff3dc', 'center', '900');
+  }
+  const ba = V.at - V.bellAt;
+  if (ba < 0.55) { const b = proj(BELL_TOP()); if (b.ok) { ctx.globalAlpha = 1 - ba / 0.55; ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 10; circle(b.x, b.y, 40 + ba * 260); ctx.stroke(); textO('땡!', b.x, b.y - 70 - ba * 60, z(56), '#ffe066', '#000', 8); ctx.globalAlpha = 1; } }
+}
+// ---- 더 게임 오브 데스: 박자 점 넷, 지금 지목할 사람, 이번 바퀴에 이미 나온 사람 표시(취하면 흐려지다 사라져요) ----
+function drawDeath(g) {
+  const live = S.stage === 'game', bk = clamp((S.T - g.tk) / g.beat, 0, 1), sp = signPos();
+  const bx = CX() - 135, by = UI.port ? sp.y - 120 : sp.y - 70;
+  panel(bx - 40, by - 38, 350, 76, 18, 0.7);
+  for (let i = 0; i < 4; i++) { const on = (g.k - 1) % 4 === i; ctx.fillStyle = on ? (i === 0 ? '#ff5a5a' : '#ffd23f') : 'rgba(255,255,255,0.25)'; circle(bx + i * 90, by, on ? 22 - bk * 6 : 12); ctx.fill(); }
+  const a = tv(CFG.D_MARK, V.vis) * (V.vis > 1.5 ? 0.6 + 0.4 * Math.sin(V.at * 5) : 1);
+  if (a > 0.02) for (const id of g.named) {
+    if (id === g.holder && live) continue;
+    const an = isMe(id) ? { x: CX() + 200, y: UI.padTop - z(UI.port ? 120 : 90), ok: true } : proj(RIGS[id].topW);
+    if (!an.ok) continue;
+    ctx.globalAlpha = a; ctx.fillStyle = 'rgba(30,8,6,0.85)'; circle(an.x, an.y - 50, 26); ctx.fill();
+    ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(an.x - 12, an.y - 62); ctx.lineTo(an.x + 12, an.y - 38); ctx.moveTo(an.x + 12, an.y - 62); ctx.lineTo(an.x - 12, an.y - 38); ctx.stroke();
+    if (isMe(id)) text('나도 나왔어요', an.x, an.y - 8, z(22), '#ffb3a8', 'center', '900');
+    ctx.globalAlpha = 1;
+  }
+  if (live) headRing(g.holder, '#ff5a5a', 0.5 + 0.4 * (1 - bk));
+  if (g.next >= 0 && live) {
+    const p0 = seatScreen(g.holder), p1 = seatScreen(g.next);
+    ctx.strokeStyle = 'rgba(255,90,90,0.8)'; ctx.lineWidth = 7; ctx.setLineDash([18, 12]); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+// ---- 눈치게임: 다음 숫자판(취하면 흐려지고 비슷한 숫자가 겹쳐요), 일어선 사람의 숫자 ----
+function drawNunchi(g) {
+  const v = V.vis, sp = signPos(), n = g.pend ? g.pend.n : g.n, s = String(n);
+  ctx.save(); ctx.translate(sp.x, sp.y); ctx.scale(0.8 * UI.fk, 0.8 * UI.fk); ctx.rotate(0.02);
+  ctx.fillStyle = '#fbf6e6'; rr(-175, -110, 350, 220, 8); ctx.fill(); ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 4; ctx.stroke();
+  text(g.pend ? '지금 외친 숫자' : '다음 숫자', 0, -78, 28, '#7a5a40', 'center', '800');
+  font(118, '900'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#2a1a10';
+  const spread = tv(CFG.N_BLUR, v), wx = Math.sin(V.at * 0.9) * v * 2;
+  if (spread > 0.2) { ctx.globalAlpha = 0.2; for (const o of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7]]) ctx.fillText(s, wx + o[0] * spread, 14 + o[1] * spread); }
+  ctx.globalAlpha = 1 - clamp(v - 1, 0, 2) * 0.2; ctx.fillText(s, wx, 14);
+  const alt = tv([0, 0, 0.3, 0.55], v) * (0.55 + 0.45 * Math.sin(V.at * 1.6));
+  if (alt > 0.02) { ctx.globalAlpha = alt; ctx.fillStyle = '#6a1a1a'; ctx.fillText(confuse(s), wx + 6, 18); }
+  ctx.globalAlpha = 1;
+  text(simAlive().length - g.stood.length + '명 남음', 0, 84, 26, '#c0392b', 'center', '900');
+  ctx.restore();
+  g.stood.forEach((id, i) => {
+    const an = isMe(id) ? { x: CX() - 200, y: UI.padTop - z(UI.port ? 120 : 90), ok: true } : proj(RIGS[id].topW); if (!an.ok) return;
+    ctx.fillStyle = '#ffd23f'; circle(an.x, an.y - 48, 26); ctx.fill(); ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = 4; ctx.stroke();
+    text(String(i + 1), an.x, an.y - 47, z(30), '#2a1a10', 'center', '900');
+  });
+}
+// ---- 참참참: 공격 손(박자마다 흔들다가 셋째 참 직전에 방향), 수비가 돌린 쪽 ----
+function drawPalm(x, y, sc, ang, col) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(sc, sc);
+  ctx.fillStyle = col || '#f0c49c'; ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = 4;
+  rr(-26, -22, 52, 48, 14); ctx.fill(); ctx.stroke();
+  for (let i = 0; i < 4; i++) { rr(-24 + i * 13, -58, 11, 40, 5); ctx.fill(); ctx.stroke(); }
+  rr(24, -6, 26, 12, 6); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function drawCham(g) {
+  const C = V.cham; if (!C) return;
+  const mineAtt = isMe(g.att), base = mineAtt ? { x: CX(), y: UI.padTop - z(UI.port ? 260 : 220), ok: true } : proj(RIGS[g.att].headW);
+  if (!base.ok) return;
+  const y = base.y - (mineAtt ? 0 : 150);
+  // 참 참 참 점 셋
+  for (let i = 0; i < 3; i++) { ctx.fillStyle = i < g.beats ? '#ff5a5a' : 'rgba(255,255,255,0.3)'; circle(base.x - 50 + i * 50, y - 80, i < g.beats ? 15 : 10); ctx.fill(); }
+  const seeAt = C.goAt + (mineAtt ? 0 : CFG.C_SHOW_DRUNK[myTier()]);
+  if (C.dir && S.T >= seeAt) {
+    const k = easeOut(clamp((S.T - seeAt) / 0.1, 0, 1)), sx = C.dir === 'L' ? -1 : 1;
+    const dbl = V.vis > 1.5 ? tv([0, 0, 10, 24], V.vis) : 0;
+    if (dbl) { ctx.globalAlpha = 0.35; drawPalm(base.x + sx * 150 * k - dbl, y + dbl * 0.4, 1.1, sx * 1.4, '#f0c49c'); ctx.globalAlpha = 1; }
+    drawPalm(base.x + sx * 150 * k, y, 1.1, sx * 1.4, '#ffd0a0');
+    ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(base.x, y); ctx.lineTo(base.x + sx * 220 * k, y); ctx.stroke();
+  } else if (S.stage === 'game') {
+    const bi = clamp(g.beats, 1, 3) - 1, f = C.feint[Math.min(1, bi)] || 1, ph = clamp((S.T - (g.t0 + bi * g.beat)) / g.beat, 0, 1);
+    const fx0 = Math.sin(ph * PI) * 36 * f * (bi < 2 ? 1 : 0.3) * (1 + V.vis * 0.3);
+    drawPalm(base.x + fx0, y + Math.abs(Math.sin(ph * PI)) * -14, 1.0, fx0 * 0.01, '#f0c49c');
+  }
+  // 수비가 고개를 돌린 쪽
+  for (const p of simAlive()) {
+    if (p.id === g.att) continue;
+    const v = V.seats[p.id]; if (!v.turnDir || S.T > v.turnUntil + 0.6) continue;
+    const an = isMe(p.id) ? { x: CX(), y: UI.padTop - z(UI.port ? 120 : 90), ok: true } : proj(RIGS[p.id].topW); if (!an.ok) continue;
+    textO(v.turnDir < 0 ? '◀' : '▶', an.x + v.turnDir * 30, an.y - 46, z(44), '#9fe0ff', '#000', 6);
+  }
+}
 function drawGameMarks() {
   if (S.stage === 'intro' && S.curGame === 's369') drawSign(true);
   const g = S.game;
@@ -2757,7 +3702,11 @@ function drawGameMarks() {
   if (g.kind === 's369') {
     drawSign(false);
     if (S.stage === 'game') headRing(g.holder, g.phase === 'point' ? '#7fd3ff' : '#ffd23f', 0.55 + 0.35 * Math.sin(V.at * 10));
-  } else {
+  } else if (g.kind === 'halli') drawHalli(g);
+  else if (g.kind === 'death') drawDeath(g);
+  else if (g.kind === 'nunchi') drawNunchi(g);
+  else if (g.kind === 'cham') drawCham(g);
+  else {
     if (g.phase === 'aim' && S.stage === 'game') headRing(g.shooter, '#ff9a3d', 0.5 + 0.3 * Math.sin(V.at * 9));
     const sh = g.sh;
     if (sh && (g.phase === 'shot' || S.stage === 'lose')) {
@@ -2806,6 +3755,7 @@ function drawMyGauge() {
 function drawGameHints() {
   const g = S.game, on = ME().alive && !V.spec, y = hintY();
   if (!on || !g || S.stage !== 'game') return;
+  if (g.kind === 'halli' || g.kind === 'death' || g.kind === 'nunchi' || g.kind === 'cham') { drawGameHints2(g, y); return; }
   if (g.kind === 's369') {
     if (g.holder === MY_SEAT) {
       if (g.phase === 'answer') hint('내 차례예요!', y, '#ffe066', 52);
@@ -2821,67 +3771,117 @@ function drawGameHints() {
     } else if (g.phase === 'shot' && g.sh && g.sh.target === MY_SEAT) hint('나예요! 숙여요!', y, '#ff8a7a', 52);
   }
 }
+// 새 게임 넷의 안내와 남은 시간 막대
+function bar(y, left, col) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(CX() - 200, y + z(44), 400, 12); ctx.fillStyle = col; ctx.fillRect(CX() - 200, y + z(44), 400 * clamp(left, 0, 1), 12); }
+function drawGameHints2(g, y) {
+  if (g.kind === 'halli') {
+    if (S.st < 6) hint('과일 하나가 딱 5개면 종!', signPos().y, '#fff3dc', 32);
+    if (g.turn === MY_SEAT && S.T >= g.turnAt) { hint(TOUCH ? '내 차례! 카드 넘기기' : '내 차례! F로 카드 넘겨요', y, '#ffe066', 44); bar(y, (g.due - S.T) / g.beat, '#ffd23f'); }
+    else hint(TOUCH ? '5개면 종!' : '5개면 J나 스페이스로 종!', y, '#fff3dc', 34);
+  } else if (g.kind === 'death') {
+    if (g.holder === MY_SEAT && g.next < 0 && S.T >= g.tk - 0.05) { hint(TOUCH ? '내 차례! 안 나온 사람을 톡' : '내 차례! 안 나온 사람을 1~4나 F J로', y, '#ffd0c8', 42); bar(y, 1 - (S.T - g.tk) / g.beat, '#ff5a5a'); }
+    else if (g.next === MY_SEAT) hint('다음은 나! 누구 짚지?', y, '#ffe066', 46);
+  } else if (g.kind === 'nunchi') {
+    if (g.stood.indexOf(MY_SEAT) >= 0) hint('살았다! 남은 사람 구경해요', y, '#cfe8c0', 36);
+    else if (S.T >= g.t0) hint(TOUCH ? '눈치껏 일어서기!' : '눈치껏 스페이스로 일어서요!', y, '#ffe066', 44);
+  } else if (g.kind === 'cham') {
+    if (g.att === MY_SEAT) { if (!g.shown) hint(TOUCH ? '내가 공격! 손을 왼쪽이나 오른쪽으로' : '내가 공격! F 왼쪽 J 오른쪽', y, '#ffd9a8', 40); }
+    else if (!g.turns[MY_SEAT] && V.seats[MY_SEAT].turnUntil < S.T) hint(TOUCH ? '손 반대쪽으로 고개 돌려요!' : '손 반대쪽으로! F 왼쪽 J 오른쪽', y, '#bfe8ff', 40);
+  }
+}
 
-// ---- 지명 카드: 3D 위에 띄우고, 취하면 자리가 바뀌고 글자가 번져요 ----
+// ---- 지명 카드 여섯 장: 3D 위에 띄우고, 쉬는 게임은 도장, 취하면 셋만 보이거나 번지고 자리가 바뀌어요 ----
 function drawIcon(g) {
+  ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = 4;
   if (g === 's369') {
-    ctx.fillStyle = '#f0c49c'; ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = 4;
+    ctx.fillStyle = '#f0c49c';
     ell(-34, 0, 30, 52, 0.35); ctx.fill(); ctx.stroke(); ell(34, 0, 30, 52, -0.35); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = '#e0a020'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-80, -50); ctx.lineTo(-100, -66); ctx.moveTo(80, -50); ctx.lineTo(100, -66); ctx.moveTo(0, -70); ctx.lineTo(0, -92); ctx.stroke();
-  } else {
+  } else if (g === 'bang') {
     ctx.save(); ctx.translate(-40, 0);
     ctx.fillStyle = '#f0c49c'; circle(0, 0, 17); ctx.fill(); rr(4, -7, 34, 12, 6); ctx.fill(); rr(-4, -24, 11, 22, 5); ctx.fill();
     ctx.fillStyle = '#ffd23f'; poly([[42, 0], [58, -12], [56, -2], [72, 0], [56, 3], [58, 12]]); ctx.fill();
     ctx.restore();
     text('빵!', 70, -56, 44, '#c0392b', 'center', '900');
+  } else if (g === 'halli') {
+    ctx.fillStyle = '#e8c040'; ctx.beginPath(); ctx.arc(0, 10, 46, PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#2a2a2a'; rr(-56, 10, 112, 14, 6); ctx.fill(); ctx.fillStyle = '#e8c040'; circle(0, -40, 9); ctx.fill(); ctx.stroke();
+    drawFruit(0, -88, 22, 18); drawFruit(2, 86, 22, 18); drawFruit(1, -84, -34, 14); drawFruit(3, 84, -34, 14);
+  } else if (g === 'death') {
+    ctx.fillStyle = '#f0c49c'; rr(-40, -10, 54, 46, 12); ctx.fill(); ctx.stroke(); rr(10, -2, 66, 16, 8); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 5; for (let i = 0; i < 4; i++) { const a = -PI / 2 + i * PI / 2 + 0.4; circle(Math.cos(a) * 82, Math.sin(a) * 52, 8); ctx.stroke(); }
+    text('1 2 3 4', 0, -62, 30, '#7a4a20', 'center', '900');
+  } else if (g === 'nunchi') {
+    ctx.fillStyle = '#5a7ab0'; circle(-40, -42, 16); ctx.fill(); ctx.stroke(); rr(-56, -24, 32, 58, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#9a8a7a'; circle(34, -10, 14); ctx.fill(); ctx.stroke(); rr(20, 6, 28, 30, 9); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fffdf4'; rr(-22, -86, 62, 40, 12); ctx.fill(); ctx.stroke(); text('3!', 9, -66, 30, '#c0392b', 'center', '900');
+  } else {
+    ctx.fillStyle = '#f0c49c'; circle(-30, 0, 36); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#2a1a10'; circle(-42, -6, 4); ctx.fill(); circle(-20, -6, 4); ctx.fill();
+    ctx.fillStyle = '#f0c49c'; rr(22, -14, 40, 28, 10); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(66, 0); ctx.lineTo(104, 0); ctx.moveTo(92, -12); ctx.lineTo(106, 0); ctx.lineTo(92, 12); ctx.stroke();
   }
 }
-function drawCard(g, x, y, key, mine, sc) {
-  const d = S.sd, v = mine ? V.vis : 0, wob = tv([0, 3, 6, 9], v);
+function slotPos(i) {
+  if (UI.port) return { x: CX() + (i % 2 ? 250 : -250), y: 650 + ((i / 2) | 0) * 360 };
+  return { x: CX() + ((i % 3) - 1) * 450, y: i < 3 ? 430 : 745 };
+}
+function drawCard(c, x, y, sc, mine, cursor) {
+  const d = S.sd, g = c.g, v = mine ? V.vis : 0, wob = tv([0, 3, 6, 9], v);
   const smear = v < 1.5 ? 0 : tv([0, 0, 1.2, 2.4], v);
   ctx.save();
   ctx.translate(x + Math.sin(V.at * 1.3 + x) * wob, y + Math.cos(V.at * 1.1 + x) * wob * 0.6); ctx.rotate(Math.sin(V.at * 0.9 + x * 0.01) * 0.02 * v);
   ctx.scale(sc, sc);
-  const w = 500, h = 470, chosen = d.decided && d.choice === g;
-  ctx.fillStyle = chosen ? '#fff1b8' : '#fbf3e0'; rr(-w / 2, -h / 2, w, h, 26); ctx.fill();
-  ctx.strokeStyle = chosen ? '#e0a020' : '#2a1a10'; ctx.lineWidth = chosen ? 10 : 6; ctx.stroke();
-  if (key) { ctx.fillStyle = '#2a1a10'; rr(-58, -h / 2 - 52, 116, 104, 18); ctx.fill(); text(key, 0, -h / 2 + 2, 72, '#fff', 'center', '900'); }
-  smearText(GAMES[g].name, 0, -88, 92, '#2a1a10', smear);
-  ctx.save(); ctx.translate(0, 40);
-  if (smear > 0) { ctx.globalAlpha = 0.35; ctx.save(); ctx.translate(smear * 9, 0); drawIcon(g); ctx.restore(); ctx.save(); ctx.translate(-smear * 9, 0); drawIcon(g); ctx.restore(); ctx.globalAlpha = 1 - Math.min(0.5, smear * 0.3); }
-  drawIcon(g); ctx.globalAlpha = 1; ctx.restore();
-  if (mine) {
-    const me = ME(), L = d.leader >= 0 ? S.players[d.leader] : null;
-    smearText('나는 ' + me.losses[g] + '번 졌어요', 0, 150, 32, '#5a3a20', smear);
-    if (L) smearText('선두 ' + eun(L.name) + ' ' + L.losses[g] + '번 졌어요', 0, 196, 32, '#5a3a20', smear);
-    if (!d.decided) V.btns.push({ x: x - w / 2 * sc, y: y - h / 2 * sc, w: w * sc, h: h * sc, fn: () => press('C', g) });
+  const w = 400, h = 300, chosen = d.decided && d.choice === g;
+  ctx.fillStyle = c.hidden ? '#5a3a2a' : chosen ? '#fff1b8' : c.ban ? '#cfc3aa' : '#fbf3e0'; rr(-w / 2, -h / 2, w, h, 24); ctx.fill();
+  ctx.strokeStyle = cursor && !d.decided ? '#ff7a2a' : chosen ? '#e0a020' : '#2a1a10'; ctx.lineWidth = cursor || chosen ? 11 : 6; ctx.stroke();
+  if (mine && !TOUCH && !c.hidden) { ctx.fillStyle = '#2a1a10'; rr(-w / 2 + 12, -h / 2 + 12, 46, 46, 10); ctx.fill(); text(String(c.to + 1), -w / 2 + 35, -h / 2 + 36, 32, '#fff', 'center', '900'); }
+  if (c.hidden) { text('?', 0, -10, 150, '#f0d8b0', 'center', '900'); text('흐려서 안 보여요', 0, 105, 28, '#e8c8a0', 'center', '800'); ctx.restore(); }
+  else {
+    if (c.ban) ctx.globalAlpha = 0.45;
+    font(66, '900'); const nw = ctx.measureText(GAMES[g].name).width, ns = nw > 360 ? 66 * 360 / nw : 66;
+    smearText(GAMES[g].name, 0, -96, ns, '#2a1a10', smear);
+    ctx.save(); ctx.translate(0, 18); ctx.scale(0.72, 0.72);
+    if (smear > 0) { ctx.globalAlpha *= 0.35; ctx.save(); ctx.translate(smear * 9, 0); drawIcon(g); ctx.restore(); ctx.save(); ctx.translate(-smear * 9, 0); drawIcon(g); ctx.restore(); ctx.globalAlpha = (c.ban ? 0.45 : 1) * (1 - Math.min(0.5, smear * 0.3)); }
+    drawIcon(g); ctx.restore();
+    if (mine) {
+      const me = ME(), L = d.leader >= 0 ? S.players[d.leader] : null;
+      smearText('나 ' + me.losses[g] + '번 짐' + (L ? '   선두 ' + L.name + ' ' + L.losses[g] + '번 짐' : ''), 0, 112, 25, '#5a3a20', smear);
+    }
+    ctx.globalAlpha = 1;
+    if (c.ban) { ctx.save(); ctx.rotate(-0.18); ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 7; rr(-120, -34, 240, 68, 14); ctx.stroke(); text('방금 해서 쉬어요', 0, 2, 34, '#c0392b', 'center', '900'); ctx.restore(); }
+    ctx.restore();
   }
-  ctx.restore();
+  if (mine && !d.decided) V.btns.push({ x: x - w / 2 * sc, y: y - h / 2 * sc, w: w * sc, h: h * sc, fn: () => { if (c.hidden) blocked('C', '안 보이는 카드야'); else press('C', g); } });
 }
 function drawPickMine() {
   const d = S.sd, P = V.pick; if (!P) return;
   ctx.fillStyle = 'rgba(10,5,2,0.5)'; ctx.fillRect(UI.x0, UI.y0, UI.x1 - UI.x0, UI.y1 - UI.y0);
-  const ty = UI.port ? 470 : 190;
-  fitTextO(S.round === 1 ? '첫 게임은 막내가 골라요!' : '내가 골라요! 다음 게임은?', CX(), ty, z(60), '#ffe9a8', '#000', 8, UI.FW - 60);
+  const ty = UI.port ? 330 : 150;
+  fitTextO(S.round === 1 ? '첫 게임은 막내가 골라요!' : '내가 골라요! 다음 게임은?', CX(), ty, z(56), '#ffe9a8', '#000', 8, UI.FW - 60);
   const left = d.decided ? 0 : clamp(1 - S.st / CFG.T_PICK, 0, 1);
-  ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(CX() - 300, ty + 52, 600, 16); ctx.fillStyle = '#ffd23f'; ctx.fillRect(CX() - 300, ty + 52, 600 * left, 16);
-  const cs = P.cards.map((c) => ({ c, p: cardPos(c, S.st) })).sort((a, b) => (UI.port ? a.p.y - b.p.y : a.p.x - b.p.x));
-  cs.forEach((o, i) => drawCard(o.c.g, o.p.x, o.p.y, TOUCH ? '' : (i === 0 ? 'F' : 'J'), true, UI.port ? 0.95 : 1));
-  if (d.timeout) hint('시간이 다 돼서 아무거나 골랐어요', UI.port ? 1620 : 930, '#ffd36b', 40);
+  ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(CX() - 300, ty + 46, 600, 14); ctx.fillStyle = left < 0.3 ? '#ff6a4a' : '#ffd23f'; ctx.fillRect(CX() - 300, ty + 46, 600 * left, 14);
+  const t = myTier();
+  if (t >= 2 && !d.decided) fitText(t >= 3 ? '어지러워서 카드가 번져요' : '취해서 몇 장만 보여요', CX(), ty + 88, z(28), '#ffb3a8', UI.FW - 80, 'center', '800');
+  const sc = UI.port ? 1.0 : 0.95;
+  for (const c of P.cards) { const p = cardPos(c, S.st); drawCard(c, p.x, p.y, sc, true, c.to === P.cur); }
+  if (d.timeout) hint('시간이 다 돼서 아무거나 골랐어요', UI.port ? 1650 : 960, '#ffd36b', 40);
 }
 function drawPickBot() {
   const d = S.sd, ch = S.players[S.chooser], P = V.pick; if (!P) return;
   ctx.fillStyle = 'rgba(10,5,2,0.3)'; ctx.fillRect(UI.x0, UI.y0, UI.x1 - UI.x0, UI.y1 - UI.y0);
-  const ty = UI.port ? 470 : 190;
-  fitTextO(d.decided ? ch.name + ': ' + GAMES[d.choice].name + '!' : iga(ch) + ' 다음 게임을 고르는 중이에요', CX(), ty, z(52), '#ffe9a8', '#000', 8, UI.FW - 60);
-  const pos = [slotPos(0), slotPos(1)];
-  P.cards.forEach((c, i) => drawCard(c.g, pos[i].x, pos[i].y, '', false, 0.62));
-  const k = d.decided ? GAME_IDS.indexOf(d.choice) : 0.5 + 0.5 * Math.sin(S.st * 3.2);
-  const hx = lerp(pos[0].x, pos[1].x, k), hy = lerp(pos[0].y, pos[1].y, k) + (UI.port ? 0 : 170) + (UI.port ? 0 : 0);
-  const mx = UI.port ? hx + 230 : hx, my = UI.port ? hy : hy;
+  const ty = UI.port ? 330 : 150;
+  fitTextO(d.decided ? ch.name + ': ' + GAMES[d.choice].name + '!' : iga(ch) + ' 다음 게임을 고르는 중이에요', CX(), ty, z(50), '#ffe9a8', '#000', 8, UI.FW - 60);
+  const sc = UI.port ? 0.62 : 0.55, mid = { x: CX(), y: UI.port ? 1000 : 590 };
+  const pos = (i) => { const a = slotPos(i); return { x: mid.x + (a.x - CX()) * (UI.port ? 0.66 : 0.62), y: mid.y + (a.y - (UI.port ? 1010 : 588)) * (UI.port ? 0.66 : 0.62) }; };
+  for (const c of P.cards) { const p = pos(c.to); drawCard(c, p.x, p.y, sc, false, false); }
+  const ok = P.cards.filter((c) => !c.ban);
+  if (!ok.length) return;
+  const i = d.decided ? Math.max(0, ok.findIndex((c) => c.g === d.choice)) : Math.floor(S.st * 2.4 + 0.5) % ok.length;
+  const hp = pos(ok[i].to), mx = hp.x + 60, my = hp.y + 70;
   ctx.fillStyle = '#fbe6c8'; ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = 4;
-  circle(mx, my, 30); ctx.fill(); ctx.stroke(); rr(mx - 8, my - 78, 16, 60, 8); ctx.fill(); ctx.stroke();
-  text(ch.name, mx, my + 54, z(28), '#fff', 'center', '900');
+  circle(mx, my, 26); ctx.fill(); ctx.stroke(); rr(mx - 7, my - 68, 14, 52, 7); ctx.fill(); ctx.stroke();
+  text(ch.name, mx, my + 48, z(26), '#fff', 'center', '900');
 }
 
 // ---- 필름 룰렛: 화면이 멈추고 심장 소리 ----
@@ -2911,8 +3911,11 @@ function drawHUD() {
   if (st === 'game') drawGameHints();
   if (st === 'pick') { if (isMe(S.chooser)) drawPickMine(); else drawPickBot(); }
   else if (st === 'reveal') { const k = 0.7 + 0.3 * easeOut(clamp(S.st / 0.3, 0, 1)); banner(GAMES[S.curGame].name + '!', iga(S.players[S.chooser]) + ' 골랐어요', '#ffe066', k); }
-  else if (st === 'lose') { const p = S.players[S.loser]; banner(isMe(p.seat) ? '내가 걸렸어요!' : iga(p) + ' 걸렸어요!', S.reason, '#ff8a7a'); }
-  else if (st === 'penalty') { const d = S.sd; banner('벌주 ' + d.n + '잔', d.bonus ? '또 졌으니 ' + d.bonus + '잔 더' : '마셔라 마셔라', '#ffb36b', 0.8); }
+  else if (st === 'lose') {
+    const L = S.losers.length ? S.losers : [S.loser], p = S.players[L[0]];
+    banner(L.length > 1 ? names(L) + ' 걸렸어요!' : isMe(p.seat) ? '내가 걸렸어요!' : iga(p) + ' 걸렸어요!', S.reason, '#ff8a7a');
+  }
+  else if (st === 'penalty') { const d = S.sd, many = (S.losers || []).length > 1; banner((many ? '다 같이 벌주 ' : '벌주 ') + d.n + '잔', d.bonus ? '또 졌으니 ' + d.bonus + '잔 더' : '마셔라 마셔라', '#ffb36b', 0.8); }
   else if (st === 'roulette') drawRoulette();
   else if (st === 'toast') banner('짠!', '다 같이 취기 +' + CFG.TOAST, '#ffe9a8', 0.8);
   else if (st === 'end') { const w = S.players[S.sd.w]; if (w) banner(isMe(w.seat) ? '내가 끝까지 살아남았어요!' : iga(w) + ' 혼자 살아남았어요!', '오늘 술자리는 여기까지예요', '#ffe066'); }
@@ -2939,23 +3942,30 @@ function drawTitle() {
   fitTextO('술게임 술상', 0, 0, UI.port ? 140 : 130, '#ffe9a8', '#3a1a0a', 18, UI.FW - 80); ctx.restore();
   fitText('다 아는 그 술게임, 마실수록 진짜로 어려워져요', CX(), ty + (UI.port ? 120 : 100), z(40), '#fff3dc', UI.FW - 80, 'center', '800');
   drawTags(true);
+  if (CH.loading) fitText('술상 차리는 중...', CX(), ty + (UI.port ? 190 : 160), z(36), '#ffd36b', UI.FW - 80, 'center', '900');
   const lines = TOUCH ? [
-    '369   왼쪽 버튼 숫자, 오른쪽 버튼 박수, 사람을 톡 눌러 지목',
-    '빵야빵야   양쪽 버튼으로 빵, 가운데 버튼으로 숙이기',
+    '369 숫자와 박수   빵야빵야 양쪽 빵, 가운데 숙이기',
+    '할리갈리 카드 넘기기와 종   눈치게임 일어서기',
+    '데스 게임 사람을 톡   참참참 왼쪽 오른쪽',
     '진 사람이 다음 게임을 골라요   빈 곳을 끌면 둘러봐요',
   ] : [
-    '369   F 숫자   J 박수   1~4나 클릭으로 지목',
-    '빵야빵야   F 왼쪽 빵   J 오른쪽 빵   스페이스 숙이기   1~4나 클릭으로 지목',
+    '369  F 숫자 J 박수   빵야빵야  F J 빵, 스페이스 숙이기, 1~4 지목',
+    '할리갈리  F 카드 넘기기, J나 스페이스 종   눈치게임  스페이스 일어서기',
+    '더 게임 오브 데스  1~4나 클릭, F J 옆 사람   참참참  F 왼쪽 J 오른쪽',
     '진 사람이 다음 게임을 골라요   마우스로 둘러봐요   Esc로 잠깐 멈춰요',
   ];
   // 조작 안내는 아래 메뉴(닉네임과 버튼) 위에, 자리가 모자라면 빼요
-  const pw = Math.min(UI.FW - 60, 1560), ph = z(UI.port ? 230 : 190);
-  const by = Math.min(UI.port ? 1540 : UI.y1 - 300, menuTopUI() - ph / 2 - 24);
-  if (by - ph / 2 > ty + (UI.port ? 170 : 140)) {
+  const pw = Math.min(UI.FW - 60, 1560), ph = z(UI.port ? 290 : 236);
+  const mt = menuTopUI();
+  const by = Math.min(UI.port ? 1520 : UI.y1 - 320, mt - ph / 2 - 44);
+  if (by - ph / 2 > ty + (UI.port ? 220 : 180)) {
     panel(CX() - pw / 2, by - ph / 2, pw, ph, 22, 0.82);
-    lines.forEach((l, i) => fitText(l, CX(), by - ph / 2 + ph * (i + 0.5) / 3, z(i < 2 ? 34 : 30), i < 2 ? '#fff' : '#e8d8c0', pw - 40, 'center', '900'));
+    lines.forEach((l, i) => fitText(l, CX(), by - ph / 2 + ph * (i + 0.5) / 4, z(i < 3 ? 31 : 28), i < 3 ? '#fff' : '#e8d8c0', pw - 40, 'center', '900'));
   }
+  drawCredit(Math.min(UI.y1, mt) - z(16));
 }
+// 그림 재료 출처 (assets/CREDITS.txt)
+function drawCredit(y) { if (!CH.on) return; fitText('캐릭터: 100Avatars by Polygonal Mind (CC0)', CX(), y, z(20), 'rgba(255,243,220,0.62)', UI.FW - 60, 'center', '700'); }
 // 대기실과 코드 입력 화면: 술상만 어둡게 깔아요
 function drawDim() {
   const g = ctx.createLinearGradient(0, UI.y0, 0, UI.y1);
@@ -2988,6 +3998,7 @@ function drawResult() {
   const gap = UI.port ? 96 : 64, ly = py + (UI.port ? 400 : 350);
   lines.forEach((l, i) => { text(l[0], px + 70, ly + i * gap, z(34), '#e8d8c0', 'left', '800'); text(l[1], px + pw - 70, ly + i * gap, z(36), '#fff', 'right', '900'); });
   const by = py + ph - 100;
+  drawCredit(py + ph + z(22));
   if (!online) {
     bigButton('처음으로', CX() - bw / 2 - 20, by, bw, 100, () => toTitle(), ready, true);
     bigButton(TOUCH ? '다시 하기' : '엔터   다시 하기', CX() + bw / 2 + 20, by, bw, 100, startGame, ready);
@@ -3026,10 +4037,27 @@ function drawUI() {
   if (V.mode === 'title') { drawTitle(); return; }
   if (V.mode === 'join' || V.mode === 'lobby') { drawDim(); return; }
   if (V.mode === 'result') { drawResult(); return; }
-  if (S.stage !== 'roulette') { drawTags(false); drawGameMarks(); drawZzz(); drawBubbles(); drawPops(); }
+  if (S.stage !== 'roulette') { drawTags(false); drawGameMarks(); drawZzz(); drawBubbles(); drawPops(); drawFlash(); }
   drawHUD();
+  drawNope();
   if (!quitOpen()) drawCursor();
   if (V.paused) drawPause();
+}
+// 가운데 크게 잠깐: '시작!' 같은 것
+function drawFlash() { const f = V.flash; if (!f) return; const a = V.at - f.at; if (a > 0.9) { V.flash = null; return; } ctx.globalAlpha = clamp(1.4 - a * 1.5, 0, 1); textO(f.text, CX(), CY() - 60 - a * 40, z(110) * (1 + (0.9 - a) * 0.15), '#ffe066', '#000', 12); ctx.globalAlpha = 1; }
+// 막힌 입력의 까닭: 누른 버튼 위(PC는 내 말풍선 자리)에 작게
+function drawNope() {
+  const n = V.nope; if (!n) return;
+  const a = V.at - n.at; if (a > 1.1) { V.nope = null; return; }
+  let x = CX(), y = UI.padTop - z(UI.port ? 120 : 100);
+  const el = n.k === 'F' ? PAD.L : n.k === 'J' ? PAD.R : n.k === 'S' ? PAD.C : null;
+  if (el && el.classList.contains('show')) { const r = el.getBoundingClientRect(), p = toUI(r.left + r.width / 2, r.top); x = p.x; y = p.y - 30; }
+  const size = z(30); font(size, '900'); const w = ctx.measureText(n.text).width + 34, h = size + 20;
+  x = clamp(x, UI.x0 + w / 2 + 8, UI.x1 - w / 2 - 8);
+  ctx.globalAlpha = clamp(Math.min(a / 0.06, (1.1 - a) / 0.2), 0, 1);
+  ctx.fillStyle = 'rgba(30,18,12,0.92)'; rr(x - w / 2, y - h - a * 12, w, h, 14); ctx.fill(); ctx.strokeStyle = '#ffb36b'; ctx.lineWidth = 3; ctx.stroke();
+  text(n.text, x, y - h / 2 - a * 12, size, '#ffe9c8', 'center', '900');
+  ctx.globalAlpha = 1;
 }
 // 사람 톡: 머리와 몸 둘레를 눌렀는지 봐요
 function seatAt(x, y) {
@@ -3048,25 +4076,32 @@ function seatAt(x, y) {
 // ---- 엄지 버튼: 상황에 맞는 이름으로 바꿔 달아요 ----
 function syncPad() {
   const play = S && V.mode === 'play';
-  let L = '', R = '', C = '', on = false, Con = false;
+  let L = '', R = '', C = '', on = false, Con = false, big = false;
   const online = !!(S && S.online);
   if (play && !V.paused && !V.spec) {
     const me = ME();
     if (!me.alive) { if (!online) { C = V.fast ? '보통 빠르기' : '2배로 보기'; Con = true; } } // 온라인은 빨리 보기가 없어요
-    else if (S.stage === 'pick' && S.chooser === MY_SEAT) { L = UI.port ? '위 카드' : '왼쪽 카드'; R = UI.port ? '아래 카드' : '오른쪽 카드'; on = !S.sd.decided; }
+    else if (S.stage === 'pick' && S.chooser === MY_SEAT) { L = '◀ 이전'; R = '다음 ▶'; C = '이걸로!'; on = !S.sd.decided; Con = on; }
     else {
+      // 게임마다 엄지 버튼 (세 개 이하). 버튼이 꺼져 보여도 누르면 왜 안 되는지 알려 줘요
       const g = S.curGame || V.lastGame || 's369';
       if (S.curGame) V.lastGame = S.curGame;
-      if (g === 's369') { L = '숫자'; R = '박수'; } else { L = '왼쪽 빵'; R = '오른쪽 빵'; C = '숙이기'; }
+      if (g === 's369') { L = '숫자'; R = '박수'; }
+      else if (g === 'bang') { L = '왼쪽 빵'; R = '오른쪽 빵'; C = '숙이기'; }
+      else if (g === 'halli') { L = '넘기기'; R = '종!'; }
+      else if (g === 'death') { L = '◀ 옆 사람'; R = '옆 사람 ▶'; }
+      else if (g === 'nunchi') { C = '일어서기!'; big = true; }
+      else { L = '왼쪽'; R = '오른쪽'; }
       on = S.stage === 'game'; Con = on;
     }
   }
+  if (document.body.classList.contains('padBig') !== big) document.body.classList.toggle('padBig', big);
   const fl = (k) => V.keyFlash[k] != null && V.at - V.keyFlash[k] < 0.14;
   const key = [L, R, C, on, Con, fl('F'), fl('J'), fl('S'), TOUCH, play, V.paused, online].join('|');
   if (key === PAD.key) return;
   PAD.key = key;
   const set = (el, label, k, show, en, flash) => {
-    el.classList.toggle('show', !!show); el.classList.toggle('off', !en); el.classList.toggle('on', !!flash);
+    el.classList.toggle('show', !!show); el.classList.toggle('off', !en && !flash); el.classList.toggle('on', !!flash);
     const t = el.querySelector('.t'), kk = el.querySelector('.k');
     if (t.textContent !== label) t.textContent = label;
     if (kk) kk.textContent = k;
@@ -3087,7 +4122,7 @@ function setInputMode(touch) {
   TOUCH = touch;
   layoutUI(); resize3D();
 }
-const GAME_KEYS = ['Space', 'KeyF', 'KeyJ', 'Enter', 'NumpadEnter', 'Escape', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4'];
+const GAME_KEYS = ['Space', 'KeyF', 'KeyJ', 'Enter', 'NumpadEnter', 'Escape', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'Numpad5', 'Numpad6'];
 const isOk = (c) => c === 'Enter' || c === 'NumpadEnter' || c === 'Space';
 window.addEventListener('keydown', (e) => {
   const tn = e.target && e.target.tagName;
@@ -3096,7 +4131,7 @@ window.addEventListener('keydown', (e) => {
   if (GAME_KEYS.indexOf(c) >= 0) { e.preventDefault(); setInputMode(false); }
   if (e.repeat || !S) return;
   audioInit(); netHere();
-  if (V.mode === 'title') { if (isOk(c)) startGame(); return; }
+  if (V.mode === 'title') { if (isOk(c) && !CH.loading) startGame(); return; }
   if (V.mode === 'join' || V.mode === 'lobby') return;
   if (c === 'Escape') { if (S.online && V.mode === 'play') openQuit(!quitOpen()); else togglePause(); return; }
   if (V.mode === 'result') { if (isOk(c) && V.at - V.resultAt > 1.2) resultMain(); return; }
@@ -3106,7 +4141,13 @@ window.addEventListener('keydown', (e) => {
   if (c === 'KeyF') press('F');
   else if (c === 'KeyJ') press('J');
   else if (c === 'Space') press('S');
-  else { const m = /^(Digit|Numpad)([1-4])$/.exec(c); if (m) press('N', (MY_SEAT + Number(m[2])) % 5); }
+  else {
+    const m = /^(Digit|Numpad)([1-6])$/.exec(c); if (!m) return;
+    const d = Number(m[2]);
+    // 내가 고르는 지명이면 숫자는 카드 번호, 판 중에는 사람 번호(1~4)
+    if (S.stage === 'pick' && S.chooser === MY_SEAT && V.pick) { const card = V.pick.cards.find((x) => x.to === d - 1); if (card && card.hidden) blocked('C', '안 보이는 카드야'); else if (card) press('C', card.g); }
+    else if (d <= 4) press('N', (MY_SEAT + d) % 5);
+  }
 });
 const DRAG = { id: -1, x: 0, y: 0 };
 const deadz = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - CFG.LOOK_DEAD) / (1 - CFG.LOOK_DEAD);
@@ -3125,7 +4166,8 @@ uic.addEventListener('pointerdown', (e) => {
     const b = V.btns[i];
     if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) { b.fn(); return; }
   }
-  if (V.mode === 'play' && ME().alive) { const s = seatAt(px, py); if (s >= 0) press('N', s); }
+  // 사람 톡 지목은 지목하는 게임(369, 빵야빵야, 더 게임 오브 데스) 판 중에만. 나머지는 둘러보기 끌기로 둬요
+  if (V.mode === 'play' && ME().alive && S.stage === 'game' && (S.curGame === 's369' || S.curGame === 'bang' || S.curGame === 'death')) { const s = seatAt(px, py); if (s >= 0) press('N', s); }
 });
 uic.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse') {
@@ -3194,8 +4236,8 @@ function update3D(dt, frozen) {
   RIGS.forEach((R, i) => { R.p = S.players[i]; R.v = V.seats[i]; });
   placeRoots();
   updCamera(dt);
-  if (!frozen) { for (const R of RIGS) { if (R.me) poseMe(R, dt); else poseBot(R, dt); } updSmoke(dt, V.at); }
-  updBulb(dt, V.at); updHallu(V.at, V.vis); updProps();
+  if (!frozen) { for (const R of RIGS) { if (R.char) poseChar(R, dt); else if (R.me) poseMe(R, dt); else poseBot(R, dt); } updSmoke(dt, V.at); }
+  updBulb(dt, V.at); updHallu(V.at, V.vis); updProps(); updBell();
 }
 function render3D() {
   if (!renderer || !rtarget) return;
@@ -3266,6 +4308,23 @@ PT('setIdle', true);
 if (!ONLINE) { DOM.mNew.style.display = 'none'; DOM.mJoin.style.display = 'none'; }
 { const qr = normCode(QS.get('room')); if (ONLINE && CODE_OK.test(qr)) openJoin(qr); else showPanel('menu'); }
 requestAnimationFrame(frame);
+// 무료 3D 캐릭터(chars.js, assets/CREDITS.txt) 불러오기: 그동안 첫 화면에 '술상 차리는 중', 못 받으면 지금의 도형 캐릭터로 해요
+(async () => {
+  const soloText = DOM.mSolo.textContent;
+  DOM.mSolo.disabled = true; DOM.mSolo.textContent = '술상 차리는 중...';
+  let done = false;
+  const ready = () => { if (done) return; done = true; CH.loading = false; DOM.mSolo.disabled = false; DOM.mSolo.textContent = soloText; };
+  const slow = setTimeout(ready, 12000); // 너무 오래 걸리면 도형으로 먼저 시작할 수 있게
+  try {
+    const M = await import('./chars.js');
+    await M.loadChars();
+    CH.pending = M;
+    if (V.mode !== 'play') rebuildRigs(); // 판 중이면 다음 판부터
+  } catch (e) {
+    console.warn('3D 캐릭터를 못 불러와서 도형 캐릭터로 해요', e);
+  }
+  clearTimeout(slow); ready();
+})();
 </script>
 </body>
 </html>
