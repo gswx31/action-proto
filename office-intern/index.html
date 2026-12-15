@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="1">
+<meta name="build" content="2">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#16213e">
 <title>오피스 인턴</title>
@@ -37,6 +37,26 @@ body.playing #hud{display:block}
 .tk.urg i{background:var(--red)}
 .tk em{margin-left:auto;font-style:normal;color:#c2410c;font-size:12px;flex:none}
 .tk.more{background:rgba(255,253,246,.6);color:#555}
+.tk.base i{background:#868e96}.tk.base.urg i{background:var(--red)}.tk.base.urg em{color:var(--red)}
+.tk.sp{background:rgba(255,243,191,.95)}.tk.sp i{background:#f08c00}
+.tk.mess{background:rgba(255,228,228,.92)}.tk.mess i{background:#7048e8}
+/* 힘 막대 (던지기, 때리기) */
+#power{position:absolute;left:50%;top:calc(50% + 52px);transform:translateX(-50%);width:170px;opacity:0;transition:opacity .08s;text-align:center;pointer-events:none}
+#power.show{opacity:1}
+#power b{display:block;color:#fff;font-weight:900;font-size:13px;text-shadow:0 1px 3px rgba(0,0,0,.7);margin-bottom:4px}
+#power i{display:block;height:10px;border-radius:6px;background:rgba(14,20,34,.65);box-shadow:0 0 0 2px rgba(255,255,255,.55);overflow:hidden}
+#power u{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd23f,#ff8a00,#e03131);border-radius:6px}
+#power.max i{box-shadow:0 0 0 2px #ffd23f,0 0 12px rgba(255,210,63,.8)}
+body.touch #power{top:calc(50% + 40px)}
+/* 팔씨름 */
+#arm{position:absolute;inset:0;background:rgba(5,8,16,.35);pointer-events:auto;touch-action:none}
+.armCard{position:absolute;left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 20px);transform:translateX(-50%);width:min(440px,calc(100vw - 32px));background:var(--paper);border-radius:18px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.45);text-align:center}
+.armBar{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-weight:900;font-size:13px;margin:6px 0}
+.armBar i{position:relative;display:block;height:16px;border-radius:9px;background:#e03131;overflow:hidden}
+.armBar u{display:block;height:100%;width:50%;background:var(--yel)}
+.armBar s{position:absolute;top:-2px;bottom:-2px;width:4px;margin-left:-2px;background:#1d2433;left:50%}
+.armTxt{font-weight:800;font-size:14px;color:#4a5363;min-height:20px}
+.armBtn{width:100%;margin-top:8px;min-height:58px;font-size:22px}
 #hCctv{position:absolute;right:0;top:0;background:rgba(14,20,34,.6);color:#9fe8b3;font-weight:800;font-size:12px;padding:5px 10px;border-radius:10px}
 #hCctv::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#2fdc6a;margin-right:6px;vertical-align:1px}
 #hCctv.live{background:rgba(160,20,20,.85);color:#fff;animation:blink 1s infinite}
@@ -256,17 +276,22 @@ body.touch.playing #mob{display:block}
 #bPh{right:max(14px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 30px)}
 #bPh.new{background:var(--red);color:#fff}
 #bRun{left:max(14px,env(safe-area-inset-left));bottom:calc(52vh + 6px)}
+#bF{right:calc(max(18px,env(safe-area-inset-right)) + 100px);bottom:calc(max(18px,env(safe-area-inset-bottom)) + 92px);width:64px;height:64px;background:#ffc9c9;color:#8a1c1c}
+#bG{right:max(26px,env(safe-area-inset-right));bottom:calc(max(18px,env(safe-area-inset-bottom)) + 186px);display:none;width:64px;height:64px;background:#ffe066;color:#2a1f00}
+body.touch.port #subs{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 280px);max-width:86vw}
 #bRun.lit{background:var(--yel)}
 body.port #bA{width:88px;height:88px}
 body.port #bB{width:70px;height:70px;right:calc(max(18px,env(safe-area-inset-right)) + 96px)}
+body.port #bF{right:calc(max(18px,env(safe-area-inset-right)) + 96px);bottom:calc(max(18px,env(safe-area-inset-bottom)) + 82px)}
 body.port #desk .dk{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:auto;width:auto;height:52vh}
 body.port #phone .ph{left:50%;right:auto;transform:translateX(-50%);height:min(600px,calc(100vh - 90px))}
 body.port .xl{grid-template-columns:1fr}
 body.port #stream{width:60vw}
 body.port .nums{grid-template-columns:repeat(2,1fr)}
 body.busy #mob,body.busy #cross,body.busy #prompt{display:none!important}
-body.ph #bA,body.ph #bB,body.ph #bE,body.ph #bRun{display:none!important}
-@media (max-height:480px){#hTasks{display:none}.win{height:calc(100vh - 12px)}#desk .dk{width:min(360px,48vw)}}
+body.ph #bA,body.ph #bB,body.ph #bE,body.ph #bRun,body.ph #bF,body.ph #bG{display:none!important}
+body.busy #power{display:none}
+@media (max-height:480px){#hTasks{max-width:44vw}#hTasks .tk{padding:3px 7px;font-size:11px;margin-top:3px}#hTasks .tk.mess{display:none}#bG{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 92px);right:calc(max(18px,env(safe-area-inset-right)) + 172px)}.win{height:calc(100vh - 12px)}#desk .dk{width:min(360px,48vw)}}
 </style>
 </head>
 <body>

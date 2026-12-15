@@ -7,6 +7,9 @@ import * as GD from './goods.js';
 import * as UI from './ui.js';
 import * as ST from './story.js';
 import { sfx, resume, ambience, tick as audioTick, setMuted, isMuted, setRinging } from './audio.js';
+import * as CH from './chaos.js';
+import * as BR from './brawl.js';
+import * as WD from './weird.js';
 
 const V3 = THREE.Vector3;
 const DAY_TITLE = ['첫 출근', '발주하고 진상 받고', '검수하고 생방송', '거래처 오는 날', '출고 폭주', '팝업 행사', '평가의 날'];
@@ -66,7 +69,7 @@ function load() {
 function startGame(kind) {
   if (S.built) { try { sessionStorage.setItem('office-intern:auto', kind); } catch (e) { /* ignore */ } if (kind === 'new') store.clear(); location.reload(); return; }
   if (kind === 'cont' && save0 && !save0.ended) ST.replaceState(save0); else { store.clear(); ST.replaceState(ST.freshState()); }
-  WO.buildWorld(); S.built = true;
+  WO.buildWorld(); S.built = true; CH.initWorld();
   applyStock();
   for (const b of G.boxes || []) { const nb = WO.makeBox(b); nb.onPile = b.onPile; nb.correct = b.correct; if (b.onPile) nb.mesh.position.copy(pilePos(W.boxes.indexOf(nb))); WO.boxCollider(nb, !b.onPile); }
   WO.refreshAllTags();
@@ -89,7 +92,9 @@ function pilePos(i) { const k = W.boxes.filter((b) => b.onPile).length; const o 
 
 function startDayFlow() {
   // 전날 흔적 정리
+  if (P.held) dropHeld(true);
   for (const a of N.list.slice()) a.remove(); N.queue = [];
+  CH.dayReset();
   for (const l of W.litter.slice()) WO.removeLitter(l);
   for (const s of W.spills.slice()) WO.removeSpill(s);
   for (const l of W.loose.slice()) removeLoose(l);
@@ -99,6 +104,7 @@ function startDayFlow() {
   P.sit = null; S.desk = null;
   P.x = 0; P.z = -2.4; P.yaw = Math.PI; P.pitch = -0.05; P.vx = P.vz = 0;
   ST.startDay();
+  BR.onDayStart(); WD.onDayStart(); CH.refreshTargets();
   S.mode = 'play'; S.dayStart = performance.now(); G.phase = 'pre';
   UI.clearSubs(); UI.resultHide();
   UI.banner(DAYS[G.day], DAY_TITLE[G.day], 3.5);
@@ -114,25 +120,28 @@ function endDay(reason) {
   if (UI.UIS.reveal) closeReveal();
   UI.closePhone(); UI.closePC(); UI.closePrice(); UI.choiceClearQueue();
   if (UI.UIS.choice) UI.choicePick(-1);
+  CH.throwCancel(); BR.punchCancel(); BR.dayEnd();
   if (P.held) dropHeld(true);
   S.mode = 'result'; G.phase = 'end'; setRinging(false);
   unlockPointer();
-  const pay = G.clockIn !== null ? CFG.PAY : 0; G.money += pay;
+  const pay = G.clockIn !== null ? CFG.PAY : 0;
+  const owe = (G.today.damage || 0) + (G.today.settle || 0);
+  G.money += pay - owe;
   const caughtNight = ST.nightReview();
   const lvUp = G.lv > G.lvSeen; G.lvSeen = G.lv;
   const fin = G.day === 6 || reason === 'audit';
   const end = ST.computeEnding(fin);
-  const m = G.morning || G.s; const d = (k) => G.s[k] - (m[k] || 0);
+  const m = G.morning || G.s; const d = (k) => (G.s[k] || 0) - (m[k] || 0);
   const sign = (v) => (v > 0 ? '+' + v : String(v));
   const t = G.today;
-  const summary = { '요일': DAYS[G.day], '할 일 완료': t.tasksDone, '할 일 놓침': t.tasksFail, '출고': t.shipped, '손님 계산': t.served, '매출': t.sales, '실수': t.mistakes, '땡땡이 분': Math.round(t.slackMin), '신뢰': G.s.trust, '동료': G.s.team, '썸': G.s.crush, '의심': G.s.sus, '화제성': G.s.hype, '내 돈': G.money, '회사 레벨': G.lv };
+  const summary = { '요일': DAYS[G.day], '할 일 완료': t.tasksDone, '할 일 놓침': t.tasksFail, '출고': t.shipped, '손님 계산': t.served, '매출': t.sales, '실수': t.mistakes, '땡땡이 분': Math.round(t.slackMin), '신뢰': G.s.trust, '동료': G.s.team, '썸': G.s.crush, '의심': G.s.sus, '화제성': G.s.hype, '난동': G.s.riot || 0, '물어내기': t.damage || 0, '합의금': t.settle || 0, '내 돈': G.money, '회사 레벨': G.lv };
   const secs = Math.round((performance.now() - S.dayStart) / 1000);
   G.history.push({ day: G.day, trust: G.s.trust, done: t.tasksDone, sales: t.sales });
-  const bar = (k, n, c) => `<div class="bar"><span>${n}</span><i><u style="width:${U.clamp(G.s[k], 0, 100)}%;background:${c}"></u></i><em class="${(k === 'sus' ? -d(k) : d(k)) >= 0 ? 'up' : 'dn'}">${sign(d(k))}</em></div>`;
+  const bar = (k, n, c) => `<div class="bar"><span>${n}</span><i><u style="width:${U.clamp(G.s[k] || 0, 0, 100)}%;background:${c}"></u></i><em class="${(k === 'sus' || k === 'riot' ? -d(k) : d(k)) >= 0 ? 'up' : 'dn'}">${sign(d(k))}</em></div>`;
   let html = `<div class="rsHead"><small>${DAYS[G.day]} 정산</small><b>${DAY_TITLE[G.day]}</b></div>`;
   if (G.flags.earlyText) { html += `<div class="early">${G.flags.earlyText}</div>`; G.flags.earlyText = ''; }
-  html += `<div class="nums"><div><small>할 일</small><b>${t.tasksDone}<i>/${t.tasksDone + t.tasksFail}</i></b></div><div><small>출고</small><b>${t.shipped}건</b></div><div><small>쇼룸 매출</small><b>${U.won(t.sales)}</b></div><div><small>실수</small><b>${t.mistakes}</b></div><div><small>땡땡이</small><b>${Math.round(t.slackMin)}분</b></div><div><small>일당</small><b>${U.won(pay)}</b></div></div>`;
-  html += `<div class="bars">${bar('trust', '사장님 신뢰', '#2f9e44')}${bar('team', '동료 호감', '#1c7ed6')}${bar('crush', '채린 썸', '#e64980')}${bar('hype', '방송 화제성', '#f08c00')}${bar('sus', '의심', '#c92a2a')}</div>`;
+  html += `<div class="nums"><div><small>할 일</small><b>${t.tasksDone}<i>/${t.tasksDone + t.tasksFail}</i></b></div><div><small>출고</small><b>${t.shipped}건</b></div><div><small>쇼룸 매출</small><b>${U.won(t.sales)}</b></div><div><small>실수</small><b>${t.mistakes}</b></div><div><small>땡땡이</small><b>${Math.round(t.slackMin)}분</b></div><div><small>일당</small><b>${U.won(pay)}</b></div>${t.damage ? `<div><small>물어내기</small><b>-${U.won(t.damage)}</b></div>` : ''}${t.settle ? `<div><small>합의금</small><b>-${U.won(t.settle)}</b></div>` : ''}${t.riot ? `<div><small>오늘 난동</small><b>${t.riot}</b><i> (사람 ${t.hits || 0}번 침)</i></div>` : ''}</div>`;
+  html += `<div class="bars">${bar('trust', '사장님 신뢰', '#2f9e44')}${bar('team', '동료 호감', '#1c7ed6')}${bar('crush', '채린 썸', '#e64980')}${bar('hype', '방송 화제성', '#f08c00')}${bar('sus', '의심', '#c92a2a')}${bar('riot', '난동', '#7048e8')}</div>`;
   html += `<div class="boss"><b>마 사장 한마디</b>${ST.bossComment()}</div>`;
   if (lvUp) html += `<div class="lvup">회사 레벨 ${G.lv}. 내일 아침 사무실이 조금 바뀌어 있어요</div>`;
   if (caughtNight) html += `<div class="warn">밤에 사장님이 CCTV를 돌려 봤어요</div>`;
@@ -163,9 +172,9 @@ function showEnding(id) {
   PT('event', { type: 'ending', kind: id });
   const s = G.s;
   UI.resultShow(`<div class="rsHead end ${e.bad ? 'bad' : ''}"><small>결말</small><b>${e.t}</b></div><div class="early">${e.x}</div>
-  <div class="nums"><div><small>사장님 신뢰</small><b>${s.trust}</b></div><div><small>동료 호감</small><b>${s.team}</b></div><div><small>채린 썸</small><b>${s.crush}</b></div><div><small>의심</small><b>${s.sus}</b></div><div><small>화제성</small><b>${s.hype}</b></div><div><small>내 돈</small><b>${U.won(G.money)}</b></div></div>
-  <div class="boss"><b>일주일 동안</b>출고 ${G.week.shipped}건, 손님 ${G.week.served}명, 실수 ${G.week.mistakes}번, 땡땡이 ${Math.round(G.s.slack)}분, 몰래 챙긴 것 ${U.won(G.week.stolen + G.week.envelope)}</div>
-  <div class="endList">다른 결말: 정규직 전환, 팀장 승진, 잘림, 횡령 들킴, 내 굿즈 회사 차리기, 방송 고정 출연, 사내 연애, 월급 루팡, 인턴 연장</div>
+  <div class="nums"><div><small>사장님 신뢰</small><b>${s.trust}</b></div><div><small>동료 호감</small><b>${s.team}</b></div><div><small>채린 썸</small><b>${s.crush}</b></div><div><small>의심</small><b>${s.sus}</b></div><div><small>화제성</small><b>${s.hype}</b></div><div><small>난동</small><b>${s.riot || 0}</b></div><div><small>내 돈</small><b>${U.won(G.money)}</b></div></div>
+  <div class="boss"><b>일주일 동안</b>출고 ${G.week.shipped}건, 손님 ${G.week.served}명, 실수 ${G.week.mistakes}번, 땡땡이 ${Math.round(G.s.slack)}분, 몰래 챙긴 것 ${U.won(G.week.stolen + G.week.envelope)}, 물어낸 돈 ${U.won((G.week.damage || 0) + (G.week.settle || 0))}</div>
+  <div class="endList">다른 결말: 정규직 전환, 팀장 승진, 잘림, 횡령 들킴, 내 굿즈 회사 차리기, 방송 고정 출연, 사내 연애, 월급 루팡, 인턴 연장, 전설의 난동 인턴, 폭행으로 잘림, 김 대리와 앙숙에서 절친, 사장님과 같이 쫓겨남</div>
   <button class="btn main" data-act="restart">처음부터 다시</button>`);
 }
 
@@ -177,7 +186,7 @@ document.addEventListener('pointerlockchange', () => {
   if (!S.locked && S.mode === 'play' && !S.intentUnlock && !UI.anyModal() && !S.desk) pause(true);
   S.intentUnlock = false;
 });
-function pause(on) { if (on && S.mode !== 'play') return; UI.pauseShow(on); if (on) { unlockPointer(); S.aHeld = false; } }
+function pause(on) { if (on && S.mode !== 'play') return; UI.pauseShow(on); if (on) { unlockPointer(); S.aHeld = false; CH.throwCancel(); BR.punchCancel(); } }
 
 // ---------- 입력 ----------
 const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
@@ -190,12 +199,17 @@ window.addEventListener('keydown', (e) => {
   S.keys[k] = true; if (e.key === 'Shift') S.keys.shift = true;
   if (S.mode !== 'play' || UI.UIS.pause) return;
   if (UI.UIS.reveal && (k === ' ' || k === 'e' || e.key === 'Enter')) { revealCanvasTap(); return; }
+  // 팔씨름 연타
+  if (UI.UIS.arm && (k === 'f' || k === ' ' || e.key === 'Enter')) { if (!e.repeat) BR.punchPress(); return; }
+  // 던지기 G, 치기 F: 누르는 순간 손, 소리, 안내
+  if (k === 'f' && !e.repeat) { if (!UI.blocksLook() && !S.desk) BR.punchPress(); return; }
+  if (k === 'g' && !e.repeat) { if (!UI.blocksLook() && !S.desk) CH.throwPress(); return; }
   if (k === 'e' && !UI.blocksLook()) doE();
   if (UI.UIS.desk && /^[0-9]$/.test(e.key) && S.desk && S.desk.step === 'card') { deskKey(e.key); }
   if (UI.UIS.desk && e.key === 'Backspace' && S.desk && S.desk.step === 'card') { deskKey('<'); }
 });
 function a_blur() { try { document.activeElement.blur(); } catch (e) { /* ignore */ } }
-window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); S.keys[k] = false; if (e.key === 'Shift') S.keys.shift = false; });
+window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); S.keys[k] = false; if (e.key === 'Shift') S.keys.shift = false; if (k === 'f') BR.punchRelease(); if (k === 'g') CH.throwRelease(); });
 function escape() {
   if (UI.UIS.choice) return;
   if (UI.UIS.price) { UI.closePrice(); return; }
@@ -228,7 +242,10 @@ function bindInput() {
     if (!S.locked) { lockPointer(); return; }
     if (e.button === 0) { S.aHeld = true; S.aRepeat = 0.32; doA(); }
     else if (e.button === 2) doB();
+    else if (e.button === 1) { e.preventDefault(); CH.throwPress(); }
   });
+  c.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
+  c.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
   c.addEventListener('pointermove', (e) => {
     if (UI.UIS.reveal) { const n = ndc(e); GD.revealPointer(n[0], n[1]); return; }
     if (e.pointerId === S.look.id) {
@@ -237,10 +254,10 @@ function bindInput() {
     }
   });
   const endLook = (e) => { if (e.pointerId === S.look.id) S.look.id = -1; };
-  c.addEventListener('pointerup', (e) => { endLook(e); if (e.button === 0) S.aHeld = false; });
+  c.addEventListener('pointerup', (e) => { endLook(e); if (e.button === 0) S.aHeld = false; if (e.button === 1) CH.throwRelease(); });
   c.addEventListener('pointercancel', endLook);
   document.addEventListener('mousemove', (e) => { if (S.locked && S.mode === 'play' && !UI.blocksLook()) look(e.movementX * 0.0022, e.movementY * 0.0022); });
-  window.addEventListener('mouseup', (e) => { if (e.button === 0) S.aHeld = false; });
+  window.addEventListener('mouseup', (e) => { if (e.button === 0) S.aHeld = false; if (e.button === 1) CH.throwRelease(); });
   // 폰 조작: 조이스틱, 버튼
   const jz = document.getElementById('joyZone'), joy = document.getElementById('joy'), knob = document.getElementById('joyK');
   jz.addEventListener('pointerdown', (e) => { e.preventDefault(); resume(); S.joy.on = true; S.joy.id = e.pointerId; S.joy.cx = e.clientX; S.joy.cy = e.clientY; joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px'; joy.classList.add('on'); knob.style.transform = 'translate(-50%,-50%)'; try { jz.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } });
@@ -251,11 +268,13 @@ function bindInput() {
   btn('bA', () => { if (S.mode !== 'play' || UI.blocksLook()) return; S.aHeld = true; S.aRepeat = 0.32; doA(); }, () => { S.aHeld = false; });
   btn('bB', () => { if (S.mode !== 'play' || UI.blocksLook()) return; doB(); });
   btn('bE', () => { if (S.mode !== 'play' || UI.blocksLook()) return; doE(); });
+  btn('bF', () => { if (S.mode !== 'play' || UI.UIS.pause) return; if (UI.blocksLook() && !UI.UIS.arm) return; BR.punchPress(); }, () => BR.punchRelease());
+  btn('bG', () => { if (S.mode !== 'play' || UI.blocksLook()) return; CH.throwPress(); }, () => CH.throwRelease());
   btn('bPh', () => { if (S.mode !== 'play') return; togglePhone(); });
   btn('bRun', () => { S.runToggle = !S.runToggle; document.getElementById('bRun').classList.toggle('lit', S.runToggle); });
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (S.mode === 'play' && !UI.UIS.pause) pause(true); S.aHeld = false; S.joy.on = false; S.joy.x = S.joy.y = 0; } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (S.mode === 'play' && !UI.UIS.pause) pause(true); S.aHeld = false; S.joy.on = false; S.joy.x = S.joy.y = 0; CH.throwCancel(); BR.punchCancel(); } });
 }
 function look(dx, dy) { if (P.sit === 'desk') return; P.yaw -= dx; P.pitch = U.clamp(P.pitch - dy, -1.35, 1.25); }
 
@@ -271,9 +290,10 @@ function updatePlayer(dt) {
   }
   const mag = Math.min(1, Math.hypot(ix, iz));
   if (P.sit) { if (mag > 0.3) standUp(); else return; }
-  if (P.busy > 0) { P.busy -= dt; ix = iz = 0; }
+  if (P.busy > 0) { P.busy -= dt; ix = iz = 0; if (P.busy <= 0) P.busyLabel = null; }
   const run = S.keys.shift || S.runToggle || (S.joy.on && Math.hypot(S.joy.x, S.joy.y) > 0.95);
-  const sp = (run ? CFG.RUN : CFG.WALK) * (P.held && P.held.k === 'box' ? 0.85 : 1);
+  const hk = P.held ? P.held.k : '';
+  const sp = (run ? CFG.RUN : CFG.WALK) * (hk === 'box' ? 0.85 : hk === 'person' ? 0.6 : hk === 'grab' && P.held.rec.kind === 'chair' ? 0.8 : 1);
   P.run = run && mag > 0.1;
   let tx = 0, tz = 0;
   if (mag > 0.01) {
@@ -313,29 +333,32 @@ function updateCamera(dt) {
   if (S.camLerp > 0) { S.camLerp = Math.max(0, S.camLerp - dt * 3); cam.position.lerp(tmp, Math.min(1, dt * 8)); }
   else cam.position.copy(tmp);
   cam.rotation.set(P.pitch, P.yaw, Math.sin(P.bob * 0.5) * 0.004, 'YXZ');
+  CH.applyCam(cam, dt);
 }
 function standUp() { if (P.sit === 'sofa') { P.sit = null; sfx.sit(); UI.say('나', '아 일하기 싫다', 1.6); } }
 
 // ---------- 손에 든 것 ----------
-const HELD_POS = { box: [0, -0.45, -0.78], item: [0.24, -0.3, -0.5], cup: [0.22, -0.28, -0.45], copies: [0.18, -0.32, -0.5], trash: [0.22, -0.3, -0.48], mop: [0.38, -1.05, -0.7] };
+const HELD_POS = { box: [0, -0.45, -0.78], item: [0.24, -0.3, -0.5], cup: [0.22, -0.28, -0.45], copies: [0.18, -0.32, -0.5], trash: [0.22, -0.3, -0.48], mop: [0.38, -1.05, -0.7], broom: [0.38, -1.05, -0.7] };
 function holdMesh(m, k) {
   R.camera.add(m); const p = HELD_POS[k] || HELD_POS.item; m.position.set(p[0], p[1], p[2]); m.rotation.set(0, k === 'box' ? 0 : -0.35, 0);
   m.traverse((q) => { if (q.isMesh) { q.castShadow = false; } });
-  if (k === 'mop') m.rotation.set(0.15, 0, -0.2);
+  if (k === 'mop' || k === 'broom') m.rotation.set(0.15, 0, -0.2);
+  CH.handAnim('grab');
 }
 function setHeld(h) {
   P.held = h; P.push = 0.6;
-  const names = { box: () => (h.box.parcel ? `택배 상자 (${Object.values(h.box.items).reduce((a, c) => a + c, 0)}개 담김)` : `${PRODUCTS[h.box.p] ? PRODUCTS[h.box.p].name : '빈'} 상자 ${h.box.n}개${h.box.open ? '' : ' (닫힘)'}`), item: () => PRODUCTS[h.p].name, cup: () => (h.full ? '커피 한 잔' : '빈 컵'), copies: () => `복사물 ${h.n}장`, trash: () => WO.litterInfo(h.kind).name, mop: () => '대걸레' };
+  const names = { box: () => (h.box.parcel ? `택배 상자 (${Object.values(h.box.items).reduce((a, c) => a + c, 0)}개 담김)` : `${PRODUCTS[h.box.p] ? PRODUCTS[h.box.p].name : '빈'} 상자 ${h.box.n}개${h.box.open ? '' : ' (닫힘)'}`), item: () => PRODUCTS[h.p].name, cup: () => (h.full ? '커피 한 잔' : '빈 컵'), copies: () => `복사물 ${h.n}장`, trash: () => WO.litterInfo(h.kind).name, mop: () => '대걸레', broom: () => '빗자루', grab: () => CH.grabName(h.rec.kind), person: () => (h.agent.name || '사람') };
   UI.setHeld(h ? names[h.k]() : '');
 }
 function refreshHeldLabel() { if (P.held) setHeld(P.held); }
 function updateHeld(dt) {
   P.push = Math.max(0, P.push - dt * 4);
   const h = P.held; if (!h) return;
-  const m = h.k === 'box' ? h.box.mesh : h.mesh; if (!m) return;
-  const p = HELD_POS[h.k] || HELD_POS.item;
+  const m = h.k === 'box' ? h.box.mesh : h.k === 'grab' ? h.rec.mesh : h.mesh; if (!m) return;
+  const p = h.k === 'grab' ? CH.grabHoldPos(h.rec.kind) : (HELD_POS[h.k] || HELD_POS.item);
   const v = Math.min(1, Math.hypot(P.vx, P.vz) / 3);
-  m.position.set(p[0] + Math.sin(P.bob * 0.5) * 0.012 * v, p[1] + Math.abs(Math.sin(P.bob)) * 0.02 * v - P.push * 0.04, p[2] - P.push * 0.09);
+  const pull = CH.heldPull();
+  m.position.set(p[0] + Math.sin(P.bob * 0.5) * 0.012 * v + pull * 0.08, p[1] + Math.abs(Math.sin(P.bob)) * 0.02 * v - P.push * 0.04 + pull * 0.1, p[2] - P.push * 0.09 + pull * 0.2);
 }
 function cupMesh(full) {
   const g = new THREE.Group();
@@ -351,6 +374,9 @@ function dropHeld(silent) {
   if (h.k === 'box') placeBox(h.box, new V3(x, 0, z));
   else if (h.k === 'item') { R.camera.remove(h.mesh); spawnLoose(h.p, x, 0, z); }
   else if (h.k === 'mop') { returnMop(); }
+  else if (h.k === 'broom') { CH.toolHome('broom'); }
+  else if (h.k === 'grab') { CH.grabPut(h.rec, new V3(x, 0, z)); }
+  else if (h.k === 'person') { BR.carryDrop(); return; }
   else { R.camera.remove(h.mesh); if (h.k === 'cup') WO.spawnLitter('cup', x, 0, z); else if (h.k === 'copies') WO.spawnLitter('paper', x, 0, z); else if (h.k === 'trash') WO.spawnLitter(h.kind, x, 0, z); }
   P.held = null; UI.setHeld(''); if (!silent) sfx.place();
 }
@@ -370,19 +396,22 @@ const ORIGIN = new V3(), DIR = new V3();
 function agentHit(o, d, far) {
   let best = null;
   for (const a of N.list) {
-    if (!a.root.visible || a.gone) continue;
-    const ox = o.x - a.pos.x, oz = o.z - a.pos.z; const A = d.x * d.x + d.z * d.z; if (A < 1e-6) continue;
-    const B = 2 * (ox * d.x + oz * d.z), C = ox * ox + oz * oz - 0.34 * 0.34; const disc = B * B - 4 * A * C; if (disc < 0) continue;
+    if (!a.root.visible || a.gone || a.carried || (a.bs && a.bs.mode === 'fly')) continue;
+    // 누워 있으면 몸 가운데(머리 쪽으로 0.8m)를 겨눔
+    const lying = a.bs && a.bs.mode === 'down';
+    const cx = lying ? a.pos.x - Math.sin(a.ry) * 0.8 : a.pos.x, cz = lying ? a.pos.z - Math.cos(a.ry) * 0.8 : a.pos.z, rad = lying ? 0.55 : 0.34;
+    const ox = o.x - cx, oz = o.z - cz; const A = d.x * d.x + d.z * d.z; if (A < 1e-6) continue;
+    const B = 2 * (ox * d.x + oz * d.z), C = ox * ox + oz * oz - rad * rad; const disc = B * B - 4 * A * C; if (disc < 0) continue;
     const sq = Math.sqrt(disc); let t = (-B - sq) / (2 * A); if (t < 0) t = (-B + sq) / (2 * A); if (t < 0 || t > far) continue;
-    const y = o.y + d.y * t; const top = (a.sitting ? 1.45 : 1.95) * (a.root.scale.y || 1); if (y < 0.1 || y > top) continue;
+    const y = o.y + d.y * t; const top = (a.bs && (a.bs.mode === 'down' || a.bs.mode === 'butt') ? 0.9 : a.sitting ? 1.45 : 1.95) * (a.root.scale.y || 1); if (y < 0.02 || y > top) continue;
     if (!best || t < best.dist) best = { agent: a, dist: t };
   }
   return best;
 }
 function updateTarget() {
-  if (S.desk || UI.blocksLook() || P.sit) { S.target = null; S.ctx = null; UI.prompt(P.sit ? '' : '', P.sit === 'sofa' ? '일어나기' : '', ''); if (P.sit === 'sofa') S.ctx = { b: '일어나기', doB: standUp }; return; }
+  if (S.desk || UI.blocksLook() || P.sit) { S.target = null; S.ctx = null; UI.prompt(P.sit ? '' : '', P.sit === 'sofa' ? '일어나기' : '', '', { f: P.sit ? '' : '' }); if (P.sit === 'sofa') S.ctx = { b: '일어나기', doB: standUp }; return; }
   R.camera.getWorldPosition(ORIGIN); R.camera.getWorldDirection(DIR);
-  const heldHit = P.held && P.held.k === 'box' ? P.held.box.hit : null;
+  const heldHit = P.held && P.held.k === 'box' ? P.held.box.hit : P.held && P.held.k === 'grab' ? P.held.rec.hit : null;
   const far = CFG.REACH + (P.held && (P.held.k === 'box' || P.held.k === 'item') ? 0.4 : 0);
   const hit = WO.raycastIA(ORIGIN, DIR, far, heldHit ? (m) => m === heldHit : null);
   const ah = agentHit(ORIGIN, DIR, far);
@@ -392,14 +421,24 @@ function updateTarget() {
   else if (hit) tg = { t: 'wall', dist: hit.dist, point: hit.point };
   S.target = tg;
   S.ctx = context(tg);
-  UI.prompt(S.ctx.a || '', S.ctx.b || '', S.ctx.e || '');
+  UI.prompt(S.ctx.a || '', S.ctx.b || '', S.ctx.e || '', { f: S.ctx.f, g: S.ctx.g });
 }
 
-// 상황별 할 수 있는 일
+// 상황별 할 수 있는 일 + 던지기, 치기, 막기 안내
 function context(tg) {
+  const c = context0(tg);
+  if (P.busy > 0) return c;
+  const h = P.held;
+  if (h) c.g = h.k === 'person' ? '던지기 (꾹 누를수록 멀리)' : '던지기 (꾹 누를수록 세게)';
+  if (tg && tg.t === 'npc' && tg.dist < 1.9) c.f = BR.isDown(tg.ref) ? '치기' : '밀치기, 꾹 누르면 한 방';
+  const th = BR.threat();
+  if (th && (!h || h.k !== 'person')) { c.b = '막기'; c.doB = BR.block; }
+  return c;
+}
+function context0(tg) {
   const h = P.held, t = tg ? tg.t : null, ref = tg ? tg.ref : null;
   const c = {};
-  if (P.busy > 0) { c.a = S.busyLabel || '하는 중...'; return c; }
+  if (P.busy > 0) { c.a = P.busyLabel || S.busyLabel || '하는 중...'; return c; }
   // 들고 있는 게 없을 때
   if (!h) {
     if (t === 'box') { if (ref.onPile) { c.a = '출고 대기 중'; c.doA = () => UI.toast('기사님이 가져갈 상자예요'); return c; } c.a = '상자 들기'; c.doA = () => pickBox(ref); if (!ref.parcel) { c.e = ref.open ? '상자 닫기' : '상자 열기'; c.doE = () => toggleBox(ref); } }
@@ -426,7 +465,11 @@ function context(tg) {
     else if (t === 'clock') { c.a = !G.clockIn ? '출근 찍기' : (G.phase === 'late' || G.t >= (G.day === 6 ? CFG.SUN_END : CFG.WORK_END)) ? '퇴근 찍기' : '퇴근 찍기 (조퇴)'; c.doA = clockTap; }
     else if (t === 'parcelStack') { c.a = '빈 택배 상자 집기'; c.doA = takeParcel; }
     else if (t === 'inspectTable') { c.a = '랜덤박스를 들고 와요'; c.doA = () => UI.toast('창고 선반에서 랜덤박스를 하나 집어 와요'); }
-    else if (t === 'npc') { c.a = (ref.name || '사람') + '에게 말 걸기'; c.doA = () => { ref.face && !ref.sitting && ref.face(P.x, P.z); ST.talk(ref); }; }
+    else if (t === 'npc') { c.a = (ref.name || '사람') + '에게 말 걸기'; c.doA = () => { ref.face && !ref.sitting && !ref.stun && ref.face(P.x, P.z); ST.talk(ref); }; if (BR.canCarry(ref)) { c.e = '들어 올리기'; c.doE = () => BR.carryStart(ref); } }
+    else if (t === 'grab') { c.a = CH.grabName(ref.kind) + ' 들기'; c.doA = () => pickGrab(ref); }
+    else if (t === 'broomTool') { c.a = '빗자루 들기'; c.doA = pickBroom; }
+    else if (t === 'shard') { c.a = '맨손은 위험해요'; c.doA = () => UI.toast('빗자루는 창고 대걸레 옆에 있어요'); }
+    else if (t === 'sheets') { c.a = '흩어진 종이 줍기'; c.doA = () => CH.sweep(ref); c.repeat = true; }
     return c;
   }
   if (h.k === 'box') {
@@ -480,8 +523,24 @@ function context(tg) {
     return c;
   }
   if (h.k === 'mop') {
-    c.b = '대걸레 내려놓기'; c.doB = returnMop;
+    c.b = '대걸레 제자리에'; c.doB = returnMop;
     if (t === 'spill') { c.a = '닦기'; c.doA = () => mopSpill(ref); c.repeat = true; }
+    if (t === 'shard' || t === 'sheets') { c.a = '이건 빗자루로 쓸어요'; c.doA = () => sfx.bad(); }
+    return c;
+  }
+  if (h.k === 'broom') {
+    c.b = '빗자루 제자리에'; c.doB = () => { CH.toolHome('broom'); P.held = null; UI.setHeld(''); sfx.place(); };
+    if (t === 'shard' || t === 'sheets') { c.a = '쓸기'; c.doA = () => CH.sweep(ref); c.repeat = true; }
+    if (t === 'spill') { c.a = '이건 대걸레로 닦아요'; c.doA = () => sfx.bad(); }
+    return c;
+  }
+  if (h.k === 'grab') {
+    c.b = '내려놓기'; c.doB = () => putGrab(tg);
+    if (h.rec.kind === 'papers') { const own = deskOwnerAt(tg); if (own) { c.a = '책상에 두기'; c.doA = () => putGrab(tg); } }
+    return c;
+  }
+  if (h.k === 'person') {
+    c.b = '내려놓기'; c.doB = () => BR.carryDrop();
     return c;
   }
   return c;
@@ -518,6 +577,7 @@ function toggleBox(b) { b.open = !b.open; WO.buildBoxMesh(b); if (b.open) sfx.ta
 function stockOne(slot) {
   const b = P.held.box; if (b.n <= 0) return;
   WO.slotSet(slot, b.p, slot.n + 1); b.n--; sfx.place();
+  if (b.n === 0) ST.baseDone('unbox');
   if (b.n === 0 || b.n % 2 === 0) WO.buildBoxMesh(b);
   refreshHeldLabel(); S.condDirty = true;
 }
@@ -549,6 +609,7 @@ function parcelBack(slot) {
 }
 function isDeskSurface(tg) { return tg && tg.point && tg.t === 'surface' && tg.point.y > 0.9 && tg.point.y < 1.1 && tg.point.x > -4.6 && tg.point.x < -1.4 && tg.point.z > 1.9 && tg.point.z < 2.5; }
 function deskOwnerAt(tg) {
+  if (tg && tg.t === 'grab' && tg.ref && tg.ref.owner && W.desks.some((d) => d.owner === tg.ref.owner)) return tg.ref.owner;
   if (!tg || !tg.point || (tg.t !== 'surface' && tg.t !== 'pc')) return null;
   for (const d of W.desks) if (Math.abs(tg.point.x - d.x) < 0.8 && Math.abs(tg.point.z - d.z) < 0.5 && tg.point.y > 0.6 && tg.point.y < 0.95) return d.owner;
   return null;
@@ -592,7 +653,20 @@ function trashHeld(bin, kind) {
 
 // ---------- 대걸레 ----------
 function pickMop() { const m = W.mop; if (!m) return; R.scene.remove(m); holdMesh(m, 'mop'); setHeld({ k: 'mop', mesh: m }); sfx.pick(); }
-function returnMop() { const m = W.mop; if (!m) return; R.camera.remove(m); R.scene.add(m); m.position.set(0.6, 0, 13.4); m.rotation.set(0, 0, 0); m.traverse((q) => { if (q.isMesh) q.castShadow = true; }); P.held = null; UI.setHeld(''); sfx.place(); }
+function returnMop() { const m = W.mop; if (!m) return; CH.toolHome('mop'); m.traverse((q) => { if (q.isMesh) q.castShadow = true; }); P.held = null; UI.setHeld(''); sfx.place(); }
+function pickBroom() { const m = CH.broomMesh(); if (!m) return; holdMesh(m, 'broom'); setHeld({ k: 'broom', mesh: m }); sfx.pick(); }
+// 가구, 소품 집기 (누가 앉아 있으면 의자 빼기)
+function pickGrab(rec) {
+  if (rec.kind === 'chair' || rec.kind === 'stool') BR.chairPulled(rec);
+  if (!CH.grabPick(rec)) return;
+  setHeld({ k: 'grab', rec }); sfx.pick();
+}
+function putGrab(tg) {
+  const h = P.held; if (!h || h.k !== 'grab') return;
+  let pt = tg && tg.point && (tg.t === 'surface' || tg.t === 'floor') && tg.dist < CFG.REACH + 0.5 ? tg.point.clone() : new V3(P.x - Math.sin(P.yaw) * 0.8, 0, P.z - Math.cos(P.yaw) * 0.8);
+  if (pt.y > 1.4 || h.rec.kind === 'chair' || h.rec.kind === 'stool') pt.y = 0;
+  CH.grabPut(h.rec, pt); P.held = null; UI.setHeld(''); sfx.place();
+}
 function mopSpill(sp) { sp.left -= 0.34; sp.mesh.material = sp.mesh.material.clone(); sp.mesh.material.opacity = Math.max(0, sp.left) * 0.85; sfx.mop(); P.push = 1; if (sp.left <= 0) { WO.removeSpill(sp); ST.progress('mop'); UI.toast('깨끗해졌어요'); } }
 
 // ---------- 커피, 복사 ----------
@@ -764,7 +838,7 @@ function cashGo() {
 function finishPay(amount, loss, angry) {
   const d = S.desk; const c = d.cust;
   G.today.sales += amount; G.week.sales += amount; G.today.served++; G.week.served++; G.today.lost += loss || 0;
-  ST.progress('serve'); ST.addXp(Math.round(amount / 1000));
+  ST.progress('serve'); ST.baseDone('serve'); ST.addXp(Math.round(amount / 1000));
   c.data.serving = false; clearCounter(c);
   if (!angry) c.say(U.pick(['감사합니다~', '또 올게요', '포장 예쁘게 해 주셨네요']), 2);
   PE.fanLeave(c, !!angry);
@@ -977,9 +1051,11 @@ function frame() {
     if (tv) { S.tvT += dt; UI.tvProgress((S.tvT % 60) / 60); if (G.cctvLive && WO.cctvSees(P.x, P.z) && (S.slackWarn || 0) < performance.now()) { S.slackWarn = performance.now() + 20000; ST.sneaky('slack'); } }
     if (UI.UIS.phone) { S.phoneT += dt; if (S.phoneT > 14 && G.cctvLive && WO.cctvSees(P.x, P.z)) { S.phoneT = -30; ST.sneaky('phone'); } } else S.phoneT = Math.min(S.phoneT, 0) + dt * 0.2;
     if (P.sit === 'sofa' && N.byId.boss && N.byId.boss.root.visible && (S.slackWarn || 0) < performance.now() && ST.watched() === 'boss') { S.slackWarn = performance.now() + 20000; ST.sneaky('slack'); standUp(); }
-    updatePlayer(dt);
-    PE.updatePeople(dt);
-    WO.updateWorld(dt, N.list);
+    const wdt = CH.worldDt(dt); // 맞는 순간 짧게 멈칫
+    updatePlayer(wdt);
+    PE.updatePeople(wdt);
+    WO.updateWorld(wdt, N.list);
+    CH.update(wdt); BR.update(wdt); WD.update(wdt);
     updateCamera(dt);
     updateTarget();
     updateHeld(dt);
@@ -987,7 +1063,7 @@ function frame() {
     if (S.aHeld && S.ctx && S.ctx.repeat) { S.aRepeat -= dt; if (S.aRepeat <= 0) { S.aRepeat = 0.16; doA(); } }
     if (S.condDirty) { S.condDirty = false; ST.checkConds(); }
     hudAcc += dt;
-    if (hudAcc > 0.5) { hudAcc = 0; UI.hud(); WO.setTimeOfDay(G.t); if (UI.UIS.phone && UI.UIS.tab !== 'talk') UI.renderPhone(); else UI.badge(); if (S.desk && S.desk.mode === 'idle' && counterCust()) deskRefresh(); }
+    if (hudAcc > 0.5) { hudAcc = 0; G.base = ST.baseCounts(); UI.hud(); WO.setTimeOfDay(G.t); if (UI.UIS.phone && UI.UIS.tab !== 'talk') UI.renderPhone(); else UI.badge(); if (S.desk && S.desk.mode === 'idle' && counterCust()) deskRefresh(); }
   } else if (S.mode === 'title') {
     // 첫 화면 뒤 배경은 CSS
   }
@@ -1004,6 +1080,8 @@ function frame() {
 }
 
 // ---------- 시작 ----------
+CH.init({ spawnLoose, placeBox: (b, pt, ry) => { placeBox(b, pt, ry); }, clearHeld: () => { P.held = null; UI.setHeld(''); }, throwPerson: (pw) => BR.carryThrow(pw) });
+BR.init({ removeLoose });
 PT('init', { slug: 'office-intern', title: '오피스 인턴' });
 PT('setIdle', true);
 setupRenderer();

@@ -7,9 +7,9 @@ export const Q = (() => { try { return new URLSearchParams(location.search); } c
 // render refs (filled by main.js)
 export const R = { renderer: null, scene: null, camera: null, ov: null, ovCam: null, clock: null, protos: {}, chars: {}, clips: {}, atlas: null, mobile: false, low: false, w: 1, h: 1 };
 // world refs (filled by world.js)
-export const W = { colliders: [], ia: [], slots: [], surfaces: [], doors: [], boxes: [], loose: [], litter: [], spills: [], lights: {}, zones: {}, nav: null, spots: {}, insts: {} };
+export const W = { colliders: [], ia: [], slots: [], surfaces: [], doors: [], boxes: [], loose: [], litter: [], spills: [], lights: {}, zones: {}, nav: null, spots: {}, insts: {}, grabs: [], grabProps: [], shards: [], sheets: [], targets: [], mess: 0 };
 // player
-export const P = { x: 0, z: -1.6, yaw: Math.PI, pitch: 0, vx: 0, vz: 0, held: null, sit: null, bob: 0, stepT: 0, push: 0, run: false, look: null, busy: 0 };
+export const P = { x: 0, z: -1.6, yaw: Math.PI, pitch: 0, vx: 0, vz: 0, held: null, sit: null, bob: 0, stepT: 0, push: 0, run: false, look: null, busy: 0, block: 0 };
 // game state, replaced by newWeek()/load()
 export const G = {};
 // npc lists (filled by people.js)

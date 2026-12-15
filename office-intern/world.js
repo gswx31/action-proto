@@ -67,12 +67,13 @@ function plane(w, h, map, x, y, z, ry, opts) {
 }
 
 // ---------- 기본 도형 ----------
-function addCollider(minX, maxX, minZ, maxZ, o) { const c = { minX, maxX, minZ, maxZ, nav: !(o && o.nav === false), occ: !!(o && o.occ), tag: o && o.tag }; W.colliders.push(c); return c; }
+// y0, y1: 높이 범위(던진 물건이 위로 넘어가거나 위에 올라앉게). air: 사람 길은 안 막는 높은 벽(문 위 상인방)
+function addCollider(minX, maxX, minZ, maxZ, o) { o = o || {}; const c = { minX, maxX, minZ, maxZ, nav: o.nav !== false && !o.air, occ: !!o.occ, tag: o.tag, y0: o.y0 === undefined ? 0 : o.y0, y1: o.y1 === undefined ? 3 : o.y1, air: !!o.air }; W.colliders.push(c); return c; }
 function boxMesh(w, h, d, material, x, y, z, o) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
   m.position.set(x, y + h / 2, z); m.castShadow = !(o && o.cast === false); m.receiveShadow = true;
   R.scene.add(m);
-  if (!(o && o.col === false)) addCollider(x - w / 2, x + w / 2, z - d / 2, z + d / 2, o);
+  if (!(o && o.col === false)) addCollider(x - w / 2, x + w / 2, z - d / 2, z + d / 2, Object.assign({}, o, { y0: y, y1: y + h }));
   if (o && o.block !== false) W.blockers.push(m);
   return m;
 }
@@ -82,7 +83,8 @@ function wallBox(x0, x1, z0, z1, y0, y1, material) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
   m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); m.castShadow = true; m.receiveShadow = true; R.scene.add(m);
   W.blockers.push(m);
-  if (y0 < 1.5) addCollider(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), { occ: y1 > 1.6 });
+  if (y0 < 1.5) addCollider(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), { occ: y1 > 1.6, y0, y1 });
+  else addCollider(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), { air: true, y0, y1 });
   return m;
 }
 
@@ -121,7 +123,7 @@ function prop(name, o) {
   grp.updateMatrixWorld(true);
   const wb = new THREE.Box3().setFromObject(grp);
   grp.userData.wb = wb;
-  if (o.col !== false) { const p = o.pad || 0; grp.userData.col = addCollider(wb.min.x + p, wb.max.x - p, wb.min.z + p, wb.max.z - p, { occ: o.occ, nav: o.nav }); }
+  if (o.col !== false) { const p = o.pad || 0; grp.userData.col = addCollider(wb.min.x + p, wb.max.x - p, wb.min.z + p, wb.max.z - p, { occ: o.occ, nav: o.nav, y0: wb.min.y, y1: wb.max.y }); }
   if (o.ia) hitBox(wb, o.ia, o.hitPad);
   if (o.surf) surface(wb, o.surf === true ? wb.max.y : o.surf);
   return grp;
@@ -241,11 +243,13 @@ function rackWithSlots(zone, x, z, ry, name, o) {
   const fwd = new V3(Math.cos(ry), 0, -Math.sin(ry));    // 모델 +x 쪽이 앞
   const right = new V3(Math.sin(ry), 0, Math.cos(ry));   // 모델 +z 쪽이 길이
   const levels = (o && o.levels) || boards.length;
+  const list = [];
   for (let L = 0; L < levels; L++) for (let k = 0; k < 2; k++) {
     const off = (k - 0.5) * (len / 2);
     const org = new V3(x, boards[L] + 0.012, z).addScaledVector(right, off);
-    makeSlot(zone, org, right, fwd, len / 2 - 0.05, dep - 0.08, (L < 2 ? boards[L + 1] - boards[L] : 0.45) - 0.06, name);
+    list.push(makeSlot(zone, org, right, fwd, len / 2 - 0.05, dep - 0.08, (L < 2 ? boards[L + 1] - boards[L] : 0.45) - 0.06, name));
   }
+  if (g.userData.col) g.userData.col.rack = { group: g, slots: list, base: g.rotation.y };
 }
 
 // ---------- 문 ----------
@@ -267,7 +271,7 @@ function door(x0, x1, z, name, o) {
     const s2 = lockSign.clone(); s2.position.z = 0.04; s2.rotation.y = 0; pivot.add(s2); lockSign.userData.twin = s2;
   }
   const dd = { name, x: (x0 + x1) / 2, z, w, pivot, open: 0, target: 0, locked: !!(o && o.locked), lockSign, dir: (o && o.dir) || 1, chime: !!(o && o.chime), wasOpen: false };
-  dd.col = addCollider(Math.min(x0, x1), Math.max(x0, x1), z - 0.06, z + 0.06, { tag: 'door' });
+  dd.col = addCollider(Math.min(x0, x1), Math.max(x0, x1), z - 0.06, z + 0.06, { tag: 'door', y0: 0, y1: h });
   dd.col.nav = dd.locked; dd.col.door = dd;
   const hb = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.2), HIDE); hb.position.set(dd.x, h / 2, z); hb.userData.ia = { t: 'door', ref: dd }; R.scene.add(hb); W.ia.push(hb);
   W.doors.push(dd);
@@ -345,7 +349,7 @@ export function findPath(x0, z0, x1, z1) {
 export function collide(x, z, r) {
   for (let it = 0; it < 2; it++) {
     for (const c of W.colliders) {
-      if (c.tag === 'door' && !c.door.locked) continue;
+      if (c.air || (c.tag === 'door' && !c.door.locked)) continue;
       const cx = U.clamp(x, c.minX, c.maxX), cz = U.clamp(z, c.minZ, c.maxZ);
       const dx = x - cx, dz = z - cz; const d2 = dx * dx + dz * dz;
       if (d2 < r * r) {
@@ -427,7 +431,7 @@ export function buildWorld() {
   const gl = new THREE.MeshStandardMaterial({ color: 0xa9cbe0, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.4, depthWrite: false });
   for (const g2 of [[-7.4, -1.1], [1.1, 7.4]]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(g2[1] - g2[0], 1.7), gl); m.position.set((g2[0] + g2[1]) / 2, 1.65, 0); S.add(m); W.blockers.push(m);
-    addCollider(g2[0], g2[1], -0.08, 0.08);
+    addCollider(g2[0], g2[1], -0.08, 0.08, { y0: 0.8, y1: 2.5, tag: 'glass' });
     const mullMat = new THREE.MeshStandardMaterial({ color: 0x30343a, metalness: 0.6, roughness: 0.4 });
     const n = 3; for (let k = 1; k < n; k++) { const x = g2[0] + (g2[1] - g2[0]) * k / n; const mm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.7, 0.08), mullMat); mm.position.set(x, 1.65, 0); mm.castShadow = true; S.add(mm); }
     const sill = new THREE.Mesh(new THREE.BoxGeometry(g2[1] - g2[0], 0.05, 0.25), mullMat); sill.position.set((g2[0] + g2[1]) / 2, 0.82, 0.05); S.add(sill);
@@ -484,7 +488,7 @@ function furnish() {
   const flat = new THREE.MeshStandardMaterial({ color: 0xc49a6c, roughness: 0.85 });
   for (let k = 0; k < 6; k++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.5), flat); m.position.set(-5.05 + (k % 2) * 0.01, 0.015 + k * 0.032, 3.55); m.rotation.y = (k % 3) * 0.04; m.castShadow = true; S.add(m); }
   hitBox(new THREE.Box3(new V3(-5.4, 0, 3.28), new V3(-4.7, 0.25, 3.82)), { t: 'parcelStack' });
-  addCollider(-5.4, -4.7, 3.28, 3.82);
+  addCollider(-5.4, -4.7, 3.28, 3.82, { y0: 0, y1: 0.25 });
   const pallet = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 0.8), new THREE.MeshStandardMaterial({ color: 0x9c7a4e, roughness: 0.9 })); pallet.position.set(-6.3, 0.06, 2.6); pallet.castShadow = true; pallet.receiveShadow = true; S.add(pallet);
   sign(0.9, 0.3, -6.3, 0.3, 3.02, 0, (g, w, h) => { g.fillStyle = '#e63946'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = '900 ' + Math.round(h * 0.55) + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('출고 대기', w / 2, h / 2); });
   W.spots.outPile = new V3(-6.3, 0.12, 2.6);
@@ -510,7 +514,9 @@ function furnish() {
   if (sh) {
     const s = 2.0 / 3.107; const ys = [0.43, 1.04, 1.65, 2.26].map((y) => y * s);
     const right = new V3(0, 0, 1), fwd = new V3(1, 0, 0); const len = 2.057 * s; const dep = 0.811 * s;
-    for (let L = 0; L < 4; L++) for (let k = 0; k < 2; k++) makeSlot('sup', new V3(-7.62, ys[L] + 0.01, 5.45 + (k - 0.5) * (len / 2)), right, fwd, len / 2 - 0.06, dep - 0.08, (L < 3 ? ys[L + 1] - ys[L] : 0.4) - 0.06, 'SUP');
+    const list = [];
+    for (let L = 0; L < 4; L++) for (let k = 0; k < 2; k++) list.push(makeSlot('sup', new V3(-7.62, ys[L] + 0.01, 5.45 + (k - 0.5) * (len / 2)), right, fwd, len / 2 - 0.06, dep - 0.08, (L < 3 ? ys[L + 1] - ys[L] : 0.4) - 0.06, 'SUP'));
+    if (sh.userData.col) sh.userData.col.rack = { group: sh, slots: list, base: sh.rotation.y };
   }
   sign(1.2, 0.3, -7.92, 2.35, 5.45, Math.PI / 2, (g, w, h) => { g.fillStyle = '#2b6cb0'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = '900 ' + Math.round(h * 0.55) + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('비품', w / 2, h / 2); });
   prop('fileCabinet', { x: -7.6, z: 6.7, h: 1.3 });
@@ -527,10 +533,11 @@ function furnish() {
   for (const zz of [6.2 - 0.42, 8.5 - 0.42]) { const m = boxMesh(5.6, 1.15, 0.05, fab, -4.0, 0, zz, { occ: false }); m.castShadow = true; }
   boxMesh(0.05, 1.15, 0.8, fab, -6.85, 0, 6.2); boxMesh(0.05, 1.15, 0.8, fab, -6.85, 0, 8.5);
   // 책상 위 소품
-  prop('plantSmall', { x: -5.55, z: 6.05, y: 0.75, h: 0.22, col: false });
-  prop('paperL', { x: -3.6, z: 6.1, y: 0.75, h: 0.14, col: false });
-  prop('cup', { x: -1.65, z: 6.05, y: 0.75, h: 0.13, col: false });
-  prop('paperS', { x: -6.3, z: 8.45, y: 0.75, w: 0.3, col: false });
+  const gp = (kind, g, owner) => { if (g) W.grabProps.push({ kind, grp: g, owner: owner || null }); };
+  gp('plant', prop('plantSmall', { x: -5.55, z: 6.05, y: 0.75, h: 0.22, col: false }), 'park');
+  gp('papers', prop('paperL', { x: -3.6, z: 6.1, y: 0.75, h: 0.14, col: false }), 'kim');
+  gp('mug', prop('cup', { x: -1.65, z: 6.05, y: 0.75, h: 0.13, col: false }), 'chaerin');
+  gp('papers', prop('paperS', { x: -6.3, z: 8.45, y: 0.75, w: 0.3, col: false }), 'choi');
   prop('trashcan', { x: -1.05, z: 7.4, h: 0.5, ia: { t: 'bin', kind: 'general' } });
   prop('plant', { x: -7.5, z: 9.5, h: 1.2 });
   prop('plant', { x: 0.6, z: 9.5, h: 1.1 });
@@ -547,10 +554,10 @@ function furnish() {
   prop('fridge', { x: 6.3, z: 9.55, ry: Math.PI, h: 1.85, tint: { metalLight: '#e9ecef' } });
   rackWithSlots('pan', 4.3, 9.6, Math.PI / 2, 'P1', { h: 1.8 });
   W.cooler = prop('waterCooler', { x: 3.35, z: 8.3, h: 1.3, ia: { t: 'cooler' } });
-  prop('vending', { x: 7.5, z: 5.0, ry: -Math.PI / 2, h: 1.85 });
+  W.vending = prop('vending', { x: 7.5, z: 5.0, ry: -Math.PI / 2, h: 1.85 });
   prop('tableRound', { x: 5.3, z: 7.4, h: 0.75, tint: { wood: '#efe8dc' }, surf: true });
-  prop('stool', { x: 4.6, z: 7.4, ry: Math.PI / 2, h: 0.7, col: false });
-  prop('stool', { x: 6.0, z: 7.4, ry: -Math.PI / 2, h: 0.7, col: false });
+  gp('stool', prop('stool', { x: 4.6, z: 7.4, ry: Math.PI / 2, h: 0.7, col: false }));
+  gp('stool', prop('stool', { x: 6.0, z: 7.4, ry: -Math.PI / 2, h: 0.7, col: false }));
   // 분리수거함 (왼쪽부터 종이, 플라스틱, 캔) + 일반 쓰레기
   const bins = prop('bins', { x: 3.75, z: 5.25, h: 0.95 });
   if (bins) {
@@ -579,7 +586,9 @@ function furnish() {
   const ss = prop('storeShelf', { x: -3.65, z: 11.9, ry: Math.PI / 2, h: 1.9, occ: true });
   if (ss) {
     const s = 1.9 / 1.96; const ys = [0.133, 0.693, 1.253].map((y) => y * s); const len = 1.435 * s, dep = 0.56 * s;
-    for (let L = 0; L < 3; L++) for (let k = 0; k < 2; k++) makeSlot('goods', new V3(-3.65, ys[L] + 0.03, 11.9 + (k - 0.5) * (len / 2)), new V3(0, 0, 1), new V3(1, 0, 0), len / 2 - 0.06, dep - 0.06, (L < 2 ? ys[L + 1] - ys[L] : 0.5) - 0.07, 'W3');
+    const list = [];
+    for (let L = 0; L < 3; L++) for (let k = 0; k < 2; k++) list.push(makeSlot('goods', new V3(-3.65, ys[L] + 0.03, 11.9 + (k - 0.5) * (len / 2)), new V3(0, 0, 1), new V3(1, 0, 0), len / 2 - 0.06, dep - 0.06, (L < 2 ? ys[L + 1] - ys[L] : 0.5) - 0.07, 'W3'));
+    if (ss.userData.col) ss.userData.col.rack = { group: ss, slots: list, base: ss.rotation.y };
   }
   W.inspect = prop('table', { x: 0.25, z: 11.9, ry: Math.PI / 2, h: 0.78, tint: { wood: '#c8b89a' }, surf: true, ia: { t: 'inspectTable' } });
   W.sofa = prop('sofa', { x: -1.35, z: 10.48, h: 0.82, tint: { carpet: '#3d5a80' }, ia: { t: 'sofa' } });
@@ -590,7 +599,7 @@ function furnish() {
 
   // ---- 회의실 ----
   prop('table', { x: 3.0, z: 12.2, h: 0.76, tint: { wood: '#5e4630' }, surf: true });
-  W.meetSeats = [[2.45, 11.35, 0], [3.55, 11.35, 0], [2.45, 13.05, Math.PI], [3.55, 13.05, Math.PI]].map((s) => { prop('officeChair', { x: s[0], z: s[1], ry: s[2], h: 1.0, col: false }); return { x: s[0], z: s[1] + (s[2] ? 0.08 : -0.08), ry: s[2] }; });
+  W.meetSeats = [[2.45, 11.35, 0], [3.55, 11.35, 0], [2.45, 13.05, Math.PI], [3.55, 13.05, Math.PI]].map((s) => { gp('chair', prop('officeChair', { x: s[0], z: s[1], ry: s[2], h: 1.0, col: false }), 'meet'); return { x: s[0], z: s[1] + (s[2] ? 0.08 : -0.08), ry: s[2] }; });
   for (const sp of [[2.45, 11.82], [3.55, 11.82], [2.45, 12.58], [3.55, 12.58]]) makeSlot('meet', new V3(sp[0], 0.765, sp[1]), new V3(1, 0, 0), new V3(0, 0, sp[1] < 12.2 ? -1 : 1), 0.3, 0.25, 0.3, 'MEET');
   W.tv = prop('tv', { x: 3.0, z: 13.86, y: 0.9, ry: Math.PI, w: 1.4, col: false, ia: { t: 'tv' } });
   W.tvScreen = plane(1.3, 0.78, signTex(512, 300, (g, w, h) => { g.fillStyle = '#0d1b2a'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd23f'; g.font = '900 34px ' + FONT; g.textAlign = 'center'; g.fillText('괴짜몬 3분기 굿즈 기획안', w / 2, 70); g.fillStyle = '#fff'; g.font = '700 24px ' + FONT; ['아크릴 스탠드 2종 추가', '랜덤박스 시크릿 확률 조정', '팝업스토어 일정'].forEach((s2, i) => g.fillText(s2, w / 2, 130 + i * 44)); g.drawImage(monsterCanvas(3), w - 110, h - 110, 100, 100); }), 3.0, 1.38, 13.71, Math.PI, { emissive: 0xffffff, emissiveIntensity: 0.0 });
@@ -635,9 +644,11 @@ function furnish() {
 const deskTint = { wood: '#d8c9ae', metal: '#9aa1aa' };
 function deskAt(x, z, owner) {
   prop('desk', { x, z, h: 0.75, tint: deskTint, surf: true });
-  prop('chairDesk', { x, z: z + 0.72, ry: Math.PI, h: 1.0, col: false, tint: { carpet: '#2f3438', metalMedium: '#50565e' } });
+  const chair = prop('chairDesk', { x, z: z + 0.72, ry: Math.PI, h: 1.0, col: false, tint: { carpet: '#2f3438', metalMedium: '#50565e' } });
   const scr = prop('screen', { x, z: z - 0.18, y: 0.75, w: 0.6, col: false, ia: owner === 'me' ? { t: 'pc' } : null });
-  prop('keyboard', { x, z: z + 0.12, y: 0.75, w: 0.45, col: false });
+  const kb = prop('keyboard', { x, z: z + 0.12, y: 0.75, w: 0.45, col: false });
+  if (chair) W.grabProps.push({ kind: 'chair', grp: chair, owner });
+  if (kb) W.grabProps.push({ kind: 'keyboard', grp: kb, owner });
   prop('mouse', { x: x + 0.34, z: z + 0.12, y: 0.75, h: 0.035, col: false });
   const d = { x, z, owner, seat: new V3(x, 0, z + 0.72), top: new V3(x, 0.75, z), screen: scr };
   W.desks.push(d);
@@ -695,7 +706,7 @@ export function removeBox(b) {
 }
 export function boxCollider(b, on) {
   if (b.col) { const k = W.colliders.indexOf(b.col); if (k >= 0) W.colliders.splice(k, 1); b.col = null; }
-  if (on && b.mesh.position.y < 0.2) { const p = b.mesh.position; b.col = { minX: p.x - 0.2, maxX: p.x + 0.2, minZ: p.z - 0.2, maxZ: p.z + 0.2, nav: false, dyn: true }; W.colliders.push(b.col); }
+  if (on && b.mesh.position.y < 0.2) { const p = b.mesh.position; b.col = { minX: p.x - 0.2, maxX: p.x + 0.2, minZ: p.z - 0.2, maxZ: p.z + 0.2, nav: false, dyn: true, y0: 0, y1: 0.45, box: b }; W.colliders.push(b.col); }
 }
 
 // 바닥에 떨어진 것들 (쓰레기, 엎지른 커피)
@@ -754,7 +765,7 @@ export function raycastScreen(nx, ny, list) {
 
 // CCTV에 보이는가 (본관 홀만)
 export function cctvSees(x, z) {
-  const c = W.cctv; if (!c) return false;
+  const c = W.cctv; if (!c || c.dead) return false;
   if (z < 0.1 || z > 10 || x < -8 || x > 8) return false;
   const cx = 7.55, cz = 0.45; const dx = x - cx, dz = z - cz;
   const ang = Math.atan2(dz, -dx); const look = c.mesh.rotation.y;

@@ -27,7 +27,7 @@ function recolor(root, spec) {
 }
 
 // 앉는 자세 맞추기: 뼈마다 x,y,z축 +-로 돌려 보고 무릎이 앞으로, 발이 아래로 가는 쪽을 고른다
-function calibrate(model) {
+export function calibrate(model) {
   if (CAL[model]) return CAL[model];
   const out = { drop: 0.42, legs: [], arms: [] };
   try {
@@ -76,7 +76,9 @@ export class Agent {
     this.path = null; this.onArrive = null; this.speed = o.speed || 1.35; this.waitT = 0;
     this.sitting = null; this.pose = []; this.sitK = 0;
     this.bubble = ''; this.bubbleT = 0; this.state = 'idle'; this.t = 0; this.data = {};
-    this.root.position.copy(this.pos); this.root.rotation.y = this.ry;
+    this.root.position.copy(this.pos); this.root.rotation.order = 'YXZ'; this.root.rotation.y = this.ry;
+    // brawl.js가 쓰는 몸 상태: stun 동안은 길 따라 걷기와 머리(brain)를 멈춤, carried면 들려 있음
+    this.stun = 0; this.carried = false; this.bubbleImp = false;
     R.scene.add(this.root);
     N.list.push(this); N.byId[id] = this;
     this.play('Idle', 0);
@@ -93,7 +95,7 @@ export class Agent {
     this.cur = name;
   }
   gesture(name) { if (this.sitting) return; this.play(name, 0.15, true); }
-  say(text, dur) { this.bubble = text; this.bubbleT = dur || Math.max(2.6, text.length * 0.12); }
+  say(text, dur, imp) { this.bubble = text; this.bubbleT = dur || Math.max(2.6, text.length * 0.12); this.bubbleImp = !!imp; }
   face(x, z) { this.tRy = Math.atan2(x - this.pos.x, z - this.pos.z); }
   faceAngle(a) { this.tRy = a; }
   goto(x, z, cb, opt) {
@@ -106,7 +108,7 @@ export class Agent {
   teleport(x, z, ry) { this.pos.set(x, 0, z); if (ry !== undefined) { this.ry = this.tRy = ry; } this.root.position.copy(this.pos); this.root.rotation.y = this.ry; }
   sit(seat, typing) {
     const c = calibrate(this.model);
-    this.path = null; this.sitting = { x: seat.x, z: seat.z, ry: seat.ry !== undefined ? seat.ry : this.ry, drop: c.drop };
+    this.path = null; this.sitting = { x: seat.x, z: seat.z, ry: seat.ry !== undefined ? seat.ry : this.ry, drop: c.drop, typing: !!typing, seat };
     this.pos.set(seat.x, 0, seat.z); this.tRy = this.sitting.ry; this.ry = this.tRy;
     this.pose = [];
     const list = typing ? c.legs.concat(c.arms) : c.legs;
@@ -126,7 +128,8 @@ export class Agent {
   headPos(out) { return (out || new V3()).set(this.pos.x, (this.sitting ? 1.55 : 2.05), this.pos.z); }
   update(dt) {
     this.t += dt;
-    if (this.path && !this.sitting) {
+    const held = this.stun > 0 || this.carried;
+    if (this.path && !this.sitting && !held) {
       if (this.waitT > 0) { this.waitT -= dt; this.play('Idle'); }
       else {
         const tg = this.path[0]; const dx = tg[0] - this.pos.x, dz = tg[1] - this.pos.z; const d = Math.hypot(dx, dz);
@@ -151,15 +154,19 @@ export class Agent {
     this.sitK += ((this.sitting ? 1 : 0) - this.sitK) * Math.min(1, dt * 8);
     const drop = this.sitting ? this.sitting.drop * this.sitK : 0;
     this.root.position.set(this.pos.x, this.pos.y - drop, this.pos.z);
-    this.root.rotation.y = this.ry;
-    if (this.onceT > 0) { this.onceT -= dt; if (this.onceT <= 0) this.play(this.path ? 'Walk' : 'Idle', 0.25); }
+    this.root.rotation.set(0, this.ry, 0);
+    const H = Agent.hook;
+    if (H && H.pre) H.pre(this, dt);
+    if (this.onceT > 0) { this.onceT -= dt; if (this.onceT <= 0 && !held) this.play(this.path ? 'Walk' : 'Idle', 0.25); }
     if (this.pose.length) for (const p of this.pose) if (p.b.userData.rest) p.b.quaternion.copy(p.b.userData.rest);
     this.mixer.update(dt);
     if (this.pose.length) for (const p of this.pose) p.b.quaternion.multiply(p.q);
-    if (this.bubbleT > 0) { this.bubbleT -= dt; if (this.bubbleT <= 0) this.bubble = ''; }
-    if (this.brain) this.brain(dt);
+    if (H && H.post) H.post(this, dt);
+    if (this.bubbleT > 0) { this.bubbleT -= dt; if (this.bubbleT <= 0) { this.bubble = ''; this.bubbleImp = false; } }
+    if (this.brain && !held) this.brain(dt);
   }
 }
+Agent.hook = null; // brawl.js가 채움: { pre(a, dt), post(a, dt) }
 
 // ---------- 동료들 ----------
 export const STAFF = {
@@ -184,7 +191,7 @@ export function spawnStaff(id, atDesk) {
 }
 // 동료 평소 행동: 자리에서 일하다 가끔 탕비실, 정수기, 복사기
 function staffBrain(a, dt) {
-  if (a.id === 'boss' || a.data.script || G.phase !== 'work') return;
+  if (a.id === 'boss' || a.data.script || a.data.busy || G.phase !== 'work') return;
   if (a.data.away) return;
   a.data.next -= dt;
   if (a.data.next > 0 || a.path) return;
@@ -244,7 +251,8 @@ export function spawnFan(o) {
 }
 function showSlots() { return W.slots.filter((s) => s.zone === 'show'); }
 function fanNext(a) {
-  if (a.gone) return;
+  if (a.gone || a.data.weird || a.data.hostile) return;
+  if ((W.mess || 0) >= 9 && !a.data.messSaid && Math.random() < 0.5) { a.data.messSaid = true; a.say(U.pick(['뭐야 여기 털렸어?', '난장판이네 그냥 갈래', '여기 싸움 났었어요?']), 2.6); bus.emit('fanMess', a); return fanLeave(a, true); }
   if (a.data.cart.length >= a.data.want || (a.data.tries || 0) >= 4) return fanToQueue(a);
   a.data.tries = (a.data.tries || 0) + 1;
   const stocked = showSlots().filter((s) => s.n > 0);
@@ -263,11 +271,14 @@ function fanNext(a) {
       if (s.n <= 0) { a.say('아 방금 있었는데', 2); return fanNext(a); }
       const price = (G.prices && G.prices[s.p]) || PRODUCTS[s.p].market; const mk = PRODUCTS[s.p].market;
       const ratio = price / mk;
-      const buyP = ratio <= 0.8 ? 1 : ratio <= 1.05 ? 0.9 : ratio <= 1.2 ? 0.55 : ratio <= 1.4 ? 0.22 : 0.04;
+      // 난장판이면 덜 산다
+      const mf = U.clamp(1 - (W.mess || 0) * 0.05, 0.3, 1);
+      const buyP = (ratio <= 0.8 ? 1 : ratio <= 1.05 ? 0.9 : ratio <= 1.2 ? 0.55 : ratio <= 1.4 ? 0.22 : 0.04) * mf;
       if (Math.random() < buyP) {
         a.data.cart.push({ p: s.p, price }); slotSet(s, s.p, s.n - 1);
         if (ratio < 0.85 && Math.random() < 0.5) a.say(U.pick(['헐 여기 싸다', '이 가격이면 두 개 사야지']), 2.4);
-      } else { a.say(ratio > 1.2 ? U.pick(['미쳤다 가격 봐', '인터넷이 더 싸겠다', '이 돈이면 치킨을 먹지']) : U.pick(['음 다음에 살까', '고민되네']), 2.6); bus.emit('fanPrice', a, ratio); }
+      } else if (mf < 0.75 && Math.random() < 0.6) { a.say(U.pick(['바닥에 이게 다 뭐야', '여기 무슨 일 있었어요?', '유리 조각 밟을 뻔했네', '여기 청소 안 해요?']), 2.6); }
+      else { a.say(ratio > 1.2 ? U.pick(['미쳤다 가격 봐', '인터넷이 더 싸겠다', '이 돈이면 치킨을 먹지']) : U.pick(['음 다음에 살까', '고민되네']), 2.6); bus.emit('fanPrice', a, ratio); }
       fanNext(a);
     }, 1300);
   });
@@ -291,6 +302,7 @@ export function queueMove() {
   });
 }
 function fanBrain(a, dt) {
+  if (a.data.hostile || a.data.weird) return;
   if (a.state === 'atCounter' || a.state === 'queue') {
     a.data.waitT = (a.data.waitT || 0) + dt;
     if (a.data.waitT > a.data.patience * 0.6 && !a.data.warned) { a.data.warned = true; a.say(U.pick(['저기요 계산 좀요', '여기 아무도 없어요?', '계산해 주실 분!']), 3); bus.emit('fanImpatient', a); }

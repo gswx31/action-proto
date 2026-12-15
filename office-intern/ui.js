@@ -1,12 +1,12 @@
 // 화면 위 글자와 창: HUD, 자막, 말풍선, 폰, 사내 PC, 안내 데스크, 가격표, 선택지, 첫 화면, 하루 정산
-import { G, N, R, U, PRODUCTS, GOODS, DAYS, CFG, bus } from './core.js';
+import { G, N, R, W, U, PRODUCTS, GOODS, DAYS, CFG, bus } from './core.js';
 import { productFrontCanvas, itemCanvas, RAR_NAME, ITEM_KIND, DEFECT_NAME } from './goods.js';
 import { sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-export const UIS = { phone: false, pc: false, desk: false, price: false, choice: false, reveal: false, title: true, result: false, pause: false, excel: false, stream: false, tab: 'talk', app: 'mall' };
+export const UIS = { phone: false, pc: false, desk: false, price: false, choice: false, reveal: false, title: true, result: false, pause: false, excel: false, stream: false, arm: false, tab: 'talk', app: 'mall' };
 const iconCache = {};
 function icon(pid) { if (iconCache[pid]) return iconCache[pid]; try { iconCache[pid] = productFrontCanvas(pid).toDataURL('image/png'); } catch (e) { iconCache[pid] = ''; } return iconCache[pid]; }
 export function itemIcon(it) { try { return itemCanvas(it).toDataURL('image/png'); } catch (e) { return ''; } }
@@ -15,7 +15,7 @@ export function initUI() {
   const root = $('ui');
   root.innerHTML = `
 <div id="hud"><div id="hClock"><b id="hDay"></b><span id="hTime"></span></div><div id="hTasks"></div><div id="hCctv">CCTV 녹화 중</div><div id="hHeld"></div></div>
-<div id="cross"><i></i></div><div id="prompt"></div>
+<div id="cross"><i></i></div><div id="prompt"></div><div id="power"><b></b><i><u></u></i></div>
 <div id="bubbles"></div><div id="subs"></div><div id="toasts"></div>
 <div id="banner"><div class="b1"></div><div class="b2"></div></div>
 <div id="phone" class="ov"><div class="ph"><div class="phTop"><span id="phTime"></span><span>인턴폰</span><button class="x" data-act="phoneClose">닫기</button></div><div id="phBody"></div>
@@ -29,11 +29,14 @@ export function initUI() {
 <div id="title" class="ov show"><div class="tcard"><div class="tLogo">오피스 인턴</div><div class="tSub">방송인 출신 사장님 회사에서 일주일 버텨 봐요</div><div id="tLoad"><i></i></div><div id="tBtns"></div><div class="tHelp" id="tHelp"></div></div></div>
 <div id="result" class="ov"><div class="card big" id="rsBody"></div></div>
 <div id="pause" class="ov"><div class="card mid"><div class="cTitle">잠깐 멈춤</div><div class="cOpts"><button class="btn main" data-act="resume">계속하기</button><button class="btn" data-act="mute">소리 끄기</button><button class="btn" data-act="toTitle">첫 화면으로</button></div></div></div>
+<div id="arm" class="ov"><div class="armCard"><div class="cTitle">팔씨름 생방송</div><div class="armBar"><span>나</span><i><u></u><s></s></i><span>김 대리</span></div><div class="armTxt"></div><button class="btn main armBtn">힘!</button></div></div>
 <div id="fade"></div>
-<div id="mob"><div id="joyZone"></div><div id="joy"><div id="joyK"></div></div><button id="bA" class="mb">집기</button><button id="bB" class="mb">놓기</button><button id="bE" class="mb sm">열기</button><button id="bPh" class="mb sm">폰</button><button id="bRun" class="mb sm">달리기</button></div>`;
+<div id="mob"><div id="joyZone"></div><div id="joy"><div id="joyK"></div></div><button id="bA" class="mb">집기</button><button id="bB" class="mb">놓기</button><button id="bE" class="mb sm">열기</button><button id="bF" class="mb sm">치기</button><button id="bG" class="mb sm">던지기</button><button id="bPh" class="mb sm">폰</button><button id="bRun" class="mb sm">달리기</button></div>`;
   root.addEventListener('click', onClick);
   root.addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (b && !b.classList.contains('mb')) { b.classList.add('press'); setTimeout(() => b.classList.remove('press'), 140); } });
-  $('tHelp').innerHTML = (R.mobile ? '왼쪽 아래를 끌어 걷고, 오른쪽을 끌어 둘러봐요. 집기와 놓기 버튼은 상황 따라 글자가 바뀌어요.' : 'WASD 걷기, Shift 달리기, 마우스 둘러보기<br>왼쪽 클릭 집기와 쓰기, 오른쪽 클릭 놓기, E 열기, Tab 폰, Esc 멈춤');
+  // 팔씨름: 화면 아무 데나 연타
+  $('arm').addEventListener('pointerdown', (e) => { e.preventDefault(); bus.emit('armTap'); const b = document.querySelector('.armBtn'); if (b) { b.classList.add('press'); setTimeout(() => b.classList.remove('press'), 80); } });
+  $('tHelp').innerHTML = (R.mobile ? '왼쪽 아래를 끌어 걷고, 오른쪽을 끌어 둘러봐요. 집기와 놓기 버튼은 상황 따라 글자가 바뀌어요.<br>던지기와 치기는 꾹 눌렀다 떼요. 오래 누를수록 세게. 쓰러진 사람은 들 수도 있어요.' : 'WASD 걷기, Shift 달리기, 마우스 둘러보기<br>왼쪽 클릭 집기와 쓰기, 오른쪽 클릭 놓기, E 열기, Tab 폰, Esc 멈춤<br>G(또는 마우스 가운데) 꾹 눌렀다 떼기 던지기, F 치기(꾹 누르면 크게 한 방), 쓰러진 사람은 E로 들기');
 }
 function onClick(e) {
   const b = e.target.closest('[data-act],[data-tab],[data-app]'); if (!b) return;
@@ -45,24 +48,38 @@ function onClick(e) {
 }
 
 // ---------- HUD ----------
+let hudLast = '';
 export function hud() {
   if (!G.s) return;
   $('hDay').textContent = DAYS[G.day] || '';
   $('hTime').textContent = U.hm(G.t);
-  const open = (G.tasks || []).filter((t) => !t.done && !t.failed);
-  $('hTasks').innerHTML = open.slice(0, 3).map((t) => `<div class="tk${t.urgent ? ' urg' : ''}"><i></i>${esc(t.text)}${t.due ? `<em>${U.hm(t.due)}</em>` : ''}</div>`).join('') + (open.length > 3 ? `<div class="tk more">외 ${open.length - 3}개 (Tab)</div>` : '');
+  // 기본 일 둘(쌓인 양) + 지금 들어온 특수 일 하나만
+  const b = G.base || {};
+  let h = `<div class="tk base${(b.boxes || 0) >= 4 ? ' urg' : ''}"><i></i>상자 뜯어 선반 채우기<em>상자 ${b.boxes || 0}개</em></div>`;
+  h += `<div class="tk base${(b.queue || 0) >= 3 || (b.orders || 0) >= 4 ? ' urg' : ''}"><i></i>데스크 계산과 포장<em>손님 ${b.queue || 0} / 포장 ${b.orders || 0}</em></div>`;
+  const sp = b.special;
+  if (sp) h += `<div class="tk sp${sp.urgent ? ' urg' : ''}"><i></i>${esc(sp.text)}${sp.due ? `<em>${U.hm(sp.due)}</em>` : ''}</div>`;
+  const m = W.messInfo;
+  if (m && m.shards + m.sheets + m.spills > 0) h += `<div class="tk mess"><i></i>치울 것<em>${[m.shards ? '조각 ' + m.shards : '', m.sheets ? '종이 ' + m.sheets : '', m.spills ? '얼룩 ' + m.spills : ''].filter(Boolean).join(', ')}</em></div>`;
+  if (h !== hudLast) { $('hTasks').innerHTML = h; hudLast = h; }
   const live = !!(G.cctvLive);
   $('hCctv').className = live ? 'live' : '';
   $('hCctv').textContent = live ? '사장님이 CCTV 보는 중' : 'CCTV 녹화 중';
 }
 export function setHeld(text) { $('hHeld').textContent = text || ''; $('hHeld').style.display = text ? 'block' : 'none'; }
 let lastPrompt = '';
-export function prompt(a, b, e) {
+export function prompt(a, b, e, x) {
   const desk = !R.mobile;
   const parts = [];
+  x = x || {};
   if (a) parts.push(desk ? `<span><kbd>클릭</kbd>${esc(a)}</span>` : `<span>${esc(a)}</span>`);
   if (b) parts.push(desk ? `<span><kbd>우클릭</kbd>${esc(b)}</span>` : '');
   if (e) parts.push(desk ? `<span><kbd>E</kbd>${esc(e)}</span>` : '');
+  if (x.f) parts.push(desk ? `<span><kbd>F</kbd>${esc(x.f)}</span>` : '');
+  if (x.g) parts.push(desk ? `<span><kbd>G</kbd>${esc(x.g)}</span>` : '');
+  const bF = $('bF'), bG = $('bG');
+  if (bF) { const t = x.f ? (x.f.length > 4 ? '치기' : x.f) : '치기'; if (bF.textContent !== t) bF.textContent = t; }
+  if (bG) { bG.style.display = x.g ? 'flex' : 'none'; }
   const html = parts.filter(Boolean).join('');
   if (html !== lastPrompt) { $('prompt').innerHTML = html; lastPrompt = html; }
   $('cross').className = a ? 'on' : '';
@@ -71,6 +88,16 @@ export function prompt(a, b, e) {
   bB.textContent = b || '놓기'; bB.classList.toggle('off', !b);
   bE.textContent = e || '열기'; bE.style.display = e ? 'flex' : 'none';
 }
+// 힘 막대 (던지기, 때리기). k < 0이면 숨김
+export function power(k, label) {
+  const p = $('power'); if (!p) return;
+  if (k < 0) { p.classList.remove('show'); return; }
+  p.classList.add('show'); p.classList.toggle('max', k >= 1);
+  p.querySelector('b').textContent = label || '';
+  p.querySelector('u').style.width = Math.round(k * 100) + '%';
+}
+export function armShow(on) { UIS.arm = !!on; const a = $('arm'); if (a) a.classList.toggle('show', !!on); }
+export function armSet(k, text) { const a = $('arm'); if (!a) return; a.querySelector('.armBar u').style.width = Math.round(U.clamp(k, 0, 1) * 100) + '%'; a.querySelector('.armBar s').style.left = Math.round(U.clamp(k, 0, 1) * 100) + '%'; a.querySelector('.armTxt').textContent = text || ''; }
 export function crossPulse() { const c = $('cross'); c.classList.remove('pulse'); void c.offsetWidth; c.classList.add('pulse'); }
 
 // ---------- 자막, 말풍선, 알림 ----------
@@ -86,8 +113,14 @@ export function tickUI(dt) {
   const cam = R.camera; if (!cam) return;
   const seen = {};
   const V = R.tmpV || (R.tmpV = new cam.position.constructor());
+  // 잡담 말풍선은 가까이 있을 때 하나씩. 중요한 말(반응, 사건)은 조금 멀어도 셋까지
+  const cand = [];
+  for (const a of N.list) { if (!a.bubble || !a.root.visible) continue; const d = Math.hypot(a.pos.x - cam.position.x, a.pos.z - cam.position.z); if (a.bubbleImp ? d < 14 : d < 7) cand.push([a, d]); }
+  cand.sort((x, y) => x[1] - y[1]);
+  let nImp = 0, nChat = 0; const show = new Set();
+  for (const c of cand) { if (c[0].bubbleImp) { if (nImp < 3) { nImp++; show.add(c[0]); } } else if (nChat < 1) { nChat++; show.add(c[0]); } }
   for (const a of N.list) {
-    if (!a.bubble || !a.root.visible) continue;
+    if (!a.bubble || !a.root.visible || !show.has(a)) continue;
     a.headPos(V); V.project(cam);
     let e = bubEls[a.id];
     if (!e) { e = el('div', 'bub'); $('bubbles').appendChild(e); bubEls[a.id] = e; }
@@ -144,12 +177,17 @@ export function renderPhone() {
     const list = (G.msgs || []).slice(-40);
     h = '<div class="chat">' + (list.length ? list.map((m) => `<div class="msg ${m.me ? 'me' : ''}">${m.me ? '' : `<b>${esc(m.from)}</b>`}<p>${esc(m.text).replace(/\n/g, '<br>')}</p><em>${U.hm(m.t)}</em>${m.choices && !m.answered ? `<div class="rep">${m.choices.map((c, i) => `<button class="btn sm" data-act="reply" data-v="${m.id}:${i}">${esc(c)}</button>`).join('')}</div>` : ''}</div>`).join('') : '<div class="empty">아직 온 톡이 없어요</div>') + '</div>';
   } else if (UIS.tab === 'todo') {
-    const ts = (G.tasks || []).slice().reverse();
-    h = '<div class="todo">' + (ts.length ? ts.map((t) => `<div class="td ${t.done ? 'done' : t.failed ? 'fail' : ''}"><b>${t.done ? '완료' : t.failed ? '실패' : '진행'}</b><span>${esc(t.text)}${t.hint && !t.done && !t.failed ? `<small>${esc(t.hint)}</small>` : ''}</span>${t.due ? `<em>${U.hm(t.due)}까지</em>` : ''}</div>`).join('') : '<div class="empty">할 일이 없어요. 이상할 만큼 조용하네요</div>') + '</div>';
+    const b = G.base || {}; const sp = b.special;
+    const done = (G.tasks || []).filter((t) => t.done).length, fail = (G.tasks || []).filter((t) => t.failed).length;
+    h = '<div class="todo">'
+      + `<div class="td"><b>늘</b><span>상자 뜯어 선반 채우기<small>문 앞 상자를 들고 E로 열어요. 맞는 선반을 보며 누르면 하나씩 들어가요. 빈 상자는 종이 분리수거함에</small></span><em>${b.boxes || 0}개</em></div>`
+      + `<div class="td"><b>늘</b><span>데스크 계산과 출고 포장<small>손님이 줄 서면 데스크 컴퓨터로 계산해요. 출고는 데스크 뒤 빈 상자에 선반 물건을 담아 데스크에 올리고 바코드, 송장, 테이프</small></span><em>손님 ${b.queue || 0}<br>포장 ${b.orders || 0}</em></div>`
+      + (sp ? `<div class="td"><b>지금</b><span>${esc(sp.text)}${sp.hint ? `<small>${esc(sp.hint)}</small>` : ''}</span>${sp.due ? `<em>${U.hm(sp.due)}까지</em>` : ''}</div>` : '<div class="empty">지금 따로 시킨 일은 없어요</div>')
+      + `<div class="note">오늘 끝낸 심부름 ${done}개${fail ? `, 놓친 것 ${fail}개` : ''}</div></div>`;
   } else if (UIS.tab === 'wallet') {
-    const s = G.s; const bar = (k, n, c) => `<div class="bar"><span>${n}</span><i><u style="width:${U.clamp(s[k], 0, 100)}%;background:${c}"></u></i></div>`;
+    const s = G.s; const bar = (k, n, c) => `<div class="bar"><span>${n}</span><i><u style="width:${U.clamp(s[k] || 0, 0, 100)}%;background:${c}"></u></i></div>`;
     h = `<div class="wal"><div class="money"><small>내 돈</small><b>${U.won(G.money)}</b></div>
-      <div class="lab">인사 평가 (사장님 머릿속)</div>${bar('trust', '사장님 신뢰', '#2f9e44')}${bar('team', '동료 호감', '#1c7ed6')}${bar('crush', '채린 썸', '#e64980')}${bar('hype', '방송 화제성', '#f08c00')}${bar('sus', '의심', '#c92a2a')}
+      <div class="lab">인사 평가 (사장님 머릿속)</div>${bar('trust', '사장님 신뢰', '#2f9e44')}${bar('team', '동료 호감', '#1c7ed6')}${bar('crush', '채린 썸', '#e64980')}${bar('hype', '방송 화제성', '#f08c00')}${bar('sus', '의심', '#c92a2a')}${bar('riot', '난동', '#7048e8')}
       <div class="lab">회사 레벨 ${G.lv} <small>(경험치 ${G.xp})</small></div>
       <div class="lab">몰래 챙긴 것</div>${(G.stash || []).length ? G.stash.map((s2) => `<div class="st"><span>${esc(s2.name)}</span><b>${U.won(s2.value)}</b></div>`).join('') : '<div class="empty">아직 깨끗해요</div>'}</div>`;
   } else if (UIS.tab === 'market') {
@@ -291,6 +329,6 @@ export function resultHide() { UIS.result = false; $('result').classList.remove(
 export function pauseShow(on) { UIS.pause = !!on; $('pause').classList.toggle('show', !!on); }
 export function muteLabel(m) { const b = document.querySelector('#pause [data-act="mute"]'); if (b) b.textContent = m ? '소리 켜기' : '소리 끄기'; }
 
-export function anyModal() { return UIS.phone || UIS.pc || UIS.desk || UIS.price || UIS.choice || UIS.reveal || UIS.title || UIS.result || UIS.pause; }
-export function blocksLook() { return UIS.pc || UIS.desk || UIS.price || UIS.choice || UIS.reveal || UIS.title || UIS.result || UIS.pause; }
+export function anyModal() { return UIS.phone || UIS.pc || UIS.desk || UIS.price || UIS.choice || UIS.reveal || UIS.title || UIS.result || UIS.pause || UIS.arm; }
+export function blocksLook() { return UIS.pc || UIS.desk || UIS.price || UIS.choice || UIS.reveal || UIS.title || UIS.result || UIS.pause || UIS.arm; }
 export function tvProgress(k) { const u = $('tvBar'); if (u) u.style.width = Math.round(k * 100) + '%'; }
