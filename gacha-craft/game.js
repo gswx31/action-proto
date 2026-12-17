@@ -94,6 +94,7 @@ function newGame(skin, name) {
     G.players.push({
       id: i, name: i === 0 ? name : BOT_NAMES[i - 1], skin: i === 0 ? skin : skins.splice((Math.random() * skins.length) | 0, 1)[0],
       bot: i > 0, color: COLORS[i], locker: L, kills: 0, money: 0, deaths: 0, killedBy: {},
+      rerolls: 0, dieN: 0, rerolling: false,
       state: 'drawing', drawT: 0, drawDef: null, revealed: false, deathPos: null,
       unit: null, club: null, idle: 0, ai: { think: Math.random() * 0.3 }, bestTier: null,
     });
@@ -151,7 +152,7 @@ function finishDraw(p) {
   p.state = 'alive';
   if (p.id === 0 && !p.bot) camYaw = yawToward(x, L.y, BEACON.x, BEACON.y);
   if (p.bestTier == null || TIER_RANK[p.drawDef.tier] > TIER_RANK[p.bestTier.tier]) p.bestTier = p.drawDef;
-  if (p.bot && p.drawDef.tier === 'common' && !p.drawDef.beacon && Math.random() < 0.12) p.ai.rerollAt = G.t + rnd(0.8, 1.8);
+  if (p.bot && p.rerolls > 0 && p.drawDef.tier === 'common' && !p.drawDef.beacon && Math.random() < 0.5) p.ai.rerollAt = G.t + rnd(0.8, 1.8);
   else p.ai.rerollAt = 0;
 }
 function revealDraw(p) {
@@ -239,6 +240,14 @@ function kill(e, src) {
     vp.lastKiller = (kp && kp.id !== vp.id) ? { name: kp.name, color: kp.color, what: src && src.unit ? src.unit.def.name : '' } : null;
     startDraw(vp, RESPAWN);
     vp.deaths++;
+    if (vp.rerolling) vp.rerolling = false;
+    else {
+      vp.dieN++;
+      if (vp.dieN % REROLL_EVERY === 0) {
+        vp.rerolls++;
+        if (vp.id === 0 && !vp.bot) pushFeed(`<b style="color:#ffd23f">다시 뽑기 1번 생겼어요</b>`);
+      }
+    }
     const big = TIER_RANK[e.def.tier] >= 4;
     if (kp && kp.id !== vp.id) {
       const nemBefore = nemesisOf(kp);
@@ -273,9 +282,15 @@ function nemesisOf(p) {
   for (const k in p.killedBy) { if (p.killedBy[k] > bc) { bc = p.killedBy[k]; best = +k; } }
   return best;
 }
+// 다시 뽑기는 처음엔 없고, 5번 죽을 때마다(다시 뽑기로 버린 건 빼고) 한 번씩 생긴다
+const REROLL_EVERY = 5;
+const rerollLeft = (p) => REROLL_EVERY - (p.dieN % REROLL_EVERY);
 function reroll(p) {
   if (p.state !== 'alive' || !p.unit) return;
+  if (p.rerolls <= 0) { if (p.id === 0 && !p.bot) noReroll(p); return; }
   if (G.t - p.unit.born < 0.8) return;
+  p.rerolls--;
+  p.rerolling = true;
   const u = p.unit;
   addText(u.x, u.y - u.r - 20, '다시 뽑기!', '#ffffff', 18, 0.9);
   kill(u, null);
@@ -1127,6 +1142,7 @@ function showReveal(d) {
   revealTimer = setTimeout(() => { el.className = ''; }, d.tier === 'boncae' ? 2600 : 1700);
 }
 let abTimer = null;
+function noReroll(p) { actionBar(`다시 뽑기는 ${rerollLeft(p)}번 더 죽으면 생겨요`, 1.8); }
 function actionBar(html, secs, raw) {
   const el = $('actionbar');
   el.innerHTML = raw ? html : esc(html);
@@ -1176,8 +1192,8 @@ function updateHud(force) {
     s2.classList.add('off'); s2.classList.remove('ready');
   }
   setH(s2, `<em>2</em>${skHtml}`);
-  setH(s3, `<em>3</em>${imgTag(D.FX.machine, 'si')}<u>다시</u>`);
-  s3.classList.toggle('off', !alive);
+  setH(s3, `<em>3</em>${imgTag(D.FX.machine, 'si')}<u>${p.rerolls}번</u>`);
+  s3.classList.toggle('off', !alive || p.rerolls <= 0);
   const cost = clubCost(p);
   setH(s4, `<em>4</em>${imgTag(p.club ? D.CLUBS[p.club.type].item : '1f3e0', 'si')}<u>${cost == null ? '끝' : cost + '원'}</u>`);
   s4.classList.toggle('off', cost == null || p.money < cost);
@@ -1195,6 +1211,7 @@ function updateHud(force) {
     setH($('deathT'), k ? '죽었습니다!' : '다시 뽑기');
     setH($('deathBy'), k ? `<b style="color:${k.color}">${esc(k.name)}</b>${k.what ? `의 ${esc(k.what)}` : ''}에게 당했어요` : '');
     setH($('deathScore'), `점수: <b>${p.kills}</b>킬`);
+    setH($('deathRe'), `다시 뽑기 <b>${p.rerolls}</b>번 남음, ${rerollLeft(p)}번 더 죽으면 하나 더`);
   } else ds.style.display = 'none';
 }
 

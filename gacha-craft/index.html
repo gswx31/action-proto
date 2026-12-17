@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="1">
+<meta name="build" content="2">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#8fbaff">
 <title>1/70 뽑기 난투 크래프트판</title>
@@ -62,6 +62,8 @@
   #deathBy { font-size: 16px; }
   #deathScore { font-size: 15px; }
   #deathScore b { color: #ffff55; }
+  #deathRe { font-size: 13px; }
+  #deathRe b { color: #ffff55; }
   #deathWait { font-size: 13px; color: #e6e6e6; margin-top: 4px; }
 
   /* 아래: 하트, 킬 막대, 칸 막대 */
@@ -153,7 +155,7 @@
 <div id="stage"><canvas id="cv"></canvas><canvas id="ov"></canvas></div>
 
 <div id="hud">
-  <div id="death"><div id="deathT">죽었습니다!</div><div id="deathBy"></div><div id="deathScore"></div><div id="deathWait">사물함 위 뽑기 기계가 돌아가요</div></div>
+  <div id="death"><div id="deathT">죽었습니다!</div><div id="deathBy"></div><div id="deathScore"></div><div id="deathRe"></div><div id="deathWait">사물함 위 뽑기 기계가 돌아가요</div></div>
   <div id="feed"></div>
   <div id="score"></div>
   <div id="cross"></div>
@@ -196,6 +198,7 @@
       <li>목발 짚은 애, 첫날 교생쌤, 택배 든 애는 공격을 못 하고 느려요. 대신 가운데 조회대에 올라가면 변신해요.</li>
       <li>잡을 때마다 용돈 100원. 사물함 옆에 동아리방을 지어 올리면 부원이 나와서 지켜 줘요.</li>
       <li>1/70로 본캐가 걸리면 내 아바타가 그대로 크게 나와요.</li>
+      <li>지금 캐릭터를 버리는 다시 뽑기는 처음엔 없어요. <b>5번</b> 죽을 때마다 한 번씩 생겨요.</li>
       <li><b>PC</b>는 WASD로 걷고 마우스로 둘러봐요. 클릭하면 휘두르고, 스페이스는 스킬, V는 1인칭이에요.</li>
       <li><b>폰</b>은 왼쪽을 끌어 걷고 오른쪽을 끌어 둘러봐요. 오른쪽을 톡 치거나 공격 칸을 누르면 휘둘러요.</li>
     </ol>
