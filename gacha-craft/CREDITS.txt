@@ -1,0 +1,32 @@
+1/70 뽑기 난투 크래프트판 재료 출처 (Credits)
+=============================================
+
+Kenney Blocky Characters
+  만든 이: Kenney (www.kenney.nl)
+  라이선스: CC0 1.0  https://creativecommons.org/publicdomain/zero/1.0/
+  쓴 것: chars/ 폴더의 캐릭터 18명(GLB, 텍스처), skins/ 폴더의 미리보기 그림
+
+Kenney Voxel Pack
+  만든 이: Kenney (www.kenney.nl)
+  라이선스: CC0 1.0  https://creativecommons.org/publicdomain/zero/1.0/
+  쓴 것: tiles/ 폴더의 블록 무늬(잔디, 흙, 벽돌, 유리, 나무 등)
+
+Twemoji
+  만든 이: Twitter, Inc 그리고 기여자들 (지금 관리: jdecked/twemoji)
+  주소: https://github.com/jdecked/twemoji (v15.1.0)
+  라이선스: CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+  쓴 것: items/ 폴더의 SVG 전부. 고친 것은 크기 표시(width, height)만 넣은 것뿐이고,
+        게임 안에서는 16칸으로 줄여 블록처럼 두께를 준 소품(손에 든 물건, 모자, 탈것)으로 보여 줘요.
+
+갈무리11 (Galmuri11)
+  만든 이: 이민서 (quiple/galmuri)
+  라이선스: SIL Open Font License 1.1 (font/OFL.md)
+  쓴 것: font/ 폴더의 Galmuri11, Galmuri11-Bold
+
+three.js r187
+  라이선스: MIT (vendor/LICENSE)
+  쓴 것: ../shared/vendor/three-0.187.0, vendor/ 폴더의 GLTFLoader, SkeletonUtils, BufferGeometryUtils
+
+운동장, 학교 건물, 조회대, 사물함, 동아리방, 울타리 밖 언덕은 위 블록 무늬로 게임 코드가 쌓아요.
+하트는 Twemoji 하트를 9칸으로 줄여 만들고, 구름은 게임 코드가 흰 네모를 흩뿌려 만들어요.
+소리는 게임 코드가 그 자리에서 만들어요(파일 없음).
