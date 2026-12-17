@@ -94,6 +94,7 @@ function newGame(skin, name) {
     G.players.push({
       id: i, name: i === 0 ? name : BOT_NAMES[i - 1], skin: i === 0 ? skin : skins.splice((Math.random() * skins.length) | 0, 1)[0],
       bot: i > 0, color: COLORS[i], locker: L, kills: 0, money: 0, deaths: 0, killedBy: {},
+      rerolls: 0, dieN: 0, rerolling: false,
       state: 'drawing', drawT: 0, drawDef: null, revealed: false, deathPos: null,
       unit: null, club: null, idle: 0, ai: { think: Math.random() * 0.3 }, bestTier: null,
     });
@@ -145,7 +146,7 @@ function finishDraw(p) {
   p.unit = u;
   p.state = 'alive';
   if (p.bestTier == null || TIER_RANK[p.drawDef.tier] > TIER_RANK[p.bestTier.tier]) p.bestTier = p.drawDef;
-  if (p.bot && p.drawDef.tier === 'common' && !p.drawDef.beacon && Math.random() < 0.12) p.ai.rerollAt = G.t + rnd(0.8, 1.8);
+  if (p.bot && p.rerolls > 0 && p.drawDef.tier === 'common' && !p.drawDef.beacon && Math.random() < 0.5) p.ai.rerollAt = G.t + rnd(0.8, 1.8);
   else p.ai.rerollAt = 0;
 }
 function revealDraw(p) {
@@ -232,6 +233,14 @@ function kill(e, src) {
     vp.deathPos = { x: e.x, y: e.y };
     startDraw(vp, RESPAWN);
     vp.deaths++;
+    if (vp.rerolling) vp.rerolling = false;
+    else {
+      vp.dieN++;
+      if (vp.dieN % REROLL_EVERY === 0) {
+        vp.rerolls++;
+        if (vp.id === 0 && !vp.bot) pushFeed(`<b style="color:#ffd23f">다시 뽑기 1번 생겼어요</b>`);
+      }
+    }
     const big = TIER_RANK[e.def.tier] >= 4;
     if (kp && kp.id !== vp.id) {
       const nemBefore = nemesisOf(kp);
@@ -266,9 +275,15 @@ function nemesisOf(p) {
   for (const k in p.killedBy) { if (p.killedBy[k] > bc) { bc = p.killedBy[k]; best = +k; } }
   return best;
 }
+// 다시 뽑기는 처음엔 없고, 5번 죽을 때마다(다시 뽑기로 버린 건 빼고) 한 번씩 생긴다
+const REROLL_EVERY = 5;
+const rerollLeft = (p) => REROLL_EVERY - (p.dieN % REROLL_EVERY);
 function reroll(p) {
   if (p.state !== 'alive' || !p.unit) return;
+  if (p.rerolls <= 0) { if (p.id === 0 && !p.bot) noReroll(p); return; }
   if (G.t - p.unit.born < 0.8) return;
+  p.rerolls--;
+  p.rerolling = true;
   const u = p.unit;
   addText(u.x, u.y - u.r - 20, '다시 뽑기!', '#ffffff', 18, 0.9);
   kill(u, null);
@@ -806,6 +821,7 @@ bindBtn('btnReroll', () => { if (G && running) reroll(G.me); });
 bindBtn('btnClub', () => { if (G && running) clubButton(); });
 bindBtn('btnMute', () => { muted = !muted; $('btnMute').textContent = muted ? '소리 꺼짐' : '소리 켜짐'; });
 let clubPickOpen = false;
+function noReroll(p) { addText(cam.x, cam.y + 40, `다시 뽑기는 ${rerollLeft(p)}번 더 죽으면 생겨요`, '#ffffff', 18, 1.3); }
 function clubButton() {
   const p = G.me;
   if (!p.club) {
@@ -1034,7 +1050,10 @@ function updateHud(force) {
     bs.style.setProperty('--cd', '0');
     bs.classList.remove('ready');
   }
-  $('btnReroll').classList.toggle('off', !(p.state === 'alive' && u));
+  const rb = $('btnReroll');
+  const rh = p.rerolls > 0 ? `다시 뽑기<small>${p.rerolls}번 남음</small>` : `다시 뽑기<small>${rerollLeft(p)}번 더 죽으면</small>`;
+  if (rb._h !== rh) { rb._h = rh; rb.innerHTML = rh; }
+  rb.classList.toggle('off', !(p.state === 'alive' && u) || p.rerolls <= 0);
   const cost = clubCost(p);
   const cb = $('btnClub');
   if (cost == null) { cb.innerHTML = `${D.CLUBS[p.club.type].name}<small>3단계</small>`; cb.classList.add('off'); }
