@@ -12,6 +12,8 @@ import * as BR from './brawl.js';
 import * as WD from './weird.js';
 import * as FX from './fx.js';
 import * as SL from './slack.js';
+import * as PR from './price.js';
+import * as DR from './director.js';
 
 const V3 = THREE.Vector3;
 const DAY_TITLE = ['첫 출근', '발주하고 진상 받고', '검수하고 생방송', '거래처 오는 날', '출고 폭주', '팝업 행사', '평가의 날'];
@@ -73,9 +75,9 @@ function load() {
 
 // ---------- 중간 저장 ----------
 // 게임 1시간마다(정각), 창을 내리거나 처음 화면으로 갈 때도 저장한다.
-// 이어 하기는 그날 아침부터 다시 하되 진열, 상자, 돈, 주문은 저장한 시각 것을 쓴다(지난 사건을 건너뛸 길이 main.js에 없어서)
+// v4: 그때의 G를 통째로(g) 담고, 이어 하기는 저장한 시각에서 이어 간다(resumeAt). v3 저장(g 없음)은 예전처럼 그날 아침부터
 function midFor(save) {
-  const m = mid0; if (!m || typeof m.day !== 'number' || !m.stock) return null;
+  const m = mid0; if (!m || typeof m.day !== 'number' || !(m.stock || m.g)) return null;
   if (save) return !save.ended && save.day === m.day ? m : null;
   return m;
 }
@@ -93,8 +95,61 @@ function midSave() {
   const hb = P.held && P.held.k === 'box' ? P.held.box : null;
   // 들고 있던 상자는 내 발밑에 놓은 것으로
   const boxes = W.boxes.map((b) => { const h = b === hb, p = b.mesh.position; return { id: b.id, p: b.p, n: b.n, open: b.open, parcel: b.parcel, items: b.items, label: b.label, sealed: b.sealed, order: b.order, onPile: !!b.onPile && !h, correct: !!b.correct, x: h ? P.x : p.x, y: h ? 0 : p.y, z: h ? P.z : p.z, ry: h ? P.yaw : b.mesh.rotation.y }; });
-  store.saveMid({ v: 3, day: G.day, t: G.t, money: G.money, stash: G.stash, stock, boxes, orders: G.orders, orderSeq: G.orderSeq, deliveries: G.deliveries });
-  return true;
+  // G 통째로(대장, 시세, 할 일, 깃발, 톡까지). 진열과 상자만 세상에서 다시 읽어 넣음
+  let g; try { g = JSON.parse(JSON.stringify(G)); } catch (e) { console.error(e); return false; }
+  g.stock = stock; g.boxes = boxes;
+  return store.saveMid({ v: 4, day: G.day, t: G.t, g, dir: DR.snap() });
+}
+// 이어 할 때 남기는 할 일. 사람이나 바닥 물건(쓰레기, 쏟은 커피, 굴러다니는 굿즈)에 묶인 일과 진행 중이던 장면의 일은 조용히 지움
+const T_KEEP = ['coffee', 'copy', 'excel', 'inspect', 'meeting', 'order', 'pantry', 'paper', 'price', 'tripod', 'supply', 'showStock', 'unbox'];
+// 진행 중이던 장면 깃발은 '없던 일'로
+const F_OFF = { ringing: null, ringT: 0, streamWait: false, clientWait: false, confessWait: false, gossipOn: false, remote: false, armWait: false, courierOnWay: false, lunchOut: false, guardHold: false };
+// 저장한 상자, 할 일 번호와 새로 생길 번호가 겹치지 않게 번호 세는 것을 앞으로 돌려 둠
+function burnUid(g) {
+  let mx = 0; const scan = (id) => { const n = parseInt(String(id || '').replace(/^\D+/, ''), 10); if (n > mx) mx = n; };
+  for (const b of g.boxes || []) scan(b.id); for (const t of g.tasks || []) scan(t.id);
+  for (let i = 0; i < mx; i++) U.uid('');
+}
+// startDayFlow가 그날 계획을 다시 짠 뒤에 부름. 저장한 그때 상태를 덮고, 지난 사건은 건너뛰고, 사람을 제자리에
+function resumeAt(snap, dir) {
+  const s = JSON.parse(JSON.stringify(snap)); const t = s.t;
+  const fresh = { flags: G.flags || {}, ppl: G.ppl || {} };
+  for (const k of Object.keys(s)) if (k !== 'flags' && k !== 'ppl' && k !== 'tasks') G[k] = s[k];
+  G.t = t; G.cctvLive = false; if (W.cctv) W.cctv.live = false;
+  // 깃발: 저장한 것 + 끝난 장면 정리. 출근 전이면 오늘 출근 때 할 일(함수라 저장에 없음)은 새로 짠 것으로
+  G.flags = Object.assign({}, s.flags || {}, F_OFF);
+  G.flags.onClock = G.clockIn === null && typeof fresh.flags.onClock === 'function' ? fresh.flags.onClock : null;
+  // 사람 쪽 기록: 저장한 것을 쓰되, 걸어 둔 사건(냉장고 범인 찾기, 화장실 잔소리, 직원방 줄)은 새로
+  G.ppl = Object.assign({}, s.ppl || {}, { rlog: [], rnext: 0, tlPend: false, fridge: null });
+  G.tasks = (s.tasks || []).filter((k) => k.done || k.failed || k.carry || T_KEEP.indexOf(k.kind) >= 0);
+  // 답을 못 하게 된 톡 선택지는 닫음
+  for (const m of G.msgs || []) if (m.choices && !m.answered) m.answered = true;
+  // 사건: 지난 것은 한 것으로, 저장 때 줄 서 있던 것은 다시 줄에, 붙잡고 있던 할 일은 다시 붙잡음
+  for (const e of ST.evs()) if (e.t <= t) e.done = true;
+  DR.skipBefore(t, dir && dir.q);
+  if (dir && dir.task) { const tk = G.tasks.find((x) => x.id === dir.task && !x.done && !x.failed); if (tk) DR.hold(dir.cur, tk); }
+  // 사장님 자리
+  const b = N.byId.boss;
+  if (G.flags.bossIn) {
+    const bb = b || PE.spawnStaff('boss', false);
+    if (bb) {
+      bb.data.outside = false; bb.data.script = false; bb.data.away = false; bb.root.visible = true;
+      if (G.day === 0 && G.clockIn === null) bb.teleport(-2.2, 3.0, 0); // 첫날 출근 전엔 문 앞에서 기다림
+      else { const st = W.spots.bossSeat; bb.teleport(st.x, st.z); bb.sit(st, true); }
+    }
+  } else if (b) { b.root.visible = false; b.data.outside = true; }
+  // 퇴근 시간 지났으면 동료는 나감 (토요일에 채린 썸이 높으면 남음)
+  if (G.flags.workEnded) {
+    for (const id of ['park', 'kim', 'choi', 'newbie']) if (N.byId[id]) PE.sendStaffOut(id);
+    if (!(G.day === 5 && G.s.crush >= 55 && !G.flags.confessDone) && N.byId.chaerin) PE.sendStaffOut('chaerin');
+  }
+  // TV 화면
+  if (G.flags.tvOn && W.tvScreen) { const m = W.tvScreen.material; W.tvScreen.visible = true; if (!m.emissiveMap) { m.emissiveMap = m.map; m.emissive.set(0xffffff); m.needsUpdate = true; } m.emissiveIntensity = 0.9; }
+  // 출근한 뒤면 사무실 안에서
+  if (G.clockIn !== null) { P.x = -2.0; P.z = 7.6; P.yaw = Math.PI; }
+  WO.refreshAllTags(); S.condDirty = true;
+  UI.hud(); UI.renderPhone(); WO.setTimeOfDay(G.t);
+  UI.toast(`${DAYS[G.day]} ${U.hm(t)}부터 이어 해요`, 'good');
 }
 let saveDay = -1, saveHour = -1;
 function autosaveTick() {
@@ -107,14 +162,24 @@ function autosaveTick() {
 function startGame(kind) {
   if (S.built) { try { sessionStorage.setItem('office-intern:auto', kind); } catch (e) { /* ignore */ } if (kind === 'new') store.clear(); location.reload(); return; }
   const mid = kind === 'cont' ? midFor(save0) : null;
-  if (kind === 'cont' && canCont()) { ST.replaceState(save0 && !save0.ended ? save0 : migrate(Object.assign(ST.freshState(), { day: mid.day }))); if (mid) applyMid(mid); }
+  // v4 중간 저장이면 저장한 그때의 G (옛 칸은 migrate가 채움). 깨졌으면 예전처럼 아침부터
+  let snap = null;
+  if (mid && mid.g && typeof mid.g === 'object' && typeof mid.g.t === 'number') { try { snap = migrate(JSON.parse(JSON.stringify(mid.g)), ST.freshState()); } catch (e) { console.error(e); snap = null; } }
+  if (kind === 'cont' && canCont()) {
+    if (snap) ST.replaceState(JSON.parse(JSON.stringify(snap)));
+    else { ST.replaceState(save0 && !save0.ended ? save0 : migrate(Object.assign(ST.freshState(), { day: mid.day }))); if (mid) applyMid(mid); }
+    burnUid(G);
+  }
   else {
     store.clear(); ST.replaceState(migrate(ST.freshState()));
     if (QDAY) G.day = QDAY - 1;
     DK().money0 = G.money; // 새 판 시작 돈(만 원)은 첫날 '오늘 번 내 돈'에 넣지 않음
     store.save(JSON.parse(JSON.stringify(G))); // 첫날 아침도 남겨 둬야 중간 저장에서 이어 갈 수 있음
   }
-  WO.buildWorld(); S.built = true; CH.initWorld(); SL.initWorld();
+  WO.buildWorld(); S.built = true;
+  // 앞날에 열린 곳(새 선반 등)은 지을 때 바로. 이미 열린 건 그날 아침에 다시 안 열려서
+  for (const u of ['meeting', 'studio', 'desk2', 'rack3']) if (G.unlocked && G.unlocked[u]) WO.unlockFeature(u);
+  CH.initWorld(); SL.initWorld();
   applyStock();
   for (const b of G.boxes || []) { const nb = WO.makeBox(b); nb.onPile = b.onPile; nb.correct = b.correct; if (b.onPile) nb.mesh.position.copy(pilePos(W.boxes.indexOf(nb))); WO.boxCollider(nb, !b.onPile); }
   WO.refreshAllTags();
@@ -123,7 +188,7 @@ function startGame(kind) {
   const had = W.boxes.slice();
   startDayFlow();
   // 중간 저장에서 이어 가면 아침 택배는 이미 받은 셈이라, 하루 시작에 새로 생긴 상자를 치움
-  if (mid) { for (const b of W.boxes.slice()) if (had.indexOf(b) < 0) WO.removeBox(b); UI.toast(`진열과 돈은 ${U.hm(mid.t)} 그대로예요`, 'good'); }
+  if (mid) { for (const b of W.boxes.slice()) if (had.indexOf(b) < 0) WO.removeBox(b); if (snap) resumeAt(snap, mid.dir); else UI.toast(`진열과 돈은 ${U.hm(mid.t)} 그대로예요`, 'good'); }
 }
 function applyStock() {
   if (G.stock) { for (const s of W.slots) { const v = G.stock[s.id]; if (v) WO.slotSet(s, v.p, v.n); } return; }
@@ -199,7 +264,7 @@ function endDay(reason) {
     + row('쇼룸 매출', t.sales, 'won', t.served ? `손님 ${t.served}명` : '')
     + row('계산', t.served, '건', t.served ? `현금 ${k.cash}건, 카드 ${k.card}건` : '')
     + row('출고', t.shipped, '건', k.packed ? `오늘 포장 ${k.packed}상자${k.packBad ? `, 수량 틀림 ${k.packBad}상자` : ''}` : '')
-    + row('실수', t.mistakes, '번', k.lost ? `계산하다 손해 본 돈 ${U.won(k.lost)}` : '', t.mistakes ? 'bad' : '')
+    + row('실수', t.mistakes, '번', [k.lost ? `계산하다 손해 본 돈 ${U.won(k.lost)}` : '', t.opened ? `재고 빔 ${t.opened}개` : '', t.cheap ? `시세보다 싸게 팔아 ${U.won(t.cheap)} 손해` : ''].filter(Boolean).join(', '), t.mistakes || t.opened || t.cheap ? 'bad' : '')
     + row('오늘 번 내 돈', earned, 'won', cut, 'big' + (earned < 0 ? ' neg' : ''))
     + `</div>`;
   html += `<div class="nums"><div><small>할 일</small><b>${t.tasksDone}<i>/${t.tasksDone + t.tasksFail}</i></b></div><div><small>땡땡이</small><b>${Math.round(t.slackMin)}분</b></div>${k.boxes ? `<div><small>랜덤박스 개봉</small><b>${k.boxes}상자</b><i> 합계 ${U.won(k.boxSum)}</i></div>` : ''}${t.riot ? `<div><small>오늘 난동</small><b>${t.riot}</b><i> (사람 ${t.hits || 0}번 침)</i></div>` : ''}</div>`;
@@ -275,7 +340,7 @@ function a_blur() { try { document.activeElement.blur(); } catch (e) { /* ignore
 window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); S.keys[k] = false; if (e.key === 'Shift') S.keys.shift = false; if (k === 'f') BR.punchRelease(); if (k === 'g') CH.throwRelease(); });
 function escape() {
   if (UI.UIS.choice) return;
-  if (UI.UIS.price) { UI.closePrice(); return; }
+  if (UI.UIS.price) { closePriceUI(); return; }
   if (UI.UIS.pc) { UI.closePC(); return; }
   if (UI.UIS.phone) { togglePhone(); return; }
   if (UI.UIS.desk) { exitDesk(); return; }
@@ -526,13 +591,14 @@ function context0(tg) {
   const c = {};
   if (P.busy > 0) { c.a = P.busyLabel || S.busyLabel || '하는 중...'; return c; }
   { const sh = SL.contextHeld(tg, h); if (sh) return sh; }
+  { const wc = WD.context(tg, h); if (wc) return wc; }
   // 들고 있는 게 없을 때
   if (!h) {
     { const sc = SL.context(tg); if (sc) return sc; }
     if (t === 'box') { if (ref.onPile) { c.a = '출고 대기 중'; c.doA = () => UI.toast('기사님이 가져갈 상자예요'); return c; } c.a = !ref.parcel && ref.n === 0 ? '빈 상자 들기' : '상자 들기'; c.doA = () => pickBox(ref); if (!ref.parcel) { c.e = ref.open ? '상자 닫기' : '상자 열기'; c.doE = () => toggleBox(ref); } }
     else if (t === 'slot' && ref.n > 0 && ref.zone !== 'meet') { c.a = PRODUCTS[ref.p].name + ' 하나 집기'; c.doA = () => takeFromSlot(ref); }
     else if (t === 'slot' && ref.zone === 'meet' && ref.n > 0) { c.a = '생수 집기'; c.doA = () => takeFromSlot(ref); }
-    else if (t === 'tag') { c.a = '가격표 바꾸기'; c.doA = () => { if (!ref.p) { UI.toast('비어 있는 칸이에요. 먼저 굿즈를 깔아요'); return; } unlockPointer(); UI.openPrice(ref.p); }; }
+    else if (t === 'tag') { c.a = ref.p && PR.isOff(ref.p) ? '가격표 고치기' : '가격표 바꾸기'; c.doA = () => { if (!ref.p) { UI.toast('비어 있는 칸이에요. 먼저 굿즈를 깔아요'); return; } unlockPointer(); S.prOpen = { pid: ref.p, off: PR.isOff(ref.p) }; UI.openPrice(ref.p); }; }
     else if (t === 'litter') { c.a = WO.litterInfo(ref.kind).name + ' 줍기'; c.doA = () => pickLitter(ref); }
     else if (t === 'loose') { c.a = PRODUCTS[ref.p].name + ' 줍기'; c.doA = () => pickLoose(ref); }
     else if (t === 'spill') { c.a = '대걸레가 필요해'; c.doA = () => UI.toast('창고에 대걸레가 있어요'); }
@@ -588,7 +654,7 @@ function context0(tg) {
     else if (t === 'slot') { c.a = '여기 둘 물건이 아니에요'; c.doA = () => sfx.bad(); }
     if (h.p === 'a4' && t === 'copier') { c.a = '복사기에 용지 넣기'; c.doA = () => { G.copier.paper += 500; useHeldItem(); UI.toast('복사기 용지 500장'); sfx.place(); S.condDirty = true; }; }
     if (h.p === 'toner' && t === 'copier') { c.a = '토너 갈기'; c.doA = () => { useHeldItem(); UI.toast('토너 새 걸로 갈았어요'); sfx.place(); }; }
-    if (h.p === 'rbox') { if (t === 'inspectTable') { c.a = ST.hasTask('inspect') ? '검수하기' : '뜯어 보기 (검수 지시 없음)'; c.doA = () => openRbox(ST.hasTask('inspect') ? 'inspect' : 'sneak'); } c.e = '몰래 까 보기'; c.doE = () => openRbox('sneak'); }
+    if (h.p === 'rbox') { if (t === 'inspectTable') { c.a = ST.hasTask('inspect') ? '검수하기' : '몰래 까기'; c.doA = () => openRbox(ST.hasTask('inspect') ? 'inspect' : 'sneak'); } c.e = '몰래 까기'; c.doE = () => openRbox('sneak'); }
     if (h.p === 'snack' || h.p === 'ramen') { c.e = '먹기'; c.doE = () => { useHeldItem(); sfx.rip(); G.s.slack += 4; G.today.slackMin += 4; UI.say('나', h.p === 'snack' ? '바삭하다. 회사 과자가 제일 맛있다' : '물도 안 붓고 생으로 씹었다', 2.2); if (ST.watched()) ST.sneaky('slack'); }; }
     return c;
   }
@@ -1204,9 +1270,44 @@ function sealParcel() {
 
 // ---------- 랜덤박스 개봉 ----------
 function openRbox(mode) {
+  let seen = null;
+  if (mode === 'sneak') {
+    sneakEmit('start', null);
+    seen = sneakSeer();
+    // 사장님 눈앞에선 못 뜯음. 상자는 손에 그대로
+    if (seen && seen.via === 'boss') { sneakEmit('caught', seen, { min: 0 }); sfx.bad(); return; }
+  }
   if (P.held && P.held.k === 'item' && P.held.p === 'rbox') { R.camera.remove(P.held.mesh); P.held = null; UI.setHeld(''); }
-  if (mode === 'sneak') { G.week.opened++; G.today.opened++; const w = ST.sneaky('open', '랜덤박스'); if (w === 'boss') return; }
+  if (mode === 'sneak') {
+    G.week.opened++; G.today.opened++;
+    if (seen) sneakEmit('caught', seen, { min: 3 });
+    else if (ST.watched() === 'rec') G.rec.push({ kind: 'open', day: G.day, desc: '랜덤박스' });
+  }
   startReveal(mode, null);
+  if (S.reveal) S.reveal.seen = seen;
+}
+// 몰래 까기를 누가 보나: 사장님(story.watched), 같은 구역 가까이서 이쪽 보는 직원, 켜진 CCTV
+const zoneK = (x, z) => (z < 0 ? 'out' : z < 10 ? 'hall' : x < -4 ? 'boss' : x < 1 ? 'ware' : x < 5 ? 'meet' : 'studio');
+function sneakSeer() {
+  const w = ST.watched();
+  if (w === 'boss') return { by: N.byId.boss || null, via: 'boss' };
+  const zn = zoneK(P.x, P.z); let best = null, bd = 5.5 * 5.5;
+  for (const a of N.list) {
+    if (a.kind !== 'staff' || a.id === 'boss' || a.gone || a.carried || !a.root.visible || a.data.outside || a.data.away) continue;
+    if (a.bs && a.bs.mode !== 'stand') continue;
+    if (zoneK(a.pos.x, a.pos.z) !== zn) continue;
+    const dx = P.x - a.pos.x, dz = P.z - a.pos.z, d2 = dx * dx + dz * dz; if (d2 > bd) continue;
+    // 등 돌리고 있으면 못 봄 (아주 가까우면 봄)
+    if (d2 > 2.2 * 2.2) { const d = Math.sqrt(d2) || 1; if ((Math.sin(a.ry) * dx + Math.cos(a.ry) * dz) / d < 0.2) continue; }
+    best = a; bd = d2;
+  }
+  if (best) return { by: best, via: 'near' };
+  if (w === 'cctv') return { by: null, via: 'cctv' };
+  return null;
+}
+function sneakEmit(phase, seen, more) {
+  const a = seen && seen.by && typeof seen.by === 'object' ? seen.by : null;
+  bus.emit('slack', Object.assign({ kind: 'sneakBox', phase, by: a ? a.id : null, agent: a, via: seen ? seen.via : undefined, x: P.x, z: P.z }, more || {}));
 }
 function startReveal(mode, onEnd) {
   unlockPointer();
@@ -1250,28 +1351,41 @@ function revealEnd() {
   const bi = Math.max(0, GD.revealBest()), best = items[bi];
   const rares = items.filter((it) => it.rar !== 'N' && !it.defect);
   const k = DK(); k.boxes++; k.boxSum += total; k.boxBest = Math.max(k.boxBest, best.value);
+  // 굿즈 대장: 검수(회사 물건)도 방송도 몰래 깐 것도 다 채움. 새로 채운 칸은 검수표에 표시
+  const fresh = GD.bookAdd(items), freshAt = fresh.map((m) => items.findIndex((it) => it.mon === m));
+  // 방송에서 제일 좋게 나온 괴짜몬은 내일 시세가 뜀 (goods.js rollMonMarket이 씀)
+  if (r.mode === 'stream') G.flags.monStream = best.mon;
   bus.emit('boxTotal', { total, best: best.value, rare: items.filter((it) => it.rar !== 'N').length, bestName: best.name, bestRar: best.rar, jackpot: !!items.jackpot, mode: r.mode });
   if (items.jackpot) { sfx.sparkle(2); PT('event', { type: 'jackpot', total }); }
   const done = () => {
     if (r.mode === 'inspect') { G.today.inspected++; G.week.inspected++; ST.progress('inspect'); ST.addXp(5); if (r.correct === r.items.length) ST.stat('trust', 2, '검수 정확'); }
+    // 몰래 깐 다섯은 전부 내 주머니로 (중고장터에서 팖)
+    if (r.mode === 'sneak') { for (const it of items) G.stash.push(GD.stashOf(it)); sfx.pick(); sneakEmit('end', r.seen, { total, min: 3 }); }
     const cb = r.onEnd; closeReveal(); if (cb) cb(r.items);
   };
   UI.revealText(`<b>${items.jackpot ? '대박 박스' : r.mode === 'inspect' ? '검수 끝' : r.mode === 'stream' ? '방송 개봉 끝' : '개봉 끝'}</b><span>${r.mode === 'inspect' ? `${items.length}개 중 ${r.correct}개 맞혔어요` : ''}</span>`, null, []);
-  UI.revealSheet(items, total, { mode: r.mode, best: bi, jackpot: !!items.jackpot }, () => {
+  UI.revealSheet(items, total, { mode: r.mode, best: bi, jackpot: !!items.jackpot, fresh: freshAt }, () => {
     if (S.reveal !== r) return;
-    if (r.mode !== 'stream' && rares.length) {
+    if (fresh.length) { FX.pop('대장 +' + fresh.length, { kind: 'good', big: true }); sfx.good(); }
+    if (r.mode === 'inspect' && rares.length) {
       const top = rares.slice().sort((a, b) => b.value - a.value)[0];
-      UI.choice(top.rar === 'S' ? '시크릿이 나왔다' : '홀로 레어가 나왔다', `${U.josa(top.name, '이', '가')} 나왔다. 중고장터에 올리면 ${U.won(top.value)}쯤 받는다.${r.mode === 'inspect' ? ' 검수 기록엔 아직 안 적었다.' : ' 어차피 몰래 깐 거다.'}`, [
-        { t: '재고로 돌려놓는다', fn: () => { if (r.mode === 'inspect') ST.stat('trust', 1); done(); } },
+      UI.choice(top.rar === 'S' ? '시크릿이 나왔다' : '홀로 레어가 나왔다', `${U.josa(top.name, '이', '가')} 나왔다. 중고장터에 올리면 ${U.won(top.value)}쯤 받는다. 검수 기록엔 아직 안 적었다.`, [
+        { t: '재고로 돌려놓는다', fn: () => { ST.stat('trust', 1); done(); } },
         { t: '주머니에 넣는다', bad: true, fn: () => { const w = ST.sneaky('pocket', top.name); if (w !== 'boss') { ST.pocket(top); UI.say('나', '심장이 쿵쾅거린다', 2); } done(); } },
       ]);
     } else {
-      UI.revealText(null, null, [{ t: '닫기', act: 'rvClose', cls: 'main' }]);
+      UI.revealText(null, null, [{ t: r.mode === 'sneak' ? '주머니에 챙기기' : '닫기', act: 'rvClose', cls: 'main' }]);
       r.closeFn = done;
     }
   });
 }
 function closeReveal() { GD.revealClear(); UI.revealUI(false); UI.streamUI(false); S.reveal = null; }
+// 가격표 창 닫기. 빨간 표시였던 가격표를 시세 근처로 고쳤으면 priceFixed
+function closePriceUI() {
+  UI.closePrice();
+  const o = S.prOpen; S.prOpen = null;
+  if (o && o.off && !PR.isOff(o.pid)) bus.emit('priceFixed', { pid: o.pid, price: PR.tag(o.pid), market: PR.mkt(o.pid) });
+}
 
 // ---------- UI 버튼 ----------
 bus.on('ui', (a, v) => {
@@ -1285,6 +1399,7 @@ bus.on('ui', (a, v) => {
     case 'deskClose': exitDesk(); break;
     case 'reply': { const p = String(v).split(':'); ST.reply(Number(p[0]), Number(p[1])); break; }
     case 'sell': sell(Number(v)); break;
+    case 'sellDup': sellDup(); break;
     case 'mallCat': UI.setMallCat(v); break;
     case 'cartInc': UI.cart[v] = Math.min(9, (UI.cart[v] || 0) + 1); UI.renderPC(); break;
     case 'cartDec': UI.cart[v] = Math.max(0, (UI.cart[v] || 0) - 1); if (!UI.cart[v]) delete UI.cart[v]; UI.renderPC(); break;
@@ -1298,9 +1413,9 @@ bus.on('ui', (a, v) => {
     case 'skim': { const d = S.desk; if (!d || d.skimmed) { UI.toast('한 번이면 충분하다'); break; } d.skimmed = true; const w = ST.sneaky('skim'); if (w !== 'boss') { G.money += 10000; G.week.stolen += 10000; G.stash.push({ name: '돈통에서 뺀 만 원', value: 10000, sell: false }); sfx.cash(); UI.say('나', '아무도 못 봤겠지 아마', 1.8); } break; }
     case 'pickOrder': pickOrder(v); break;
     case 'printLabel': printLabel(); break;
-    case 'priceAdd': { const p = String(v).split(':'); const pid = p[0]; G.prices[pid] = U.clamp((G.prices[pid] || PRODUCTS[pid].market) + Number(p[1]), 500, 300000); UI.renderPrice(pid); WO.refreshAllTags(); S.condDirty = true; break; }
-    case 'priceMarket': G.prices[v] = PRODUCTS[v].market; UI.renderPrice(v); WO.refreshAllTags(); S.condDirty = true; break;
-    case 'priceClose': UI.closePrice(); sfx.place(); break;
+    case 'priceAdd': { const p = String(v).split(':'); const pid = p[0]; G.prices[pid] = U.clamp(PR.tag(pid) + Number(p[1]), 500, 300000); UI.renderPrice(pid); WO.refreshAllTags(); S.condDirty = true; break; }
+    case 'priceMarket': G.prices[v] = PR.mkt(v); UI.renderPrice(v); WO.refreshAllTags(); S.condDirty = true; break;
+    case 'priceClose': closePriceUI(); sfx.place(); break;
     case 'choice': UI.choicePick(Number(v)); break;
     case 'judge': judge(v); break;
     case 'rvNext': GD.revealTap(); break;
@@ -1327,8 +1442,19 @@ function placeOrder() {
 }
 function sell(i) {
   const s = G.stash[i]; if (!s || s.sell === false) return;
-  G.money += Math.round(s.value * 0.8); G.stash.splice(i, 1); sfx.cash(); UI.toast(s.name + ' 팔았어요 +' + U.won(s.value * 0.8), 'good');
-  if (s.co && Math.random() < 0.25) setTimeout(() => { ST.msg('마 사장', '중고장터에 우리 시크릿 굿즈가 올라왔던데. 출처가 어딜까?'); ST.stat('sus', 12); }, 15000);
+  const got = Math.round(GD.stashValue(s) * 0.8); // 오늘 시세의 80%
+  G.money += got; G.stash.splice(i, 1); sfx.cash(); UI.toast(s.name + ' 팔았어요 +' + U.won(got), 'good');
+  if (s.co && Math.random() < (s.rar === 'N' ? 0.08 : 0.25)) setTimeout(() => { ST.msg('마 사장', '중고장터에 우리 굿즈가 올라왔던데. 출처가 어딜까?'); ST.stat('sus', 12); }, 15000);
+  UI.renderPhone();
+}
+// 중복 한 번에 팔기: 같은 괴짜몬 같은 종류 중 제일 좋은 하나만 남김
+function sellDup() {
+  const { extra } = GD.dupKeys(G.stash); if (!extra.length) return;
+  let got = 0, co = 0;
+  for (const i of extra.slice().sort((a, b) => b - a)) { const s = G.stash[i]; if (!s) continue; got += Math.round(GD.stashValue(s) * 0.8); if (s.co) co++; G.stash.splice(i, 1); }
+  G.money += got; sfx.cash(); FX.pop('+' + U.won(got), { kind: 'money', big: true });
+  UI.toast(`중복 ${extra.length}개 팔았어요 +${U.won(got)}`, 'good');
+  if (co >= 4 && Math.random() < 0.35) setTimeout(() => { ST.msg('마 사장', '중고장터에 우리 굿즈가 한꺼번에 우르르 올라왔던데. 누가 도매로 푸냐?'); ST.stat('sus', 15); }, 18000);
   UI.renderPhone();
 }
 

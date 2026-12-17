@@ -1,7 +1,8 @@
 // 화면 위 글자와 창: HUD, 자막, 말풍선, 폰, 사내 PC, 안내 데스크, 가격표, 선택지, 첫 화면, 하루 정산
 import { G, N, R, W, U, PRODUCTS, GOODS, DAYS, CFG, bus, OPT, setOpt } from './core.js';
-import { productFrontCanvas, itemCanvas, RAR_NAME, ITEM_KIND, DEFECT_NAME } from './goods.js';
+import { productFrontCanvas, itemCanvas, RAR_NAME, ITEM_KIND, DEFECT_NAME, MON_NAMES, RAR_RANK, bookCount, monThumb, itemThumb, dupKeys, stashValue, stashValueY, diffText } from './goods.js';
 import { sfx, isMuted } from './audio.js';
+import * as PR from './price.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
@@ -19,14 +20,14 @@ export function initUI() {
 <div id="bubbles"></div><div id="subs"></div><div id="toasts"></div>
 <div id="banner"><div class="b1"></div><div class="b2"></div></div>
 <div id="phone" class="ov"><div class="ph"><div class="phTop"><span id="phTime"></span><span>인턴폰</span><button class="x" data-act="phoneClose">닫기</button></div><div id="phBody"></div>
-<div class="phTabs"><button data-tab="talk">사내톡<i id="phBadge"></i></button><button data-tab="todo">할 일</button><button data-tab="wallet">지갑</button><button data-tab="market">중고장터</button></div></div></div>
+<div class="phTabs"><button data-tab="talk">사내톡<i id="phBadge"></i></button><button data-tab="todo">할 일</button><button data-tab="wallet">지갑</button><button data-tab="book">대장</button><button data-tab="market">중고장터</button></div></div></div>
 <div id="pc" class="ov"><div class="win"><div class="winTop"><b>사내 PC</b><span id="pcTabs"></span><button class="x" data-act="pcClose">닫기</button></div><div id="pcBody"></div></div></div>
 <div id="desk" class="ov"><div class="dk"><div class="dkTop"><b id="dkTitle">안내 데스크</b><button class="x" data-act="deskClose">나가기</button></div><div id="dkBody"></div></div></div>
 <div id="price" class="ov"><div class="card mid"><div id="prBody"></div></div></div>
 <div id="choice" class="ov"><div class="card mid"><div class="cTitle"></div><div class="cText"></div><div class="cOpts"></div></div></div>
 <div id="reveal" class="ov"><div id="rvTop"></div><div id="rvInfo"></div><div id="rvBtns"></div></div>
 <div id="stream" class="ov"><div class="live"><b>LIVE</b> <span id="stViewers">0</span>명 시청 중</div><div id="stChat"></div></div>
-<div id="title" class="ov show"><div class="tcard"><div class="tLogo">오피스 인턴</div><div class="tSub">방송인 출신 사장님 회사에서 일주일 버텨 봐요</div><div class="tVer">v3</div><div class="tNew">상자 까서 진열하는 손맛이 살아났어요. 바코드는 꾹 눌러 훑고, 틈나면 딴짓도 해 봐요</div><div id="tLoad"><i></i></div><div id="tBtns"></div><div class="tHelp" id="tHelp"></div></div></div>
+<div id="title" class="ov show"><div class="tcard"><div class="tLogo">오피스 인턴</div><div class="tSub">방송인 출신 사장님 회사에서 일주일 버텨 봐요</div><div class="tVer">v4</div><div class="tNew">쇼룸 박스를 몰래 까서 굿즈 대장을 채워 봐요. 아침마다 바뀐 시세 보고 가격표도 고쳐요</div><div id="tLoad"><i></i></div><div id="tBtns"></div><div class="tHelp" id="tHelp"></div></div></div>
 <div id="result" class="ov"><div class="card big" id="rsBody"></div></div>
 <div id="pause" class="ov"><div class="card mid"><div class="cTitle">잠깐 멈춤</div><div class="cOpts"><button class="btn main" data-act="resume">이어 하기</button><button class="btn" data-act="mute">소리 끄기</button><label class="sens"><span>시선 감도<b id="sensV"></b></span><input id="sens" type="range" min="0.5" max="2" step="0.1"></label><button class="btn" data-act="toTitle">처음 화면으로</button></div></div></div>
 <div id="arm" class="ov"><div class="armCard"><div class="cTitle">팔씨름 생방송</div><div class="armBar"><span>나</span><i><u></u><s></s></i><span>김 대리</span></div><div class="armTxt"></div><button class="btn main armBtn">힘!</button></div></div>
@@ -188,8 +189,9 @@ export function choicePick(i) {
 export function choiceClearQueue() { choiceQ.length = 0; }
 
 // ---------- 폰 ----------
-export function openPhone(tab) { if (tab) UIS.tab = tab; UIS.phone = true; $('phone').classList.add('show'); renderPhone(); }
+export function openPhone(tab) { if (tab) UIS.tab = tab; UIS.phone = true; $('phone').classList.add('show'); phLast = ''; bookCss(); renderPhone(); }
 export function closePhone() { UIS.phone = false; $('phone').classList.remove('show'); }
+let phLast = '', phLastTab = ''; // 폰 화면에 마지막으로 그린 글 (같으면 다시 안 그림)
 let phRoom = 'main'; // 사내톡 안의 방: main 개인톡, staff 진수네 직원방(story.js가 room:'staff'로 넣음)
 export function renderPhone() {
   if (!UIS.phone) { badge(); return; }
@@ -216,14 +218,125 @@ export function renderPhone() {
     h = `<div class="wal"><div class="money"><small>내 돈</small><b>${U.won(G.money)}</b></div>
       <div class="lab">인사 평가 (사장님 머릿속)</div>${bar('trust', '사장님 신뢰', '#2f9e44')}${bar('team', '동료 호감', '#1c7ed6')}${bar('crush', '채린 썸', '#e64980')}${bar('hype', '방송 화제성', '#f08c00')}${bar('sus', '의심', '#c92a2a')}${bar('riot', '난동', '#7048e8')}
       <div class="lab">회사 레벨 ${G.lv} <small>(경험치 ${G.xp})</small></div>
-      <div class="lab">몰래 챙긴 것</div>${(G.stash || []).length ? G.stash.map((s2) => `<div class="st"><span>${esc(s2.name)}</span><b>${U.won(s2.value)}</b></div>`).join('') : '<div class="empty">아직 깨끗해요</div>'}</div>`;
+      <div class="lab">몰래 챙긴 것</div>${walletStash()}</div>`;
   } else if (UIS.tab === 'market') {
-    const items = (G.stash || []).map((s2, i) => ({ s2, i })).filter((o) => o.s2.sell !== false);
-    h = `<div class="mkt"><div class="lab">중고장터 <small>올리면 바로 팔려요. 시세의 80%</small></div>${items.length ? items.map((o) => `<div class="st">${o.s2.icon ? `<img src="${o.s2.icon}">` : ''}<span>${esc(o.s2.name)}</span><button class="btn sm" data-act="sell" data-v="${o.i}">${U.won(o.s2.value * 0.8)}에 팔기</button></div>`).join('') : '<div class="empty">팔 게 없어요</div>'}</div>`;
+    h = marketHtml();
+  } else if (UIS.tab === 'book') {
+    h = bookHtml();
   }
-  body.innerHTML = h;
-  if (UIS.tab === 'talk') body.scrollTop = 1e6;
+  // 폰이 열려 있으면 0.5초마다 다시 그리므로, 같은 글이면 건드리지 않아 스크롤과 그림이 그대로 있게 함
+  if (h !== phLast || UIS.tab !== phLastTab) {
+    const keep = UIS.tab === phLastTab ? body.scrollTop : 0;
+    body.innerHTML = h; body.scrollTop = keep;
+    if (UIS.tab === 'talk') body.scrollTop = 1e6;
+    phLast = h; phLastTab = UIS.tab;
+  }
   badge();
+}
+// 지갑의 몰래 챙긴 것: 오늘 시세로 값을 보이고, 많으면 열두 줄까지만
+function walletStash() {
+  bookCss();
+  const S0 = G.stash || []; if (!S0.length) return '<div class="empty">아직 깨끗해요</div>';
+  const row = (s2) => { const v = stashValue(s2), y = stashValueY(s2), df = s2.mon != null ? diffText(v, y) : ''; return `<div class="st"><span>${esc(s2.name)}${df ? `<em class="${v >= y ? 'up' : 'dn'}">${df}</em>` : ''}</span><b>${U.won(v)}</b></div>`; };
+  const tot = S0.reduce((a, s2) => a + stashValue(s2), 0);
+  return S0.slice(-12).reverse().map(row).join('') + (S0.length > 12 ? `<div class="note">그 밖에 ${S0.length - 12}개는 중고장터에 있어요</div>` : '') + `<div class="st sum"><span>오늘 시세로 다 합치면</span><b>${U.won(tot)}</b></div>`;
+}
+// ---------- 중고장터: 같은 괴짜몬 같은 종류는 붙여 보여 주고 '중복' 표시. 값은 오늘 시세의 80% ----------
+function marketHtml() {
+  bookCss();
+  const S0 = G.stash || []; const { dup, extra } = dupKeys(S0);
+  const items = S0.map((s2, i) => ({ s2, i })).filter((o) => o.s2 && o.s2.sell !== false);
+  // 괴짜몬 굿즈는 괴짜몬, 종류, 좋은 등급 순으로 모아 둠 (중복이 붙어 보이게). 나머지는 뒤에 그대로
+  items.sort((a, b) => {
+    const x = a.s2, y = b.s2, xm = x.mon != null, ym = y.mon != null;
+    if (xm !== ym) return xm ? -1 : 1;
+    if (!xm) return a.i - b.i;
+    return x.mon - y.mon || String(x.kind).localeCompare(String(y.kind)) || (RAR_RANK[y.rar] || 0) - (RAR_RANK[x.rar] || 0) || a.i - b.i;
+  });
+  let h = `<div class="mkt"><div class="lab">중고장터 <small>올리면 바로 팔려요. 오늘 시세의 80%</small></div>`;
+  if (extra.length) {
+    const sum = extra.reduce((a, i) => a + Math.round(stashValue(S0[i]) * 0.8), 0);
+    h += `<button class="btn main mkDup" data-act="sellDup">중복 한 번에 팔기<small>${extra.length}개, ${U.won(sum)} (제일 좋은 건 남겨요)</small></button>`;
+  }
+  if (!items.length) return h + '<div class="empty">팔 게 없어요</div></div>';
+  h += items.map((o) => {
+    const s2 = o.s2, v = stashValue(s2), img = s2.mon != null ? itemThumb(s2) : s2.icon || '';
+    const df = s2.mon != null ? diffText(v, stashValueY(s2)) : '';
+    const tags = (s2.rar ? `<i class="r${s2.rar}">${RAR_NAME[s2.rar]}${s2.defect ? ', 불량' : ''}</i>` : '') + (dup.has(o.i) ? '<i class="dp">중복</i>' : '') + (df ? `<em class="${v >= stashValueY(s2) ? 'up' : 'dn'}">${df}</em>` : '');
+    return `<div class="st mk${dup.has(o.i) ? ' dup' : ''}">${img ? `<img src="${img}" alt="">` : ''}<span>${esc(s2.name)}${tags ? `<small>${tags}</small>` : ''}</span><button class="btn sm" data-act="sell" data-v="${o.i}">${U.won(v * 0.8)}에 팔기</button></div>`;
+  }).join('');
+  return h + '</div>';
+}
+// ---------- 진수네 굿즈 대장 ----------
+const KIND_SHORT = { card: '포카', acryl: '아크릴', badge: '뱃지', keyring: '키링', sticker: '스티커' };
+function bookHtml() {
+  bookCss();
+  const B = G.book || {}; const n = bookCount(), all = MON_NAMES.length;
+  let h = `<div class="bkH"><div><b>진수네 굿즈 대장</b><small>괴짜몬 공식 굿즈 관리 인턴</small></div><strong>${n}<i>/${all}</i></strong></div><div class="bkBar"><u style="width:${Math.round(n / all * 100)}%"></u></div>`;
+  h += '<div class="bkL">';
+  for (let i = 0; i < all; i++) {
+    const e = B[i]; const has = !!(e && e.n > 0); const ks = (e && e.kinds) || {};
+    let best = ''; for (const k in ks) if (!best || RAR_RANK[ks[k]] > RAR_RANK[best]) best = ks[k];
+    // 시세: 숫자 대신 작은 색 화살표 (어제보다 8% 넘게 움직였을 때만), 오늘 뜬 괴짜몬엔 한마디
+    const mv = (G.monMkt && G.monMkt[i] || 1) - (G.monMktY && G.monMktY[i] || 1);
+    const ar = G.day >= 1 && Math.abs(mv) >= 0.08 ? `<b class="ar ${mv > 0 ? 'up' : 'dn'}"></b>` : '';
+    const hot = G.day >= 1 && G.monHot === i ? '<i class="hot">찾는 사람 많아요</i>' : '';
+    const chips = (has ? Object.keys(KIND_SHORT).map((k) => `<i class="${ks[k] ? 'on r' + ks[k] : ''}">${KIND_SHORT[k]}</i>`).join('') : '<i class="q">아직 못 받았어요</i>') + hot;
+    const img = monThumb(i, !has);
+    h += `<div class="bk${has ? '' : ' no'}"><em>${String(i + 1).padStart(2, '0')}</em>${img ? `<img src="${img}" alt="">` : '<s></s>'}<span><b>${has ? esc(MON_NAMES[i]) : '???'}${ar}</b><small>${chips}</small></span><u>${has ? `${e.n}개<small class="r${best}">${RAR_NAME[best] || ''}</small>` : ''}</u></div>`;
+  }
+  return h + '</div>';
+}
+let bookCssOn = false;
+function bookCss() {
+  if (bookCssOn) return; bookCssOn = true;
+  const s = document.createElement('style'); s.id = 'oiBook';
+  s.textContent = `
+.phTabs{grid-template-columns:repeat(5,1fr)}
+.phTabs button{font-size:12px;padding-left:2px;padding-right:2px;white-space:nowrap}
+.bkH{display:flex;align-items:flex-end;justify-content:space-between;background:#fff;border:1px solid #d6dbe3;border-radius:10px 10px 0 0;padding:10px 12px 8px}
+.bkH b{display:block;font-size:16px;font-weight:900}
+.bkH small{display:block;font-size:11px;color:#8a93a3;font-weight:700;margin-top:2px}
+.bkH strong{font-size:24px;font-weight:900;color:var(--ink)}.bkH strong i{font-style:normal;font-size:14px;color:#8a93a3}
+.bkBar{height:5px;background:#e3e7ed;border:1px solid #d6dbe3;border-top:0;border-radius:0 0 10px 10px;overflow:hidden;margin-bottom:8px}
+.bkBar u{display:block;height:100%;background:var(--yel)}
+.bkL{background:#fff;border:1px solid #d6dbe3;border-radius:10px;overflow:hidden}
+.bk{display:flex;align-items:center;gap:8px;padding:6px 9px;border-bottom:1px dashed #e3e7ed;font-size:13px;font-weight:700}
+.bk:last-child{border-bottom:0}
+.bk>em{font-style:normal;font:800 11px/1 ui-monospace,Consolas,monospace;color:#9aa3b2;width:18px;flex:none}
+.bk img,.bk s{width:40px;height:40px;flex:none;object-fit:contain}
+.bk span{flex:1;min-width:0}
+.bk span b{display:block;font-size:13.5px}
+.bk span small{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
+.bk span small i{font-style:normal;font-size:10.5px;font-weight:800;padding:1px 5px;border-radius:6px;background:#f2f4f7;color:#c0c6d0}
+.bk span small i.on{background:#e9edf3;color:#4a5363}
+.bk span small i.on.rR{background:#dff1ff;color:#1864ab}
+.bk span small i.on.rS{background:#fff1c2;color:#8a5a00}
+.bk span small i.q{background:none;color:#a5adba;padding:0}
+.bk u{text-decoration:none;text-align:right;font-size:13px;font-weight:900;flex:none}
+.bk u small{display:block;font-size:10.5px;font-weight:800;color:#8a93a3}
+.bk u small.rR{color:#1c7ed6}.bk u small.rS{color:#b7791f}
+.bk.no b{color:#9aa3b2;letter-spacing:2px}
+.bk b.ar{display:inline-block;width:0;height:0;margin-left:6px;vertical-align:2px;border:5px solid transparent}
+.bk b.ar.up{border-bottom:7px solid #e8590c;border-top:0}.bk b.ar.dn{border-top:7px solid #1c7ed6;border-bottom:0}
+.bk span small i.hot{background:#fff0e6;color:#d9480f}
+.wal .st span em{display:block;margin-top:2px}
+.wal .st.sum{background:#1b1e24;color:#fff}.wal .st.sum b{color:var(--yel)}
+.ri em small{display:block;font-size:12px;font-weight:800;opacity:.85}
+.mkDup{width:100%;margin:0 0 8px;background:var(--ink);color:#fff}
+.mkDup small{font-size:11.5px;font-weight:700;opacity:.8}
+.st.mk span{min-width:0}
+.st.mk span small{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
+.st.mk span small i{font-style:normal;font-size:10.5px;font-weight:800;padding:1px 5px;border-radius:6px;background:#eef1f5;color:#4a5363}
+.st.mk span small i.rR{background:#dff1ff;color:#1864ab}.st.mk span small i.rS{background:#fff1c2;color:#8a5a00}
+.st.mk span small i.dp{background:#ffe3e3;color:#c92a2a}
+.st.mk span small em,.wal .st em{font-style:normal;font-size:11px;font-weight:800;width:100%}
+.st em.up{color:#d9480f}.st em.dn{color:#1c7ed6}
+.st.mk.dup{box-shadow:inset 3px 0 0 #ff8787}
+.st.mk .btn.sm{flex:none}
+.bxr .nw{font-style:normal;display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;background:var(--yel);color:#3b2f00;font-size:11px;font-weight:900;vertical-align:1px}
+`;
+  document.head.appendChild(s);
 }
 export function badge() { const n = G.unread || 0; const b = $('phBadge'); if (b) { b.textContent = n ? n : ''; b.style.display = n ? 'inline-flex' : 'none'; } const p = $('bPh'); if (p) p.classList.toggle('new', n > 0); }
 
@@ -412,10 +525,25 @@ function cashHtml(st, fresh) {
 export function openPrice(pid) {
   UIS.price = true; $('price').classList.add('show'); renderPrice(pid);
 }
+// 가격표 창 꾸밈(J). index.html은 E 몫이라 여기서 한 번 붙임
+let prCssOn = false;
+function priceCss() {
+  if (prCssOn) return; prCssOn = true;
+  const s = document.createElement('style');
+  s.textContent = '#price .prY{display:block;font-size:12px;font-style:normal;font-weight:700;opacity:.7;margin-top:2px}#price .prY.up{color:#e03131;opacity:1}#price .prY.dn{color:#1971c2;opacity:1}'
+    + '#price .disp.big.off{box-shadow:inset 0 0 0 3px #e63946;color:#ff8787}#price .prGap{text-align:center;font-size:13px;font-weight:800;margin:-2px 0 6px;opacity:.8}#price .prGap.off{color:#e03131;opacity:1}';
+  document.head.appendChild(s);
+}
 export function renderPrice(pid) {
-  const p = PRODUCTS[pid]; const cur = G.prices[pid] || p.market;
-  $('prBody').innerHTML = `<div class="cTitle">${esc(p.name)} 가격표</div><img class="prImg" src="${icon(pid)}"><div class="row2"><div><small>온라인 시세</small><b>${U.won(p.market)}</b></div><div><small>원가</small><b>${U.won(p.cost)}</b></div></div>
-  <div class="disp big">${U.won(cur)}</div><div class="keys pr">${[-1000, -100, 100, 1000].map((k) => `<button class="btn" data-act="priceAdd" data-v="${pid}:${k}">${k > 0 ? '+' : ''}${U.num(k)}</button>`).join('')}</div>
+  priceCss();
+  const p = PRODUCTS[pid]; const cur = PR.tag(pid), m = PR.mkt(pid), y = PR.mktY(pid);
+  // 어제 시세는 바뀐 날만 한 줄로. 오르면 빨강, 내리면 파랑
+  const yTxt = !y ? '' : y === m ? '어제와 같아요' : `어제 ${U.won(y)}`;
+  const yCls = !y || y === m ? '' : m > y ? ' up' : ' dn';
+  const off = PR.isOff(pid), d = Math.abs(cur - m);
+  const gTxt = d < 100 ? '시세랑 똑같아요' : Math.abs(PR.gap(pid)) <= 0.05 ? '시세랑 비슷해요' : `시세보다 ${U.won(d)} ${cur > m ? '비싸요' : '싸요'}`;
+  $('prBody').innerHTML = `<div class="cTitle">${esc(p.name)} 가격표</div><img class="prImg" src="${icon(pid)}"><div class="row2"><div><small>오늘 시세</small><b>${U.won(m)}</b>${yTxt ? `<i class="prY${yCls}">${yTxt}</i>` : ''}</div><div><small>원가</small><b>${U.won(p.cost)}</b></div></div>
+  <div class="disp big${off ? ' off' : ''}">${U.won(cur)}</div><div class="prGap${off ? ' off' : ''}">${gTxt}</div><div class="keys pr">${[-1000, -100, 100, 1000].map((k) => `<button class="btn" data-act="priceAdd" data-v="${pid}:${k}">${k > 0 ? '+' : ''}${U.num(k)}</button>`).join('')}</div>
   <div class="row2"><button class="btn" data-act="priceMarket" data-v="${pid}">시세대로</button><button class="btn main" data-act="priceClose">붙이기</button></div><div class="note">너무 비싸게 붙이면 손님이 그냥 내려놓고 가요.</div>`;
 }
 export function closePrice() { UIS.price = false; $('price').classList.remove('show'); }
@@ -434,7 +562,10 @@ export function revealText(top, info, btns) {
 // judged: 불량을 보여 줄지, val: 시세를 보여 줄지 (검수는 판정 전엔 시세를 숨김)
 export function itemInfo(it, judged, val) {
   const rc = it.rar === 'S' ? 'sec' : it.rar === 'R' ? 'holo' : '';
-  return `<div class="ri ${rc}"><b>${esc(it.name)}</b><span><i class="rr r${it.rar}">${RAR_NAME[it.rar]}</i>${judged && it.defect ? `<i class="rd">불량: ${DEFECT_NAME[it.defect]}</i>` : ''}</span>${val ? `<em>시세 ${U.won(it.value)}</em>` : ''}</div>`;
+  // 시세는 오늘 괴짜몬 시세 (rollBox가 곱해 둠). 어제와 많이 다르면 한 줄 더
+  const df = val && it.mon != null && it.base ? diffText(stashValue(it), stashValueY(it)) : '';
+  bookCss();
+  return `<div class="ri ${rc}"><b>${esc(it.name)}</b><span><i class="rr r${it.rar}">${RAR_NAME[it.rar]}</i>${judged && it.defect ? `<i class="rd">불량: ${DEFECT_NAME[it.defect]}</i>` : ''}</span>${val ? `<em>오늘 시세 ${U.won(it.value)}${df ? `<small>${df}</small>` : ''}</em>` : ''}</div>`;
 }
 // 다섯 장을 다 보면 검수표에 한 줄씩 적고 합계를 올림. o: { mode, best, jackpot }
 export function revealSheet(items, total, o, done) {
@@ -443,7 +574,8 @@ export function revealSheet(items, total, o, done) {
   const who = o.mode === 'inspect' ? '검수자 인턴' : o.mode === 'stream' ? '생방송 중 개봉' : '몰래 깐 것';
   let h = `<div class="bxH"><b>굿즈 입고 검수표</b><small>${who}</small></div>`;
   if (o.jackpot) h += `<div class="bxJ">대박 박스예요. 다섯 장이 전부 레어 이상이에요</div>`;
-  h += items.map((it, k) => `<div class="bxr wait${k === o.best ? ' best' : ''}${it.defect ? ' bad' : ''}"><i>${k + 1}</i><span>${esc(it.name)}<small class="r${it.rar}">${RAR_NAME[it.rar]}${it.defect ? ', 불량' : ''}</small></span><b data-n="${it.value}" data-f="won">${U.won(0)}</b></div>`).join('');
+  bookCss();
+  h += items.map((it, k) => `<div class="bxr wait${k === o.best ? ' best' : ''}${it.defect ? ' bad' : ''}"><i>${k + 1}</i><span>${esc(it.name)}${o.fresh && o.fresh.includes(k) ? '<em class="nw">대장 첫 칸</em>' : ''}<small class="r${it.rar}">${RAR_NAME[it.rar]}${it.defect ? ', 불량' : ''}</small></span><b data-n="${it.value}" data-f="won">${U.won(0)}</b></div>`).join('');
   h += `<div class="bxT wait"><span>이 박스 시세 합계</span><b data-n="${total}" data-f="won">${U.won(0)}</b></div>`;
   if (o.mode === 'inspect') h += '<i class="stamp">검수 완료</i>';
   const s = el('div', 'bxs' + (o.jackpot ? ' jp' : ''), h); s.id = 'rvSheet';
@@ -468,7 +600,9 @@ export function titleShow(on, save, loaded, mid) {
   if (!loaded) { $('tBtns').innerHTML = '<div class="loadTxt">사무실 짐 옮기는 중...</div>'; return; }
   const cont = (save && !save.ended && (save.day > 0 || mid)) || (!save && mid);
   const day = mid ? mid.day : save ? save.day : 0;
-  if (cont) btns.push(`<button class="btn main" data-act="start" data-v="cont">이어 하기 (${DAYS[day]}${mid ? ' 아침부터' : ''})${mid ? `<small>진열과 돈은 ${U.hm(mid.t)} 그대로예요</small>` : ''}</button>`);
+  // v4 중간 저장(g)은 저장한 시각부터, v3 중간 저장은 그날 아침부터
+  if (cont) btns.push(mid && mid.g ? `<button class="btn main" data-act="start" data-v="cont">이어 하기 (${DAYS[day]} ${U.hm(mid.t)}부터)</button>`
+    : `<button class="btn main" data-act="start" data-v="cont">이어 하기 (${DAYS[day]}${mid ? ' 아침부터' : ''})${mid ? `<small>진열과 돈은 ${U.hm(mid.t)} 그대로예요</small>` : ''}</button>`);
   btns.push(`<button class="btn ${cont ? '' : 'main'}" data-act="start" data-v="new">${cont || (save && save.day > 0) ? '처음부터 (월요일)' : '첫 출근하기'}</button>`);
   // CC BY models need their makers named where players can find them
   btns.push('<a href="assets/CREDITS.txt" target="_blank" rel="noopener" style="display:block;margin-top:10px;font-size:12px;opacity:.6;color:inherit">그림과 모델 출처</a>');

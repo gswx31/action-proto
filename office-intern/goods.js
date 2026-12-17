@@ -1,5 +1,5 @@
 // 괴짜몬 굿즈: 몬스터 그림(Kenney Monster Builder 조각을 이어 붙임), 물건 겉면 그림, 랜덤박스 내용물, 홀로 셰이더, 검수 화면 3D
-import { THREE, R, PRODUCTS, U } from './core.js';
+import { THREE, R, PRODUCTS, U, G, bus } from './core.js';
 
 // Kenney Monster Builder Pack (CC0) spritesheet 좌표
 const ATLAS = {"arm_blueA":[1117,176,82,176],"arm_blueB":[1402,274,51,161],"arm_blueC":[927,431,98,181],"arm_blueD":[956,612,92,197],"arm_blueE":[1216,853,71,149],"arm_darkA":[1117,352,82,176],"arm_darkB":[1399,498,51,161],"arm_darkC":[829,431,98,181],"arm_darkD":[1045,1006,92,197],"arm_darkE":[1281,1002,71,149],"arm_greenA":[1130,528,82,176],"arm_greenB":[1400,836,51,161],"arm_greenC":[950,0,98,181],"arm_greenD":[1025,181,92,197],"arm_greenE":[1281,1273,71,149],"arm_redA":[1048,751,82,176],"arm_redB":[1406,659,51,161],"arm_redC":[829,250,98,181],"arm_redD":[1025,378,92,197],"arm_redE":[1209,704,71,149],"arm_whiteA":[1048,0,82,176],"arm_whiteB":[1390,1298,51,161],"arm_whiteC":[947,1138,98,181],"arm_whiteD":[1045,1203,92,197],"arm_whiteE":[1271,244,71,149],"arm_yellowA":[1048,575,82,176],"arm_yellowB":[1400,113,51,161],"arm_yellowC":[927,250,98,181],"arm_yellowD":[956,809,92,197],"arm_yellowE":[1280,702,71,149],"body_blueA":[366,472,165,165],"body_blueB":[0,192,192,192],"body_blueC":[677,0,141,194],"body_blueD":[192,546,174,182],"body_blueE":[683,1190,132,250],"body_blueF":[366,0,170,236],"body_darkA":[531,472,165,165],"body_darkB":[0,0,192,192],"body_darkC":[677,194,141,194],"body_darkD":[192,182,174,182],"body_darkE":[697,388,132,250],"body_darkF":[348,1200,170,236],"body_greenA":[518,1129,165,165],"body_greenB":[0,768,192,192],"body_greenC":[536,194,141,194],"body_greenD":[192,0,174,182],"body_greenE":[824,888,132,250],"body_greenF":[366,236,170,236],"body_redA":[518,964,165,165],"body_redB":[0,960,192,192],"body_redC":[536,0,141,194],"body_redD":[0,1152,174,182],"body_redE":[818,0,132,250],"body_redF":[192,728,170,236],"body_whiteA":[518,1294,165,165],"body_whiteB":[0,384,192,192],"body_whiteC":[683,996,141,194],"body_whiteD":[192,364,174,182],"body_whiteE":[815,1190,132,250],"body_whiteF":[362,728,170,236],"body_yellowA":[532,637,165,165],"body_yellowB":[0,576,192,192],"body_yellowC":[683,802,141,194],"body_yellowD":[174,1152,174,182],"body_yellowE":[824,638,132,250],"body_yellowF":[348,964,170,236],"detail_blue_antenna_large":[1352,1298,38,58],"detail_blue_antenna_small":[1442,435,26,42],"detail_blue_ear":[1407,1055,38,44],"detail_blue_ear_round":[1282,1422,54,54],"detail_blue_eye":[1287,851,58,78],"detail_blue_horn_large":[1404,54,40,42],"detail_blue_horn_small":[664,415,31,27],"detail_dark_antenna_large":[1352,1356,38,58],"detail_dark_antenna_small":[1170,124,26,42],"detail_dark_ear":[1405,0,38,44],"detail_dark_ear_round":[294,1018,54,54],"detail_dark_eye":[1342,122,58,78],"detail_dark_horn_large":[1402,435,40,42],"detail_dark_horn_small":[485,695,31,27],"detail_green_antenna_large":[1407,997,38,58],"detail_green_antenna_small":[502,637,26,42],"detail_green_ear":[1407,1201,38,44],"detail_green_ear_round":[1336,1422,54,54],"detail_green_eye":[1283,531,58,78],"detail_green_horn_large":[1130,124,40,42],"detail_green_horn_small":[664,388,31,27],"detail_red_antenna_large":[1407,1143,38,58],"detail_red_antenna_small":[1443,0,26,42],"detail_red_ear":[1407,1099,38,44],"detail_red_ear_round":[1287,929,54,54],"detail_red_eye":[1283,609,58,78],"detail_red_horn_large":[306,1352,40,42],"detail_red_horn_small":[636,923,31,27],"detail_white_antenna_large":[1441,1245,38,58],"detail_white_antenna_small":[1444,42,26,42],"detail_white_ear":[1441,1405,38,44],"detail_white_ear_round":[294,964,54,54],"detail_white_eye":[1341,531,58,78],"detail_white_horn_large":[902,1138,40,42],"detail_white_horn_small":[664,442,31,27],"detail_yellow_antenna_large":[1441,1303,38,58],"detail_yellow_antenna_small":[1407,1245,26,42],"detail_yellow_ear":[1441,1361,38,44],"detail_yellow_ear_round":[1351,0,54,54],"detail_yellow_eye":[1341,609,58,78],"detail_yellow_horn_large":[306,1394,40,42],"detail_yellow_horn_small":[484,1436,31,27],"eye_angry_blue":[438,637,64,58],"eye_angry_green":[697,747,60,55],"eye_angry_red":[757,747,60,55],"eye_blue":[950,181,64,69],"eye_closed_feminine":[432,1436,50,18],"eye_closed_happy":[306,1334,42,18],"eye_cute_dark":[536,388,64,69],"eye_cute_light":[1026,1410,64,69],"eye_dead":[310,1115,32,32],"eye_human":[1090,1410,64,69],"eye_human_blue":[600,388,64,69],"eye_human_green":[1283,393,64,69],"eye_human_red":[1048,927,64,69],"eye_psycho_dark":[1283,462,64,69],"eye_psycho_light":[1154,1410,64,69],"eye_red":[1218,1422,64,58],"eye_yellow":[1216,1002,64,69],"eyebrowA":[634,802,49,32],"eyebrowB":[380,1436,52,33],"eyebrowC":[428,695,57,33],"leg_blueA":[1199,124,72,167],"leg_blueB":[1351,687,55,149],"leg_blueC":[1130,828,79,124],"leg_blueD":[1209,0,71,122],"leg_blueE":[204,1334,102,109],"leg_darkA":[1209,1243,72,167],"leg_darkB":[1347,349,55,149],"leg_darkC":[1137,952,79,124],"leg_darkD":[1212,458,71,122],"leg_darkE":[532,802,102,109],"leg_greenA":[1137,1243,72,167],"leg_greenB":[1342,200,55,149],"leg_greenC":[1130,0,79,124],"leg_greenD":[1281,1151,71,122],"leg_greenE":[697,638,102,109],"leg_redA":[1137,1076,72,167],"leg_redB":[1345,851,55,149],"leg_redC":[956,1006,79,124],"leg_redD":[1271,122,71,122],"leg_redE":[102,1334,102,109],"leg_whiteA":[1209,1076,72,167],"leg_whiteB":[1352,1000,55,149],"leg_whiteC":[1130,704,79,124],"leg_whiteD":[1280,0,71,122],"leg_whiteE":[192,964,102,109],"leg_yellowA":[1199,291,72,167],"leg_yellowB":[1352,1149,55,149],"leg_yellowC":[947,1319,79,124],"leg_yellowD":[1212,580,71,122],"leg_yellowE":[0,1334,102,109],"mouthA":[80,1443,70,34],"mouthB":[150,1443,70,34],"mouthC":[192,1073,78,38],"mouthD":[192,1115,66,27],"mouthE":[366,685,62,39],"mouthF":[306,1436,74,42],"mouthG":[586,911,50,44],"mouthH":[824,1138,78,52],"mouthI":[270,1073,74,42],"mouthJ":[366,637,72,48],"mouth_closed_fangs":[258,1115,52,20],"mouth_closed_happy":[0,1443,80,24],"mouth_closed_sad":[432,1459,52,20],"mouth_closed_teeth":[220,1443,66,26],"nose_brown":[532,911,54,48],"nose_green":[1351,54,53,59],"nose_red":[636,834,47,51],"nose_yellow":[636,885,46,38],"snot_large":[799,682,18,61],"snot_small":[799,638,21,44]};
@@ -172,10 +172,108 @@ export function rollBox(luck) {
     const kind = k === 4 ? 'card' : U.pick(kinds);
     const defect = !jackpot && Math.random() < 0.13 ? U.pick(Object.keys(DEFECT_NAME)) : '';
     const value = rar === 'S' ? U.ri(12, 20) * 10000 : rar === 'R' ? U.ri(20, 35) * 1000 : U.ri(3, 6) * 1000;
-    items.push({ mon, kind, rar, defect, value: defect ? Math.round(value * 0.2) : value, name: MONSTERS[mon].name + ' ' + ITEM_KIND[kind] });
+    const base = defect ? Math.round(value * 0.2) : value;
+    items.push({ mon, kind, rar, defect, base, value: monValue(base, mon), name: MONSTERS[mon].name + ' ' + ITEM_KIND[kind] }); // 값은 오늘 괴짜몬 시세를 곱함
   }
   if (jackpot) items.jackpot = true;
   return items;
+}
+// ---------- 진수네 굿즈 대장 (G.book: mon 번호 -> { n 받은 수, kinds: { kind: 가장 좋은 rar } }) ----------
+export const RAR_RANK = { N: 0, R: 1, S: 2 };
+export function bookCount() { const B = G.book || {}; let n = 0; for (const k in B) if (B[k] && B[k].n > 0) n++; return n; }
+// 검수, 방송, 몰래 까기 어디서 나와도 채움. 처음 채운 괴짜몬 번호들을 돌려줌
+export function bookAdd(items) {
+  const B = G.book || (G.book = {}); const fresh = [];
+  for (const it of items) {
+    if (it.mon == null || !MONSTERS[it.mon]) continue;
+    let e = B[it.mon]; const first = !e || !e.n;
+    if (!e) e = B[it.mon] = { n: 0, kinds: {} };
+    e.kinds = e.kinds || {}; e.n = (e.n || 0) + 1;
+    const was = e.kinds[it.kind];
+    if (!was || RAR_RANK[it.rar] > RAR_RANK[was]) e.kinds[it.kind] = it.rar;
+    if (first) { fresh.push(it.mon); bus.emit('bookNew', { mon: it.mon, kind: it.kind, rar: it.rar, count: bookCount() }); }
+  }
+  return fresh;
+}
+// 폰 목록용 작은 그림. dark면 받은 적 없는 검은 그림자
+const thumbCache = new Map();
+export function monThumb(i, dark) {
+  const key = i + (dark ? 'd' : 'c');
+  if (thumbCache.has(key)) return thumbCache.get(key);
+  if (!R.atlas || typeof document === 'undefined') return '';
+  const c = document.createElement('canvas'); c.width = c.height = 72; const g = c.getContext('2d');
+  g.drawImage(monsterCanvas(i), 0, 0, 72, 72);
+  if (dark) { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#23272f'; g.fillRect(0, 0, 72, 72); }
+  let url = ''; try { url = c.toDataURL('image/png'); } catch (e) { url = ''; }
+  thumbCache.set(key, url);
+  return url;
+}
+
+export function itemThumb(it) {
+  const key = 'i' + it.mon + it.kind + it.rar + (it.defect || '');
+  if (thumbCache.has(key)) return thumbCache.get(key);
+  if (!R.atlas || typeof document === 'undefined' || !MONSTERS[it.mon]) return '';
+  const c = document.createElement('canvas'); c.width = 48; c.height = 67;
+  c.getContext('2d').drawImage(itemCanvas(it), 0, 0, 48, 67);
+  let url = ''; try { url = c.toDataURL('image/png'); } catch (e) { url = ''; }
+  thumbCache.set(key, url);
+  return url;
+}
+
+// ---------- 괴짜몬 시세 (G.monMkt: 30마리 배율, 화요일부터 밤마다 바뀜) ----------
+export function monRate(mon) { const v = G.monMkt && G.monMkt[mon]; return v > 0 ? v : 1; }
+export function monRateY(mon) { const v = G.monMktY && G.monMktY[mon]; return v > 0 ? v : 1; }
+const r100 = (v) => Math.max(100, Math.round(v / 100) * 100);
+export function monValue(base, mon) { return r100(base * monRate(mon)); }
+// 몰래 챙긴 것 하나의 오늘 값. 괴짜몬 굿즈만 시세를 탐 (옛 저장 항목, 돈, 법카 물건은 그대로)
+export function stashValue(s) { return s && s.mon != null && s.base > 0 ? monValue(s.base, s.mon) : (s && s.value) || 0; }
+export function stashValueY(s) { return s && s.mon != null && s.base > 0 ? r100(s.base * monRateY(s.mon)) : stashValue(s); }
+// '어제보다 3,000원 올랐어요'. 차이가 작으면 빈 글
+export function diffText(now, was) {
+  const d = Math.round((now - was) / 100) * 100;
+  if (!was || Math.abs(d) < Math.max(500, was * 0.05)) return '';
+  return '어제보다 ' + U.won(Math.abs(d)) + (d > 0 ? ' 올랐어요' : ' 내렸어요');
+}
+// 밤마다 한 번 (story.js startDay). 월요일은 그대로 두고 화요일부터 굴림.
+// 대부분 0.8~1.3배, 가끔 하나가 2배 근처로 뛰거나 뚝 떨어짐. 어제 방송에서 제일 좋게 나온 괴짜몬(G.flags.monStream)은 2배 근처로 뜀.
+// G.monHot은 그날 가장 오른 괴짜몬, G.flags.monWhy는 'stream'(방송 때문) 또는 ''
+export function rollMonMarket() {
+  const n = MONSTERS.length, F = G.flags || (G.flags = {});
+  // 같은 날 다시 불리면(이어 하기) 그날 시세를 그대로 되살림
+  if (F.monDay === G.day && F.monSnap && F.monSnap.m && F.monSnap.m.length === n) { G.monMkt = F.monSnap.m.slice(); G.monMktY = F.monSnap.y.slice(); G.monHot = F.monSnap.hot; return; }
+  const y = Array.isArray(G.monMkt) && G.monMkt.length === n ? G.monMkt.slice() : new Array(n).fill(1);
+  let m, hot = -1, why = '';
+  if (G.day < 1) m = new Array(n).fill(1);
+  else {
+    m = y.map((v) => 0.4 * v + 0.6 * U.rand(0.8, 1.3));
+    if (Math.random() < 0.45) m[U.ri(0, n - 1)] = U.rand(1.75, 2.2);
+    if (Math.random() < 0.3) m[U.ri(0, n - 1)] = U.rand(0.62, 0.75);
+    const st = F.monStream;
+    if (typeof st === 'number' && st >= 0 && st < n) { m[st] = Math.max(m[st], U.rand(1.9, 2.3)); hot = st; why = 'stream'; }
+    m = m.map((v) => U.clamp(Math.round(v * 20) / 20, 0.6, 2.5));
+    if (hot < 0) { let hv = -9; for (let i = 0; i < n; i++) { const d = m[i] - y[i]; if (d > hv) { hv = d; hot = i; } } }
+  }
+  delete F.monStream;
+  G.monMkt = m; G.monMktY = G.day < 1 ? m.slice() : y; G.monHot = hot; F.monWhy = why;
+  F.monDay = G.day; F.monSnap = { m: m.slice(), y: G.monMktY.slice(), hot };
+}
+// 중고장터 중복: 같은 괴짜몬 같은 종류가 둘 이상인 칸. dup은 표시할 번호, extra는 가장 좋은 하나를 뺀 나머지(팔 것)
+const keepScore = (s) => (RAR_RANK[s.rar] || 0) * 1e8 + (s.defect ? 0 : 5e7) + stashValue(s);
+export function dupKeys(stash) {
+  const groups = {};
+  (stash || []).forEach((s, i) => { if (!s || s.mon == null || !s.kind || s.sell === false) return; const k = s.mon + ':' + s.kind; (groups[k] = groups[k] || []).push(i); });
+  const dup = new Set(), extra = [];
+  for (const k in groups) {
+    const L = groups[k]; if (L.length < 2) continue;
+    let keep = L[0]; for (const i of L) { dup.add(i); if (keepScore(stash[i]) > keepScore(stash[keep])) keep = i; }
+    for (const i of L) if (i !== keep) extra.push(i);
+  }
+  return { dup, extra };
+}
+
+// 몰래 챙긴 것(G.stash) 한 줄. 그림은 저장에 넣지 않고 그때그때 그림 (저장 공간)
+export function stashOf(it) {
+  return { name: it.name, value: it.value, base: it.base || it.value, mon: it.mon, kind: it.kind, rar: it.rar, defect: it.defect || '', co: true };
 }
 // 그림은 최근 40장만 기억 (오래 하면 캔버스가 끝없이 쌓이던 것)
 const itemCache = new Map();

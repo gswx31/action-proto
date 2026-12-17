@@ -5,6 +5,8 @@ import * as WO from './world.js';
 import * as UI from './ui.js';
 import { sfx, setRinging } from './audio.js';
 import * as DR from './director.js';
+import * as GD from './goods.js';
+import * as PR from './price.js';
 import { ROOM, ROOM_HELLO, ROOM_OOPS, OOPS_SAY, FRIDGE, BOSS_ROAST, line, lineMaybe } from './lines.js';
 
 const BOSS = '마 사장';
@@ -13,7 +15,7 @@ const ME = '나';
 export function freshState() {
   const z = () => ({ sales: 0, shipped: 0, shipBad: 0, served: 0, lost: 0, tasksDone: 0, tasksFail: 0, inspected: 0, opened: 0, stolen: 0, card: 0, envelope: 0, slackMin: 0, streams: 0, mistakes: 0, angry: 0, damage: 0, settle: 0, riot: 0, hits: 0, kos: 0, gotHit: 0 });
   return {
-    v: 3, day: 0, t: CFG.DAY_START, phase: 'pre', ended: false, clockIn: null, clockOut: false,
+    v: 4, day: 0, t: CFG.DAY_START, phase: 'pre', ended: false, clockIn: null, clockOut: false,
     s: { trust: 50, team: 40, crush: 0, sus: 0, hype: 0, slack: 0, mistakes: 0, riot: 0 },
     money: 10000, stash: [], xp: 0, lv: 1, lvSeen: 1, unlocked: { meeting: false, studio: false, desk2: false, rack3: false },
     stock: null, prices: { acryl: 12000, keyring: 9000, plush: 25000, rbox: 9900 },
@@ -22,6 +24,8 @@ export function freshState() {
     week: z(), today: z(), tasks: [], msgs: [], unread: 0, msgSeq: 1,
     flags: {}, rec: [], history: [], cctvLive: false, morning: null,
     desk: {}, fun: {}, ppl: {},
+    book: {}, monMkt: [], monMktY: [], monHot: -1, // K: 굿즈 대장, 괴짜몬 시세(배율), 어제 시세, 오늘 뜬 괴짜몬
+    prodMkt: {}, prodMktY: {}, // J: 쇼룸 상품 오늘 시세와 어제 시세
   };
 }
 const PP = () => G.ppl || (G.ppl = {});
@@ -112,7 +116,7 @@ export function checkConds() {
     else if (t.kind === 'showStock') { let n = 0; for (const s of W.slots) if (s.zone === 'show' && (!d.p || s.p === d.p)) n += s.n; if (n >= d.n) finish(t); }
     else if (t.kind === 'pantry') { let n = 0; for (const s of W.slots) if (s.zone === 'pan' && s.p === d.p) n += s.n; if (n >= d.n) finish(t); }
     else if (t.kind === 'supply') { let n = 0; for (const s of W.slots) if (s.zone === 'sup' && s.p === d.p) n += s.n; if (n >= d.n) finish(t); }
-    else if (t.kind === 'price') { if (G.prices[d.p] === d.v) finish(t); }
+    else if (t.kind === 'price') { if (d.ps ? d.ps.every((p) => !PR.isOff(p)) : G.prices[d.p] === d.v) finish(t); }
     else if (t.kind === 'meeting') { let n = 0; for (const s of W.slots) if (s.zone === 'meet') n += s.n; if (n >= 4 && G.flags.tvOn) finish(t); }
     else if (t.kind === 'tripod') { if (G.flags.tripodOn) finish(t); }
     else if (t.kind === 'paper') { if (G.copier.paper >= 300) finish(t); }
@@ -162,7 +166,8 @@ export function sneaky(kind, desc) {
   return null;
 }
 export function pocket(item) {
-  G.stash.push({ name: item.name, value: item.value, co: true, icon: UI.itemIcon(item) });
+  // 괴짜몬 굿즈는 시세를 타도록 mon, kind, base를 같이 둠. 그림은 폰이 그때그때 그림
+  G.stash.push({ name: item.name, value: item.value, base: item.base || item.value, mon: item.mon, kind: item.kind, rar: item.rar, defect: item.defect || '', co: true });
   G.week.stolen += item.value;
 }
 
@@ -254,6 +259,8 @@ export function startDay() {
   if (G.flags.badShipPending) { const n = G.flags.badShipPending; G.flags.badShipPending = 0; at(H(9, 20), () => { msg(BOSS, `어제 나간 택배 ${n}건 주문이랑 다르게 갔다고 항의 왔다. 송장 붙이기 전에 수량 좀 봐라`); stat('trust', -3 * n, '출고 실수'); stat('mistakes', n); }); }
   // 법카 내역 (다음 날 아침 반반 확률)
   if (G.flags.cardPending) { const v = G.flags.cardPending; G.flags.cardPending = 0; if (Math.random() < 0.55) at(H(9, 40), () => { msg(BOSS, `법카 내역에 ${U.won(v)}짜리 이상한 게 있던데. 이거 뭐냐?`, ['제가 실수로...', '모르는 일인데요'], (i) => { if (i === 0) { stat('trust', -10); stat('sus', 10); msg(BOSS, '실수? 월급에서 깐다'); G.money = Math.max(0, G.money - v); } else { stat('sus', 28, '거짓말'); msg(BOSS, '모른다고? 알았다. 나중에 보자'); } }); }); else G.flags.cardHidden = (G.flags.cardHidden || 0) + v; }
+  monMorning(); // K: 괴짜몬 시세 굴리고 아침 직원방 한마디 (J의 상품 시세보다 먼저)
+  PR.rollProdMarket(); WO.refreshAllTags(); // J: 밤사이 쇼룸 시세. K의 monMorning() 뒤, PLAN 앞
   PLAN[G.day]();
   // 진수네 직원방: 첫날 인사, 아침 공지, 퇴근 전, 일주일에 한 번 잘못 올린 톡
   if (G.day === 0) at(H(9, 25), () => roomScript(ROOM_HELLO));
@@ -261,6 +268,9 @@ export function startDay() {
   if (G.day < 6 && Math.random() < 0.6) at(CFG.WORK_END - U.ri(4, 9), () => room('offwork'));
   if (!pp.oops && (G.day === 3 || (G.day === 2 && Math.random() < 0.5))) { pp.oops = true; at(H(U.ri(13, 15), U.ri(0, 50)), oopsScript); }
   DR.at(CFG.LUNCH, 'lunch', () => { lunch(); return 'quick'; }, { cue: 'msg', rest: 15 });
+  // J: 화요일부터 아침마다 시세 바뀐 가격표 고치기 (월요일은 9:55 키링 그대로)
+  // 이어 하기로 같은 날 또 돌 때 이미 아침 가격표 톡을 받았으면(G.flags.prAm) 다시 줄 세우지 않음
+  if (G.day > 0) { if (G.flags.prAm !== G.day) DR.at(H(9, U.ri(41, 48)), 'price', priceMorning, { cue: 'msg', rest: 4 }); at(H(11, 50), priceNag); }
   // 새 레벨로 열린 곳 알림
   if (unl.length) at(H(9, 2), () => { const t = { meeting: '회의실 공사 끝났다. 오늘부터 써', studio: '스튜디오 열었다. 방송은 이제 거기서 한다', desk2: '오늘 신입 하나 들어온다. 도윤이. 니 옆자리다', rack3: '쇼룸 선반 하나 더 들였다. 채워 놔' }; unl.forEach((u) => msg(BOSS, t[u])); });
   for (const o of G.orders) o.shipped = o.shipped || false;
@@ -350,6 +360,28 @@ const PLAN = [
     DR.at(H(14, 30), 'audit', () => { audit(); return null; }, { now: true });
   },
 ];
+
+// ---------- 아침 가격표 (J) ----------
+function priceMorning() {
+  // 이어 하기로 같은 날 또 줄 서면(시각을 새로 뽑아 저장 뒤로 밀린 경우) 톡과 할 일을 두 번 주지 않음
+  if (G.flags.prAm === G.day) return false;
+  G.flags.prAm = G.day;
+  const L = PR.offList().slice(0, 2);
+  if (!L.length) { msg(BOSS, U.pick(['쇼룸 가격표 벌써 고쳐 놨네? 시세 볼 줄 아는구나', '가격표 손볼 거 없더라. 오늘은 봐준다'])); stat('trust', 1); return 'quick'; }
+  const nm = L.map((p) => PRODUCTS[p].name);
+  let text;
+  if (L.length > 1) text = U.pick([`${U.josa(nm[0], '이랑', '랑')} ${nm[1]} 시세 바뀌었다. 쇼룸 가격표 고쳐 놔`, `밤새 ${U.josa(nm[0], '이랑', '랑')} ${nm[1]} 시세가 난리다. 가격표 손봐라`]);
+  else if (PR.mkt(L[0]) > PR.tag(L[0])) text = U.pick([`${nm[0]} 시세 올랐다. 가격표 그대로 두면 우리만 손해다. 고쳐 놔`, `${nm[0]} 시세 올랐다. 가격표 고쳐 놔`]);
+  else text = U.pick([`${nm[0]} 시세 떨어졌다. 그 값이면 아무도 안 산다. 가격표 고쳐 놔`, `${nm[0]} 시세 내려갔다. 쇼룸 가격표 고쳐 놔`]);
+  msg(BOSS, text);
+  addTask('price', '쇼룸 가격표 고치기: ' + nm.join(', '), { data: { ps: L }, hint: '빨간 표시 붙은 가격표를 눌러 시세대로 고쳐요', trust: 2 });
+  return 'quick';
+}
+function priceNag() {
+  if (!G.tasks.some((t) => t.kind === 'price' && t.data && t.data.ps && !t.done && !t.failed)) return;
+  bossSay(U.pick(['가격표 아직이냐? 손님들 가격표 보고 웃고 나간다', '빨간 딱지 붙은 가격표 아직 그대로다. 오늘 안에 하긴 하냐?']), 3);
+  stat('trust', -1, '가격표 그대로');
+}
 
 // ---------- 사장님 들고 나기 ----------
 function bossIn() {
@@ -787,8 +819,8 @@ function tickRoom(dt) {
 }
 
 // ---------- 사장님이 직접 봤을 때 (홈쇼핑 말투로 몰아세움) ----------
-function roast(kind) {
-  const set = BOSS_ROAST[kind] && BOSS_ROAST[kind].length ? BOSS_ROAST[kind] : BOSS_ROAST.any;
+function roast(kind, own) {
+  const set = own || (BOSS_ROAST[kind] && BOSS_ROAST[kind].length ? BOSS_ROAST[kind] : BOSS_ROAST.any);
   const L = U.pick(set); const b = N.byId.boss;
   if (b && here(b) && near(b, P.x, P.z, 12)) {
     if (!b.sitting) { b.face(P.x, P.z); b.gesture('Interact'); }
@@ -823,6 +855,26 @@ bus.on('boxTotal', (e) => {
   if (UI.UIS.stream) soon(3, () => room('boxStream'));
   else if (N.list.some((o) => o.kind === 'staff' && here(o) && near(o, P.x, P.z, 7))) soon(2.5, () => room('boxSeen'));
 });
+// J: 빨간 가격표를 시세 근처로 고침. 사장님이 옆에서 봤으면 하루 한 번 한마디
+bus.on('priceFixed', (e) => {
+  if (!e || G.phase !== 'work') return;
+  const pp = PP(); if (pp.prFix === G.day) return;
+  const b = N.byId.boss; if (!b || !calm(b) || b.data.script || !near(b, P.x, P.z, 9)) return;
+  pp.prFix = G.day;
+  soon(1.2, () => { if (!b.gone) b.say(U.pick(['그렇지. 시세 보고 붙이는 거다', '오케이. 그 값이면 나간다', '이제야 장사하는 가게 같네']), 2.6, true); });
+});
+// J: 손님이 비싸서 내려놓고 감. 하루에 몇 번 쌓이면 한 번만 한마디
+bus.on('priceOff', (e) => {
+  if (!e || G.phase !== 'work') return;
+  const t = G.today; t.priceOff = (t.priceOff || 0) + 1;
+  const pp = PP(); if (pp.prOff === G.day || t.priceOff < 3) return;
+  pp.prOff = G.day;
+  const name = PRODUCTS[e.pid] ? PRODUCTS[e.pid].name : '굿즈';
+  const b = N.byId.boss;
+  if (G.flags.bossIn && b && calm(b) && !b.data.script) soon(1.5, () => bossSay(U.pick([`자 고객님 또 그냥 나가십니다! ${name} 가격표 누가 붙였어?`, `손님이 가격표 보고 도망간다. ${name} 시세 좀 봐라`]), 3));
+  else if (Math.random() < 0.6) soon(2, () => room('priceOff', { f: name }));
+  else soon(2, () => msg(BOSS, `${name} 가격표 보고 손님들 그냥 나간다더라. 시세 좀 봐라`));
+});
 // 칸을 꽉 채우면 가끔 칭찬
 bus.on('stocked', (e) => {
   if (!e || !e.full || G.phase !== 'work') return;
@@ -836,7 +888,7 @@ bus.on('stocked', (e) => {
 });
 
 // ---------- 딴짓 (slack.js가 보냄) ----------
-const SLACK_MIN = { toilet: 10, nap: 12, bossChair: 3, chairRide: 2 };
+const SLACK_MIN = { toilet: 10, nap: 12, bossChair: 3, chairRide: 2, sneakBox: 3 };
 bus.on('slack', (e) => {
   if (!e || !e.kind || G.phase === 'end') return;
   const pp = PP(); pp.sl = pp.sl || {}; pp.slEnd = pp.slEnd || {};
@@ -866,8 +918,81 @@ bus.on('slack', (e) => {
       if (ph === 'end' && Math.random() < 0.12) { const a = folks(x, z, 6)[0]; const s = a ? lineMaybe(a, 'vend') : ''; if (s) a.say(s, 2.4); }
       if (ph === 'caught' && by && by.id === 'boss') by.say('음료수 뽑을 시간에 박스나 하나 더 까라', 2.6, true);
       break;
+    case 'sneakBox': sneakBox(e); break;
   }
 });
+
+// ---------- 랜덤박스 몰래 까기 (main.js가 slack sneakBox로 보냄) ----------
+const SNEAK_ROAST = [
+  ['자 지금 이 화면 보이십니까 여러분! 회사 랜덤박스를 인턴이 직접 뜯고 계십니다!', '이거 팔 물건이야. 하나에 {p}! 니가 뜯으면 그게 다 손해야', '당장 선반에 갖다 놔. 지금 놓으면 오늘은 봐준다'],
+  ['야 너 그거 뜯으려고 했지?', '시크릿 나오면 니 거고 꽝 나오면 회사 거냐? 그런 구성 없습니다', '내려놔. 두 번 말 안 한다'],
+  ['어머 고객님 그 상자 계산 안 하셨는데요?', '아 우리 인턴이구나. 더 나쁘네', '손 떼. 그거 오늘 방송에서 깔 거다'],
+];
+const SNEAK_PEER = {
+  kim: ['오 몰래 까냐? 나도 하나 까 줘', '야 시크릿 나오면 반띵이다 ㅋㅋ'],
+  park: ['그거 재고 장부에서 빠지는 거 알지? 난 못 본 걸로 한다', '인턴 씨 그거 숫자 안 맞으면 나까지 깨져요'],
+  chaerin: ['헐 그거 까도 돼요? 뭐 나왔는지 저도 보여 줘요', '저 꾸물곰 나오면 주세요 진짜로'],
+  choi: ['그걸 왜 카메라 없는 데서 까. 아깝게', '뭐 나왔냐? 레어면 내일 방송 소품으로 쓰자'],
+  newbie: ['저도 하나만 까 봐도 돼요?', '와 그거 까도 되는 거였어요?'],
+};
+const SNEAK_CCTV = ['CCTV 봤다. 랜덤박스 왜 뜯냐? 그거 니 거야?', '방금 박스 뜯은 거 다 찍혔다. 나온 거 그대로 갖다 놔라', '랜박 뜯었냐? 카메라 돌아가는 거 몰랐어?'];
+function sneakBox(e) {
+  const a = e.agent || (e.by ? N.byId[e.by] : null);
+  if (e.phase === 'caught') {
+    if (e.via === 'boss') { const pw = U.won(PR.tag('rbox')); roast('sneakBox', SNEAK_ROAST.map((L) => L.map((x) => x.replace('{p}', pw)))); stat('trust', -8, '랜덤박스 뜯다 걸림'); stat('sus', 10); PT('event', { type: 'caught', kind: 'boss:sneakBox' }); return; }
+    if (e.via === 'cctv') { soon(2, () => msg(BOSS, U.pick(SNEAK_CCTV))); stat('trust', -6, 'CCTV에 찍힘'); stat('sus', 15); PT('event', { type: 'caught', kind: 'cctv:sneakBox' }); return; }
+    if (a && calm(a)) {
+      if (!a.sitting && !a.path) a.face(P.x, P.z);
+      a.say(U.pick(SNEAK_PEER[a.id] || SNEAK_PEER.kim), 2.8, true);
+      stat('sus', 4);
+      // 본 사람이 직원방에 흘리기도 함
+      if (Math.random() < 0.45 && canTalk(a.id)) soon(U.rand(12, 25), () => roomPush([[a.id, U.pick(['인턴 방금 창고에서 랜박 뜯음 ㅋㅋㅋ', '방금 인턴이 랜덤박스 몰래 까는 거 봤어요', '인턴 손 빠르더라 랜박 순삭'])], ['boss', U.pick(['누가? 몇 개? 재고 세 본다', '그거 다 장부에 남는다 알지?'])]]));
+    }
+    return;
+  }
+  if (e.phase === 'end' && !e.via && Math.random() < 0.6) {
+    const t = e.total || 0;
+    soon(1.2, () => think(t >= 80000 ? '이거 팔면 오늘 일당 넘는다' : t >= 40000 ? '나쁘지 않은데? 아무도 못 봤겠지' : '꽝이다. 괜히 뜯었다'));
+  }
+}
+// 굿즈 대장 (goods.js bookAdd가 보냄). 30마리 다 채우면 직원방이 한 번 떠듦
+bus.on('bookNew', (e) => {
+  if (!e || G.phase === 'end') return;
+  if (e.count === 10 || e.count === 20) soon(2, () => think(e.count === 10 ? '대장 열 칸 찼다. 은근 모으는 맛 있네' : '스무 칸. 이제 없는 애들이 더 궁금하다'));
+  if (e.count < 30 || G.flags.bookFull) return;
+  G.flags.bookFull = true;
+  const L = [['kim', '인턴 굿즈 대장 30마리 다 채웠다며? 그거 다 어디서 났냐 ㅋㅋ'], ['chaerin', '헐 다요? 저 아직 꾸물곰도 없는데'], ['park', '회사 재고 장부도 그렇게 꼼꼼하게 채워 주세요'], ['boss', '대장 다 채웠으면 이제 매출 대장도 채워 봐라']].filter((x) => canTalk(x[0]));
+  if (L.length >= 2) soon(3, () => roomPush(L));
+});
+// 괴짜몬 시세 (goods.js rollMonMarket). 방송에서 뜬 괴짜몬은 꼭, 그냥 많이 오른 날은 가끔 아침 직원방에서 한마디
+const MON_TALK_STREAM = [
+  [['chaerin', '어제 방송 보고 {m} 찾는 사람 많대요. 디엠 계속 와요'], ['kim', '{m} 그거 창고에 몇 박스 있지 않음?'], ['boss', '있는 거 다 쇼룸에 깔아. 오늘 랜덤박스 잘 나간다']],
+  [['choi', '어제 클립에 나온 {m} 조회수 터졌어요'], ['kim', '중고장터에 {m} 굿즈 벌써 두 배 붙었던데 ㅋㅋ'], ['park', '회사 재고 빼돌리는 사람 없길 바랍니다']],
+  [['kim', '야 {m} 시세 미쳤다 어제 방송 효과 ㄷㄷ'], ['chaerin', '저 어제 하나 사 둘걸 그랬어요'], ['boss', '봤지? 내가 방송 괜히 하는 줄 알았냐. 오늘 박스 잘 팔아라']],
+];
+const MON_TALK = [
+  [['kim', '중고장터 {m} 시세 왜 오름? 누가 사재기하나'], ['chaerin', '틱톡에 {m} 영상 돌던데요 ㅋㅋ']],
+  [['chaerin', '{m} 아크릴 요즘 구하기 힘들대요'], ['park', '재고 문의 오면 데스크로 넘겨 주세요']],
+  [['kim', '{m} 굿즈 어제보다 꽤 뛰었네'], ['choi', '다음 방송 때 {m} 나오면 대박이겠다']],
+];
+function monMorning() {
+  GD.rollMonMarket();
+  const hot = G.monHot; if (G.day < 1 || hot < 0 || !GD.MON_NAMES[hot]) return;
+  const stream = G.flags.monWhy === 'stream';
+  // 이어 하기로 startDay가 같은 날 또 돌면 그날 정해 둔 대로만 (시세는 rollMonMarket이 그날 것으로 되살림, 한마디는 다시 고르거나 두 번 보내지 않음)
+  let mt = G.flags.monTalk;
+  if (!mt || mt.d !== G.day) {
+    const say = stream || (GD.monRate(hot) - GD.monRateY(hot) >= 0.3 && Math.random() <= 0.6);
+    mt = G.flags.monTalk = { d: G.day, at: say ? H(9, U.ri(12, 35)) : -1, sent: false };
+  }
+  if (mt.at < 0 || mt.sent) return;
+  const name = GD.MON_NAMES[hot], pick = U.pick(stream ? MON_TALK_STREAM : MON_TALK);
+  at(mt.at, () => {
+    const m2 = G.flags.monTalk; if (m2 && m2.d === G.day) { if (m2.sent) return; m2.sent = true; }
+    const L = pick.filter((x) => canTalk(x[0])).map((x) => [x[0], x[1].replace(/\{m\}/g, name)]);
+    if (L.length >= 2) roomPush(L); else msg(BOSS, `${name} 굿즈 시세 올랐다더라. 오늘 랜덤박스 잘 팔릴 거다`);
+  });
+}
 function kickVend(x, z, by) {
   const b = N.byId.boss;
   const bossSaw = (by && by.id === 'boss') || (b && calm(b) && near(b, x, z, 10) && ((b.pos.z < 10) === (z < 10)));
@@ -1168,6 +1293,9 @@ export function endingInfo(id) { return ENDINGS[id]; }
 export function bossComment() {
   const d = G.s.trust - (G.morning ? G.morning.trust : G.s.trust);
   if ((G.today.riot || 0) >= 12) return G.s.hype >= 40 ? '오늘 사무실이 격투장이더라. 솔직히 영상은 잘 나왔다.' : '오늘 사무실이 격투장이었다며? 내일은 일만 해라.';
+  // J: 시세보다 한참 싸게 팔린 날
+  const cp = G.today.cheapP;
+  if ((G.today.cheap || 0) >= 3000 && cp && PRODUCTS[cp.p]) return `누가 ${U.josa(PRODUCTS[cp.p].name, '을', '를')} ${PR.spoken(cp.price)}에 팔았냐? 시세가 ${PR.spoken(cp.m)}이다. 우리가 자선 단체냐?`;
   if (G.today.mistakes >= 4) return '오늘 실수 몇 개 했는지 세어 봤냐? 난 셌다.';
   if (d >= 10) return '오늘 좀 하더라? 내일도 이렇게만 해라.';
   if (d >= 3) return '그럭저럭. 인턴치고는 나쁘지 않다.';

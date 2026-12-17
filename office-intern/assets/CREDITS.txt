@@ -80,5 +80,17 @@
    주소: https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/
    라이선스: MIT (vendor/LICENSE), 고치지 않음 (sul-table/assets/vendor 에서 복사)
 
+8) kit/ (v4에서 코드 도형 소품을 바꾼 것) - 모두 Poly Pizza에서 받음. 파일은 받은 그대로이고, 크기와 방향과 색은 게임 안에서 바꿔 씀
+   CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+   stapler.glb   "Stapler"      by CreativeTrio   https://poly.pizza/m/mQ9uliJkPK    (책상 스테이플러)
+   phone.glb     "Phone"        by Quaternius     https://poly.pizza/m/k2kgBepoMU    (사람들이 찍을 때 드는 폰)
+   glove.glb     "Glove"        by Quaternius     https://poly.pizza/m/l1zv4LaA4I    (감정 덕후 흰 장갑, 흰색으로 바꾸고 왼손은 뒤집어 씀)
+   CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+   broom.glb     "Broom"        by Poly by Google https://poly.pizza/m/bzCi_ZLQPN4   (창고 빗자루)
+   cap.glb       "Cap"          by J-Toastie      https://poly.pizza/m/aWxhfEnYwl    (손님 야구 모자, 손님마다 색을 바꿈)
+   nightcap.glb  "Santa Hat"    by Joe Dorman     https://poly.pizza/m/3QKT0IHKALm   (잠옷 이웃 수면 모자, 빨강을 하늘색으로 바꿈)
+   parrot.glb    "Parrot"       by jeremy         https://poly.pizza/m/3zS1cxISN0E   (앵무새 손님의 초코)
+   selfie.glb    "Selfie Stick" by Gabriel Valdivia https://poly.pizza/m/afItoGCR6WR (몰카 유튜버 셀카봉)
+
 직접 만든 것: 벽, 바닥, 천장 무늬, 간판과 포스터 글씨, 굿즈 포장 그림과 랜덤박스 내용물 그림(몬스터는 위 2번 조각), 문짝, 칸막이,
 홀로 반짝이 셰이더, 모든 소리(WebAudio로 합성).

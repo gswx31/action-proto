@@ -669,6 +669,64 @@ function updateTargets(dt) {
   }
 }
 
+// ---------- 무료 모델 소품 (assets/kit/*.glb, 출처는 CREDITS.txt 8번) ----------
+// 파일마다 따로 받아 둔다. 아직 안 왔으면 코드 도형을 먼저 쓰고, 오면 kitSkin이 모델로 바꾼다
+const KIT = {}, KIT_WAIT = {};
+{
+  const gl = new GLTFLoader();
+  for (const n of ['broom', 'stapler', 'phone', 'cap', 'nightcap', 'glove', 'parrot', 'selfie']) {
+    gl.load('assets/kit/' + n + '.glb', (g) => {
+      KIT[n] = g.scene;
+      const w = KIT_WAIT[n]; delete KIT_WAIT[n];
+      for (const f of w || []) { try { f(); } catch (e) { console.warn('kit', n, e); } }
+    }, undefined, (e) => console.warn('kit ' + n, e));
+  }
+}
+export function kitReady(n) { return !!KIT[n]; }
+// 모델 하나를 크기, 방향, 색을 맞춰 새 그룹으로 돌려준다(없으면 null)
+// o: { h | w | d | len: 높이, x폭, z깊이, 가장 긴 변 중 하나로 크기 맞춤, rot: [x, y, z] 또는 basis: [모델 x, y, z 축이 갈 방향],
+//      at: 'bottom'(밑이 0) | 'top'(위가 0) | 'center', keep: true(가로 가운데 맞춤 없이 모델 원점 그대로),
+//      tint: 모든 재질 색, recolor: { 재질 이름: 색 }, dark: [재질 이름] (tint를 조금 어둡게), mirror: true(x 뒤집기), off: [x, y, z] }
+const _kb = new THREE.Box3(), _kv = new V3();
+export function kitMesh(n, o) {
+  const src = KIT[n]; if (!src) return null;
+  o = o || {};
+  const inner = src.clone(true);
+  if (o.rot) inner.rotation.set(o.rot[0] || 0, o.rot[1] || 0, o.rot[2] || 0);
+  if (o.basis) inner.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3().fromArray(o.basis[0]), new V3().fromArray(o.basis[1]), new V3().fromArray(o.basis[2])));
+  if (o.tint !== undefined || o.recolor) {
+    inner.traverse((q) => {
+      if (!q.isMesh) return;
+      q.material = q.material.clone();
+      const nm = q.material.name || '';
+      let col = o.recolor && o.recolor[nm] !== undefined ? o.recolor[nm] : o.tint;
+      if (col === undefined || col === null) return;
+      q.material.color.setHex(col);
+      if (o.dark && o.dark.indexOf(nm) >= 0) q.material.color.multiplyScalar(0.72);
+    });
+  }
+  const wrap = new THREE.Group(); wrap.add(inner);
+  inner.updateMatrixWorld(true); _kb.setFromObject(inner); _kb.getSize(_kv);
+  const k = o.h ? o.h / _kv.y : o.w ? o.w / _kv.x : o.d ? o.d / _kv.z : o.len ? o.len / Math.max(_kv.x, _kv.y, _kv.z) : 1;
+  inner.scale.multiplyScalar(k); if (o.mirror) inner.scale.x *= -1;
+  inner.updateMatrixWorld(true); _kb.setFromObject(inner); _kb.getCenter(_kv);
+  inner.position.set(o.keep ? 0 : -_kv.x, o.at === 'top' ? -_kb.max.y : o.at === 'center' ? -_kv.y : -_kb.min.y, o.keep ? 0 : -_kv.z);
+  if (o.off) inner.position.add(new V3(o.off[0] || 0, o.off[1] || 0, o.off[2] || 0));
+  wrap.traverse((q) => { if (q.isMesh) { q.castShadow = true; if (o.mirror) q.material.side = THREE.DoubleSide; } });
+  return wrap;
+}
+// grp 안의 코드 도형(userData.code)을 모델로 바꾼다. 모델이 아직이면 받은 뒤에 바꾼다
+export function kitSkin(grp, n, o, after) {
+  const put = () => {
+    if (!grp) return; const m = kitMesh(n, o); if (!m) return;
+    for (const c of grp.children.slice()) if (c.userData.code) grp.remove(c);
+    m.userData.kit = n; grp.add(m);
+    if (after) after(m);
+  };
+  if (KIT[n]) put(); else (KIT_WAIT[n] = KIT_WAIT[n] || []).push(put);
+}
+const codeTag = (...ms) => { for (const m of ms) m.userData.code = true; };
+
 // ---------- 집을 수 있는 가구와 도구 ----------
 const TOOL = { broom: null };
 function toolMop() {
@@ -696,6 +754,7 @@ function makeBroom() {
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.15, 8), new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.7 })); stick.position.y = 0.72; g.add(stick);
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.07), new THREE.MeshStandardMaterial({ color: 0xd9b45a, roughness: 0.95 })); head.position.y = 0.08; g.add(head);
   const band = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.04, 0.075), new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.6 })); band.position.y = 0.16; g.add(band);
+  codeTag(stick, head, band); kitSkin(g, 'broom', { h: 1.3, at: 'bottom' });
   g.traverse((q) => { if (q.isMesh) q.castShadow = true; });
   g.position.set(1.0, 0, 13.55); g.rotation.z = 0.12; R.scene.add(g);
   const hb = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.3, 0.35), HIDE); hb.position.set(1.0, 0.65, 13.55); hb.userData.ia = { t: 'broomTool' }; R.scene.add(hb); W.ia.push(hb);
@@ -705,6 +764,7 @@ function makeStapler(x, y, z, ry) {
   const g = new THREE.Group();
   const base = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.022, 0.045), new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.5, metalness: 0.3 })); base.position.y = 0.011; g.add(base);
   const top = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.026, 0.04), new THREE.MeshStandardMaterial({ color: 0xc92a2a, roughness: 0.4 })); top.position.set(0.004, 0.036, 0); top.rotation.z = 0.06; g.add(top);
+  codeTag(base, top); kitSkin(g, 'stapler', { w: 0.15, rot: [0, Math.PI / 2, 0], at: 'bottom' });
   g.traverse((q) => { if (q.isMesh) q.castShadow = true; });
   g.position.set(x, y, z); g.rotation.y = ry || 0; R.scene.add(g);
   return g;
@@ -831,7 +891,10 @@ export function attach(a, boneName, mesh, off, rot) {
   mesh.traverse((q) => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; } });
   return mesh;
 }
-export function phoneMesh() { const m = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.15, 0.012), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.3, metalness: 0.5 })); return m; }
+export function phoneMesh() {
+  const k = kitMesh('phone', { h: 0.15, at: 'center' }); if (k) return k;
+  return new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.15, 0.012), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.3, metalness: 0.5 }));
+}
 // 손에 폰 들기 (촬영)
 export function phone(a, on) {
   if (on) { if (a._phone) return; a._phone = attach(a, 'WristR', phoneMesh(), [0.02, 0.0, 0.08], [0.2, 0, 0]); }

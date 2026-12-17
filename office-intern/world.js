@@ -1,6 +1,7 @@
 // 사무실 짓기: 바닥, 벽, 가구(무료 모델), 선반 칸, 문, 길찾기 격자, 빛
 import { THREE, R, W, G, P, PRODUCTS, GOODS, U, bus } from './core.js';
 import { productGeo, productMats, productMesh, boxLabelTex, monsterCanvas } from './goods.js';
+import * as PR from './price.js';
 
 const V3 = THREE.Vector3;
 const FONT = '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif';
@@ -257,9 +258,21 @@ export function tagRefresh(slot) {
     slot.tag = { mesh: m, c, t };
   }
   const g = slot.tag.c.getContext('2d');
-  g.fillStyle = '#fffdf2'; g.fillRect(0, 0, 256, 112); g.fillStyle = '#e63946'; g.fillRect(0, 0, 256, 18);
-  g.fillStyle = '#222'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  if (slot.p) { g.font = '700 26px ' + FONT; g.fillText(PRODUCTS[slot.p].name, 128, 44); g.font = '900 38px ' + FONT; g.fillText(U.won((G.prices && G.prices[slot.p]) || PRODUCTS[slot.p].market), 128, 86); }
+  // 시세와 20% 넘게 다르면 빨간 띠, 빨간 테두리, '!' (J)
+  const off = !!slot.p && PR.isOff(slot.p), key = slot.p ? slot.p + ':' + PR.tag(slot.p) + ':' + (off ? 1 : 0) : '-';
+  if (slot.tag.key === key) return;
+  slot.tag.key = key;
+  g.fillStyle = '#fffdf2'; g.fillRect(0, 0, 256, 112);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (off) {
+    g.fillStyle = '#e63946'; g.fillRect(0, 0, 256, 26);
+    g.strokeStyle = '#e63946'; g.lineWidth = 6; g.strokeRect(3, 3, 250, 106);
+    g.fillStyle = '#fff'; g.font = '800 17px ' + FONT; g.fillText('시세와 달라요', 128, 14);
+    g.fillStyle = '#e63946'; g.beginPath(); g.arc(228, 78, 17, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.font = '900 26px ' + FONT; g.fillText('!', 228, 79);
+  } else { g.fillStyle = '#2b2d42'; g.fillRect(0, 0, 256, 18); }
+  g.fillStyle = '#222';
+  if (slot.p) { g.font = '700 26px ' + FONT; g.fillText(PRODUCTS[slot.p].name, 128, off ? 50 : 44); g.font = '900 38px ' + FONT; g.fillStyle = off ? '#c92a2a' : '#222'; g.fillText(U.won(PR.tag(slot.p)), off ? 116 : 128, 88); }
   else { g.font = '700 28px ' + FONT; g.fillStyle = '#999'; g.fillText('비어 있음', 128, 64); }
   slot.tag.t.needsUpdate = true;
 }

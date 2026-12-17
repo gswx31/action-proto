@@ -2,7 +2,8 @@
 import { THREE, R, W, G, P, N, U, CFG, PRODUCTS, GOODS, bus } from './core.js';
 import { clone as skClone } from './assets/vendor/utils/SkeletonUtils.js';
 import { findPath, slotSet } from './world.js';
-import { line, lineMaybe, CHATS } from './lines.js';
+import { line, lineMaybe, CHATS, PRICE_SAY } from './lines.js';
+import * as PR from './price.js';
 import { sfx } from './audio.js';
 
 const V3 = THREE.Vector3;
@@ -390,19 +391,39 @@ function fanNext(a) {
     setTimeout(() => {
       if (a.gone) return;
       if (s.n <= 0) { a.say('아 방금 있었는데', 2); return fanNext(a); }
-      const price = (G.prices && G.prices[s.p]) || PRODUCTS[s.p].market; const mk = PRODUCTS[s.p].market;
-      const ratio = price / mk;
+      // 오늘 시세(J)와 가격표를 견줘 산다
+      const price = PR.tag(s.p), mk = PR.mkt(s.p);
+      const ratio = price / mk, gap = ratio - 1;
       // 난장판이면 덜 산다
       const mf = U.clamp(1 - (W.mess || 0) * 0.05, 0.3, 1);
-      const buyP = (ratio <= 0.8 ? 1 : ratio <= 1.05 ? 0.9 : ratio <= 1.2 ? 0.55 : ratio <= 1.4 ? 0.22 : 0.04) * mf;
+      const buyP = PR.buyChance(gap) * mf;
       if (Math.random() < buyP) {
-        a.data.cart.push({ p: s.p, price }); slotSet(s, s.p, s.n - 1);
-        if (ratio < 0.85 && Math.random() < 0.5) a.say(U.pick(['헐 여기 싸다', '이 가격이면 두 개 사야지']), 2.4);
+        // 시세보다 훨씬 싸면 두 개 집는 손님이 있다
+        const k = gap <= -PR.OFF && s.n >= 2 && Math.random() < 0.55 ? 2 : 1;
+        for (let i = 0; i < k; i++) a.data.cart.push({ p: s.p, price });
+        slotSet(s, s.p, s.n - k);
+        if (gap < -0.15) cheapSold(s.p, price, mk, k);
+        if (k > 1 || (gap < -0.15 && Math.random() < 0.5)) a.say(priceSay(a, 'cheap', s.p, price, mk), 2.6);
       } else if (mf < 0.75 && Math.random() < 0.6) { a.say(U.pick(['바닥에 이게 다 뭐야', '여기 무슨 일 있었어요?', '유리 조각 밟을 뻔했네', '여기 청소 안 해요?']), 2.6); }
-      else { a.say(ratio > 1.2 ? U.pick(['미쳤다 가격 봐', '인터넷이 더 싸겠다', '이 돈이면 치킨을 먹지']) : U.pick(['음 다음에 살까', '고민되네']), 2.6); bus.emit('fanPrice', a, ratio); }
+      else if (gap > 0.15) {
+        a.say(priceSay(a, gap > 0.3 ? 'high' : 'little', s.p, price, mk), 2.8);
+        bus.emit('priceOff', { pid: s.p, price, market: mk }); bus.emit('fanPrice', a, ratio);
+      } else { a.say(U.pick(['음 다음에 살까', '고민되네']), 2.6); bus.emit('fanPrice', a, ratio); }
       fanNext(a);
     }, 1300);
   });
+}
+// 손님 말버릇(J): 처음 가격을 볼 때 하나 정해 두고 계속 그 말투
+function priceSay(a, kind, p, w, m) {
+  const V = PRICE_SAY[kind]; if (!V || !V.length) return '';
+  if (a.data.pv === undefined) a.data.pv = U.ri(0, V.length - 1);
+  return U.pick(V[a.data.pv % V.length]).replace(/\{p\}/g, PRODUCTS[p].name).replace(/\{w\}/g, PR.spoken(w)).replace(/\{m\}/g, PR.spoken(m));
+}
+// 시세보다 한참 싸게 집어 간 만큼 그날 손해로 적어 둠. 정산 표와 사장님 한마디가 씀
+export function cheapSold(p, price, mk, k) {
+  const t = G.today; if (!t) return;
+  t.cheap = (t.cheap || 0) + Math.max(0, mk - price) * k;
+  if (!t.cheapP || price / mk < t.cheapP.r) t.cheapP = { p, price, m: mk, r: price / mk };
 }
 function fanToQueue(a) {
   if (!a.data.cart.length) return fanLeave(a, false);

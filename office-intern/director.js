@@ -32,6 +32,28 @@ export function done(name) {
   bus.emit('dirDone', e.name);
   return true;
 }
+// ---------- 저장한 시각에서 이어 가기 (J) ----------
+// 중간 저장에 같이 담을 것: 지금 사건 이름과 그 할 일, 아직 시작 안 한 사건 이름들
+export function snap() {
+  const q = D.q.map((e) => e.name); if (D.pend) q.unshift(D.pend.name);
+  return { cur: D.cur ? D.cur.name : null, task: D.cur && D.cur.task ? D.cur.task.id : null, q };
+}
+// t분까지 지난 시간 사건은 이미 한 것으로. keep에 든 이름은 저장할 때 줄 서 있던 것이라 다시 줄 세움
+export function skipBefore(t, keep) {
+  const k = (keep || []).slice();
+  for (const e of D.timed) {
+    if (e.done || e.t > t) continue;
+    const i = k.indexOf(e.name);
+    if (i >= 0) k.splice(i, 1); else e.done = true;
+  }
+  D.idleSince = t;
+}
+// 진행 중이던 할 일을 지금 사건으로 다시 붙잡아 둠(끝나거나 max분 지나면 놓음)
+export function hold(name, task, max) {
+  if (!task) return;
+  D.cur = { id: D.seq++, name: name || task.kind, fn: null, cue: null, max: max || 50, now: false, rest: undefined, when: null, task };
+  D.curAt = G.t || 0;
+}
 // 예고
 function cue(c) {
   if (!c) return;
