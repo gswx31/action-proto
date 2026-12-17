@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="build" content="1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#4e7d40">
+<title>1/70 뽑기 난투</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #4e7d40; color: #fff;
+    font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  #stage { position: fixed; inset: 0; touch-action: none; }
+  #cv { width: 100%; height: 100%; display: block; }
+  .ei { width: 1.25em; height: 1.25em; vertical-align: -0.28em; }
+  .ei.sm { width: 1.05em; height: 1.05em; }
+  .ai { width: 1.5em; height: 1.5em; vertical-align: -0.38em; margin-right: 0.15em; }
+  .chip { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 12px; font-weight: 800; color: #fff; margin-right: 6px; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #me { position: absolute; left: max(8px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); width: min(52vw, 250px);
+    background: rgba(0,0,0,.45); border-radius: 12px; padding: 7px 9px; font-size: 14px; }
+  #me .mrow { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; }
+  #me .sub { font-size: 12px; opacity: .8; margin-top: 3px; }
+  .hp { position: relative; height: 14px; background: rgba(0,0,0,.5); border-radius: 7px; margin-top: 5px; overflow: hidden; }
+  .hp i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(#7ef08d, #3fbf55); }
+  .hp span { position: absolute; inset: 0; font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; }
+  #kills { position: absolute; left: max(8px, env(safe-area-inset-left)); top: calc(max(8px, env(safe-area-inset-top)) + 64px);
+    background: rgba(0,0,0,.45); border-radius: 10px; padding: 4px 9px; font-size: 14px; }
+  #kills b { font-size: 18px; color: #ffd23f; }
+  #kills .money { margin-left: 9px; font-size: 13px; color: #c8f7c5; }
+  #side { position: absolute; right: max(8px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); width: 98px; }
+  #mini { width: 98px; height: 147px; border-radius: 8px; display: block; border: 2px solid rgba(0,0,0,.35); }
+  #rank { margin-top: 4px; background: rgba(0,0,0,.45); border-radius: 8px; padding: 3px 5px; font-size: 11px; line-height: 1.45; }
+  #rank div { display: flex; align-items: center; gap: 3px; white-space: nowrap; overflow: hidden; }
+  #rank .rk { width: 11px; opacity: .7; }
+  #rank i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  #rank b { margin-left: auto; color: #ffd23f; }
+  #rank .meRow { color: #9fe3ff; font-weight: 800; }
+  #feed { position: absolute; left: max(8px, env(safe-area-inset-left)); top: calc(max(8px, env(safe-area-inset-top)) + 98px); width: min(64vw, 330px); font-size: 12.5px; }
+  #feed div { background: rgba(0,0,0,.4); border-radius: 8px; padding: 2px 7px; margin-bottom: 3px; transition: opacity .6s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #feed div.old { opacity: 0; }
+  #feed .dim { opacity: .75; font-size: 11.5px; }
+  #alert { position: absolute; left: 50%; top: 24%; transform: translate(-50%, -10px) scale(.9); opacity: 0; transition: all .25s;
+    background: rgba(0,0,0,.65); border-radius: 14px; padding: 9px 16px; font-size: 18px; font-weight: 700; text-align: center; max-width: 92vw; }
+  #alert.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  #alert.gold { background: linear-gradient(135deg, rgba(120,70,0,.85), rgba(60,30,0,.85)); border: 2px solid #ffd23f; font-size: 20px; }
+  #alert.red { background: rgba(110,10,10,.75); }
+  #alert small { font-size: 13px; color: #ffd23f; }
+  #reveal { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%) scale(.6); opacity: 0; transition: transform .25s cubic-bezier(.2,1.6,.4,1), opacity .2s;
+    text-align: center; background: rgba(0,0,0,.55); border-radius: 18px; padding: 12px 22px 14px; min-width: 190px; }
+  #reveal.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #reveal .rt { display: inline-block; padding: 2px 12px; border-radius: 10px; font-weight: 900; font-size: 15px; }
+  #reveal .ri { width: 84px; height: 84px; display: block; margin: 8px auto 4px; }
+  #reveal .rn { font-size: 22px; font-weight: 900; }
+  #reveal .rs { font-size: 13px; opacity: .85; margin-top: 3px; }
+  #reveal.hero { box-shadow: 0 0 30px #b45cff; }
+  #reveal.boncae { box-shadow: 0 0 50px #ffb400; border: 3px solid #ffd23f; }
+  #reveal.boncae .ri { width: 130px; height: 130px; }
+  #hint { position: absolute; left: 50%; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 4px); transform: translateX(-50%);
+    font-size: 12px; background: rgba(0,0,0,.4); padding: 3px 10px; border-radius: 9px; white-space: nowrap; transition: opacity 1s; }
+  #hint.fade { opacity: 0; }
+
+  /* 버튼 */
+  .pb { pointer-events: auto; touch-action: none; border: 0; color: #fff; font-family: inherit; font-weight: 800; cursor: pointer; }
+  #btnSkill { position: absolute; right: calc(max(14px, env(safe-area-inset-right)) + 4px); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 26px);
+    width: 104px; height: 104px; border-radius: 50%; background: #e2463b; box-shadow: 0 5px 0 #8f241d, 0 6px 14px rgba(0,0,0,.35);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px; overflow: hidden; --cd: 0; }
+  #btnSkill::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(rgba(0,0,0,.55) calc(var(--cd) * 360deg), transparent 0); pointer-events: none; }
+  #btnSkill.ready { animation: rdy 1.2s ease-in-out infinite; }
+  @keyframes rdy { 50% { box-shadow: 0 5px 0 #8f241d, 0 0 22px #ffd23f; } }
+  #btnSkill.off { background: #6c6c6c; box-shadow: 0 5px 0 #3a3a3a; }
+  #skName { font-size: 13px; line-height: 1.2; text-align: center; word-break: keep-all; position: relative; z-index: 1; }
+  #skCd { font-size: 20px; position: relative; z-index: 1; }
+  .sbtn { position: absolute; height: 44px; min-width: 84px; padding: 0 10px; border-radius: 12px; font-size: 13.5px; line-height: 1.1;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .sbtn small { font-size: 11px; font-weight: 700; opacity: .9; }
+  .sbtn.off { opacity: .5; }
+  #btnClub { right: calc(max(14px, env(safe-area-inset-right)) + 122px); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 76px); background: #d9822b; box-shadow: 0 4px 0 #8a4d12; }
+  #btnReroll { right: calc(max(14px, env(safe-area-inset-right)) + 122px); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 20px); background: #4a6fa5; box-shadow: 0 4px 0 #2a4369; }
+  #btnMute { position: absolute; right: max(8px, env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 300px);
+    background: rgba(0,0,0,.45); font-size: 11px; padding: 4px 8px; border-radius: 8px; width: 98px; }
+  #clubPick { position: absolute; right: calc(max(14px, env(safe-area-inset-right)) + 122px); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 130px);
+    display: none; flex-direction: column; gap: 6px; }
+  #clubPick button { background: #fff4e0; color: #5a3200; border-radius: 12px; padding: 7px 12px; font-size: 14px; text-align: left; box-shadow: 0 3px 0 #c9a46a; }
+  #clubPick button small { display: block; font-size: 11px; font-weight: 600; opacity: .8; }
+  #joy { position: absolute; width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; background: rgba(255,255,255,.14);
+    border: 2px solid rgba(255,255,255,.35); display: none; pointer-events: none; }
+  #joyKnob { position: absolute; left: 38px; top: 38px; width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,.55); }
+
+  /* 시작, 결과 */
+  .over { position: fixed; inset: 0; display: flex; background: rgba(20,35,15,.72); overflow-y: auto; padding: 16px; }
+  .card { width: min(94vw, 460px); background: #fffaf0; color: #2b2b2b; border-radius: 20px; padding: 18px 18px 16px; box-shadow: 0 10px 40px rgba(0,0,0,.4); margin: auto; }
+  .card h1 { margin: 0; font-size: 30px; letter-spacing: -0.5px; color: #1f3d14; }
+  .card h1 span { color: #e0a100; }
+  .card .subt { margin: 2px 0 12px; font-size: 14px; color: #6b5a3a; }
+  .skinRow { display: flex; gap: 12px; align-items: center; }
+  #skinBig .sb { width: 74px; height: 74px; display: block; filter: drop-shadow(0 3px 0 rgba(0,0,0,.15)); }
+  #skins { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; flex: 1; }
+  #skins button { background: #f1e6cf; border: 2px solid transparent; border-radius: 10px; padding: 3px; cursor: pointer; }
+  #skins button.on { border-color: #e0a100; background: #ffe7a3; }
+  #skins .si { width: 30px; height: 30px; display: block; margin: auto; }
+  .lab { font-size: 13px; font-weight: 800; color: #6b5a3a; margin: 12px 0 5px; }
+  #nameIn { width: 100%; font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 2px solid #e4d5b5; font-family: inherit; background: #fff; }
+  .rules { margin: 12px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: #3b3b3b; }
+  .rules li { margin-bottom: 3px; }
+  details { margin-top: 8px; font-size: 13px; }
+  details summary { cursor: pointer; color: #8a6d2f; font-weight: 700; }
+  .orow { margin-top: 5px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+  .big { display: block; width: 100%; margin-top: 14px; border: 0; border-radius: 14px; background: #e2463b; color: #fff; font-size: 20px; font-weight: 900;
+    padding: 13px; box-shadow: 0 5px 0 #8f241d; cursor: pointer; font-family: inherit; }
+  .big.sec { background: #4a6fa5; box-shadow: 0 5px 0 #2a4369; font-size: 16px; padding: 10px; }
+  .fine { font-size: 11px; color: #8b8b8b; margin: 10px 0 0; text-align: center; }
+  #result { display: none; }
+  #resTitle { margin: 0 0 6px; font-size: 26px; color: #1f3d14; }
+  #resBody p { margin: 4px 0; font-size: 15px; }
+  .final { padding-left: 22px; margin: 8px 0 0; font-size: 14px; line-height: 1.6; }
+  .final i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+  .final .meRow { font-weight: 800; color: #1b6fb5; }
+  @media (max-height: 640px) { #btnSkill { width: 88px; height: 88px; } #btnMute { display: none; } }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv"></canvas></div>
+
+<div id="hud">
+  <div id="me"></div>
+  <div id="kills"></div>
+  <div id="feed"></div>
+  <div id="side"><canvas id="mini" width="98" height="147"></canvas><div id="rank"></div></div>
+  <button type="button" class="pb" id="btnMute">소리 켜짐</button>
+  <div id="alert"></div>
+  <div id="reveal"></div>
+  <div id="joy"><div id="joyKnob"></div></div>
+  <div id="clubPick">
+    <button type="button" class="pb" data-club="band">밴드부<small>멀리서 음표를 쏴요</small></button>
+    <button type="button" class="pb" data-club="cook">요리부<small>튼튼하고 붙어서 때려요</small></button>
+    <button type="button" class="pb" data-club="art">미술부<small>제일 멀리 쏘지만 약해요</small></button>
+  </div>
+  <button type="button" class="pb sbtn" id="btnClub">동아리방<small>300원</small></button>
+  <button type="button" class="pb sbtn" id="btnReroll">다시 뽑기<small>지금 캐릭터 버림</small></button>
+  <button type="button" class="pb" id="btnSkill"><span id="skName">스킬</span><span id="skCd"></span></button>
+  <div id="hint"></div>
+</div>
+
+<div class="over" id="title">
+  <div class="card">
+    <h1><span>1/70</span> 뽑기 난투</h1>
+    <p class="subt">학교편 시험판. 나와 봇 일곱이 운동장에서 붙어요.</p>
+    <div class="lab">내 스킨 (1/70에 걸리면 이 모습 그대로 나와요)</div>
+    <div class="skinRow"><div id="skinBig"></div><div id="skins"></div></div>
+    <div class="lab">이름</div>
+    <input id="nameIn" maxlength="6" placeholder="나" autocomplete="off">
+    <ol class="rules">
+      <li>죽으면 종이비행기가 돼요. 운동장 위 뽑기 기계까지 날아가면 새 캐릭터가 뽑히고, 내 사물함 앞에서 나와요.</li>
+      <li>사물함 자리는 바뀌지 않아요. 나를 자꾸 잡은 원수가 생기면 그 애 사물함 앞에서 기다렸다가 갚아 줘요.</li>
+      <li>목발 짚은 애, 첫날 교생쌤, 택배 상자는 공격을 못 하고 느려요. 대신 가운데 조회대에 올라가면 변신해요.</li>
+      <li>잡을 때마다 용돈 100원. 사물함 옆에 동아리방을 지어 3단계까지 올리면 부원이 나와 지켜 주고, 3단계 부장 다섯이 모이면 전설의 졸업생이 와요.</li>
+      <li>20킬을 먼저 하면 이겨요.</li>
+    </ol>
+    <details><summary>뽑기 확률 보기</summary><div id="oddsBody"></div></details>
+    <button type="button" class="big" id="btnStart">시작</button>
+    <p class="fine">그림: Twemoji (CC BY 4.0). 폰은 왼쪽을 끌어 움직이고, PC는 WASD와 스페이스로 해요.</p>
+  </div>
+</div>
+
+<div class="over" id="result">
+  <div class="card">
+    <h2 id="resTitle"></h2>
+    <div id="resBody"></div>
+    <button type="button" class="big" id="btnAgain">한 판 더</button>
+    <button type="button" class="big sec" id="btnSkin">스킨 바꾸기</button>
+  </div>
+</div>
+
+<script src="../shared/playtest.js"></script>
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
