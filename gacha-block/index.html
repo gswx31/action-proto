@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="1">
+<meta name="build" content="2">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#5b8f3a">
 <title>1/70 뽑기 난투 블록판</title>
@@ -105,12 +105,6 @@
   .card h1 { margin: 0; font-size: 30px; letter-spacing: -0.5px; color: #1f3d14; }
   .card h1 span { color: #e0a100; }
   .card .subt { margin: 2px 0 12px; font-size: 14px; color: #6b5a3a; }
-  .skinRow { display: flex; gap: 12px; align-items: center; }
-  #skinBig .sb { width: 96px; height: 96px; display: block; filter: drop-shadow(3px 3px 0 rgba(0,0,0,.18)); }
-  #skins { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; flex: 1; }
-  #skins button { background: #e3d6b8; border: 3px solid transparent; border-radius: 3px; padding: 3px; cursor: pointer; }
-  #skins button.on { border-color: #e0a100; background: #ffe7a3; }
-  #skins .si { width: 36px; height: 36px; display: block; margin: auto; }
   .lab { font-size: 13px; font-weight: 700; color: #6b5a3a; margin: 12px 0 5px; }
   #nameIn { width: 100%; font-size: 16px; padding: 8px 10px; border-radius: 3px; border: 2px solid #e4d5b5; font-family: inherit; background: #fff; }
   .rules { margin: 12px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: #3b3b3b; }
@@ -159,8 +153,6 @@
   <div class="card">
     <h1><span>1/70</span> 뽑기 난투 <small style="font-size:18px;color:#6b8f3a">블록판</small></h1>
     <p class="subt">블록 학교 운동장. 나와 봇 일곱이 붙어요.</p>
-    <div class="lab">내 스킨 (1/70에 걸리면 이 모습 그대로 나와요)</div>
-    <div class="skinRow"><div id="skinBig"></div><div id="skins"></div></div>
     <div class="lab">이름</div>
     <input id="nameIn" maxlength="6" placeholder="나" autocomplete="off">
     <ol class="rules">
@@ -168,6 +160,7 @@
       <li>사물함 자리는 바뀌지 않아요. 나를 자꾸 잡은 원수가 생기면 그 애 사물함 앞에서 기다렸다가 갚아 줘요.</li>
       <li>목발 짚은 애, 첫날 교생쌤, 택배 상자는 공격을 못 하고 느려요. 대신 가운데 조회대에 올라가면 변신해요.</li>
       <li>잡을 때마다 용돈 100원. 사물함 옆에 동아리방을 지어 3단계까지 올리면 부원이 나와 지켜 주고, 3단계 부장 다섯이 모이면 전설의 졸업생이 와요.</li>
+      <li>1/70로 본캐가 걸리면 내 아바타가 그대로 크게 나와요.</li>
       <li>20킬을 먼저 하면 이겨요.</li>
     </ol>
     <details><summary>뽑기 확률 보기</summary><div id="oddsBody"></div></details>
@@ -181,7 +174,7 @@
     <h2 id="resTitle"></h2>
     <div id="resBody"></div>
     <button type="button" class="big" id="btnAgain">한 판 더</button>
-    <button type="button" class="big sec" id="btnSkin">스킨 바꾸기</button>
+    <button type="button" class="big sec" id="btnHome">처음 화면</button>
   </div>
 </div>
 

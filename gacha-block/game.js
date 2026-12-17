@@ -1865,24 +1865,19 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // ---------------------------------------------------------------- 시작 화면
-let mySkin = 'a';
-try { const s = localStorage.getItem('gbk:skin'); if (s && D.SKINS.includes(s)) mySkin = s; } catch (e) { /* ignore */ }
+// 스킨은 고르지 않는다. 로블록스에서 내 아바타가 정해져 있듯, 처음 온 사람에게 하나를 정해 주고 계속 쓴다.
+let mySkin = pick(D.SKINS);
+try { const s = localStorage.getItem('gbk:skin'); if (s && D.SKINS.includes(s)) mySkin = s; else localStorage.setItem('gbk:skin', mySkin); } catch (e) { /* ignore */ }
 try { const n = localStorage.getItem('gb:name'); if (n) $('nameIn').value = n; } catch (e) { /* ignore */ }
-function drawSkins() {
-  $('skins').innerHTML = D.SKINS.map((b) => `<button type="button" data-b="${b}" class="${b === mySkin ? 'on' : ''}">${skinTag(b, 'si')}</button>`).join('');
-  $('skinBig').innerHTML = skinTag(mySkin, 'sb');
-  document.querySelectorAll('#skins button').forEach((el) => el.addEventListener('click', () => { mySkin = el.dataset.b; drawSkins(); }));
-}
-drawSkins();
 $('oddsBody').innerHTML = ['common', 'normal', 'rare', 'hero'].map((tk) => {
   const T = D.TIERS[tk], pct = { common: '55%', normal: '27%', rare: '12%', hero: '4.57%' }[tk];
   return `<div class="orow"><span class="chip" style="background:${T.color}">${T.name} ${pct}</span>${D.POOL[tk].map((d) => esc(d.name)).join(', ')}</div>`;
-}).join('') + `<div class="orow"><span class="chip" style="background:${D.TIERS.boncae.color}">본캐 1/70</span>내 스킨 그대로 크게</div>`;
+}).join('') + `<div class="orow"><span class="chip" style="background:${D.TIERS.boncae.color}">본캐 1/70</span>내 아바타 그대로 크게</div>`;
 
 function start() {
   if (!ready) return;
   const name = ($('nameIn').value || '').trim().slice(0, 6) || '나';
-  try { localStorage.setItem('gbk:skin', mySkin); localStorage.setItem('gb:name', name); } catch (e) { /* ignore */ }
+  try { localStorage.setItem('gb:name', name); } catch (e) { /* ignore */ }
   ac();
   demo = false;
   newGame(mySkin, name);
@@ -1901,7 +1896,7 @@ function start() {
 }
 $('btnStart').addEventListener('click', start);
 $('btnAgain').addEventListener('click', start);
-$('btnSkin').addEventListener('click', () => { $('result').style.display = 'none'; $('title').style.display = 'flex'; startDemo(); });
+$('btnHome').addEventListener('click', () => { $('result').style.display = 'none'; $('title').style.display = 'flex'; startDemo(); });
 
 // 시작 화면 뒤에서는 봇 여덟이 싸우는 판이 돈다(소리, 평가 기록 없음)
 function startDemo() {
