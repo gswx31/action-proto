@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="2">
+<meta name="build" content="3">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#8fbaff">
 <title>1/70 뽑기 난투 크래프트판</title>
@@ -56,6 +56,32 @@
   #reveal .st { font-size: 21px; margin-top: 4px; }
   #reveal .tip { font-size: 13px; margin-top: 6px; color: #e6e6e6; }
   #reveal.boncae .tt { font-size: 54px; }
+  #hitmark { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; opacity: 0; --hc: #ffffff; }
+  #hitmark::before, #hitmark::after { content: ""; position: absolute; left: 13px; top: 0; width: 2px; height: 28px;
+    background: linear-gradient(var(--hc) 0 34%, transparent 34% 66%, var(--hc) 66%); box-shadow: 0 0 2px rgba(0,0,0,.6); }
+  #hitmark::before { transform: rotate(45deg); }
+  #hitmark::after { transform: rotate(-45deg); }
+  #hitmark.on { animation: hm .2s ease-out; }
+  #hitmark.big { animation: hm .26s ease-out; }
+  #hitmark.kill { --hc: #ff3b3b; animation: hmk .42s ease-out; }
+  @keyframes hm { 0% { opacity: 1; transform: scale(1.35); } 100% { opacity: 0; transform: scale(1); } }
+  @keyframes hmk { 0% { opacity: 1; transform: scale(1.9); } 60% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1.1); } }
+  #hurtflash, #killflash { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
+  #hurtflash { background: radial-gradient(ellipse at center, transparent 42%, rgba(210,0,0,.6) 100%); }
+  #killflash { background: radial-gradient(ellipse at center, transparent 50%, rgba(255,236,150,.4) 100%); }
+  #hurtflash.on { animation: fl .45s ease-out; }
+  #killflash.on { animation: fl .35s ease-out; }
+  @keyframes fl { 0% { opacity: 1; } 100% { opacity: 0; } }
+  #killmsg { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); text-align: center; opacity: 0; white-space: nowrap; }
+  #killmsg.on { animation: km 1.6s forwards; }
+  #killmsg .kh { font-size: 28px; font-weight: 700; text-shadow: 3px 3px 0 #3f3f3f; }
+  #killmsg .kh.rv { color: #ffff55; }
+  #killmsg .ks { font-size: 14px; margin-top: 2px; }
+  #killmsg .ks b { color: #ffe27a; margin-left: 6px; }
+  @keyframes km { 0% { opacity: 0; transform: translateX(-50%) scale(1.7); } 9% { opacity: 1; transform: translateX(-50%) scale(1); }
+    80% { opacity: 1; transform: translateX(-50%) translateY(0); } 100% { opacity: 0; transform: translateX(-50%) translateY(-12px); } }
+  #xpNum.pop { animation: xpp .45s ease-out; }
+  @keyframes xpp { 0% { transform: translateX(-50%) scale(1.9); color: #ffffff; } 100% { transform: translateX(-50%) scale(1); } }
   #death { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
     background: linear-gradient(rgba(120,0,0,.28), rgba(160,10,10,.5)); }
   #deathT { font-size: 40px; font-weight: 700; text-shadow: 3px 3px 0 #3f3f3f; }
@@ -155,10 +181,14 @@
 <div id="stage"><canvas id="cv"></canvas><canvas id="ov"></canvas></div>
 
 <div id="hud">
+  <div id="hurtflash"></div>
+  <div id="killflash"></div>
   <div id="death"><div id="deathT">죽었습니다!</div><div id="deathBy"></div><div id="deathScore"></div><div id="deathRe"></div><div id="deathWait">사물함 위 뽑기 기계가 돌아가요</div></div>
   <div id="feed"></div>
   <div id="score"></div>
   <div id="cross"></div>
+  <div id="hitmark"></div>
+  <div id="killmsg"></div>
   <div id="lockHint">클릭하면 마우스로 둘러봐요 (Esc로 풀어요)</div>
   <div id="alert"></div>
   <div id="reveal"></div>
