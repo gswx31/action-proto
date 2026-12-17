@@ -8,6 +8,7 @@ let layer = null, peekEl = null, peekTxt = '';
 const pops = [], spare = [], flights = [], tweens = [];
 
 // 화면 글 자리: 캔버스 위, 창(#ui)보다 위. 누를 수 없음
+// 폰, PC, 가격표, 선택지, 정산, 멈춤, 첫 화면이 열려 있으면 그 창 아래로 내려감(데스크와 개봉 화면에선 그대로 위)
 function ensure() {
   if (layer) return true;
   if (typeof document === 'undefined' || !document.body) return false;
@@ -18,6 +19,7 @@ function ensure() {
 .fxPop.big{font-size:30px}
 #fxPeek{position:absolute;left:50%;top:calc(50% - 34px);transform:translateX(-50%);font:800 13px/1 var(--f,system-ui,sans-serif);color:#fff;background:rgba(14,20,34,.6);padding:4px 8px;border-radius:8px;display:none}
 body.busy #fxPeek{display:none!important}
+body:has(#phone.show,#pc.show,#price.show,#choice.show,#result.show,#pause.show,#title.show) #fxLayer{z-index:1}
 @media (max-width:600px){.fxPop{font-size:15px}.fxPop.big{font-size:25px}}`;
   document.head.appendChild(st);
   layer = document.createElement('div'); layer.id = 'fxLayer'; document.body.appendChild(layer);

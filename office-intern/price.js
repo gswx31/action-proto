@@ -24,7 +24,8 @@ export function rollProdMarket() {
   const f = G.flags || (G.flags = {});
   if (f.prodDay === G.day) return false;
   f.prodDay = G.day;
-  if (G.day <= 0) { G.prodMkt = {}; G.prodMktY = {}; return false; }
+  // C(v5): 첫 주 월요일만 기본값. 2주차부터 월요일도 주말 사이 시세가 움직임
+  if (G.day <= 0 && (G.week_n || 1) <= 1) { G.prodMkt = {}; G.prodMktY = {}; return false; }
   const y = {}; for (const p of GOODS) y[p] = mkt(p);
   G.prodMktY = y;
   for (const p of GOODS) {

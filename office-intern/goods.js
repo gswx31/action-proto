@@ -116,27 +116,175 @@ export function productFrontCanvas(pid) {
 export function productMats(pid) {
   if (prodCache[pid]) return prodCache[pid];
   const p = PRODUCTS[pid];
-  const front = new THREE.MeshStandardMaterial({ map: canvasTex(productFrontCanvas(pid)), roughness: 0.55, metalness: 0.0 });
-  const side = new THREE.MeshStandardMaterial({ color: new THREE.Color(p.shape === 'cup' ? '#f2f2f2' : p.c2), roughness: 0.6 });
-  const top = new THREE.MeshStandardMaterial({ color: new THREE.Color(p.c1), roughness: 0.6 });
+  const look = productGeo(pid).userData.look;
   let mats;
-  if (p.shape === 'cup' || p.shape === 'bottle') mats = [front, p.shape === 'cup' ? side : new THREE.MeshStandardMaterial({ color: '#1d70b8', roughness: 0.4 }), top];
-  else mats = [side, side, top, top, front, front];
+  if (look === 'plush') {
+    // 인형: 몸통은 대표 괴짜몬 색의 천, 눈, 앞에 매단 그림 태그
+    const bg = BG[MONSTERS[MASCOT.plush].col];
+    mats = [new THREE.MeshStandardMaterial({ color: new THREE.Color(bg[0]).lerp(new THREE.Color(bg[1]), 0.5), roughness: 0.95 }),
+      new THREE.MeshStandardMaterial({ color: '#f3f1ea', roughness: 0.55 }), new THREE.MeshStandardMaterial({ color: '#16171c', roughness: 0.35 }),
+      new THREE.MeshStandardMaterial({ map: canvasTex(productFrontCanvas(pid)), roughness: 0.6 })];
+  } else if (look === 'keyring') {
+    // 키링: 그림 판 앞뒤, 고리, 판 옆면
+    mats = [new THREE.MeshStandardMaterial({ map: canvasTex(charmCanvas(pid)), roughness: 0.25 }), new THREE.MeshStandardMaterial({ color: p.c2, metalness: 0.5, roughness: 0.35 }), new THREE.MeshStandardMaterial({ color: '#f4f6f8', roughness: 0.2 })];
+  } else if (look === 'acryl') {
+    // 아크릴 스탠드: 테두리 따라 오린 그림 판, 반들한 연하늘 받침
+    mats = [new THREE.MeshStandardMaterial({ map: canvasTex(standCanvas(pid)), alphaTest: 0.5, roughness: 0.2 }), new THREE.MeshStandardMaterial({ color: '#d4e7f1', roughness: 0.08 })];
+  } else {
+    // 랜덤박스는 비닐 씌운 듯 반들하게
+    const rough = pid === 'rbox' ? 0.26 : null;
+    const front = new THREE.MeshStandardMaterial({ map: canvasTex(productFrontCanvas(pid)), roughness: rough || 0.55, metalness: 0.0 });
+    const side = new THREE.MeshStandardMaterial({ color: new THREE.Color(p.shape === 'cup' ? '#f2f2f2' : p.c2), roughness: rough || 0.6 });
+    const top = new THREE.MeshStandardMaterial({ color: new THREE.Color(p.c1), roughness: rough || 0.6 });
+    if (p.shape === 'cup' || p.shape === 'bottle') mats = [front, p.shape === 'cup' ? side : new THREE.MeshStandardMaterial({ color: '#1d70b8', roughness: 0.4 }), top];
+    else mats = [side, side, top, top, front, front];
+  }
   prodCache[pid] = mats;
   return mats;
 }
 const geoCache = {};
+// 모두 바닥이 y=0, 앞이 +z. 기하 하나에 재질 그룹이라 진열 칸 InstancedMesh, 손에 든 것, 계산대, 상자 속에서 똑같이 씀
+// 모델을 못 받았으면 예전 그림 상자
 export function productGeo(pid) {
   if (geoCache[pid]) return geoCache[pid];
-  const p = PRODUCTS[pid]; const d = p.dims; let geo;
-  if (p.shape === 'cup') geo = new THREE.CylinderGeometry(d[0] / 2, d[0] * 0.4, d[1], 18);
-  else if (p.shape === 'bottle') geo = new THREE.CylinderGeometry(d[0] / 2, d[0] / 2, d[1], 14);
-  else geo = new THREE.BoxGeometry(d[0], d[1], d[2]);
-  geo.translate(0, d[1] / 2, 0); // 바닥이 y=0
+  const p = PRODUCTS[pid]; const d = p.dims; let geo = null, look = 'box';
+  try {
+    if (pid === 'plush') { geo = plushGeo(d); look = 'plush'; }
+    else if (pid === 'keyring') { geo = keyringGeo(d); look = 'keyring'; }
+    else if (pid === 'acryl') { geo = acrylGeo(d); look = 'acryl'; }
+  } catch (e) { console.warn('goods geo ' + pid, e); geo = null; }
+  if (!geo) {
+    look = 'box';
+    if (p.shape === 'cup') geo = new THREE.CylinderGeometry(d[0] / 2, d[0] * 0.4, d[1], 18);
+    else if (p.shape === 'bottle') geo = new THREE.CylinderGeometry(d[0] / 2, d[0] / 2, d[1], 14);
+    else geo = new THREE.BoxGeometry(d[0], d[1], d[2]);
+    geo.translate(0, d[1] / 2, 0); // 바닥이 y=0
+  }
+  geo.userData.look = look;
   geoCache[pid] = geo;
   return geo;
 }
 export function productMesh(pid) { const m = new THREE.Mesh(productGeo(pid), productMats(pid)); m.castShadow = true; return m; }
+
+// ---------- 상품 모델 (assets/goods/, 출처는 CREDITS.txt 9번) ----------
+// 인형 몸통: Quaternius 'Green Blob'(CC0), 키링 고리: Poly by Google 'Carabiner'(CC BY 3.0). 받은 파일 그대로 두고 여기서 굳혀 씀
+const PM = {};
+export function loadProductModels(loader) {
+  const one = (pid, file) => new Promise((res) => loader.load('assets/goods/' + file, (g) => { PM[pid] = g.scene; res(); }, undefined, (e) => { console.warn('goods ' + file, e); res(); }));
+  return Promise.all([one('plush', 'blob.glb'), one('keyring', 'carabiner.glb')]);
+}
+const V = () => new THREE.Vector3();
+// 기하(나 그 안 한 그룹)를 index 없이 펼친 새 기하로. mat: 굳힐 행렬, mi: 재질 번호
+function flatPart(g, mat, mi, start, count) {
+  const idx = g.index, P = g.attributes.position, Nm = g.attributes.normal, T = g.attributes.uv;
+  const total = idx ? idx.count : P.count, s = start || 0, c = Math.min(count == null ? total : count, total - s);
+  const pos = new Float32Array(c * 3), nor = Nm ? new Float32Array(c * 3) : null, uv = new Float32Array(c * 2);
+  for (let k = 0; k < c; k++) {
+    const i = idx ? idx.getX(s + k) : s + k;
+    pos[k * 3] = P.getX(i); pos[k * 3 + 1] = P.getY(i); pos[k * 3 + 2] = P.getZ(i);
+    if (nor) { nor[k * 3] = Nm.getX(i); nor[k * 3 + 1] = Nm.getY(i); nor[k * 3 + 2] = Nm.getZ(i); }
+    if (T) { uv[k * 2] = T.getX(i); uv[k * 2 + 1] = T.getY(i); }
+  }
+  const o = new THREE.BufferGeometry();
+  o.setAttribute('position', new THREE.BufferAttribute(pos, 3)); o.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  if (nor) o.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); else o.computeVertexNormals();
+  if (mat) o.applyMatrix4(mat);
+  return { g: o, m: mi };
+}
+// 상자를 면별로. mis: +x, -x, +y, -y, +z(앞), -z(뒤) 면의 재질 번호(-1이면 그 면은 뺌)
+function boxParts(w, h, d, mat, mis) {
+  const b = new THREE.BoxGeometry(w, h, d);
+  return b.groups.map((gr, k) => (mis[k] < 0 ? null : flatPart(b, mat, mis[k], gr.start, gr.count))).filter(Boolean);
+}
+function partsBox(parts) { const b = new THREE.Box3(); for (const p of parts) { p.g.computeBoundingBox(); b.union(p.g.boundingBox); } return b; }
+function partsApply(parts, m) { for (const p of parts) p.g.applyMatrix4(m); }
+// 조각들을 재질 번호 차례로 이어 붙여 기하 하나로 (재질 하나에 그룹 하나)
+function mergeParts(parts) {
+  parts = parts.slice().sort((a, b) => a.m - b.m);
+  let n = 0; for (const p of parts) n += p.g.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  const out = new THREE.BufferGeometry(); let o = 0;
+  for (const p of parts) {
+    const a = p.g.attributes, c = a.position.count;
+    pos.set(a.position.array, o * 3); nor.set(a.normal.array, o * 3); uv.set(a.uv.array, o * 2);
+    const last = out.groups[out.groups.length - 1];
+    if (last && last.materialIndex === p.m) last.count += c; else out.addGroup(o, c, p.m);
+    o += c;
+  }
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  out.computeBoundingBox(); out.computeBoundingSphere();
+  return out;
+}
+// 모델 안 메시를 묶인 자세 그대로 장면 좌표로 굳힘. matOf(재질 이름) → 재질 번호
+function modelParts(root, matOf) {
+  root.updateMatrixWorld(true);
+  const parts = [];
+  root.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.attributes.position) parts.push(flatPart(o.geometry, o.matrixWorld, matOf((o.material && o.material.name) || ''))); });
+  return parts;
+}
+// 인형: 폭은 칸 자리에 맞추고 키는 같은 비율, 두께만 살짝 눌러 담음. 오른쪽 아래에 그림 태그
+function plushGeo(d) {
+  if (!PM.plush) return null;
+  const parts = modelParts(PM.plush, (nm) => (nm === 'Eye_White' ? 1 : nm === 'Eye_Black' ? 2 : 0));
+  if (!parts.length) return null;
+  const b = partsBox(parts), sz = b.getSize(V()), c = b.getCenter(V());
+  const sx = d[0] / sz.x, sy = Math.min(sx, d[1] / sz.y), sk = d[2] / sz.z;
+  partsApply(parts, new THREE.Matrix4().makeScale(sx, sy, sk).multiply(new THREE.Matrix4().makeTranslation(-c.x, -b.min.y, -c.z)));
+  // 태그 자리의 몸통 앞면 깊이를 찾아 그 바로 앞에 매닮
+  const tx = d[0] * 0.3, ty = sz.y * sy * 0.22; let fz = -1;
+  for (const p of parts) { if (p.m !== 0) continue; const a = p.g.attributes.position; for (let i = 0; i < a.count; i++) if (Math.abs(a.getX(i) - tx) < 0.025 && Math.abs(a.getY(i) - ty) < 0.025) fz = Math.max(fz, a.getZ(i)); }
+  if (fz < 0) fz = d[2] / 2;
+  const tm = new THREE.Matrix4().compose(new THREE.Vector3(tx, ty, fz + 0.004), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.08, 0.3, -0.14)), new THREE.Vector3(1, 1, 1));
+  parts.push(flatPart(new THREE.PlaneGeometry(0.046, 0.046), tm, 3));
+  return mergeParts(parts);
+}
+// 키링: 아래는 그림 판(아크릴 참), 위는 카라비너 고리. 고리 끝이 판 위쪽 구멍에 걸림
+function keyringGeo(d) {
+  if (!PM.keyring) return null;
+  const ring = modelParts(PM.keyring, () => 1);
+  if (!ring.length) return null;
+  partsApply(ring, new THREE.Matrix4().makeRotationX(-Math.PI / 2)); // 긴 쪽(z)을 세로로
+  const pw = d[0] * 0.92, ph = d[1] * 0.6, pt = 0.005, hook = 0.01;
+  const b = partsBox(ring), sz = b.getSize(V()), c = b.getCenter(V()), s = (d[1] - ph + hook) / sz.y;
+  partsApply(ring, new THREE.Matrix4().makeTranslation(-d[0] * 0.12, ph - hook, 0).multiply(new THREE.Matrix4().makeScale(s, s, s)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -b.min.y, -c.z)));
+  return mergeParts(ring.concat(boxParts(pw, ph, pt, new THREE.Matrix4().makeTranslation(0, ph / 2, 0), [2, 2, 2, 2, 0, 0])));
+}
+// 아크릴 스탠드: 그림 판을 얇게 세우고(테두리 따라 오린 모양은 그림의 투명한 곳) 받침에 꽂음
+function acrylGeo(d) {
+  const bh = 0.01, ph = d[1] - bh * 0.6, pt = 0.004;
+  return mergeParts([
+    ...boxParts(d[0], ph, pt, new THREE.Matrix4().makeTranslation(0, bh * 0.6 + ph / 2, 0), [-1, -1, -1, -1, 0, 0]),
+    ...boxParts(d[0] * 0.8, bh, d[2], new THREE.Matrix4().makeTranslation(0, bh / 2, 0), [1, 1, 1, 1, 1, 1]),
+  ]);
+}
+function cnv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+// 키링 판 그림: 흰 테두리 안에 괴짜몬과 이름
+function charmCanvas(pid) {
+  const mi = MASCOT[pid] || 0, col = BG[MONSTERS[mi].col];
+  const c = cnv(256, 256), g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256);
+  const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, col[0]); gr.addColorStop(1, col[1]);
+  g.fillStyle = gr; rr(g, 14, 14, 228, 228, 36); g.fill();
+  g.drawImage(monsterCanvas(mi), 28, 18, 200, 200);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 26px ' + FONT; g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.45)';
+  g.strokeText(MON_NAMES[mi], 128, 222); g.fillStyle = '#ffffff'; g.fillText(MON_NAMES[mi], 128, 222);
+  return c;
+}
+// 아크릴 스탠드 그림: 둥근 배경 판 앞에 괴짜몬, 둘레에 흰 테두리, 아래에 받침에 꽂히는 혀. 나머지는 투명
+function standCanvas(pid) {
+  const mi = MASCOT[pid] || 0, col = BG[MONSTERS[mi].col], W2 = 256, H2 = 384;
+  const art = cnv(W2, H2), a = art.getContext('2d');
+  const gr = a.createLinearGradient(0, 30, 0, 300); gr.addColorStop(0, col[0]); gr.addColorStop(1, col[1]);
+  a.fillStyle = gr; rr(a, 34, 34, 188, 250, 40); a.fill();
+  a.drawImage(monsterCanvas(mi), 8, 136, 240, 240);
+  const sil = cnv(W2, H2), s = sil.getContext('2d');
+  s.drawImage(art, 0, 0); s.globalCompositeOperation = 'source-in'; s.fillStyle = '#ffffff'; s.fillRect(0, 0, W2, H2);
+  const out = cnv(W2, H2), o = out.getContext('2d');
+  o.fillStyle = '#ffffff'; o.fillRect(96, 330, 64, 54);
+  for (let k = 0; k < 16; k++) { const t = (k / 16) * Math.PI * 2; o.drawImage(sil, Math.cos(t) * 7, Math.sin(t) * 7); }
+  o.drawImage(art, 0, 0);
+  return out;
+}
 
 // 택배 상자 라벨
 export function boxLabelTex(pid, n, parcel) {
@@ -243,7 +391,8 @@ export function rollMonMarket() {
   if (F.monDay === G.day && F.monSnap && F.monSnap.m && F.monSnap.m.length === n) { G.monMkt = F.monSnap.m.slice(); G.monMktY = F.monSnap.y.slice(); G.monHot = F.monSnap.hot; return; }
   const y = Array.isArray(G.monMkt) && G.monMkt.length === n ? G.monMkt.slice() : new Array(n).fill(1);
   let m, hot = -1, why = '';
-  if (G.day < 1) m = new Array(n).fill(1);
+  const first = G.day < 1 && (G.week_n || 1) <= 1; // C(v5): 2주차부터 월요일도 굴림
+  if (first) m = new Array(n).fill(1);
   else {
     m = y.map((v) => 0.4 * v + 0.6 * U.rand(0.8, 1.3));
     if (Math.random() < 0.45) m[U.ri(0, n - 1)] = U.rand(1.75, 2.2);
@@ -254,7 +403,7 @@ export function rollMonMarket() {
     if (hot < 0) { let hv = -9; for (let i = 0; i < n; i++) { const d = m[i] - y[i]; if (d > hv) { hv = d; hot = i; } } }
   }
   delete F.monStream;
-  G.monMkt = m; G.monMktY = G.day < 1 ? m.slice() : y; G.monHot = hot; F.monWhy = why;
+  G.monMkt = m; G.monMktY = first ? m.slice() : y; G.monHot = hot; F.monWhy = why;
   F.monDay = G.day; F.monSnap = { m: m.slice(), y: G.monMktY.slice(), hot };
 }
 // 중고장터 중복: 같은 괴짜몬 같은 종류가 둘 이상인 칸. dup은 표시할 번호, extra는 가장 좋은 하나를 뺀 나머지(팔 것)

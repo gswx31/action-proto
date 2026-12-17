@@ -147,6 +147,22 @@ export function tick(dt) {
   if (ringing) { ringT -= dt; if (ringT <= 0) { sfx.ringOnce(); ringT = 1.8; } }
 }
 
+// 내 책상 미니 선풍기 바람 소리 (v5 deco.js가 0.2초마다 거리에 맞춰 부름). 부르지 않으면 1초 안에 잦아듦
+let fanS = null;
+export function fanHum(v) {
+  const c = ac; if (!c || !noiseBuf || (!fanS && !(v > 0.001))) return;
+  if (!fanS) {
+    const s = c.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 820; f.Q.value = 0.7;
+    const g = c.createGain(); g.gain.value = 0;
+    s.connect(f); f.connect(g); g.connect(master); s.start();
+    fanS = { s, g };
+  }
+  const t = c.currentTime, g = fanS.g.gain;
+  if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t); else g.cancelScheduledValues(t);
+  g.setTargetAtTime(Math.max(0, v || 0), t, 0.15); g.setTargetAtTime(0, t + 0.6, 0.3);
+}
+
 // 사무실 공기 소리(에어컨 웅웅, 멀리 차 소리)
 export function ambience(on) {
   const c = ctx(); if (!c) return;

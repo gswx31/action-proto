@@ -1,5 +1,5 @@
 // 오피스 인턴: 시작, 매 프레임, 조작, 집고 놓기, 안내 데스크, 랜덤박스 검수, 하루 정산
-import { THREE, R, W, P, G, N, U, CFG, PRODUCTS, GOODS, DAYS, bus, store, PT, Q, OPT, setOpt, migrate } from './core.js';
+import { THREE, R, W, P, G, N, U, CFG, PRODUCTS, GOODS, DAYS, bus, store, PT, Q, OPT, setOpt, migrate, RANKS } from './core.js';
 import { GLTFLoader } from './assets/vendor/loaders/GLTFLoader.js';
 import * as WO from './world.js';
 import * as PE from './people.js';
@@ -12,6 +12,7 @@ import * as BR from './brawl.js';
 import * as WD from './weird.js';
 import * as FX from './fx.js';
 import * as SL from './slack.js';
+import * as DC from './deco.js';
 import * as PR from './price.js';
 import * as DR from './director.js';
 
@@ -19,6 +20,8 @@ const V3 = THREE.Vector3;
 const DAY_TITLE = ['첫 출근', '발주하고 진상 받고', '검수하고 생방송', '거래처 오는 날', '출고 폭주', '팝업 행사', '평가의 날'];
 const S = { mode: 'title', built: false, loaded: false, locked: false, intentUnlock: false, keys: {}, joy: { x: 0, y: 0, on: false, id: -1, cx: 0, cy: 0 }, look: { id: -1, x: 0, y: 0 }, runToggle: false, aHeld: false, aRepeat: 0, target: null, ctx: null, desk: null, reveal: null, dayStart: 0, phoneT: 0, slackAcc: 0, tvT: 0, hudT: 0, condDirty: false, lastT: 0, camLerp: 0 };
 const save0 = (() => { const raw = store.load(); try { return migrate(raw, ST.freshState()); } catch (e) { console.error(e); return migrate(raw); } })(), mid0 = store.mid();
+// C(v5): v4에서 좋은 결말로 끝낸 저장도 다음 주로 이어 갈 수 있게
+if (save0 && save0.ended && !save0.goOn && ST.canGoOn(save0.endingId)) save0.goOn = true;
 // 검수용 주소: ?day=3이면 수요일 아침부터 새 판(앞 날은 기본값), ?fresh=1이면 저장 무시하고 새 판
 const QDAY = U.clamp(parseInt(Q.get('day'), 10) || 0, 0, 7), QFRESH = Q.get('fresh') === '1';
 
@@ -60,6 +63,7 @@ function load() {
   const gl = new GLTFLoader(mgr);
   const jobs = [];
   jobs.push(new Promise((res, rej) => gl.load('assets/props.glb', (g) => { for (const c of g.scene.children) R.protos[c.name] = c; res(); }, undefined, rej)));
+  jobs.push(GD.loadProductModels(gl)); // 상품 겉모양(인형, 키링). 못 받아도 그림 상자로 감
   for (const n of ['boss', 'worker', 'punk', 'hoodie', 'casual', 'woman', 'dress']) {
     jobs.push(new Promise((res, rej) => gl.load('assets/chars/' + n + '.glb', (g) => { R.chars[n] = g.scene; if (g.animations && g.animations.length) for (const a of g.animations) R.clips[a.name] = a; res(); }, undefined, rej)));
   }
@@ -78,10 +82,11 @@ function load() {
 // v4: 그때의 G를 통째로(g) 담고, 이어 하기는 저장한 시각에서 이어 간다(resumeAt). v3 저장(g 없음)은 예전처럼 그날 아침부터
 function midFor(save) {
   const m = mid0; if (!m || typeof m.day !== 'number' || !(m.stock || m.g)) return null;
-  if (save) return !save.ended && save.day === m.day ? m : null;
+  // C(v5): 같은 주의 저장이어야 (지난주 같은 요일 중간 저장을 잡지 않게)
+  if (save) return !save.ended && save.day === m.day && (!m.g || (m.g.week_n || 1) === (save.week_n || 1)) ? m : null;
   return m;
 }
-function canCont() { const m = midFor(save0); return !!((save0 && !save0.ended && (save0.day > 0 || m)) || (!save0 && m)); }
+function canCont() { const m = midFor(save0); return !!((save0 && !save0.ended && (save0.day > 0 || (save0.week_n || 1) > 1 || m)) || (!save0 && m)); }
 function applyMid(m) {
   G.money = m.money || 0; if (m.stash) G.stash = m.stash;
   G.stock = m.stock; G.boxes = m.boxes || [];
@@ -95,13 +100,33 @@ function midSave() {
   const hb = P.held && P.held.k === 'box' ? P.held.box : null;
   // 들고 있던 상자는 내 발밑에 놓은 것으로
   const boxes = W.boxes.map((b) => { const h = b === hb, p = b.mesh.position; return { id: b.id, p: b.p, n: b.n, open: b.open, parcel: b.parcel, items: b.items, label: b.label, sealed: b.sealed, order: b.order, onPile: !!b.onPile && !h, correct: !!b.correct, x: h ? P.x : p.x, y: h ? 0 : p.y, z: h ? P.z : p.z, ry: h ? P.yaw : b.mesh.rotation.y }; });
+  // 들고 있던 낱개(쇼룸 랜덤박스 등)는 원래 칸에 되돌린 것으로. 칸이 다 찼으면 내 발밑 상자에
+  const hi = P.held && P.held.k === 'item' ? P.held : null;
+  if (hi) {
+    const s = homeSlot(hi.p, hi.from, (x) => stock[x.id]);
+    if (s) stock[s.id] = { p: hi.p, n: stock[s.id].n + 1 };
+    else boxes.push({ id: U.uid('b'), p: hi.p, n: 1, open: true, parcel: false, items: {}, label: false, sealed: false, order: null, onPile: false, correct: false, x: P.x, y: 0, z: P.z, ry: P.yaw });
+  }
   // G 통째로(대장, 시세, 할 일, 깃발, 톡까지). 진열과 상자만 세상에서 다시 읽어 넣음
   let g; try { g = JSON.parse(JSON.stringify(G)); } catch (e) { console.error(e); return false; }
   g.stock = stock; g.boxes = boxes;
-  return store.saveMid({ v: 4, day: G.day, t: G.t, g, dir: DR.snap() });
+  return store.saveMid({ v: 5, day: G.day, t: G.t, g, dir: DR.snap() });
+}
+// 든 낱개가 돌아갈 칸: 집어 온 칸, 같은 물건이 놓인 칸, 빈 칸 차례. 다 찼으면 null. get(slot)은 { p, n }
+function homeSlot(p, from, get) {
+  const ok = (s) => { const v = get(s); return !!v && s.zone !== 'meet' && WO.slotAccepts(s, p) && (!v.n || v.p === p) && v.n < WO.slotCap(s, p); };
+  return W.slots.find((s) => s.id === from && ok(s)) || W.slots.find((s) => ok(s) && get(s).n > 0) || W.slots.find(ok) || null;
+}
+// 하루가 끝날 때 손에 든 낱개를 칸으로(없으면 발밑 상자로). 바닥에 떨군 건 다음 날 아침 치워져서
+function heldItemHome() {
+  const h = P.held; if (!h || h.k !== 'item') return;
+  R.camera.remove(h.mesh); P.held = null; UI.setHeld('');
+  const s = homeSlot(h.p, h.from, (x) => x);
+  if (s) { WO.slotSet(s, h.p, s.n + 1); return; }
+  const b = WO.makeBox({ p: h.p, n: 1, open: true, x: P.x - Math.sin(P.yaw) * 0.7, z: P.z - Math.cos(P.yaw) * 0.7, ry: P.yaw }); WO.boxCollider(b, true);
 }
 // 이어 할 때 남기는 할 일. 사람이나 바닥 물건(쓰레기, 쏟은 커피, 굴러다니는 굿즈)에 묶인 일과 진행 중이던 장면의 일은 조용히 지움
-const T_KEEP = ['coffee', 'copy', 'excel', 'inspect', 'meeting', 'order', 'pantry', 'paper', 'price', 'tripod', 'supply', 'showStock', 'unbox'];
+const T_KEEP = ['coffee', 'copy', 'excel', 'inspect', 'meeting', 'order', 'pantry', 'paper', 'price', 'tripod', 'supply', 'showStock', 'unbox', 'buy', 'streamPick'];
 // 진행 중이던 장면 깃발은 '없던 일'로
 const F_OFF = { ringing: null, ringT: 0, streamWait: false, clientWait: false, confessWait: false, gossipOn: false, remote: false, armWait: false, courierOnWay: false, lunchOut: false, guardHold: false };
 // 저장한 상자, 할 일 번호와 새로 생길 번호가 겹치지 않게 번호 세는 것을 앞으로 돌려 둠
@@ -170,6 +195,11 @@ function startGame(kind) {
     else { ST.replaceState(save0 && !save0.ended ? save0 : migrate(Object.assign(ST.freshState(), { day: mid.day }))); if (mid) applyMid(mid); }
     burnUid(G);
   }
+  // C(v5): 결말 화면에서 창을 닫았어도 첫 화면에서 다음 주로
+  else if (kind === 'week' && save0 && save0.ended && save0.goOn && ST.canGoOn(save0.endingId)) {
+    ST.replaceState(JSON.parse(JSON.stringify(save0))); ST.nextWeek(G.endingId); burnUid(G);
+    store.save(JSON.parse(JSON.stringify(G)));
+  }
   else {
     store.clear(); ST.replaceState(migrate(ST.freshState()));
     if (QDAY) G.day = QDAY - 1;
@@ -179,7 +209,7 @@ function startGame(kind) {
   WO.buildWorld(); S.built = true;
   // 앞날에 열린 곳(새 선반 등)은 지을 때 바로. 이미 열린 건 그날 아침에 다시 안 열려서
   for (const u of ['meeting', 'studio', 'desk2', 'rack3']) if (G.unlocked && G.unlocked[u]) WO.unlockFeature(u);
-  CH.initWorld(); SL.initWorld();
+  CH.initWorld(); SL.initWorld(); DC.initWorld();
   applyStock();
   for (const b of G.boxes || []) { const nb = WO.makeBox(b); nb.onPile = b.onPile; nb.correct = b.correct; if (b.onPile) nb.mesh.position.copy(pilePos(W.boxes.indexOf(nb))); WO.boxCollider(nb, !b.onPile); }
   WO.refreshAllTags();
@@ -217,10 +247,10 @@ function startDayFlow() {
   P.sit = null; S.desk = null;
   P.x = 0; P.z = -2.4; P.yaw = Math.PI; P.pitch = -0.05; P.vx = P.vz = 0;
   ST.startDay();
-  BR.onDayStart(); WD.onDayStart(); SL.onDayStart(); CH.refreshTargets();
+  BR.onDayStart(); WD.onDayStart(); SL.onDayStart(); DC.onDayStart(); CH.refreshTargets();
   S.mode = 'play'; S.dayStart = performance.now(); G.phase = 'pre';
   UI.clearSubs(); UI.resultHide();
-  UI.banner(DAYS[G.day], DAY_TITLE[G.day], 3.5);
+  UI.banner((ST.wk() > 1 ? ST.wk() + '주차 ' : '') + DAYS[G.day], dayTitle(), 3.5);
   UI.hud(); UI.renderPhone();
   WO.setTimeOfDay(G.t);
   PT('setIdle', false); PT('fightStart');
@@ -230,14 +260,15 @@ function startDayFlow() {
 function endDay(reason) {
   if (S.mode !== 'play') return;
   if (UI.UIS.desk) exitDesk();
-  if (UI.UIS.reveal) closeReveal();
+  if (UI.UIS.reveal) { revealPocket(); closeReveal(); }
   UI.closePhone(); UI.closePC(); UI.closePrice(); UI.choiceClearQueue();
   if (UI.UIS.choice) UI.choicePick(-1);
   CH.throwCancel(); BR.punchCancel(); BR.dayEnd();
+  heldItemHome();
   if (P.held) dropHeld(true);
   S.mode = 'result'; G.phase = 'end'; setRinging(false);
   unlockPointer();
-  const pay = G.clockIn !== null ? CFG.PAY : 0;
+  const pay = G.clockIn !== null ? (RANKS[ST.rank()] || RANKS.intern).pay : 0; // C(v5): 직급별 일당
   const owe = (G.today.damage || 0) + (G.today.settle || 0);
   G.money += pay - owe;
   // 오늘 번 내 돈: 어제 정산 끝난 때의 돈과 비교 (예전 저장이라 기준이 없으면 일당에서 뺄 것만 셈)
@@ -255,12 +286,12 @@ function endDay(reason) {
   const secs = Math.round((performance.now() - S.dayStart) / 1000);
   G.history.push({ day: G.day, trust: G.s.trust, done: t.tasksDone, sales: t.sales });
   const bar = (k, n, c) => `<div class="bar"><span>${n}</span><i><u style="width:${U.clamp(G.s[k] || 0, 0, 100)}%;background:${c}"></u></i><em class="${(k === 'sus' || k === 'riot' ? -d(k) : d(k)) >= 0 ? 'up' : 'dn'}">${sign(d(k))}</em></div>`;
-  let html = `<div class="rsHead"><small>${DAYS[G.day]} 정산</small><b>${DAY_TITLE[G.day]}</b></div>`;
+  let html = `<div class="rsHead"><small>${ST.wk() > 1 ? ST.wk() + '주차 ' : ''}${DAYS[G.day]} 정산</small><b>${dayTitle()}</b></div>`;
   if (G.flags.earlyText) { html += `<div class="early">${G.flags.earlyText}</div>`; G.flags.earlyText = ''; }
   // 업무 보고: 줄마다 0에서 하나씩 올라감 (data-n 숫자, data-f 단위). 다 오르면 사장님 도장이 쾅
   const row = (n, v, f, sub, cls) => `<div class="tl wait${cls ? ' ' + cls : ''}"><span>${n}${sub ? `<small>${sub}</small>` : ''}</span><b data-n="${Math.round(v)}" data-f="${f}">${f === 'won' ? U.won(0) : '0' + f}</b></div>`;
   const cut = [`일당 ${U.won(pay)}`, t.damage ? `물어내기 -${U.won(t.damage)}` : '', t.settle ? `합의금 -${U.won(t.settle)}` : '', other ? `그 밖에 ${other > 0 ? '+' : ''}${U.won(other)}` : ''].filter(Boolean).join(', ');
-  html += `<div class="rpt"><div class="rptH"><b>일일 업무 보고</b><small>인턴 ${DAYS[G.day]}</small></div>`
+  html += `<div class="rpt"><div class="rptH"><b>일일 업무 보고</b><small>${RANKS[ST.rank()].name} ${DAYS[G.day]}</small></div>`
     + row('쇼룸 매출', t.sales, 'won', t.served ? `손님 ${t.served}명` : '')
     + row('계산', t.served, '건', t.served ? `현금 ${k.cash}건, 카드 ${k.card}건` : '')
     + row('출고', t.shipped, '건', k.packed ? `오늘 포장 ${k.packed}상자${k.packBad ? `, 수량 틀림 ${k.packBad}상자` : ''}` : '')
@@ -277,7 +308,7 @@ function endDay(reason) {
     const e = ST.endingInfo(end);
     html += `<button class="btn main" data-act="showEnding" data-v="${end}">결말 보기</button>`;
     PT('fightEnd', { result: e.bad ? 'lose' : 'win', seconds: secs, cause: e.t, summary });
-    G.ended = true; G.endingId = end;
+    G.ended = true; G.endingId = end; G.goOn = !!e.goOn;
   } else {
     html += `<button class="btn main" data-act="nextDay">${DAYS[G.day + 1]} 출근</button>`;
     PT('fightEnd', { result: 'day', seconds: secs, cause: reason === 'clock' ? '퇴근' : reason === 'hoesik' ? '회식' : reason === 'late' ? '야근 끝' : '하루 끝', summary });
@@ -298,12 +329,20 @@ function syncWorld() {
 function showEnding(id) {
   const e = ST.endingInfo(id);
   PT('event', { type: 'ending', kind: id });
-  const s = G.s;
-  UI.resultShow(`<div class="rsHead end ${e.bad ? 'bad' : ''}"><small>결말</small><b>${e.t}</b></div><div class="early">${e.x}</div>
+  const s = G.s, n = ST.wk();
+  UI.resultShow(`<div class="rsHead end ${e.bad ? 'bad' : ''}"><small>${n > 1 ? n + '주차 ' : ''}결말</small><b>${e.t}</b></div><div class="early">${e.x}</div>${e.line ? `<div class="lvup">${e.line}</div>` : ''}
   <div class="nums"><div><small>사장님 신뢰</small><b>${s.trust}</b></div><div><small>동료 호감</small><b>${s.team}</b></div><div><small>채린 썸</small><b>${s.crush}</b></div><div><small>의심</small><b>${s.sus}</b></div><div><small>화제성</small><b>${s.hype}</b></div><div><small>난동</small><b>${s.riot || 0}</b></div><div><small>내 돈</small><b>${U.won(G.money)}</b></div></div>
-  <div class="boss"><b>일주일 동안</b>출고 ${G.week.shipped}건, 손님 ${G.week.served}명, 실수 ${G.week.mistakes}번, 땡땡이 ${Math.round(G.s.slack)}분, 몰래 챙긴 것 ${U.won(G.week.stolen + G.week.envelope)}, 물어낸 돈 ${U.won((G.week.damage || 0) + (G.week.settle || 0))}</div>
+  <div class="boss"><b>${n > 1 ? '이번 주' : '일주일'} 동안</b>출고 ${G.week.shipped}건, 손님 ${G.week.served}명, 실수 ${G.week.mistakes}번, 땡땡이 ${Math.round(G.s.slack)}분, 몰래 챙긴 것 ${U.won(G.week.stolen + G.week.envelope)}, 물어낸 돈 ${U.won((G.week.damage || 0) + (G.week.settle || 0))}</div>
   <div class="endList">다른 결말: 정규직 전환, 팀장 승진, 잘림, 횡령 들킴, 내 굿즈 회사 차리기, 방송 고정 출연, 사내 연애, 월급 루팡, 인턴 연장, 전설의 난동 인턴, 폭행으로 잘림, 김 대리와 앙숙에서 절친, 사장님과 같이 쫓겨남</div>
-  <button class="btn main" data-act="restart">처음부터 다시</button>`);
+  ${e.goOn ? '<button class="btn main" data-act="nextWeek">다음 주도 출근하기</button>' : ''}<button class="btn${e.goOn ? '' : ' main'}" data-act="restart">처음부터 다시</button>`);
+}
+// C(v5): 월요일 제목은 2주차부터 '2주차 시작'이나 '정규직 사원 첫 출근'
+function dayTitle() { return G.day === 0 && ST.wk() > 1 ? ST.mondayTitle() : DAY_TITLE[G.day]; }
+// C(v5): 결말 화면의 '다음 주도 출근하기'
+function goNextWeek() {
+  if (!G.ended || !ST.nextWeek(G.endingId)) return;
+  store.save(JSON.parse(JSON.stringify(G)));
+  UI.resultHide(); ambience(true); startDayFlow();
 }
 
 // ---------- 포인터 잠금 ----------
@@ -580,7 +619,8 @@ function context(tg) {
   const c = context0(tg);
   if (P.busy > 0) return c;
   const h = P.held;
-  if (h) c.g = h.k === 'person' ? '던지기 (꾹 누를수록 멀리)' : '던지기 (꾹 누를수록 세게)';
+  // 책상 꾸밀 것(deco)은 던지지 않음: 안내도 안 띄움 (chaos.js throwPress도 못 던지는 것은 힘을 모으지 않음)
+  if (h && h.k !== 'deco') c.g = h.k === 'person' ? '던지기 (꾹 누를수록 멀리)' : '던지기 (꾹 누를수록 세게)';
   if (tg && tg.t === 'npc' && tg.dist < 1.9) c.f = BR.isDown(tg.ref) ? '치기' : '밀치기, 꾹 누르면 한 방';
   const th = BR.threat();
   if (th && (!h || h.k !== 'person')) { c.b = '막기'; c.doB = BR.block; }
@@ -591,10 +631,12 @@ function context0(tg) {
   const c = {};
   if (P.busy > 0) { c.a = P.busyLabel || S.busyLabel || '하는 중...'; return c; }
   { const sh = SL.contextHeld(tg, h); if (sh) return sh; }
+  { const dh = DC.contextHeld(tg, h); if (dh) return dh; }
   { const wc = WD.context(tg, h); if (wc) return wc; }
   // 들고 있는 게 없을 때
   if (!h) {
     { const sc = SL.context(tg); if (sc) return sc; }
+    { const dc = DC.context(tg); if (dc) return dc; }
     if (t === 'box') { if (ref.onPile) { c.a = '출고 대기 중'; c.doA = () => UI.toast('기사님이 가져갈 상자예요'); return c; } c.a = !ref.parcel && ref.n === 0 ? '빈 상자 들기' : '상자 들기'; c.doA = () => pickBox(ref); if (!ref.parcel) { c.e = ref.open ? '상자 닫기' : '상자 열기'; c.doE = () => toggleBox(ref); } }
     else if (t === 'slot' && ref.n > 0 && ref.zone !== 'meet') { c.a = PRODUCTS[ref.p].name + ' 하나 집기'; c.doA = () => takeFromSlot(ref); }
     else if (t === 'slot' && ref.zone === 'meet' && ref.n > 0) { c.a = '생수 집기'; c.doA = () => takeFromSlot(ref); }
@@ -833,7 +875,7 @@ function isDeskOf(tg, owner) { return deskOwnerAt(tg) === owner; }
 // ---------- 낱개 ----------
 function takeFromSlot(slot) {
   const p = slot.p; WO.slotSet(slot, p, slot.n - 1);
-  const m = GD.productMesh(p); holdMesh(m, 'item'); setHeld({ k: 'item', p, mesh: m }); sfx.pick(); S.condDirty = true;
+  const m = GD.productMesh(p); holdMesh(m, 'item'); setHeld({ k: 'item', p, mesh: m, from: slot.id }); sfx.pick(); S.condDirty = true;
 }
 // 손에 든 그 물건이 칸으로 날아가 착
 function itemToSlot(slot) {
@@ -1352,7 +1394,7 @@ function revealEnd() {
   const rares = items.filter((it) => it.rar !== 'N' && !it.defect);
   const k = DK(); k.boxes++; k.boxSum += total; k.boxBest = Math.max(k.boxBest, best.value);
   // 굿즈 대장: 검수(회사 물건)도 방송도 몰래 깐 것도 다 채움. 새로 채운 칸은 검수표에 표시
-  const fresh = GD.bookAdd(items), freshAt = fresh.map((m) => items.findIndex((it) => it.mon === m));
+  const fresh = GD.bookAdd(items), freshAt = fresh.map((m) => items.findIndex((it) => it.mon === m)); r.booked = true;
   // 방송에서 제일 좋게 나온 괴짜몬은 내일 시세가 뜀 (goods.js rollMonMarket이 씀)
   if (r.mode === 'stream') G.flags.monStream = best.mon;
   bus.emit('boxTotal', { total, best: best.value, rare: items.filter((it) => it.rar !== 'N').length, bestName: best.name, bestRar: best.rar, jackpot: !!items.jackpot, mode: r.mode });
@@ -1360,7 +1402,7 @@ function revealEnd() {
   const done = () => {
     if (r.mode === 'inspect') { G.today.inspected++; G.week.inspected++; ST.progress('inspect'); ST.addXp(5); if (r.correct === r.items.length) ST.stat('trust', 2, '검수 정확'); }
     // 몰래 깐 다섯은 전부 내 주머니로 (중고장터에서 팖)
-    if (r.mode === 'sneak') { for (const it of items) G.stash.push(GD.stashOf(it)); sfx.pick(); sneakEmit('end', r.seen, { total, min: 3 }); }
+    if (r.mode === 'sneak' && !r.pocketed) { r.pocketed = true; for (const it of items) G.stash.push(GD.stashOf(it)); sfx.pick(); sneakEmit('end', r.seen, { total, min: 3 }); }
     const cb = r.onEnd; closeReveal(); if (cb) cb(r.items);
   };
   UI.revealText(`<b>${items.jackpot ? '대박 박스' : r.mode === 'inspect' ? '검수 끝' : r.mode === 'stream' ? '방송 개봉 끝' : '개봉 끝'}</b><span>${r.mode === 'inspect' ? `${items.length}개 중 ${r.correct}개 맞혔어요` : ''}</span>`, null, []);
@@ -1380,6 +1422,13 @@ function revealEnd() {
   });
 }
 function closeReveal() { GD.revealClear(); UI.revealUI(false); UI.streamUI(false); S.reveal = null; }
+// 몰래 까던 중에 하루가 끝나면: 아직 못 본 장까지 다 주머니로, 대장도 채움
+function revealPocket() {
+  const r = S.reveal; if (!r || r.mode !== 'sneak' || r.pocketed) return;
+  r.pocketed = true;
+  if (!r.booked) { r.booked = true; GD.bookAdd(r.items); }
+  for (const it of r.items) G.stash.push(GD.stashOf(it));
+}
 // 가격표 창 닫기. 빨간 표시였던 가격표를 시세 근처로 고쳤으면 priceFixed
 function closePriceUI() {
   UI.closePrice();
@@ -1422,6 +1471,7 @@ bus.on('ui', (a, v) => {
     case 'rvClose': if (S.reveal && S.reveal.closeFn) S.reveal.closeFn(); else closeReveal(); break;
     case 'nextDay': UI.resultHide(); ambience(true); startDayFlow(); break;
     case 'showEnding': showEnding(v); break;
+    case 'nextWeek': goNextWeek(); break;
     case 'restart': store.clear(); try { sessionStorage.setItem('office-intern:auto', 'new'); } catch (e) { /* ignore */ } location.reload(); break;
   }
 });
@@ -1438,6 +1488,7 @@ function placeOrder() {
   sfx.good(); UI.toast('주문 완료. 한 시간쯤 뒤 문 앞에 와요', 'good');
   const t = G.tasks.find((x) => x.kind === 'order' && !x.done && !x.failed);
   if (t) { const need = t.data.need; if (Object.keys(need).every((k) => (G.flags.ordered[k] || 0) >= need[k])) ST.progress('order'); }
+  if (keys.some((k) => GOODS.indexOf(k) >= 0)) ST.boughtGoods(); // C(v5): 사원부터 아침 발주
   UI.renderPC();
 }
 function sell(i) {
@@ -1508,7 +1559,7 @@ function frame() {
     updatePlayer(wdt);
     PE.updatePeople(wdt);
     WO.updateWorld(wdt, N.list);
-    CH.update(wdt); BR.update(wdt); WD.update(wdt); SL.update(wdt);
+    CH.update(wdt); BR.update(wdt); WD.update(wdt); SL.update(wdt); DC.update(wdt);
     FX.update(wdt);
     updateCamera(dt);
     updateTarget();
@@ -1538,6 +1589,7 @@ function frame() {
 CH.init({ spawnLoose, placeBox: (b, pt, ry) => { placeBox(b, pt, ry); }, clearHeld: () => { P.held = null; UI.setHeld(''); }, throwPerson: (pw) => BR.carryThrow(pw) });
 BR.init({ removeLoose });
 SL.init({ setHeld, holdMesh, clearHeld: () => { P.held = null; UI.setHeld(''); }, lockPointer, unlockPointer });
+DC.init({ setHeld, holdMesh, clearHeld: () => { P.held = null; UI.setHeld(''); } });
 PT('init', { slug: 'office-intern', title: '오피스 인턴' });
 PT('setIdle', true);
 setupRenderer();

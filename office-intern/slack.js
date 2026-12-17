@@ -520,7 +520,8 @@ function updateRig(dt) {
 }
 function updateDim(dt) {
   if (!dimEl) return;
-  const want = nap && nap.on ? Math.min(0.78, (nap.t - 0.6) * 0.25) : 0;
+  // v5 D: 내 책상에 낮잠 쿠션이 있으면 덜 어두워짐 (숫자로 알리지 않음)
+  const want = nap && nap.on ? Math.min(G.deco && G.deco.items && G.deco.items.some((d) => d.id === 'cushion' && d.slot >= 0) ? 0.55 : 0.78, (nap.t - 0.6) * 0.25) : 0;
   dimV += (want - dimV) * Math.min(1, dt * (want > dimV ? 1 : 6));
   const v = Math.round(dimV * 50) / 50;
   if (v !== dimEl._v) { dimEl._v = v; dimEl.style.opacity = v; }

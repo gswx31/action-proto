@@ -29,6 +29,12 @@ export const CFG = {
   PAY: 80000,             // 인턴 일당
   LV: [0, 150, 400, 750, 1200],
 };
+// C(v5): 직급과 일당. endDay가 G.rank로 고름 (인턴은 CFG.PAY 그대로)
+export const RANKS = {
+  intern: { name: '인턴', pay: 80000 },
+  staff: { name: '정규직 사원', pay: 110000 },
+  lead: { name: '팀장', pay: 140000 },
+};
 
 export const DAYS = ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'];
 export const DAYS1 = ['월', '화', '수', '목', '금', '토', '일'];
@@ -105,6 +111,14 @@ export function migrate(s, fresh) {
     for (const k of ['today', 'week']) if (s[k] && fresh[k]) for (const f in fresh[k]) if (s[k][f] === undefined) s[k][f] = fresh[k][f];
   }
   for (const k of ['desk', 'fun', 'ppl']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
+  // C(v5): 주차와 직급. 깨졌으면 첫 주 인턴으로
+  if (!(s.week_n >= 1)) s.week_n = 1;
+  if (!RANKS[s.rank]) s.rank = 'intern';
+  if (!Array.isArray(s.career)) s.career = [];
+  // D(v5): 내 책상. 깨졌으면 빈 책상으로
+  if (!s.deco || typeof s.deco !== 'object') s.deco = { items: [], goods: [] };
+  if (!Array.isArray(s.deco.items)) s.deco.items = [];
+  if (!Array.isArray(s.deco.goods)) s.deco.goods = [];
   if (!(s.v >= 3)) s.v = 3;
   return s;
 }

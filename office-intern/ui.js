@@ -20,14 +20,14 @@ export function initUI() {
 <div id="bubbles"></div><div id="subs"></div><div id="toasts"></div>
 <div id="banner"><div class="b1"></div><div class="b2"></div></div>
 <div id="phone" class="ov"><div class="ph"><div class="phTop"><span id="phTime"></span><span>인턴폰</span><button class="x" data-act="phoneClose">닫기</button></div><div id="phBody"></div>
-<div class="phTabs"><button data-tab="talk">사내톡<i id="phBadge"></i></button><button data-tab="todo">할 일</button><button data-tab="wallet">지갑</button><button data-tab="book">대장</button><button data-tab="market">중고장터</button></div></div></div>
+<div class="phTabs"><button data-tab="talk">톡<i id="phBadge"></i></button><button data-tab="todo">할 일</button><button data-tab="wallet">지갑</button><button data-tab="book">대장</button><button data-tab="market">장터</button></div></div></div>
 <div id="pc" class="ov"><div class="win"><div class="winTop"><b>사내 PC</b><span id="pcTabs"></span><button class="x" data-act="pcClose">닫기</button></div><div id="pcBody"></div></div></div>
 <div id="desk" class="ov"><div class="dk"><div class="dkTop"><b id="dkTitle">안내 데스크</b><button class="x" data-act="deskClose">나가기</button></div><div id="dkBody"></div></div></div>
 <div id="price" class="ov"><div class="card mid"><div id="prBody"></div></div></div>
 <div id="choice" class="ov"><div class="card mid"><div class="cTitle"></div><div class="cText"></div><div class="cOpts"></div></div></div>
 <div id="reveal" class="ov"><div id="rvTop"></div><div id="rvInfo"></div><div id="rvBtns"></div></div>
 <div id="stream" class="ov"><div class="live"><b>LIVE</b> <span id="stViewers">0</span>명 시청 중</div><div id="stChat"></div></div>
-<div id="title" class="ov show"><div class="tcard"><div class="tLogo">오피스 인턴</div><div class="tSub">방송인 출신 사장님 회사에서 일주일 버텨 봐요</div><div class="tVer">v4</div><div class="tNew">쇼룸 박스를 몰래 까서 굿즈 대장을 채워 봐요. 아침마다 바뀐 시세 보고 가격표도 고쳐요</div><div id="tLoad"><i></i></div><div id="tBtns"></div><div class="tHelp" id="tHelp"></div></div></div>
+<div id="title" class="ov show"><div class="tcard"><div class="tLogo">오피스 인턴</div><div class="tSub">방송인 출신 사장님 회사에서 일주일 버텨 봐요</div><div class="tVer">v5</div><div class="tNew">일주일이 끝나도 계속 출근해요. 직급이 오르면 맡는 일이 바뀌고, 내 책상도 꾸밀 수 있어요</div><div id="tLoad"><i></i></div><div id="tBtns"></div><div class="tHelp" id="tHelp"></div></div></div>
 <div id="result" class="ov"><div class="card big" id="rsBody"></div></div>
 <div id="pause" class="ov"><div class="card mid"><div class="cTitle">잠깐 멈춤</div><div class="cOpts"><button class="btn main" data-act="resume">이어 하기</button><button class="btn" data-act="mute">소리 끄기</button><label class="sens"><span>시선 감도<b id="sensV"></b></span><input id="sens" type="range" min="0.5" max="2" step="0.1"></label><button class="btn" data-act="toTitle">처음 화면으로</button></div></div></div>
 <div id="arm" class="ov"><div class="armCard"><div class="cTitle">팔씨름 생방송</div><div class="armBar"><span>나</span><i><u></u><s></s></i><span>김 대리</span></div><div class="armTxt"></div><button class="btn main armBtn">힘!</button></div></div>
@@ -237,7 +237,7 @@ export function renderPhone() {
 function walletStash() {
   bookCss();
   const S0 = G.stash || []; if (!S0.length) return '<div class="empty">아직 깨끗해요</div>';
-  const row = (s2) => { const v = stashValue(s2), y = stashValueY(s2), df = s2.mon != null ? diffText(v, y) : ''; return `<div class="st"><span>${esc(s2.name)}${df ? `<em class="${v >= y ? 'up' : 'dn'}">${df}</em>` : ''}</span><b>${U.won(v)}</b></div>`; };
+  const row = (s2) => { const v = stashValue(s2), y = stashValueY(s2), df = s2.mon != null ? diffText(v, y) : ''; return `<div class="st"><span>${esc(s2.name)}${df ? `<em class="${v >= y ? 'up' : 'dn'}">${df}</em>` : ''}</span><b>${U.won(v)}</b>${EXT.walletRow ? EXT.walletRow(s2) : ''}</div>`; };
   const tot = S0.reduce((a, s2) => a + stashValue(s2), 0);
   return S0.slice(-12).reverse().map(row).join('') + (S0.length > 12 ? `<div class="note">그 밖에 ${S0.length - 12}개는 중고장터에 있어요</div>` : '') + `<div class="st sum"><span>오늘 시세로 다 합치면</span><b>${U.won(tot)}</b></div>`;
 }
@@ -279,8 +279,8 @@ function bookHtml() {
     let best = ''; for (const k in ks) if (!best || RAR_RANK[ks[k]] > RAR_RANK[best]) best = ks[k];
     // 시세: 숫자 대신 작은 색 화살표 (어제보다 8% 넘게 움직였을 때만), 오늘 뜬 괴짜몬엔 한마디
     const mv = (G.monMkt && G.monMkt[i] || 1) - (G.monMktY && G.monMktY[i] || 1);
-    const ar = G.day >= 1 && Math.abs(mv) >= 0.08 ? `<b class="ar ${mv > 0 ? 'up' : 'dn'}"></b>` : '';
-    const hot = G.day >= 1 && G.monHot === i ? '<i class="hot">찾는 사람 많아요</i>' : '';
+    const ar = (G.day >= 1 || G.week_n > 1) && Math.abs(mv) >= 0.08 ? `<b class="ar ${mv > 0 ? 'up' : 'dn'}"></b>` : '';
+    const hot = (G.day >= 1 || G.week_n > 1) && G.monHot === i ? '<i class="hot">찾는 사람 많아요</i>' : '';
     const chips = (has ? Object.keys(KIND_SHORT).map((k) => `<i class="${ks[k] ? 'on r' + ks[k] : ''}">${KIND_SHORT[k]}</i>`).join('') : '<i class="q">아직 못 받았어요</i>') + hot;
     const img = monThumb(i, !has);
     h += `<div class="bk${has ? '' : ' no'}"><em>${String(i + 1).padStart(2, '0')}</em>${img ? `<img src="${img}" alt="">` : '<s></s>'}<span><b>${has ? esc(MON_NAMES[i]) : '???'}${ar}</b><small>${chips}</small></span><u>${has ? `${e.n}개<small class="r${best}">${RAR_NAME[best] || ''}</small>` : ''}</u></div>`;
@@ -292,8 +292,9 @@ function bookCss() {
   if (bookCssOn) return; bookCssOn = true;
   const s = document.createElement('style'); s.id = 'oiBook';
   s.textContent = `
-.phTabs{grid-template-columns:repeat(5,1fr)}
-.phTabs button{font-size:12px;padding-left:2px;padding-right:2px;white-space:nowrap}
+.phTabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+.phTabs button{font-size:13px;padding-left:0;padding-right:0;white-space:nowrap;overflow:hidden}
+.phTabs #phBadge{top:4px;right:auto;left:calc(50% + 7px)}
 .bkH{display:flex;align-items:flex-end;justify-content:space-between;background:#fff;border:1px solid #d6dbe3;border-radius:10px 10px 0 0;padding:10px 12px 8px}
 .bkH b{display:block;font-size:16px;font-weight:900}
 .bkH small{display:block;font-size:11px;color:#8a93a3;font-weight:700;margin-top:2px}
@@ -341,7 +342,9 @@ function bookCss() {
 export function badge() { const n = G.unread || 0; const b = $('phBadge'); if (b) { b.textContent = n ? n : ''; b.style.display = n ? 'inline-flex' : 'none'; } const p = $('bPh'); if (p) p.classList.toggle('new', n > 0); }
 
 // ---------- 사내 PC ----------
-const APPS = [['mall', '오피스몰'], ['ship', '출고 요청'], ['excel', '엑셀'], ['tv', '마사장TV']];
+const APPS = [['mall', '오피스몰'], ['ship', '출고 요청'], ['excel', '엑셀'], ['tv', '마사장TV'], ['deco', '내 자리']];
+// 다른 모듈이 붙이는 화면: pc[앱 이름]() PC 앱 화면, walletRow(stash 항목) 지갑 줄 끝 단추 (v5 deco.js)
+export const EXT = { pc: {}, walletRow: null };
 export const MALL = {
   sup: [['a4', 'A4 용지'], ['toner', '토너'], ['pen', '볼펜'], ['postit', '포스트잇']],
   pan: [['coffee', '커피믹스'], ['ramen', '컵라면'], ['snack', '과자'], ['water', '생수']],
@@ -380,6 +383,8 @@ export function renderPC() {
     }
   } else if (UIS.app === 'tv') {
     h = `<div class="tvApp"><div class="screen" id="tvScreen"><div class="lv">마사장TV 지난 방송</div><div class="ttl">랜덤박스 100개 까다가 사장님 오열한 썰</div><div class="bar"><u id="tvBar"></u></div></div><div class="note">보는 동안 시간이 빨리 가요. 땡땡이로 쳐요. CCTV 화면에 모니터가 보이면 들켜요.</div></div>`;
+  } else if (EXT.pc[UIS.app]) {
+    h = EXT.pc[UIS.app]();
   }
   b.innerHTML = h;
 }
@@ -598,12 +603,16 @@ export function titleShow(on, save, loaded, mid) {
   if (!on) return;
   const btns = [];
   if (!loaded) { $('tBtns').innerHTML = '<div class="loadTxt">사무실 짐 옮기는 중...</div>'; return; }
-  const cont = (save && !save.ended && (save.day > 0 || mid)) || (!save && mid);
+  const cont = (save && !save.ended && (save.day > 0 || (save.week_n || 1) > 1 || mid)) || (!save && mid);
   const day = mid ? mid.day : save ? save.day : 0;
+  // C(v5): 2주차부터 주차를 붙임. 결말을 보고 창을 닫았으면 다음 주 출근
+  const wn = mid && mid.g ? (mid.g.week_n || 1) : save ? (save.week_n || 1) : 1, wl = wn > 1 ? wn + '주차 ' : '';
+  const goOn = !cont && save && save.ended && save.goOn;
+  if (goOn) btns.push(`<button class="btn main" data-act="start" data-v="week">다음 주 출근하기 (${wn + 1}주차 월요일)</button>`);
   // v4 중간 저장(g)은 저장한 시각부터, v3 중간 저장은 그날 아침부터
-  if (cont) btns.push(mid && mid.g ? `<button class="btn main" data-act="start" data-v="cont">이어 하기 (${DAYS[day]} ${U.hm(mid.t)}부터)</button>`
-    : `<button class="btn main" data-act="start" data-v="cont">이어 하기 (${DAYS[day]}${mid ? ' 아침부터' : ''})${mid ? `<small>진열과 돈은 ${U.hm(mid.t)} 그대로예요</small>` : ''}</button>`);
-  btns.push(`<button class="btn ${cont ? '' : 'main'}" data-act="start" data-v="new">${cont || (save && save.day > 0) ? '처음부터 (월요일)' : '첫 출근하기'}</button>`);
+  if (cont) btns.push(mid && mid.g ? `<button class="btn main" data-act="start" data-v="cont">이어 하기 (${wl}${DAYS[day]} ${U.hm(mid.t)}부터)</button>`
+    : `<button class="btn main" data-act="start" data-v="cont">이어 하기 (${wl}${DAYS[day]}${mid ? ' 아침부터' : ''})${mid ? `<small>진열과 돈은 ${U.hm(mid.t)} 그대로예요</small>` : ''}</button>`);
+  btns.push(`<button class="btn ${cont || goOn ? '' : 'main'}" data-act="start" data-v="new">${cont || goOn || (save && save.day > 0) ? (wn > 1 || goOn ? '처음부터 (첫 주 월요일)' : '처음부터 (월요일)') : '첫 출근하기'}</button>`);
   // CC BY models need their makers named where players can find them
   btns.push('<a href="assets/CREDITS.txt" target="_blank" rel="noopener" style="display:block;margin-top:10px;font-size:12px;opacity:.6;color:inherit">그림과 모델 출처</a>');
   $('tBtns').innerHTML = btns.join('');

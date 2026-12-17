@@ -1,5 +1,5 @@
 // 일주일 이야기: 할 일, 사장님 톡, 사건, 대사, 평가, 결말
-import { G, W, N, P, R, U, CFG, PRODUCTS, GOODS, DAYS, bus, PT } from './core.js';
+import { G, W, N, P, R, U, CFG, PRODUCTS, GOODS, DAYS, bus, PT, RANKS } from './core.js';
 import * as PE from './people.js';
 import * as WO from './world.js';
 import * as UI from './ui.js';
@@ -15,7 +15,7 @@ const ME = '나';
 export function freshState() {
   const z = () => ({ sales: 0, shipped: 0, shipBad: 0, served: 0, lost: 0, tasksDone: 0, tasksFail: 0, inspected: 0, opened: 0, stolen: 0, card: 0, envelope: 0, slackMin: 0, streams: 0, mistakes: 0, angry: 0, damage: 0, settle: 0, riot: 0, hits: 0, kos: 0, gotHit: 0 });
   return {
-    v: 4, day: 0, t: CFG.DAY_START, phase: 'pre', ended: false, clockIn: null, clockOut: false,
+    v: 5, day: 0, t: CFG.DAY_START, phase: 'pre', ended: false, clockIn: null, clockOut: false,
     s: { trust: 50, team: 40, crush: 0, sus: 0, hype: 0, slack: 0, mistakes: 0, riot: 0 },
     money: 10000, stash: [], xp: 0, lv: 1, lvSeen: 1, unlocked: { meeting: false, studio: false, desk2: false, rack3: false },
     stock: null, prices: { acryl: 12000, keyring: 9000, plush: 25000, rbox: 9900 },
@@ -26,8 +26,17 @@ export function freshState() {
     desk: {}, fun: {}, ppl: {},
     book: {}, monMkt: [], monMktY: [], monHot: -1, // K: 굿즈 대장, 괴짜몬 시세(배율), 어제 시세, 오늘 뜬 괴짜몬
     prodMkt: {}, prodMktY: {}, // J: 쇼룸 상품 오늘 시세와 어제 시세
+    week_n: 1, rank: 'intern', career: [], goOn: false, // C: 몇째 주, 직급, 지난 주 결말들, 결말 뒤 다음 주 출근 가능
+    deco: { items: [], goods: [] }, // D(v5): 내 책상 소품 { id, slot, r }, 세운 굿즈 { mon, kind, rar, base, defect, slot, r }
   };
 }
+// C(v5): 몇째 주, 지금 직급
+export const wk = () => G.week_n || 1;
+export const rank = () => (RANKS[G.rank] ? G.rank : 'intern');
+const onceMark = (k, v) => { const o = G.flags.once || (G.flags.once = {}); o[k] = v === undefined ? true : v; };
+const onceGet = (k) => (G.flags.once ? G.flags.once[k] : undefined);
+// 사장님이 나를 부르는 말
+const callMe = () => ({ intern: '인턴', staff: '막내', lead: '팀장' })[rank()];
 const PP = () => G.ppl || (G.ppl = {});
 export function replaceState(src) { for (const k of Object.keys(G)) delete G[k]; Object.assign(G, src); }
 
@@ -105,7 +114,7 @@ function failTask(t, why) {
   if (t.kind === 'greet') { const a = N.byId.client; if (a && !a.gone) { a.say('사람을 세워 두고 뭐 하는 거야. 갑니다', 3); a.data.script = false; G.flags.clientWait = false; PE.walkOut(a, () => DR.done('client')); } }
 }
 function afterTask(t) {
-  if (t.kind === 'coffee' && t.who === 'boss' && G.day === 0) setTimeout(() => say(BOSS, '아 이거 커피야 보리차야? 됐어 첫날이니까 봐준다'), 600);
+  if (t.kind === 'coffee' && t.who === 'boss' && G.day === 0 && wk() <= 1) setTimeout(() => say(BOSS, '아 이거 커피야 보리차야? 됐어 첫날이니까 봐준다'), 600);
 }
 // 조건으로 끝나는 일들
 export function checkConds() {
@@ -120,6 +129,7 @@ export function checkConds() {
     else if (t.kind === 'meeting') { let n = 0; for (const s of W.slots) if (s.zone === 'meet') n += s.n; if (n >= 4 && G.flags.tvOn) finish(t); }
     else if (t.kind === 'tripod') { if (G.flags.tripodOn) finish(t); }
     else if (t.kind === 'paper') { if (G.copier.paper >= 300) finish(t); }
+    else if (t.kind === 'streamPick') { const b = pickedBox(); if (b) { G.flags.streamPick = b.p; finish(t); soon(1.5, () => think(b.p === 'rbox' ? '랜박이 무난하지. 아마도' : PRODUCTS[b.p].name + '. 이거 먹히면 내 덕이다')); } }
   }
 }
 function checkDue() {
@@ -193,8 +203,10 @@ const DAYK = [1.2, 1.05, 1.0, 0.95, 0.85, 0.9, 1.1];
 function pickRestock() {
   const sum = (zone, p) => { let n = 0; for (const s of W.slots) if ((zone === 'goods' ? (s.zone === 'goods' || s.zone === 'show') : s.zone === zone) && s.p === p) n += s.n; return n; };
   const r = Math.random();
-  const list = r < 0.68 ? ['acryl', 'keyring', 'plush', 'rbox'] : r < 0.9 ? ['coffee', 'ramen', 'snack', 'water'] : ['a4', 'pen', 'postit', 'toner'];
-  const zone = r < 0.68 ? 'goods' : r < 0.9 ? 'pan' : 'sup';
+  // C(v5): 사원부터는 굿즈 발주가 내 몫이라 저절로 오는 굿즈 상자가 줄어듦
+  const gs = rank() === 'intern' ? 0.68 : 0.3, ps = gs + (1 - gs) * 0.69;
+  const list = r < gs ? ['acryl', 'keyring', 'plush', 'rbox'] : r < ps ? ['coffee', 'ramen', 'snack', 'water'] : ['a4', 'pen', 'postit', 'toner'];
+  const zone = r < gs ? 'goods' : r < ps ? 'pan' : 'sup';
   return list.map((p) => [p, sum(zone, p) + Math.random() * 4]).sort((a, b) => a[1] - b[1])[0][0];
 }
 // 일이 밀리면 사장님 재촉
@@ -215,6 +227,17 @@ bus.on('extraOrders', (n) => { for (let i = 0; i < (n || 1); i++) newOrder(1); }
 // ---------- 하루 계획 ----------
 let EV = [];
 const at = (t, fn) => EV.push({ t, fn, done: false });
+// 그날을 가리키는 값(주가 넘어가도 겹치지 않게)
+const dayKey = () => G.day + 7 * ((G.week_n || 1) - 1);
+// 2주차부터 월요일: 9:12에 weekStart나 rankUp 직원방 대본이 꼭 하나 있음. 그날은 아침 공지를 쉬고 괴짜몬 시세 한마디는 11시 넘어
+const weekMon = () => G.day === 0 && wk() > 1;
+// 그날 한 번만: 처음 돌 때 pick()으로 시각을 골라 G.flags[key]에 남김(-1이면 오늘은 없음). pick이 null이면 이미 남긴 것만 씀
+function atOnce(key, pick, fn) {
+  const dk = dayKey(); let f = G.flags[key];
+  if (!f || f.d !== dk) { if (!pick) return; f = G.flags[key] = { d: dk, at: pick(), sent: false }; }
+  if (f.at < 0 || f.sent) return;
+  at(f.at, () => { const g = G.flags[key]; if (g && g.d === dayKey()) { if (g.sent) return; g.sent = true; } fn(); });
+}
 const H = (h, m) => h * 60 + (m || 0);
 const NAMES = ['김*현', '이*진', '박*우', '최*아', '정*호', '강*은', '윤*서', '장*민', '한*율', '조*희'];
 function newOrder(n) {
@@ -243,7 +266,7 @@ export function startDay() {
   G.today = today;
   G.morning = JSON.parse(JSON.stringify(G.s));
   G.flags.bossIn = false; G.flags.nextFan = 25; G.flags.nextBox = U.rand(35, 50); G.flags.nextOrd = U.rand(40, 60); G.flags.cctvT = U.rand(40, 90); G.flags.pickups = {}; G.flags.lastNag = 0;
-  G.flags.ordersOn = G.day > 0;
+  G.flags.ordersOn = G.day > 0 || wk() > 1;
   // 회사가 커진 것 반영 (전날 밤 레벨업)
   const unl = [];
   if (G.lv >= 2 && !G.unlocked.meeting) { G.unlocked.meeting = true; unl.push('meeting'); }
@@ -263,14 +286,26 @@ export function startDay() {
   PR.rollProdMarket(); WO.refreshAllTags(); // J: 밤사이 쇼룸 시세. K의 monMorning() 뒤, PLAN 앞
   PLAN[G.day]();
   // 진수네 직원방: 첫날 인사, 아침 공지, 퇴근 전, 일주일에 한 번 잘못 올린 톡
-  if (G.day === 0) at(H(9, 25), () => roomScript(ROOM_HELLO));
-  else if (Math.random() < 0.6) at(H(9, U.ri(5, 20)), () => room('morning'));
-  if (G.day < 6 && Math.random() < 0.6) at(CFG.WORK_END - U.ri(4, 9), () => room('offwork'));
-  if (!pp.oops && (G.day === 3 || (G.day === 2 && Math.random() < 0.5))) { pp.oops = true; at(H(U.ri(13, 15), U.ri(0, 50)), oopsScript); }
+  // 시각을 무작위로 고르는 것은 G.flags에 그날 고른 시각과 보냄 여부를 남겨, 이어 하기로 같은 날 또 돌아도 두 번 나지 않게 (monTalk와 같은 꼴)
+  // 첫 주 월요일만 인사 대본 (C). 2주차부터 월요일은 9:12 주 시작 대본이 있으니 아침 공지를 쉼(weekMon). 키는 dayKey라 주가 바뀌어도 안 겹침 (P)
+  if (G.day === 0 && wk() <= 1) at(H(9, 25), () => roomScript(ROOM_HELLO));
+  else atOnce('rmAm', () => (!weekMon() && Math.random() < 0.6 ? H(9, U.ri(5, 20)) : -1), () => room('morning'));
+  if (G.day < 6) atOnce('rmPm', () => (Math.random() < 0.6 ? CFG.WORK_END - U.ri(4, 9) : -1), () => room('offwork'));
+  // 잘못 올린 톡은 한 주에 한 번 (pp.oops는 nextWeek가 내림)
+  if (!pp.oops && (G.day === 3 || (G.day === 2 && Math.random() < 0.5))) { pp.oops = true; G.flags.rmOops = { d: dayKey(), at: H(U.ri(13, 15), U.ri(0, 50)), sent: false }; }
+  atOnce('rmOops', null, oopsScript);
   DR.at(CFG.LUNCH, 'lunch', () => { lunch(); return 'quick'; }, { cue: 'msg', rest: 15 });
   // J: 화요일부터 아침마다 시세 바뀐 가격표 고치기 (월요일은 9:55 키링 그대로)
   // 이어 하기로 같은 날 또 돌 때 이미 아침 가격표 톡을 받았으면(G.flags.prAm) 다시 줄 세우지 않음
-  if (G.day > 0) { if (G.flags.prAm !== G.day) DR.at(H(9, U.ri(41, 48)), 'price', priceMorning, { cue: 'msg', rest: 4 }); at(H(11, 50), priceNag); }
+  // C(v5): 인턴만 (2주차부터는 월요일에도). 사원부터는 가격표를 알아서 고치고 아침 발주를 맡음(careerDay)
+  if ((G.day > 0 || wk() > 1) && rank() === 'intern') { if (G.flags.prAm !== dayKey()) DR.at(H(9, U.ri(41, 48)), 'price', priceMorning, { cue: 'msg', rest: 4 }); at(H(11, 50), priceNag); }
+  careerDay();
+  // C(v5): 주가 바뀐 월요일에 한 번 (이어 하기로 다시 돌아도 한 번)
+  if (G.day === 0 && G.flags.weekSent !== wk()) {
+    G.flags.weekSent = wk();
+    bus.emit('weekStart', { n: wk(), rank: rank() });
+    const ru = G.flags.rankUp; if (ru && ru.to === rank()) bus.emit('rankUp', { from: ru.from, to: ru.to });
+  }
   // 새 레벨로 열린 곳 알림
   if (unl.length) at(H(9, 2), () => { const t = { meeting: '회의실 공사 끝났다. 오늘부터 써', studio: '스튜디오 열었다. 방송은 이제 거기서 한다', desk2: '오늘 신입 하나 들어온다. 도윤이. 니 옆자리다', rack3: '쇼룸 선반 하나 더 들였다. 채워 놔' }; unl.forEach((u) => msg(BOSS, t[u])); });
   for (const o of G.orders) o.shipped = o.shipped || false;
@@ -278,8 +313,9 @@ export function startDay() {
 
 // 날짜별 계획: 기본 일 둘은 늘 돌고, 특수한 일은 디렉터가 하나씩 (DR.at)
 const PLAN = [
-  // 월: 첫 출근. 기본 일 손에 익히기
+  // 월: 첫 출근. 기본 일 손에 익히기 (2주차부터는 monAgain)
   () => {
+    if (wk() > 1) { monAgain(); return; }
     morningBoxes([['ramen'], ['a4'], ['acryl']]);
     at(CFG.DAY_START + 1, () => { msg(BOSS, '인턴 첫날이지? 문 앞에 출퇴근 단말기 있다. 거기 찍고 들어와. 9시 1분부터 지각이다 알지?'); });
     at(CFG.DAY_START + 3, () => { PE.spawnStaff('boss', false); const b = N.byId.boss; b.teleport(-2.2, 3.0, 0); G.flags.bossIn = true; });
@@ -305,7 +341,8 @@ const PLAN = [
     morningBoxes([['keyring'], ['water']]);
     at(CFG.DAY_START + 2, () => msg(BOSS, '오늘도 박스 풀고 손님 받고 출고 내보내라. 나 하루 종일 밖이다. CCTV는 본다'));
     G.flags.onClock = () => { for (let i = 0; i < 2; i++) newOrder(); };
-    DR.at(H(9, 30), 'order', () => { msg(BOSS, '오피스몰에서 A4 두 상자, 생수 한 상자 시켜 놔'); return addTask('order', '오피스몰 주문: A4 2상자, 생수 1상자', { data: { need: { a4: 2, water: 1 } }, hint: '내 자리 컴퓨터를 눌러 오피스몰에서 주문해요', trust: 4 }); }, { cue: 'msg' });
+    // C(v5): 사원부터는 아침 발주를 통째로 맡으니 비품 심부름은 인턴만
+    if (rank() === 'intern') DR.at(H(9, 30), 'order', () => { msg(BOSS, '오피스몰에서 A4 두 상자, 생수 한 상자 시켜 놔'); return addTask('order', '오피스몰 주문: A4 2상자, 생수 1상자', { data: { need: { a4: 2, water: 1 } }, hint: '내 자리 컴퓨터를 눌러 오피스몰에서 주문해요', trust: 4 }); }, { cue: 'msg' });
     DR.at(H(10, 10), 'phone', () => phoneCall('client'), { cue: 'phone' });
     DR.at(H(14, 0), 'gossip', () => { gossip(); return null; }, { max: 30 });
     DR.at(H(16, 40), 'excel', () => reqExcel('choi'), { cue: 'msg' });
@@ -347,9 +384,9 @@ const PLAN = [
     morningBoxes([['acryl'], ['plush'], ['keyring']]);
     at(CFG.DAY_START + 2, () => msg(BOSS, '오늘 쇼룸 팝업 행사다. 손님 많이 온다. 진열 빵빵하게 해 놔. 나는 방송국 녹화라 하루 종일 없다. 저녁 7시에 영상통화로 방송 붙는다'));
     G.flags.onClock = () => { newOrder(); G.flags.popup = true; };
-    at(H(11, 0), () => msg('김 대리', '사장실 책상 옆에 돈봉투 있는 거 봤냐 ㅋㅋ 월세래. 저렇게 두고 다니네'));
+    at(H(11, 0), () => { if (!onceGet('envelope')) { onceMark('envelope'); msg('김 대리', '사장실 책상 옆에 돈봉투 있는 거 봤냐 ㅋㅋ 월세래. 저렇게 두고 다니네'); } else msg('김 대리', U.pick(['사장님 봉투 이번 주도 거기 있더라 ㅋㅋ 진짜 안 배우신다', '사장실 봉투 또 나와 있음. 저건 함정이다 함정'])); });
     DR.at(H(14, 0), 'phone', () => phoneCall('fan'), { cue: 'phone' });
-    DR.at(H(18, 10), 'confess', () => { if (G.s.crush < 55 || !confession()) { chaerinHome(); return false; } return null; }, { max: 45 });
+    DR.at(H(18, 10), 'confess', () => { if (G.flags.confessDone || G.s.crush < 55 || !confession()) { chaerinHome(); return false; } return null; }, { max: 45 });
     DR.at(H(18, 50), 'remote', () => { remoteStream(); return null; }, { now: true, cue: 'msg', max: 40 });
   },
   // 일: 재고 실사, 평가
@@ -361,11 +398,72 @@ const PLAN = [
   },
 ];
 
+// ---------- 2주차부터 월요일 (C, v5) ----------
+// 첫 출근 소개, 키링 가격표 연습, 채린 첫인사는 첫 주만. 사장님 첫 톡은 주차와 직급, 지난주 결말에 따라
+const LAST_TALK = {
+  extend: '연장된 인턴이 제일 무섭다. 지난주처럼만 하지 마라',
+  rupang: '지난주에 창고 소파가 왜 그렇게 꺼져 있었는지 생각해 봤다. 답은 아직 안 나왔다',
+  streamer: '이번 주 수요일 방송도 너 나온다. 머리 좀 감고 와라',
+  romance: '채린이랑 같이 퇴근하는 거 CCTV에 다 나온다. 회사에선 티 내지 마라',
+  frenemy: '김 대리랑 둘이 또 뭐 꾸미면 둘 다 자른다. 농담 아니다',
+  legend: '이번 주엔 의자 던지지 마라. 의자값이 니 일당보다 비싸다',
+  hired: '정규직 됐다고 커피 안 타면 그때부터 다시 인턴이다',
+  manager: '팀장 회의 같은 거 하지 마라. 우리 회사에 그런 거 없다',
+};
+function weekHello() {
+  const ru = G.flags.rankUp, n = wk();
+  if (ru && ru.to === rank()) return rank() === 'lead' ? '팀장 명함 나왔다. 오타는 신경 쓰지 마라. 도윤이 이제 니 밑이다. 걔가 사고 치면 니 탓이다' : '정규직 첫 주다. 이제 인턴 아니니까 실수하면 진짜 월급에서 깐다';
+  if (n === 2) return '2주차다. 첫 주는 봐줬는데 이번 주는 안 봐준다. 단말기 찍고 들어와';
+  if (n === 3) return '벌써 3주차네. 3주차 되면 다들 슬슬 꾀부리더라. 너 지금 소파 쪽 보고 있지?';
+  if (n === 4) return '한 달 됐다. 한 달 기념으로 뭐 해 줄까? 없다. 박스나 까라';
+  return U.pick(['또 월요일이다. 주말에 방송 댓글 봤냐? 니 얘기가 반이더라', '월요일부터 얼굴이 왜 그래. 주말에 뭐 했냐. 아니 말하지 마', '주말 사이에 시세 또 바뀌었다. 정신 차리고 들어와', `${n}주째 보는데 아직도 니 출근 시간이 불안하다`]);
+}
+function monAgain() {
+  morningBoxes(U.pick([[['acryl'], ['keyring'], ['ramen']], [['plush'], ['rbox'], ['a4']], [['keyring'], ['coffee'], ['rbox']]]));
+  at(CFG.DAY_START + 1, () => msg(BOSS, weekHello()));
+  const last = (G.career || [])[(G.career || []).length - 1];
+  if (LAST_TALK[last] && !(last === 'extend' && rank() !== 'intern') && Math.random() < 0.7) at(CFG.DAY_START + 6, () => msg(BOSS, LAST_TALK[last]));
+  G.flags.onClock = () => { for (let i = 0; i < 2; i++) newOrder(); bossIn(); };
+  at(H(10, 50), () => { if (!G.flags.bossIn) return; bossSay(U.pick(['나 방송국 미팅 간다. CCTV 돈다', '나 은행 간다. 내가 없다고 놀면 다 보인다', '나 거래처 간다. 다녀와서 쇼룸 비어 있으면 알지?']), 3.2); bossOut(); });
+  DR.at(H(14, 20), 'copy', () => reqCopy(U.pick(['park', 'choi']), U.ri(15, 30)), { cue: 'msg' });
+  at(H(15, 40), () => { bossIn(); });
+  at(H(16, 50), () => chaerinMon());
+  at(H(17, 40), () => bossSay(U.pick(['월요일 끝. 내일은 더 바쁘다. 퇴근 찍고 가라', '오늘 그럭저럭 했다. 퇴근 찍어라', '월요일부터 진 빼지 마라. 퇴근해']), 3));
+}
+function chaerinMon() {
+  const c = N.byId.chaerin; if (!here(c)) return;
+  if (G.flags.couple) { c.say(U.pick(['오늘 퇴근하고 떡볶이 어때요? 사장님한테는 비밀', '주말에 보낸 사진 왜 답 안 했어요? 읽은 거 다 봤어요']), 3.4); stat('crush', 2); }
+  else if (G.s.crush > 40) c.say(U.pick(['월요일 너무 길어요. 이따 탕비실에서 쉬어요', '주말 잘 보냈어요? 저는 시안 꿈 꿨어요']), 3.2);
+  else c.say(U.pick(['이번 주도 시안 수정 지옥이에요', '월요일엔 말 걸지 마세요. 농담이에요 반만']), 3);
+}
+// 주가 바뀐 월요일, 직원방 한마디 (직급이 바뀌면 그 얘기)
+const RANKUP_ROOM = {
+  staff: [
+    [['kim', '야 정규직 됐다며? 축하는 하는데 이제 야근도 정규직이다 ㅋㅋ'], ['chaerin', '축하해요!! 이제 진짜 동료네요'], ['park', '정규직이면 분리수거 당번 들어갑니다. 월요일 담당']],
+    [['chaerin', '정규직 축하해요 진짜로!! 오늘 커피 제가 살게요'], ['kim', '채린 씨 나 정규직 될 땐 커피 안 사 줬잖아'], ['chaerin', '그땐 제가 입사 전이었잖아요']],
+  ],
+  lead: [
+    [['kim', '팀장님~ 결재 좀 해 주세요 ㅋㅋㅋ 아 진짜 웃기다'], ['newbie', '팀장님 저 오늘 뭐 하면 돼요?'], ['park', '일주일 만에 팀장이면 저는 뭡니까']],
+    [['choi', '팀장 됐다며? 방송 자막에 직함 바꿔 넣는다'], ['kim', '최 PD님 그거 오타 내 주세요 제발'], ['newbie', '팀장님 잘 부탁드립니다!!']],
+  ],
+};
+const WEEK_ROOM = [
+  [['kim', '월요일이다... 주말 왜 이렇게 짧냐'], ['chaerin', '저 주말 내내 잤는데 왜 더 피곤하죠']],
+  [['choi', '이번 주 수요일 방송 대본 아직 없음. 사장님 머릿속에만 있음'], ['kim', '그럼 없는 거네 ㅋㅋ']],
+  [['park', '주말 동안 탕비실 냉장고 정리했습니다. 이름 안 쓴 건 다 버렸습니다'], ['kim', '과장님 제 요거트...']],
+];
+bus.on('rankUp', (e) => { const L = e && RANKUP_ROOM[e.to]; if (L) at(H(9, 12), () => roomScript(U.pick(L))); });
+bus.on('weekStart', (e) => {
+  if (!e || e.n < 2 || G.flags.rankUp) return;
+  if (rank() === 'intern' && Math.random() < 0.6) at(H(9, 12), () => roomScript([['kim', '인턴 연장이라며 ㅋㅋ 한 달 더 같이 버티자'], ['choi', '또 보네. 이번 주도 방송 각 나오면 가져와']]));
+  else at(H(9, 12), () => roomScript(U.pick(WEEK_ROOM)));
+});
+
 // ---------- 아침 가격표 (J) ----------
 function priceMorning() {
   // 이어 하기로 같은 날 또 줄 서면(시각을 새로 뽑아 저장 뒤로 밀린 경우) 톡과 할 일을 두 번 주지 않음
-  if (G.flags.prAm === G.day) return false;
-  G.flags.prAm = G.day;
+  if (G.flags.prAm === dayKey()) return false;
+  G.flags.prAm = dayKey();
   const L = PR.offList().slice(0, 2);
   if (!L.length) { msg(BOSS, U.pick(['쇼룸 가격표 벌써 고쳐 놨네? 시세 볼 줄 아는구나', '가격표 손볼 거 없더라. 오늘은 봐준다'])); stat('trust', 1); return 'quick'; }
   const nm = L.map((p) => PRODUCTS[p].name);
@@ -381,6 +479,137 @@ function priceNag() {
   if (!G.tasks.some((t) => t.kind === 'price' && t.data && t.data.ps && !t.done && !t.failed)) return;
   bossSay(U.pick(['가격표 아직이냐? 손님들 가격표 보고 웃고 나간다', '빨간 딱지 붙은 가격표 아직 그대로다. 오늘 안에 하긴 하냐?']), 3);
   stat('trust', -1, '가격표 그대로');
+}
+
+// ---------- 직급마다 바뀌는 일 (C, v5) ----------
+// 기본 일 둘(진열, 계산과 출고)은 그대로. 사원부터 아침 발주가 내 몫이고 가격표는 알아서, 팀장은 방송에 깔 굿즈 고르기와 도윤이 실수 바로잡기
+function careerDay() {
+  const r = rank(); if (r === 'intern') return;
+  if (G.day < 6) {
+    if (G.flags.buyAm !== dayKey()) DR.at(H(9, U.ri(33, 42)), 'buy', staffBuy, { cue: 'msg', rest: 4 });
+    at(H(12, 10), tagNag);
+    at(H(14, 40), buyJudge);
+  }
+  if (r !== 'lead') return;
+  if (G.day === 2 && !G.flags.streamPick) DR.at(H(13, 15), 'pick', leadPick, { cue: 'msg', rest: 4 });
+  if (G.day >= 1 && G.day <= 5 && G.flags.doyunD !== dayKey() && Math.random() < 0.75) DR.at(H(U.ri(10, 15), U.ri(0, 50)), 'doyun', doyunOops, { cue: 'msg', max: 20 });
+}
+// 창고, 쇼룸, 바닥 상자, 오는 중인 택배까지 합친 굿즈 수
+function goodsLeft(p) {
+  let n = 0;
+  for (const s of W.slots) if ((s.zone === 'goods' || s.zone === 'show') && s.p === p) n += s.n;
+  for (const b of W.boxes) if (b.p === p && !b.parcel) n += b.n || 0;
+  for (const d of G.deliveries || []) if (d.p === p) n += (d.boxes || 1) * PRODUCTS[p].perBox;
+  return n;
+}
+function staffBuy() {
+  if (G.flags.buyAm === dayKey() || G.phase === 'end') return false;
+  G.flags.buyAm = dayKey();
+  let text;
+  if (!onceGet('buy')) { onceMark('buy'); text = '오늘부터 발주 네가 넣어. 창고랑 쇼룸 보고 모자란 거 오피스몰에서 시켜. 모자라서 손님 그냥 가면 니 탓이다'; }
+  else text = U.pick(['오늘 발주 네가 넣어', '발주 아직이지? 창고 한번 둘러보고 넣어', '오늘 것도 니가 알아서 넣어. 모자라면 니 탓이다', rank() === 'lead' ? '팀장이라고 발주 손 놓지 마라. 오늘 것도 넣어' : '발주 넣어. 어제처럼 대충 넣지 말고']);
+  msg(BOSS, text);
+  addTask('buy', '오늘 굿즈 발주 넣기', { due: G.t + 110, trust: 2, hint: '창고와 쇼룸을 보고 모자란 굿즈를 내 자리 컴퓨터 오피스몰에서 시켜요', failMsg: '발주 안 넣었냐? 오후에 쇼룸 비면 그거 다 니 책임이다' });
+  return 'quick';
+}
+// main.js placeOrder가 굿즈를 시키면 부름
+export function boughtGoods() {
+  if (!hasTask('buy')) return;
+  progress('buy');
+  soon(4, overOrder);
+}
+function overOrder() {
+  const big = GOODS.filter((p) => goodsLeft(p) > PRODUCTS[p].perBox * 6);
+  if (!big.length) return;
+  const nm = PRODUCTS[big[0]].name;
+  msg(BOSS, U.pick([`${U.josa(nm, '을', '를')} 그렇게 많이 시키면 창고 어디에 둬? 니 자리에 쌓을래?`, `${nm} 발주 수량 보고 기절할 뻔했다. 그거 다 팔 자신 있냐?`]));
+  stat('trust', -2, '발주 너무 많음');
+}
+// 오후에 모자란 굿즈가 있으면 손님이 투덜, 사장님 톡
+function buyJudge() {
+  if (G.phase !== 'work') return;
+  const out = GOODS.filter((p) => goodsLeft(p) < Math.ceil(PRODUCTS[p].perBox * 0.5));
+  if (!out.length) {
+    if (G.tasks.some((t) => t.kind === 'buy' && t.done) && Math.random() < 0.5) { msg(BOSS, U.pick(['발주 딱 맞게 넣었네. 계속 그렇게 해', '오늘 쇼룸 안 비더라. 발주 좀 볼 줄 아네'])); stat('trust', 2, '발주 잘함'); }
+    return;
+  }
+  const nm = PRODUCTS[out[0]].name;
+  const f = N.list.find((a) => a.kind === 'fan' && here(a) && !a.data.weird && a.pos.z > 0 && a.pos.z < 10);
+  if (f) f.say(U.pick([`${U.josa(nm, '은', '는')} 없어요? 그거 사러 왔는데`, `여기 ${nm} 다 팔렸어요?`, `${nm} 없으면 그냥 갈게요`]), 3);
+  soon(f ? 4 : 0.5, () => msg(BOSS, U.pick([`${nm} 다 떨어졌다며? 발주 니가 넣었잖아`, `손님이 ${nm} 찾다가 그냥 갔단다. 발주를 어떻게 넣은 거냐`])));
+  stat('trust', -3, '발주 모자람');
+}
+// 가격표는 시키지 않는다. 빨간 딱지가 둘 넘게 그대로면 한 번 핀잔
+function tagNag() {
+  if (G.phase !== 'work' || G.flags.tagNagD === dayKey()) return;
+  const L = PR.offList(); if (L.length < 2) return;
+  G.flags.tagNagD = dayKey();
+  const nm = PRODUCTS[L[0]].name;
+  msg(BOSS, U.pick([`쇼룸 빨간 딱지 아직 ${L.length}개다. 이제 그거 내가 일일이 말 안 한다`, `${nm} 가격표 아직도 그대로냐? ${rank() === 'lead' ? '팀장이면' : '정규직이면'} 그런 건 알아서 해야지`]));
+  stat('trust', -1, '가격표 그대로');
+}
+// 팀장: 수요일 방송에 깔 굿즈를 창고에서 골라 방송 탁자에 올려 둠
+function leadPick() {
+  if (G.flags.streamPick || hasTask('streamPick')) return false;
+  const st = G.unlocked.studio ? '스튜디오' : '사장실';
+  msg(BOSS, `팀장, 오늘 방송에 깔 거 니가 골라. 창고에서 상자 하나 들고 와서 ${st} 탁자에 올려 놔`);
+  addTask('streamPick', '방송에 깔 굿즈 상자 고르기', { due: H(14, 48), trust: 3, hint: `굿즈 상자를 들고 ${st} 탁자에 내려놓아요`, failMsg: '방송에 깔 거 아직도 안 골랐냐? 됐다. 내가 아무거나 깐다' });
+  return 'quick';
+}
+function pickedBox() {
+  const sp = G.unlocked.studio ? { x: 6.5, z: 13.0, r: 0.9 } : { x: W.spots.streamBossRoom.boss.x, z: W.spots.streamBossRoom.boss.z, r: 1.5 };
+  const hb = P.held && P.held.box;
+  return W.boxes.find((b) => b !== hb && b.mesh && b.mesh.parent === R.scene && GOODS.indexOf(b.p) >= 0 && (b.n || 0) > 0 && !b.parcel
+    && b.mesh.position.y > 0.3 && U.dist2(b.mesh.position.x, b.mesh.position.z, sp.x, sp.z) < sp.r * sp.r) || null;
+}
+// 방송이 끝나고 고른 게 먹혔는지 (시세가 어제보다 올랐거나, 랜박인데 괴짜몬 하나가 뜬 날)
+function pickResult(p) {
+  if (!p || !PRODUCTS[p]) return;
+  const nm = PRODUCTS[p].name, y = PR.mktY(p) || PRODUCTS[p].market;
+  if (PR.mkt(p) > y || (p === 'rbox' && G.monHot >= 0)) {
+    stat('hype', 8, '고른 굿즈가 먹힘'); stat('trust', 3);
+    soon(5, () => msg(BOSS, U.pick([`${nm} 깐 거 잘했다. 채팅창 봤냐? 그런 눈이 팀장 눈이다`, `오늘 ${nm} 고른 거 누구 생각이냐? 니 생각이면 칭찬한다`])));
+  } else {
+    stat('hype', -2);
+    soon(5, () => msg(BOSS, U.pick([`${nm} 요즘 안 나가는 거 몰랐냐? 시세 좀 보고 골라라`, `방송에 ${U.josa(nm, '을', '를')} 왜 깔았냐. 채팅창 조용한 거 들었지?`])));
+  }
+}
+// 팀장: 도윤이가 가끔 사고를 침. 고치는 건 내가
+function doyunOops() {
+  const d = N.byId.newbie;
+  if (!d || !here(d) || d.data.script || G.phase !== 'work' || G.flags.doyunD === dayKey()) return false;
+  G.flags.doyunD = dayKey();
+  const k = G.flags.doyunK = (G.flags.doyunK || 0) + 1;
+  const ok = k % 2 ? (doyunTag() || doyunDrop(d)) : (doyunDrop(d) || doyunTag());
+  return ok ? 'quick' : false;
+}
+// 가격표 0 하나 빼먹기
+function doyunTag() {
+  const L = GOODS.filter((p) => !PR.isOff(p)); if (!L.length) return false;
+  const p = U.pick(L), nm = PRODUCTS[p].name, v = Math.max(100, Math.round(PR.tag(p) / 1000) * 100);
+  G.prices[p] = v; WO.refreshAllTags();
+  if (canTalk('kim')) roomPush([['kim', `팀장님 쇼룸 ${nm} 가격표 ${U.won(v)}임 ㅋㅋㅋ 도윤이 작품`], ['newbie', '헉 0 하나 빠졌어요... 죄송합니다 팀장님']]);
+  else msg('도윤', `팀장님 죄송해요 ${nm} 가격표에 0 하나 빼먹은 것 같아요...`);
+  addTask('price', `도윤이 잘못 붙인 ${nm} 가격표 고치기`, { data: { ps: [p] }, due: G.t + 60, trust: 2, hint: '빨간 표시 붙은 가격표를 눌러 시세대로 고쳐요', failMsg: `${nm} 가격표 아직 ${PR.spoken(v)}이다. 팀장이 그거 하나 못 보냐` });
+  return true;
+}
+// 진열 다시 한다고 하다가 쇼룸 굿즈를 바닥에 쏟음
+function doyunDrop(d) {
+  const sh = W.slots.filter((s) => s.zone === 'show' && s.p && s.n >= 3); if (!sh.length) return false;
+  const s = U.pick(sh); const st = s.origin.clone().addScaledVector(s.fwd, s.d / 2 + 0.5);
+  d.data.script = true; d.standUp();
+  walkThen(d, st.x, st.z, 12, () => {
+    if (d.gone) return;
+    const p = s.p; if (!p || s.n < 1) { d.data.script = false; return; }
+    const k = Math.min(s.n, U.ri(3, 5));
+    WO.slotSet(s, p, s.n - k);
+    for (let i = 0; i < k; i++) bus.emit('dropItem', p, st.x + U.rand(-0.5, 0.5), st.z + U.rand(-0.4, 0.4));
+    if (sfx.thud) sfx.thud();
+    d.say(U.pick(['아 죄송해요!! 진열 다시 하려다가...', '팀장님 이거 제가 치울... 아 손님 오셨다', '어어어 왜 다 쏟아지지']), 3, true);
+    addTask('reshelf', `도윤이 쏟은 ${PRODUCTS[p].name} 다시 진열`, { need: k, trust: 2, due: G.t + 50, failMsg: '쇼룸 바닥에 굿즈 굴러다니는 거 CCTV에 다 나온다. 팀장이 뭐 하냐' });
+    soon(4, () => { if (d.gone) return; d.data.script = false; const se = PE.seatOf('newbie'); if (se) d.goto(se.x, se.z, () => d.sit(se, true)); });
+  });
+  return true;
 }
 
 // ---------- 사장님 들고 나기 ----------
@@ -534,7 +763,7 @@ export function streamTalk(startReveal) {
   let viewers = 300 + Math.round(G.s.hype * 20);
   UI.streamViewers(viewers);
   const chatT = setInterval(() => { viewers += U.ri(-5, 25); UI.streamViewers(viewers); UI.streamChat(U.pick(VIEWERS), U.pick(CHAT_IDLE)); }, 1300);
-  const lines = ['자 여러분 마사장TV입니다! 오늘 귀한 손님 모셨어요. 우리 인턴!', '인턴 인사해. 카메라 보고. 웃어 웃어', '오늘 랜덤박스 새 로트 들어왔거든요? 인턴이 까 봐!'];
+  const lines = streamOpen();
   lines.forEach((l, i) => setTimeout(() => { say(BOSS, l, 3.2); if (b) b.gesture(i === 2 ? 'Wave' : 'Interact'); }, i * 3400));
   setTimeout(() => {
     startReveal('stream', (items) => {
@@ -543,7 +772,8 @@ export function streamTalk(startReveal) {
       G.week.streams++; G.today.streams++;
       if (best === 2) { stat('hype', 25, '시크릿 생방 뽑기'); stat('trust', 6); say(BOSS, '시크릿!!! 우리 인턴 금손이다 금손! 여러분 이거 클립 따세요!', 4); PT('event', { type: 'stream', best: 'secret' }); }
       else if (best === 1) { stat('hype', 12, '홀로 레어'); stat('trust', 3); say(BOSS, '홀로 떴다! 나쁘지 않아 나쁘지 않아', 3); }
-      else { stat('hype', 4); say(BOSS, '...일반만 다섯 개 나왔네. 인턴 손이 왜 이래. 아 이것도 방송이다 웃어', 4); }
+      else { stat('hype', 4); say(BOSS, `...일반만 다섯 개 나왔네. ${callMe()} 손이 왜 이래. 아 이것도 방송이다 웃어`, 4); }
+      if (G.flags.streamPick) { pickResult(G.flags.streamPick); G.flags.streamPick = null; }
       setTimeout(() => {
         const last = [
           { t: '"구독 좋아요 누르시면 사장님이 다음엔 100개 깝니다"', fn: () => { stat('hype', 8, '드립 성공'); say(BOSS, '야 내가 언제! ...아 좋아요 많이 눌러 주세요', 3); DR.done(); } },
@@ -559,6 +789,19 @@ export function streamTalk(startReveal) {
     });
   }, 10500);
   return true;
+}
+// C(v5): 방송 첫마디 세 줄
+function streamOpen() {
+  const r = rank(), me = callMe();
+  let L;
+  if (!onceGet('stream') && wk() <= 1 && !(G.week.streams > 0)) { onceMark('stream'); L = ['자 여러분 마사장TV입니다! 오늘 귀한 손님 모셨어요. 우리 인턴!', '인턴 인사해. 카메라 보고. 웃어 웃어']; }
+  else if (r !== 'intern' && onceGet('streamRank') !== r) { onceMark('stream'); onceMark('streamRank', r); L = r === 'lead' ? ['자 여러분 마사장TV! 기억하시죠? 일주일 만에 팀장 된 그 친구요', '팀장 인사해. 팀장답게 좀'] : ['자 여러분 마사장TV! 우리 인턴이 정규직이 됐어요. 박수 박수', '인사해. 이제 도망 못 간다']; }
+  else { onceMark('stream'); L = U.pick([['자 여러분 마사장TV! 오늘도 그 친구 나왔어요', '채팅창 벌써 난리네. 손 좀 흔들어 줘'], [`마사장TV입니다! 오늘도 우리 ${me} 나왔어요`, '오늘도 잘 까야 된다. 부담 주는 거 아니다']]); }
+  const pk = r === 'lead' ? G.flags.streamPick : null;
+  if (pk && pk !== 'rbox' && PRODUCTS[pk]) L.push(`오늘은 우리 팀장이 고른 ${PRODUCTS[pk].name}부터 보여 드리고 랜박 갑니다. 팀장 까 봐!`);
+  else if (pk) L.push('오늘 랜덤박스는 우리 팀장이 직접 골라 왔어요. 팀장 까 봐!');
+  else L.push(`오늘 랜덤박스 새 로트 들어왔거든요? ${U.josa(me, '이', '가')} 까 봐!`);
+  return L;
 }
 function bossOut2After() {
   // 방송 끝나고 사장님 화장실 간 사이: 테이블 위 시크릿 포토카드
@@ -638,7 +881,8 @@ function confessTalk() {
 function clientVisit() {
   const a = PE.spawnVisitor('client', 'boss', '오 부장', { Suit: '#39424e', Tie: '#a61e4d', Hair: '#777777' });
   a.data.script = true;
-  PE.walkIn(a, -2.0, 1.4, () => { a.faceAngle(0); a.say('진수네 스튜디오 맞죠? 마 대표 뵈러 왔는데', 3.4); G.flags.clientWait = true; addTask('greet', '오 부장 회의실로 안내', { due: G.t + 15, trust: 3, failMsg: '손님을 데스크에 세워 두면 어떡하냐' }); });
+  const again = !!onceGet('client'); onceMark('client');
+  PE.walkIn(a, -2.0, 1.4, () => { a.faceAngle(0); a.say(again ? U.pick(['또 왔어요. 마 대표 안에 있죠?', '지난번 그 직원이네. 회의실 그대로죠?']) : '진수네 스튜디오 맞죠? 마 대표 뵈러 왔는데', 3.4); G.flags.clientWait = true; addTask('greet', '오 부장 회의실로 안내', { due: G.t + 15, trust: 3, failMsg: '손님을 데스크에 세워 두면 어떡하냐' }); });
 }
 function clientTalk() {
   G.flags.clientWait = false; progress('greet');
@@ -858,17 +1102,17 @@ bus.on('boxTotal', (e) => {
 // J: 빨간 가격표를 시세 근처로 고침. 사장님이 옆에서 봤으면 하루 한 번 한마디
 bus.on('priceFixed', (e) => {
   if (!e || G.phase !== 'work') return;
-  const pp = PP(); if (pp.prFix === G.day) return;
+  const pp = PP(); if (pp.prFix === dayKey()) return;
   const b = N.byId.boss; if (!b || !calm(b) || b.data.script || !near(b, P.x, P.z, 9)) return;
-  pp.prFix = G.day;
+  pp.prFix = dayKey();
   soon(1.2, () => { if (!b.gone) b.say(U.pick(['그렇지. 시세 보고 붙이는 거다', '오케이. 그 값이면 나간다', '이제야 장사하는 가게 같네']), 2.6, true); });
 });
 // J: 손님이 비싸서 내려놓고 감. 하루에 몇 번 쌓이면 한 번만 한마디
 bus.on('priceOff', (e) => {
   if (!e || G.phase !== 'work') return;
   const t = G.today; t.priceOff = (t.priceOff || 0) + 1;
-  const pp = PP(); if (pp.prOff === G.day || t.priceOff < 3) return;
-  pp.prOff = G.day;
+  const pp = PP(); if (pp.prOff === dayKey() || t.priceOff < 3) return;
+  pp.prOff = dayKey();
   const name = PRODUCTS[e.pid] ? PRODUCTS[e.pid].name : '굿즈';
   const b = N.byId.boss;
   if (G.flags.bossIn && b && calm(b) && !b.data.script) soon(1.5, () => bossSay(U.pick([`자 고객님 또 그냥 나가십니다! ${name} 가격표 누가 붙였어?`, `손님이 가격표 보고 도망간다. ${name} 시세 좀 봐라`]), 3));
@@ -964,6 +1208,25 @@ bus.on('bookNew', (e) => {
   const L = [['kim', '인턴 굿즈 대장 30마리 다 채웠다며? 그거 다 어디서 났냐 ㅋㅋ'], ['chaerin', '헐 다요? 저 아직 꾸물곰도 없는데'], ['park', '회사 재고 장부도 그렇게 꼼꼼하게 채워 주세요'], ['boss', '대장 다 채웠으면 이제 매출 대장도 채워 봐라']].filter((x) => canTalk(x[0]));
   if (L.length >= 2) soon(3, () => roomPush(L));
 });
+// 내 책상 꾸미기 (v5 deco.js가 보냄). 처음 둘 때 혼잣말, 많아지면 사장님이 딱 한 번, 시크릿을 세우면 직원방이 가끔 떠듦.
+// 한 번만 한 말은 내 칸 G.deco.said에 적음(주가 넘어가도 그대로)
+bus.on('decoPlace', (e) => {
+  if (!e || G.phase === 'end' || !G.deco) return;
+  const d = G.deco, sd = d.said || (d.said = {});
+  const n = (d.items || []).filter((x) => x.slot >= 0).length + (d.goods || []).filter((x) => x.slot >= 0).length;
+  if (!sd.first) { sd.first = true; soon(1, () => think(e.kind === 'goods' ? '모니터 옆에 하나 세워 두니까 좀 내 자리 같다' : '이제 좀 사람 사는 자리 같네')); return; }
+  if (n >= 6 && !sd.boss) {
+    sd.boss = true;
+    soon(3, () => {
+      const b = N.byId.boss;
+      if (b && here(b) && near(b, P.x, P.z, 10)) { const L = '책상이 굿즈 매장이냐? 진열은 쇼룸에 해라 쇼룸에'; if (!b.sitting) b.face(P.x, P.z); b.say(L, 3.2, true); UI.say(BOSS, L, 3.2); }
+      else msg(BOSS, `${callMe()} 자리 지나가다 봤는데 책상이 굿즈 매장이냐? 진열은 쇼룸에 해라`);
+    });
+    return;
+  }
+  if (e.kind === 'goods' && e.rar === 'S' && !sd.secret) { sd.secret = true; soon(4, () => room('deskSecret')); return; }
+  if (n >= 3 && Math.random() < 0.2) soon(6, () => room('desk'));
+});
 // 괴짜몬 시세 (goods.js rollMonMarket). 방송에서 뜬 괴짜몬은 꼭, 그냥 많이 오른 날은 가끔 아침 직원방에서 한마디
 const MON_TALK_STREAM = [
   [['chaerin', '어제 방송 보고 {m} 찾는 사람 많대요. 디엠 계속 와요'], ['kim', '{m} 그거 창고에 몇 박스 있지 않음?'], ['boss', '있는 거 다 쇼룸에 깔아. 오늘 랜덤박스 잘 나간다']],
@@ -977,18 +1240,19 @@ const MON_TALK = [
 ];
 function monMorning() {
   GD.rollMonMarket();
-  const hot = G.monHot; if (G.day < 1 || hot < 0 || !GD.MON_NAMES[hot]) return;
+  // 첫 주 월요일은 시세가 안 움직여 없음. 2주차부터 월요일은 시세가 움직이니 있되, 9:12 주 시작 대본과 10:50 사장님 외출 뒤로(weekMon)
+  const hot = G.monHot; if ((G.day < 1 && wk() <= 1) || hot < 0 || !GD.MON_NAMES[hot]) return;
   const stream = G.flags.monWhy === 'stream';
   // 이어 하기로 startDay가 같은 날 또 돌면 그날 정해 둔 대로만 (시세는 rollMonMarket이 그날 것으로 되살림, 한마디는 다시 고르거나 두 번 보내지 않음)
   let mt = G.flags.monTalk;
-  if (!mt || mt.d !== G.day) {
+  if (!mt || mt.d !== dayKey()) {
     const say = stream || (GD.monRate(hot) - GD.monRateY(hot) >= 0.3 && Math.random() <= 0.6);
-    mt = G.flags.monTalk = { d: G.day, at: say ? H(9, U.ri(12, 35)) : -1, sent: false };
+    mt = G.flags.monTalk = { d: dayKey(), at: say ? (weekMon() ? H(11, U.ri(5, 25)) : H(9, U.ri(12, 35))) : -1, sent: false };
   }
   if (mt.at < 0 || mt.sent) return;
   const name = GD.MON_NAMES[hot], pick = U.pick(stream ? MON_TALK_STREAM : MON_TALK);
   at(mt.at, () => {
-    const m2 = G.flags.monTalk; if (m2 && m2.d === G.day) { if (m2.sent) return; m2.sent = true; }
+    const m2 = G.flags.monTalk; if (m2 && m2.d === dayKey()) { if (m2.sent) return; m2.sent = true; }
     const L = pick.filter((x) => canTalk(x[0])).map((x) => [x[0], x[1].replace(/\{m\}/g, name)]);
     if (L.length >= 2) roomPush(L); else msg(BOSS, `${name} 굿즈 시세 올랐다더라. 오늘 랜덤박스 잘 팔릴 거다`);
   });
@@ -1227,7 +1491,7 @@ export function talk(a) {
     kim: ['야 인턴, 몰래 알려 주는 건데 창고 소파는 CCTV 사각이다', '나 지금 일하는 척 중이다 말 걸지 마', '사장님 방송 조회수 떨어지면 다 우리 탓이다', '과장님 냉장고 반찬 건드리지 마라. 그 사람 진짜 끝까지 찾는다', '퇴근까지 몇 시간 남았냐 세지 마. 더 길어진다'],
     chaerin: G.s.crush > 40 ? ['인턴님 오늘 셔츠 잘 어울려요', '이따 탕비실에서 쉬어요 같이', '인턴님 오면 시안 수정도 좀 덜 짜증 나요'] : ['네? 아 무슨 일이에요?', '시안 수정만 일곱 번째예요. 사장님이 처음 거가 낫대요', '지금 폰트 고르는 중이라 예민해요 미안'],
     choi: ['방송 각 나오는 얘기 있으면 가져와', '사장님 리액션 좀 받아 줘라. 니가 웃어야 시청자가 웃어', '편집하다 사장님 얼굴만 여덟 시간 봤다. 꿈에 나온다', '너 카메라 마사지 좀 받아야겠다. 화면에서 너무 굳어 있어'],
-    newbie: ['선배님 이건 어디 둬요?', '인턴이랑 신입이랑 뭐가 달라요? 월급이요?', '저 어제 사장님 방송 봤는데요... 아니에요', '선배님 여기 원래 이렇게 시끄러워요?'],
+    newbie: rank() === 'lead' ? ['팀장님 이건 어디 둬요?', '팀장님 저 오늘 잘하고 있어요?', '팀장님 점심 뭐 드세요? 따라가도 돼요?', '팀장님 회의는 언제 해요? 저 회의 한번 해 보고 싶어요'] : ['선배님 이건 어디 둬요?', '인턴이랑 신입이랑 뭐가 달라요? 월급이요?', '저 어제 사장님 방송 봤는데요... 아니에요', '선배님 여기 원래 이렇게 시끄러워요?'],
   }[a.id];
   if (L) { a.say(U.pick(L), 3); if (!a.sitting) a.face(P.x, P.z); }
 }
@@ -1281,7 +1545,8 @@ export function computeEnding(final) {
   if (riot >= 60) return 'assault';
   if (G.flags.frenemy && s.team >= 35 && s.trust >= 20) return 'frenemy';
   if (s.trust < 28) return 'fired';
-  if (G.money >= 900000 && s.team >= 55 && s.sus < 50) return 'myshop';
+  // C(v5): 돈은 주를 넘어 쌓이니 몇째 주인지만큼 더 모아야 (안 그러면 2주차에 저절로 떠남)
+  if (G.money >= 900000 * wk() && s.team >= 55 && s.sus < 50) return 'myshop';
   if (s.trust >= 85 && G.lv >= 4 && G.week.mistakes <= 8) return 'manager';
   if (s.hype >= 60 && s.trust >= 45) return 'streamer';
   if (G.flags.couple && s.crush >= 70) return 'romance';
@@ -1289,7 +1554,71 @@ export function computeEnding(final) {
   if (s.slack >= 100 && s.trust >= 40 && s.sus < 40) return 'rupang';
   return 'extend';
 }
-export function endingInfo(id) { return ENDINGS[id]; }
+// ---------- 결말 뒤에도 출근 (C, v5) ----------
+// 나쁜 결말과 떠나는 결말(내 회사 차리기)은 끝. 나머지는 '다음 주도 출근하기'
+const STOP = { caught: 1, fired: 1, assault: 1, evicted: 1, myshop: 1 };
+export function canGoOn(id) { return !!ENDINGS[id] && !STOP[id]; }
+// 결말로 정해지는 직급. 내려가지는 않는다
+const RANK_OF = { hired: 'staff', streamer: 'staff', romance: 'staff', frenemy: 'staff', legend: 'staff', manager: 'lead' };
+const R_ORDER = ['intern', 'staff', 'lead'];
+export function rankAfter(id, cur) {
+  cur = RANKS[cur] ? cur : 'intern';
+  const w = RANK_OF[id] || 'intern';
+  return R_ORDER.indexOf(w) > R_ORDER.indexOf(cur) ? w : cur;
+}
+// 2주차부터, 직급이 그대로인 결말은 다른 글 (직급별로 따로 있으면 그것, 없으면 any)
+const ENDINGS_AGAIN = {
+  extend: {
+    intern: { t: '인턴 또 연장', x: '"한 달만 더 보자." 지난주에 들은 말을 토씨 하나 안 틀리고 또 들었다. 사장님은 내가 몇 주차인지 모르는 눈치다. 솔직히 나도 헷갈린다.' },
+    staff: { t: '정규직인데 아직 막내', x: '정규직이 됐는데 사장님은 아직도 나를 인턴이라고 부른다. 면담은 "다음 주에 보자" 한마디로 끝났다. 월급은 제대로 들어왔다. 그거면 됐다.' },
+    lead: { t: '팀장 자리 간신히 지킴', x: '"팀장 이름값 좀 해라." 면담은 그 말로 시작해서 그 말로 끝났다. 나오는데 도윤이가 커피를 내밀었다. 위로인지 아부인지는 모르겠다.' },
+  },
+  rupang: { any: { t: '월급 루팡 계속', x: '이번 주도 창고 소파에서 보낸 시간이 반나절을 넘었다. 김 대리가 소파에 내 이름표를 붙여 놨다. 사장님은 아직 모른다. 아마도.' } },
+  hired: {
+    staff: { t: '정규직 자리 지킴', x: '면담은 오 분 만에 끝났다. 사장님이 "요즘 사람 구하기 힘들다"고 했다. 칭찬인지 협박인지 한참 생각하다가 그냥 칭찬으로 들었다.' },
+    lead: { t: '팀장 자리 지킴', x: '사장님이 "팀장이 사원처럼 일하네"라고 했다. 칭찬인 줄 알고 웃었는데 사장님은 안 웃었다.' },
+  },
+  manager: { lead: { t: '팀장 연임', x: '명함을 새로 파 줬다. 지난번 오타는 고쳤는데 이번엔 전화번호가 틀렸다. 도윤이는 그 명함을 지갑에 넣고 다닌다.' } },
+  streamer: { any: { t: '방송 고정 출연 계속', x: '이번 주 클립도 조회수가 터졌다. 사장님이 출연료 대신 방송 의자를 새로 사 줬다. 사장님 의자보다 한참 낮다.' } },
+  romance: { any: { t: '사내 연애 계속', x: '채린 선배랑 점심 메뉴로 싸웠다. 오후에 사장님이 "둘이 무슨 일 있냐"고 물었다. 둘 다 동시에 아니라고 했다. 너무 동시에 했다.' } },
+  frenemy: { any: { t: '김 대리와 앙숙 겸 절친', x: '이번 주에도 종이 뭉치가 날아다녔다. 김 대리는 내 의자에 뽁뽁이를 깔았고 나는 김 대리 마우스 밑에 테이프를 붙였다. 박 과장이 둘 다 경위서를 쓰라고 했다.' } },
+  legend: { any: { t: '전설의 난동 계속', x: '사장님은 아예 "이번 주 난동" 코너를 만들었다. 썸네일은 또 내 얼굴이다. 출연료 칸은 이번에도 비어 있었다.' } },
+};
+// 결말 화면에 보일 것: 제목, 글, 나쁜 결말인지, 다음 주 출근 되는지, 직급 한 줄
+export function endingInfo(id) {
+  const e = ENDINGS[id]; if (!e) return e;
+  const cur = rank(), to = rankAfter(id, cur);
+  const out = Object.assign({}, e);
+  const v = ENDINGS_AGAIN[id];
+  if (v && to === cur && (wk() > 1 || cur !== 'intern')) { const a = v[cur] || v.any; if (a) { out.t = a.t; out.x = a.x; } }
+  out.goOn = canGoOn(id);
+  if (out.goOn) { const r = RANKS[to]; out.line = `${to === cur ? '다음 주도' : '다음 주부터'} ${U.josa(r.name, '이에요', '예요')}. 일당 ${r.pay / 10000}만 원${to === cur ? ' 그대로' : ''}`; }
+  return out;
+}
+// '다음 주도 출근하기'. 돈, 굿즈, 대장, 시세, 회사 레벨, 진열과 재고, 사람 사이, 책상(G.deco)은 그대로 두고
+// 한 주 기록, 할 일, 결말 판정에 쓰는 표시만 새로. 신뢰는 가운데로 반쯤, 의심과 난동은 반으로, 땡땡이는 0
+const WEEK_FLAGS = ['hqTotal', 'hqCalls', 'bossPushed', 'cardHidden', 'tookCard', 'riotSeen', 'armPlanned', 'armDone', 'armDay', 'prAm', 'prodDay', 'monDay', 'monSnap', 'monTalk', 'ordered', 'buyAm', 'buyLow', 'tagNagD', 'doyunD', 'streamPick', 'earlyText', 'rmAm', 'rmPm', 'rmOops'];
+export function nextWeek(id) {
+  if (!canGoOn(id)) return false;
+  const from = rank(), to = rankAfter(id, from), f0 = freshState();
+  G.career = (Array.isArray(G.career) ? G.career : []).concat([id]);
+  G.week_n = wk() + 1; G.rank = to;
+  G.week = f0.week; G.today = f0.today; G.tasks = []; G.rec = []; G.history = [];
+  G.orders = (G.orders || []).filter((o) => !o.shipped);
+  const s = G.s;
+  s.trust = Math.round(50 + (s.trust - 50) * 0.5);
+  s.sus = Math.round((s.sus || 0) * 0.5); s.riot = Math.round((s.riot || 0) * 0.5);
+  s.slack = 0; s.mistakes = 0;
+  const F = G.flags || (G.flags = {});
+  for (const k of WEEK_FLAGS) delete F[k];
+  F.rankUp = from !== to ? { from, to } : null;
+  if (G.ppl) G.ppl.oops = false;
+  G.day = 0; G.t = CFG.DAY_START; G.phase = 'pre'; G.ended = false; G.goOn = false; G.clockIn = null; G.clockOut = false; G.morning = null;
+  delete G.endingId;
+  return true;
+}
+// 2주차부터 월요일 제목
+export function mondayTitle() { const ru = G.flags.rankUp; return ru && ru.to === rank() ? RANKS[rank()].name + ' 첫 출근' : wk() + '주차 시작'; }
 export function bossComment() {
   const d = G.s.trust - (G.morning ? G.morning.trust : G.s.trust);
   if ((G.today.riot || 0) >= 12) return G.s.hype >= 40 ? '오늘 사무실이 격투장이더라. 솔직히 영상은 잘 나왔다.' : '오늘 사무실이 격투장이었다며? 내일은 일만 해라.';

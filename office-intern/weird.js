@@ -855,6 +855,19 @@ function order() {
   const ri = q.indexOf('refund'); if (ri >= 0 && q.indexOf('refundDad') >= 0) q.splice(ri, 1);
   return q;
 }
+// C(v5): 주가 바뀌면 순서를 새로 짠다. 지난주에 안 온 손님부터, 지난주 손님은 뒤로(늦게 온 손님일수록 더 뒤).
+// 한 주 자리가 12개라 손님이 모자라면 지난주 손님도 오지만, 지난주 끝에 온 손님이 이번 주 앞에 오지는 않는다
+function newWeek() {
+  const last = (G.flags.wWeek || []).filter((k, i, a) => C[k] && a.indexOf(k) === i);
+  const fresh = U.shuffle(Object.keys(C).filter((k) => last.indexOf(k) < 0));
+  const gentle = fresh.filter((k) => C[k].gentle), first = gentle.length ? U.pick(gentle) : null;
+  const q = (first ? [first] : []).concat(fresh.filter((k) => k !== first), last);
+  // 한 번도 안 온 v4 새 손님은 이번 주 앞쪽에
+  const seen = (G.ppl && G.ppl.wSeen) || [];
+  for (const id of NEW4) { const i = q.indexOf(id); if (i > 6 && seen.indexOf(id) < 0) { q.splice(i, 1); q.splice(U.ri(1, 6), 0, id); } }
+  G.flags.weirdOrder = q; G.flags.wWeek = [];
+}
+bus.on('weekStart', (e) => { if (e && e.n > 1) newWeek(); });
 const SLOTS = [[T(13, 30)], [T(11, 0), T(15, 30)], [T(10, 40), T(16, 20)], [T(13, 40), T(16, 40)], [T(11, 20), T(15, 30)], [T(11, 30), T(15, 40)], [T(10, 40)]];
 export function onDayStart() {
   CUR = null; if (PARROT && PARROT.g.parent) PARROT.g.parent.remove(PARROT.g); PARROT = null;
@@ -869,6 +882,7 @@ export function onDayStart() {
       const id = ids.splice(i, 1)[0];
       if (!C[id]) return false;
       const pp = G.ppl || (G.ppl = {}); pp.wSeen = pp.wSeen || []; if (pp.wSeen.indexOf(id) < 0) pp.wSeen.push(id);
+      (G.flags.wWeek || (G.flags.wWeek = [])).push(id); // C(v5): 이번 주에 온 손님 (다음 주 순서 짤 때)
       spawn(id); return null;
     }, { cue: 'door', max: 60 });
   }

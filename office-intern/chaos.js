@@ -921,6 +921,7 @@ export function throwPress() {
     return;
   }
   if (P.held.k === 'person') { chargeStart('throw'); return; }
+  if (!heldInfo(P.held)) return; // 못 던지는 것(책상 꾸밀 것 등)은 힘 막대도 안 띄움
   chargeStart('throw'); sfx.swing(false); UI.crossPulse();
 }
 export function throwRelease() {
