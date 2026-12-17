@@ -173,41 +173,74 @@ export function slotAccepts(slot, pid) {
   if (slot.zone === 'show') return z === 'goods';
   return slot.zone === z;
 }
-const MAXI = 320;
+// 상품마다 InstancedMesh 하나. 칸마다 그 상품 인스턴스 자리 한 토막(칸 정원만큼)을 잡아 두고,
+// 칸이 바뀌면 그 토막만 다시 씀. 모자라면 두 배로 늘림
+const INST0 = 96;
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 function ensureInst(pid) {
   if (W.insts[pid]) return W.insts[pid];
-  const im = new THREE.InstancedMesh(productGeo(pid), productMats(pid), MAXI);
+  const im = new THREE.InstancedMesh(productGeo(pid), productMats(pid), INST0);
   im.castShadow = true; im.receiveShadow = true; im.count = 0; im.frustumCulled = false;
+  im.userData.blocks = new Map(); im.userData.free = []; im.userData.top = 0;
   R.scene.add(im); W.insts[pid] = im; return im;
 }
-const mtx = new THREE.Matrix4(), qtmp = new THREE.Quaternion(), stmp = new V3(1, 1, 1), ptmp = new V3();
-export function refreshInst(pid) {
-  if (!pid) return;
-  const im = ensureInst(pid); let k = 0;
-  for (const s of W.slots) {
-    if (s.p !== pid || s.n <= 0) continue;
-    const L = layout(s, pid); const dm = PRODUCTS[pid].dims;
-    qtmp.setFromAxisAngle(s.up, Math.atan2(s.fwd.x, s.fwd.z));
-    for (let i = 0; i < s.n && k < MAXI; i++) {
-      const per = L.cols * L.rows; const layer = Math.floor(i / per), rem = i % per; const row = Math.floor(rem / L.cols), col = rem % L.cols;
-      const lx = (col - (L.cols - 1) / 2) * (dm[0] + L.gap);
-      const lz = s.d / 2 - 0.015 - dm[2] / 2 - row * (dm[2] + L.gap);
-      ptmp.copy(s.origin).addScaledVector(s.right, lx).addScaledVector(s.fwd, lz); ptmp.y += layer * dm[1] + 0.002;
-      // 살짝 삐뚤게 (손으로 놓은 느낌)
-      const jit = ((i * 7919 + s.id.length * 31) % 13 - 6) * 0.004;
-      const q2 = qtmp.clone().multiply(new THREE.Quaternion().setFromAxisAngle(s.up, jit));
-      mtx.compose(ptmp, q2, stmp); im.setMatrixAt(k++, mtx);
-    }
-  }
-  im.count = k; im.instanceMatrix.needsUpdate = true;
+function growInst(pid, need) {
+  const old = W.insts[pid]; let cap = old.instanceMatrix.count; while (cap < need) cap *= 2;
+  const im = new THREE.InstancedMesh(old.geometry, old.material, cap);
+  im.instanceMatrix.array.set(old.instanceMatrix.array);
+  im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.count = old.count; im.userData = old.userData;
+  R.scene.remove(old); old.dispose(); R.scene.add(im); W.insts[pid] = im;
+  return im;
 }
+function blockOf(s, pid) {
+  let im = ensureInst(pid); const ud = im.userData;
+  let b = ud.blocks.get(s); if (b) return b;
+  const size = layout(s, pid).cap;
+  const fi = ud.free.findIndex((f) => f.size >= size);
+  if (fi >= 0) b = ud.free.splice(fi, 1)[0];
+  else { if (ud.top + size > im.instanceMatrix.count) im = growInst(pid, ud.top + size); b = { start: ud.top, size }; ud.top += size; im.count = ud.top; }
+  ud.blocks.set(s, b);
+  return b;
+}
+function dropBlock(s, pid) {
+  const im = W.insts[pid]; if (!im) return; const ud = im.userData; const b = ud.blocks.get(s); if (!b) return;
+  for (let i = 0; i < b.size; i++) im.setMatrixAt(b.start + i, ZERO);
+  im.instanceMatrix.addUpdateRange(b.start * 16, b.size * 16); im.instanceMatrix.needsUpdate = true;
+  ud.blocks.delete(s); ud.free.push(b);
+}
+const mtx = new THREE.Matrix4(), qtmp = new THREE.Quaternion(), stmp = new V3(1, 1, 1), ptmp = new V3();
+// 칸 안 i번째 물건 자리와 회전 (진열 연출이 그 자리로 날려 보낼 때도 씀)
+export function slotItemAt(s, pid, i, pos, quat) {
+  const L = layout(s, pid); const dm = PRODUCTS[pid].dims;
+  const per = L.cols * L.rows; const layer = Math.floor(i / per), rem = i % per; const row = Math.floor(rem / L.cols), col = rem % L.cols;
+  const lx = (col - (L.cols - 1) / 2) * (dm[0] + L.gap);
+  const lz = s.d / 2 - 0.015 - dm[2] / 2 - row * (dm[2] + L.gap);
+  pos.copy(s.origin).addScaledVector(s.right, lx).addScaledVector(s.fwd, lz); pos.y += layer * dm[1] + 0.002;
+  // 줄은 반듯하게, 손으로 놓은 느낌만 아주 살짝(1도 안쪽)
+  const jit = (((i * 7919 + s.id.length * 31) % 9) - 4) * 0.004;
+  if (quat) quat.setFromAxisAngle(s.up, Math.atan2(s.fwd.x, s.fwd.z) + jit);
+  return pos;
+}
+// 칸 하나만 다시 그림. 날아가는 중인 것(s.fly)은 아직 안 보임
+function writeSlot(s, pid) {
+  const b = blockOf(s, pid); const im = W.insts[pid];
+  const show = s.p === pid ? Math.max(0, Math.min(b.size, s.n - (s.fly || 0))) : 0;
+  for (let i = 0; i < b.size; i++) {
+    if (i < show) { slotItemAt(s, pid, i, ptmp, qtmp); mtx.compose(ptmp, qtmp, stmp); im.setMatrixAt(b.start + i, mtx); }
+    else im.setMatrixAt(b.start + i, ZERO);
+  }
+  im.instanceMatrix.addUpdateRange(b.start * 16, b.size * 16); im.instanceMatrix.needsUpdate = true;
+}
+export function refreshSlot(s) { if (s && s.p) writeSlot(s, s.p); }
+export function refreshInst(pid) { if (!pid) return; for (const s of W.slots) if (s.p === pid) writeSlot(s, pid); }
 export function slotSet(slot, pid, n) {
   const old = slot.p;
   slot.n = Math.max(0, n | 0);
+  if (slot.fly && slot.fly > slot.n) slot.fly = slot.n;
   // 쇼룸 칸은 비어도 가격표에 물건 이름을 남김
   if (slot.n > 0) slot.p = pid; else if (slot.zone !== 'show') slot.p = null; else slot.p = pid || old;
-  if (old && old !== slot.p) refreshInst(old);
-  if (slot.p) refreshInst(slot.p);
+  if (old && old !== slot.p) dropBlock(slot, old);
+  if (slot.p) writeSlot(slot, slot.p);
   tagRefresh(slot);
   bus.emit('slot', slot);
 }
@@ -800,9 +833,10 @@ export function updateWorld(dt, agents) {
   const c = W.cctv;
   if (c) {
     c.t += dt;
-    const tgt = c.live ? Math.sin(c.t * 0.45) * 0.55 : 0;
+    const tgt = c.live && !c.dead ? Math.sin(c.t * 0.45) * 0.55 : 0;
     c.pan += (tgt - c.pan) * Math.min(1, dt * 2);
     c.mesh.rotation.y = c.base + c.pan;
-    c.led.material.color.setHex(c.live ? (Math.sin(c.t * 8) > 0 ? 0xff2222 : 0x550000) : 0x22cc55);
+    // 깨진 CCTV는 불이 꺼진 채로 둠
+    c.led.material.color.setHex(c.dead ? 0x111111 : c.live ? (Math.sin(c.t * 8) > 0 ? 0xff2222 : 0x550000) : 0x22cc55);
   }
 }

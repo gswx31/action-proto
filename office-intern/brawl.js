@@ -104,10 +104,20 @@ function pre(a, dt) {
   a.root.position.y += b.lift - b.drop;
   a.root.rotation.x += b.tilt; a.root.rotation.z += b.side;
 }
+const TQ = new THREE.Quaternion(), QI = new THREE.Quaternion();
 function post(a) {
-  const b = a.bs;
+  const b = a.bs, d = a.data;
   if (b && b.mode === 'butt') { const c = PE.calibrate(a.model); const bn = bones(a); for (const L of c.legs) { const o = bn[L.n]; if (o) o.quaternion.multiply(L.q); } }
-  if (a.data.filming > 0) { const c = PE.calibrate(a.model); const bn = bones(a); for (const L of c.arms) if (L.n.endsWith('R')) { const o = bn[L.n]; if (o) o.quaternion.multiply(L.q); } }
+  // 오른팔 들기: 폰으로 찍기, 전화 받기, 코 막기
+  if (d.filming > 0 || d.call > 0 || d.nose > 0) { const c = PE.calibrate(a.model); const bn = bones(a); for (const L of c.arms) if (L.n.endsWith('R')) { const o = bn[L.n]; if (o) o.quaternion.multiply(L.q); } }
+  // 전화 중엔 손에 폰
+  if (d.call > 0) { if (!a._phone) { CH.phone(a, true); a._callPh = true; } }
+  else if (a._callPh) { a._callPh = false; if (!(d.filming > 0)) CH.phone(a, false); }
+  // 자리에서 타자: 아래팔을 번갈아 살짝 까딱
+  if (d.typing && a.sitting && a.sitting.typing) {
+    const c = PE.calibrate(a.model); const bn = bones(a);
+    for (const L of c.arms) if (L.n.startsWith('LowerArm')) { const o = bn[L.n]; if (!o) continue; const k = 0.1 * Math.abs(Math.sin(a.t * 16 + (L.n.endsWith('R') ? 1.4 : 0))); o.quaternion.multiply(TQ.copy(QI).slerp(L.q, k)); }
+  }
 }
 function toStandRaw(a) { const b = bs(a); b.mode = 'stand'; b.t = 0; a.stun = 0; b.tilt *= 0.3; b.drop = 0; b.lift = 0; if (!a.gone) a.play(a.path ? 'Walk' : 'Idle', 0.2); }
 function toStand(a) {
@@ -154,6 +164,7 @@ export function hitAgent(a, info) {
   if (a.kind === 'fan' && !a.data.weird && mineHit(info)) a.data.hitFan = true;
   if (a.data.watch) { a.data.watch = false; const wi = FIGHT.watchers.indexOf(a); if (wi >= 0) FIGHT.watchers.splice(wi, 1); }
   if (a.data.filming) { a.data.filming = 0; CH.phone(a, false); }
+  a.data.call = 0; a.data.nose = 0; a.data.peek = 0; a._lastHitAt = clock;
   CH.mark(a, false);
   const fx = info.fromX !== undefined ? info.fromX : a.pos.x - info.dir.x, fz = info.fromZ !== undefined ? info.fromZ : a.pos.z - info.dir.z;
   a.face(fx, fz); a.ry = a.tRy;
@@ -178,6 +189,7 @@ export function hitAgent(a, info) {
   if (!b.after) b.after = decideAfter(a, info, pw, ko);
   consequence(a, info, pw, ko);
   noteFight(a.pos.x, a.pos.z, ko || src === 'punch' || src === 'person');
+  if (mineHit(info)) bystand(a, ko);
   bus.emit('agentHit', a, info, ko);
   PT('event', { type: 'hit', who: key, src, ko });
 }
@@ -507,6 +519,64 @@ function endCrowd() {
   FIGHT.watchers = [];
 }
 
+// 근처 사람이 돌아보고 한마디 (내가 던지거나 쳤을 때). 사람마다 다른 말, 찍는 사람은 폰부터
+let bystT = -9, throwT = -9;
+function peekStart(o, dur, film) {
+  const t0 = clock + Math.random(); o.data.peek = t0;
+  const sat = o.sitting, typed = !!(sat && sat.typing);
+  if (typed) o.sit(sat.seat, false);
+  if (film && !(o.data.filming > 0)) { CH.phone(o, true); o.data.filming = dur; sfx.shutter(); }
+  later(dur, () => {
+    if (o.gone || o.data.peek !== t0) return; o.data.peek = 0;
+    if (film && !o.data.watch && o.data.filming === dur) { o.data.filming = 0; CH.phone(o, false); }
+    if (o.sitting && !o.data.watch) { o.faceAngle(o.sitting.ry); if (typed && !o.sitting.typing) o.sit(o.sitting.seat, true); }
+  });
+}
+const canLook = (o) => o.root.visible && !o.gone && !o.carried && !o.data.hostile && !o.data.watch && !o.data.script && !o.data.weird && !o.data.outside && !isKid(o) && (!o.bs || o.bs.mode === 'stand') && (o.kind === 'staff' || o.kind === 'fan' || o.kind === 'visitor' || o.kind === 'courier');
+function bystand(v, ko) {
+  if (clock - bystT < 1.2) return; bystT = clock;
+  const zone = v.pos.z < 10, vx = v.pos.x, vz = v.pos.z;
+  const L = N.list.filter((o) => o !== v && canLook(o) && ((o.pos.z < 10) === zone) && U.dist2(o.pos.x, o.pos.z, vx, vz) < 81)
+    .sort((p, q) => U.dist2(p.pos.x, p.pos.z, vx, vz) - U.dist2(q.pos.x, q.pos.z, vx, vz));
+  const n = Math.min(L.length, Math.random() < 0.3 ? 3 : 2);
+  const key = v.id === 'boss' ? 'seeBoss' : ko ? 'seeKO' : 'see';
+  for (let i = 0; i < n; i++) {
+    const o = L[i];
+    later(0.35 + i * 0.8, () => {
+      if (!canLook(o)) return;
+      const st = pers(o).style;
+      peekStart(o, 2.6, !o.path && (st === 'film' || st === 'pd' || (o.id === 'kim' && Math.random() < 0.5)));
+      if (!o.path) o.face(vx, vz);
+      if (i === 0 && U.dist2(o.pos.x, o.pos.z, P.x, P.z) < 100 && typeof sfx.gasp === 'function') sfx.gasp();
+      o.say(line(o, key), 2.4, true);
+    });
+  }
+}
+// 던졌는데 아무도 안 맞으면 근처 사람이 가끔 한마디
+bus.on('playerThrew', () => {
+  if (clock - throwT < 6) return; const t0 = throwT = clock;
+  later(1.1, () => {
+    if (bystT >= t0 || Math.random() > 0.45) return;
+    let best = null, bd = 36;
+    for (const o of N.list) { if (!canLook(o)) continue; const dd = U.dist2(o.pos.x, o.pos.z, P.x, P.z); if (dd < bd) { bd = dd; best = o; } }
+    if (!best) return;
+    if (!best.path && !best.sitting) best.face(P.x, P.z);
+    best.say(line(best, 'seeThrow'), 2.2, true);
+  });
+});
+// 딴짓을 보고 폰으로 잠깐 찍기 (story.js가 부름)
+bus.on('pplFilm', (a, dur) => { if (!a || a.gone || a.data.filming > 0 || !canLook(a)) return; peekStart(a, dur || 2.5, true); if (!a.path) a.face(P.x, P.z); });
+// 의자 타고 달리다 사람을 받음 (slack.js가 caught와 by로 알려 줌)
+bus.on('slack', (e) => {
+  if (!e || e.kind !== 'chairRide' || e.phase !== 'caught' || !e.by) return;
+  const a = e.by; if (a.gone || a.carried || isKid(a)) return;
+  const say = () => { if (!a.gone) a.say(line(a, 'chairHit'), 2.4, true); };
+  if (clock - (a._lastHitAt || -9) < 0.4) { later(0.05, say); return; }
+  const dx = a.pos.x - P.x, dz = a.pos.z - P.z, l = Math.hypot(dx, dz) || 1;
+  hitAgent(a, { src: 'shove', power: 0.5, part: 'legs', dir: new V3(dx / l, 0, dz / l), by: 'me', fromX: P.x, fromZ: P.z, chair: true });
+  later(0.05, say);
+});
+
 // ---------- 난동 수치, 누가 봤나 ----------
 let riotAcc = 0, riotWhy = '', riotT = 0, seenT = 0;
 export function riot(n, why, x, z) {
@@ -731,7 +801,7 @@ export function armTalk() {
     UI.streamUI(false);
     ST.progress('arm');
     if (win) { ST.stat('hype', 16, '팔씨름 승리'); ST.say(BOSS, '인턴이 이겼다!!! 김 대리 은퇴해라!', 3); N.byId.kim && N.byId.kim.say('다시 해 다시!', 2.4, true); G.flags.prank = G.flags.prank || { kim: 0, me: 0 }; G.flags.prank.me++; }
-    else { ST.stat('hype', 10, '팔씨름 패배도 웃김'); ST.say(BOSS, '인턴 팔이 젓가락이네! 그래도 웃겼다', 3); N.byId.kim && N.byId.kim.say('어딜 감히 ㅋㅋ', 2.4, true); }
+    else { ST.stat('hype', 10, '팔씨름 패배도 웃김'); ST.say(BOSS, '자 김 대리 승! 근데 여러분 오늘 콜 수는 인턴이 다 가져갔습니다!', 3); N.byId.kim && N.byId.kim.say('어딜 감히 ㅋㅋ', 2.4, true); }
     G.flags.bossPushed = (G.flags.bossPushed || 0) + 1;
     for (const id of ['boss', 'kim']) { const a = N.byId[id]; if (a) { a.data.script = false; resume(a); } }
   }));
@@ -779,7 +849,7 @@ export function onDayStart() {
 export function dayEnd() {
   if (P.held && P.held.k === 'person') carryDrop();
   calmAll(); endCrowd(); punchCancel(); ARM.on = false; UI.armShow(false);
-  for (const a of N.list) { a.data.filming = 0; CH.phone(a, false); }
+  for (const a of N.list) { a.data.filming = 0; a.data.peek = 0; a.data.call = 0; a._callPh = false; CH.phone(a, false); }
   // 오늘 CCTV에 녹화된 난동은 밤에 사장님이 볼 수도
 }
 export function update(dt) {

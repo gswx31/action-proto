@@ -79,14 +79,35 @@ export const bus = {
 };
 
 // localStorage, always wrapped
-const KEY = 'office-intern:save';
+// save: 그날 아침 상태(하루 끝에 씀). mid: 하루 중간 저장(게임 1시간마다 진열, 상자, 돈)
+const KEY = 'office-intern:save', MID = 'office-intern:mid';
+const rd = (k) => { try { const s = localStorage.getItem(k); return s ? JSON.parse(s) : null; } catch (e) { return null; } };
+const wr = (k, obj) => { try { localStorage.setItem(k, JSON.stringify(obj)); return true; } catch (e) { return false; } };
 export const store = {
-  load() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } },
-  save(obj) { try { localStorage.setItem(KEY, JSON.stringify(obj)); return true; } catch (e) { return false; } },
-  clear() { try { localStorage.removeItem(KEY); } catch (e) { /* blocked */ } },
+  load() { return rd(KEY); },
+  save(obj) { return wr(KEY, obj); },
+  mid() { return rd(MID); },
+  saveMid(obj) { return wr(MID, obj); },
+  clear() { try { localStorage.removeItem(KEY); localStorage.removeItem(MID); } catch (e) { /* blocked */ } },
   get(k, d) { try { const v = localStorage.getItem('office-intern:' + k); return v === null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('office-intern:' + k, String(v)); } catch (e) { /* blocked */ } },
 };
+
+// 기기 설정(시선 감도 0.5~2배, 소리). 저장 파일과 따로 남아서 새 판에도 그대로
+export const OPT = (() => { const o = { sens: 1, mute: false }; try { const v = parseFloat(localStorage.getItem('office-intern:sens')); if (v >= 0.5 && v <= 2) o.sens = v; o.mute = localStorage.getItem('office-intern:mute') === '1'; } catch (e) { /* blocked */ } return o; })();
+export function setOpt(k, v) { OPT[k] = v; store.set(k, typeof v === 'boolean' ? (v ? '1' : '0') : v); }
+
+// 옛 저장 옮기기. fresh(새 판 상태)에 있고 저장에 없는 칸을 채우고 v를 3으로 올림. 깨진 저장이면 null
+export function migrate(s, fresh) {
+  if (!s || typeof s !== 'object' || typeof s.day !== 'number' || !s.s) return null;
+  if (fresh) {
+    for (const k in fresh) if (s[k] === undefined) s[k] = fresh[k];
+    for (const k of ['today', 'week']) if (s[k] && fresh[k]) for (const f in fresh[k]) if (s[k][f] === undefined) s[k][f] = fresh[k][f];
+  }
+  for (const k of ['desk', 'fun', 'ppl']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
+  if (!(s.v >= 3)) s.v = 3;
+  return s;
+}
 
 // 평가 도구. event는 Playtest.event(type, data) 꼴이라 {type, ...}을 둘로 나눠 넘김
 export function PT(fn, a) {

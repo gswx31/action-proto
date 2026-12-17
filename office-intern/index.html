@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="2">
+<meta name="build" content="3">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#16213e">
 <title>오피스 인턴</title>
@@ -31,6 +31,11 @@ button{font-family:var(--f)}
 body.playing #hud{display:block}
 #hClock{display:inline-flex;gap:8px;align-items:baseline;background:rgba(14,20,34,.72);color:#fff;padding:6px 12px;border-radius:12px;font-weight:900;font-size:17px}
 #hClock b{color:var(--yel);font-size:15px}
+#hMoney{display:inline-block;font-size:13px;color:#ffe9a8;padding-left:8px;border-left:1px solid rgba(255,255,255,.22);transform-origin:left center}
+#hMoney.up{animation:mUp .6s}
+#hMoney.dn{animation:mDn .6s}
+@keyframes mUp{0%{transform:scale(1.3);color:#8ff0a8}100%{transform:scale(1)}}
+@keyframes mDn{0%{transform:scale(1.3);color:#ff9b9b}100%{transform:scale(1)}}
 #hTasks{margin-top:6px;max-width:min(330px,62vw)}
 .tk{display:flex;align-items:center;gap:7px;background:rgba(255,253,246,.9);border-radius:10px;padding:5px 9px;margin-top:4px;font-weight:800;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,.15)}
 .tk i{width:8px;height:8px;border-radius:50%;background:var(--blu);flex:none}
@@ -102,6 +107,10 @@ body.touch #subs{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 128px);max-
 .cOpts{display:flex;flex-direction:column;gap:8px}
 #choice{position:absolute;inset:0;background:rgba(5,8,16,.45);pointer-events:auto}
 #pause,#result,#title{position:absolute;inset:0;background:rgba(5,8,16,.6);pointer-events:auto}
+.sens{display:flex;flex-direction:column;gap:2px;background:#eef1f5;border-radius:12px;padding:8px 14px 4px;font-weight:800;font-size:15px}
+.sens span{display:flex;justify-content:space-between}
+.sens b{color:#b45309}
+.sens input{width:100%;height:34px;margin:0;accent-color:#f0b400;pointer-events:auto;touch-action:none}
 
 /* 폰 */
 #phone .ph{pointer-events:auto;position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:min(370px,calc(100vw - 32px));height:min(640px,calc(100vh - 32px));background:#f2f4f7;border-radius:30px;border:8px solid #111;box-shadow:0 18px 50px rgba(0,0,0,.5);display:flex;flex-direction:column;overflow:hidden}
@@ -236,7 +245,9 @@ body.touch #subs{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 128px);max-
 #title{background:radial-gradient(ellipse at 50% 30%,#24345a 0%,#0d1b2a 70%)}
 .tcard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100vw - 32px));text-align:center;color:#fff}
 .tLogo{font-weight:900;font-size:clamp(46px,11vw,72px);letter-spacing:-2px;color:var(--yel);text-shadow:0 6px 0 rgba(0,0,0,.35)}
-.tSub{font-weight:800;font-size:16px;opacity:.85;margin:6px 0 22px}
+.tSub{font-weight:800;font-size:16px;opacity:.85;margin:6px 0 12px}
+.tVer{display:inline-block;font-weight:900;font-size:12px;color:#2a1f00;background:var(--yel);border-radius:7px;padding:1px 7px}
+.tNew{font-weight:700;font-size:14px;line-height:1.5;opacity:.8;margin:6px 6px 20px}
 #tLoad{height:6px;background:rgba(255,255,255,.15);border-radius:4px;overflow:hidden;margin:0 30px 18px}
 #tLoad i{display:block;height:100%;width:0;background:var(--yel);transition:width .2s}
 #tBtns{display:flex;flex-direction:column;gap:10px}
@@ -273,22 +284,31 @@ body.touch.playing #mob{display:block}
 #bB{right:calc(max(18px,env(safe-area-inset-right)) + 104px);bottom:max(18px,env(safe-area-inset-bottom));width:76px;height:76px;background:#eef1f5;color:var(--ink)}
 .mb.sm{width:58px;height:58px;font-size:13px;background:rgba(255,253,246,.88);color:var(--ink)}
 #bE{right:max(26px,env(safe-area-inset-right));bottom:calc(max(18px,env(safe-area-inset-bottom)) + 116px);display:none;background:#b2f2bb}
-#bPh{right:max(14px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 30px)}
+#bPh{right:max(14px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 62px)}
 #bPh.new{background:var(--red);color:#fff}
+/* 멈춤: 오른쪽 위 구석. CCTV 표시와 든 물건 이름은 그 왼쪽, 아래로 비켜 둠 */
+#bPause{right:max(12px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));width:44px;height:44px;border-radius:12px;background:rgba(14,20,34,.72);box-shadow:none;gap:5px;padding:0}
+#bPause i{display:block;width:5px;height:16px;border-radius:2px;background:#fff}
+body.touch #hCctv{right:52px}
+body.touch #hHeld{top:126px;max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.touch.port #hTasks{max-width:56vw}
 #bRun{left:max(14px,env(safe-area-inset-left));bottom:calc(52vh + 6px)}
-#bF{right:calc(max(18px,env(safe-area-inset-right)) + 100px);bottom:calc(max(18px,env(safe-area-inset-bottom)) + 92px);width:64px;height:64px;background:#ffc9c9;color:#8a1c1c}
+#bF{right:calc(max(18px,env(safe-area-inset-right)) + 100px);bottom:calc(max(18px,env(safe-area-inset-bottom)) + 92px);display:none;width:64px;height:64px;background:#ffc9c9;color:#8a1c1c}
 #bG{right:max(26px,env(safe-area-inset-right));bottom:calc(max(18px,env(safe-area-inset-bottom)) + 186px);display:none;width:64px;height:64px;background:#ffe066;color:#2a1f00}
 body.touch.port #subs{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 280px);max-width:86vw}
 #bRun.lit{background:var(--yel)}
 body.port #bA{width:88px;height:88px}
 body.port #bB{width:70px;height:70px;right:calc(max(18px,env(safe-area-inset-right)) + 96px)}
 body.port #bF{right:calc(max(18px,env(safe-area-inset-right)) + 96px);bottom:calc(max(18px,env(safe-area-inset-bottom)) + 82px)}
-body.port #desk .dk{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:auto;width:auto;height:52vh}
+body.port #desk .dk{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:auto;width:auto;height:54vh}
 body.port #phone .ph{left:50%;right:auto;transform:translateX(-50%);height:min(600px,calc(100vh - 90px))}
 body.port .xl{grid-template-columns:1fr}
 body.port #stream{width:60vw}
 body.port .nums{grid-template-columns:repeat(2,1fr)}
 body.busy #mob,body.busy #cross,body.busy #prompt{display:none!important}
+/* 데스크 창이 열리면 폰 버튼은 늘 숨기고, 세로 화면 자막은 데스크 창 위로 올림 */
+body:has(#desk.show) #mob{display:none!important}
+body.port:has(#desk.show) #subs{bottom:calc(54vh + 16px)}
 body.ph #bA,body.ph #bB,body.ph #bE,body.ph #bRun,body.ph #bF,body.ph #bG{display:none!important}
 body.busy #power{display:none}
 @media (max-height:480px){#hTasks{max-width:44vw}#hTasks .tk{padding:3px 7px;font-size:11px;margin-top:3px}#hTasks .tk.mess{display:none}#bG{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 92px);right:calc(max(18px,env(safe-area-inset-right)) + 172px)}.win{height:calc(100vh - 12px)}#desk .dk{width:min(360px,48vw)}}
@@ -299,7 +319,24 @@ body.busy #power{display:none}
 <div id="ui"></div>
 <script src="../shared/playtest.js"></script>
 <script>window.Playtest = window.Playtest || {init(){}, setIdle(){}, fightStart(){}, event(){}, fightEnd(){}};</script>
-<script type="importmap">{"imports":{"three":"../shared/vendor/three-0.187.0/three.module.min.js"}}</script>
-<script type="module" src="main.js"></script>
+<script type="importmap">{"imports":{
+"three":"../shared/vendor/three-0.187.0/three.module.min.js",
+"./main.js":"./main.js?v=3",
+"./core.js":"./core.js?v=3",
+"./world.js":"./world.js?v=3",
+"./people.js":"./people.js?v=3",
+"./goods.js":"./goods.js?v=3",
+"./ui.js":"./ui.js?v=3",
+"./story.js":"./story.js?v=3",
+"./audio.js":"./audio.js?v=3",
+"./chaos.js":"./chaos.js?v=3",
+"./brawl.js":"./brawl.js?v=3",
+"./weird.js":"./weird.js?v=3",
+"./director.js":"./director.js?v=3",
+"./lines.js":"./lines.js?v=3",
+"./fx.js":"./fx.js?v=3",
+"./slack.js":"./slack.js?v=3"
+}}</script>
+<script type="module" src="main.js?v=3"></script>
 </body>
 </html>

@@ -65,7 +65,16 @@
    "Executive Chair" (사장님 의자)        by Zsky             https://poly.pizza/m/hW11P9DDXa
    "Computer Desk" (props.glb에 들어 있음) by Zsky            https://poly.pizza/m/OhXey2fljr
 
-6) vendor/ (코드)
+6) hands.glb (1인칭 두 팔) - CC0 1.0
+   이름: Eugenia (100Avatars 3차 #226)의 두 팔만 잘라 낸 것. 술상(sul-table/assets/hands.glb)에서 그대로 복사
+   만든 이: Polygonal Mind / VIPE (https://www.polygonalmind.com)
+   배포처: Open Source Avatars  https://www.opensourceavatars.com
+   주소: https://arweave.net/saOexMViu7mqSeaXfQzNIPrKWQ0nqkSf-FpOQjZfBcU
+   라이선스: CC0 1.0  https://creativecommons.org/publicdomain/zero/1.0/
+   표시 문구: "Characters from 100Avatars by Polygonal Mind (https://www.polygonalmind.com), CC0 / CC BY 4.0. Modified for this game."
+   바꾼 점: 팔 말고 다 지움, 두 텍스처를 1024x512 한 장으로 붙임, 소매 청록 -> 파랑(여기까지 술상 때). 게임 안에서 1.5배로 키우고 뼈를 돌려 자세를 만듦
+
+7) vendor/ (코드)
    three.js 0.187.0 addons: loaders/GLTFLoader.js, utils/BufferGeometryUtils.js, utils/SkeletonUtils.js
    만든 이: three.js authors  https://github.com/mrdoob/three.js
    주소: https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/

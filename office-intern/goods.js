@@ -162,22 +162,26 @@ export const RAR_NAME = { N: '일반', R: '홀로 레어', S: '시크릿' };
 export const DEFECT_NAME = { scratch: '긁힘', print: '인쇄 번짐', cut: '재단 불량' };
 export function rollBox(luck) {
   const items = []; const kinds = Object.keys(ITEM_KIND);
+  // 150번에 한 번쯤 다섯 장 모두 레어 이상인 대박 박스 (불량 없음)
+  const jackpot = Math.random() < 1 / 150;
   for (let k = 0; k < 5; k++) {
     const roll = Math.random();
     const sP = 0.012 + (luck || 0) * 0.02, rP = 0.075 + (luck || 0) * 0.05;
-    const rar = roll < sP ? 'S' : roll < sP + rP ? 'R' : 'N';
+    const rar = jackpot ? (roll < 0.25 ? 'S' : 'R') : roll < sP ? 'S' : roll < sP + rP ? 'R' : 'N';
     const mon = U.ri(0, MONSTERS.length - 1);
     const kind = k === 4 ? 'card' : U.pick(kinds);
-    const defect = Math.random() < 0.13 ? U.pick(Object.keys(DEFECT_NAME)) : '';
+    const defect = !jackpot && Math.random() < 0.13 ? U.pick(Object.keys(DEFECT_NAME)) : '';
     const value = rar === 'S' ? U.ri(12, 20) * 10000 : rar === 'R' ? U.ri(20, 35) * 1000 : U.ri(3, 6) * 1000;
     items.push({ mon, kind, rar, defect, value: defect ? Math.round(value * 0.2) : value, name: MONSTERS[mon].name + ' ' + ITEM_KIND[kind] });
   }
+  if (jackpot) items.jackpot = true;
   return items;
 }
-const itemCache = {};
+// 그림은 최근 40장만 기억 (오래 하면 캔버스가 끝없이 쌓이던 것)
+const itemCache = new Map();
 export function itemCanvas(it) {
   const key = it.mon + it.kind + it.rar + it.defect;
-  if (itemCache[key]) return itemCache[key];
+  if (itemCache.has(key)) return itemCache.get(key);
   const W = 256, H = 356; const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   const m = MONSTERS[it.mon]; const bg = BG[m.col];
   const gold = it.rar === 'S';
@@ -213,7 +217,8 @@ export function itemCanvas(it) {
   if (it.defect === 'print') { g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgba(255,0,180,0.38)'; g.fillRect(0, 0, W, H * 0.55); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.4; g.drawImage(monsterCanvas(it.mon), 34, 50, W - 44, W - 44); g.globalAlpha = 1; }
   if (it.defect === 'scratch') { g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 3; g.beginPath(); g.moveTo(40, 70); g.lineTo(210, 250); g.moveTo(60, 60); g.lineTo(200, 220); g.stroke(); g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 1; g.beginPath(); g.moveTo(42, 73); g.lineTo(212, 253); g.stroke(); }
   g.restore();
-  itemCache[key] = c;
+  itemCache.set(key, c);
+  if (itemCache.size > 40) itemCache.delete(itemCache.keys().next().value);
   return c;
 }
 
@@ -251,7 +256,8 @@ export function holoMat(tex, rar) {
 }
 
 // ---------- 검수/개봉 화면 3D (메인 장면 위에 겹쳐 그림) ----------
-const RV = { scene: null, cam: null, box: null, lid: null, items: [], glow: null, cur: -1, state: 'off', t: 0, tilt: new THREE.Vector2(), tTilt: new THREE.Vector2(), onShow: null, onEnd: null, list: [], shake: 0 };
+// state: off, box(뜯기 전), rip(뜯는 중), show(한 장씩), sum(다섯 장 늘어놓고 합계)
+const RV = { scene: null, cam: null, box: null, lid: null, items: [], glow: null, cur: -1, state: 'off', t: 0, tilt: new THREE.Vector2(), tTilt: new THREE.Vector2(), onShow: null, onEnd: null, list: [], shake: 0, best: -1 };
 export function revealInit() {
   const s = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(38, 1, 0.1, 50); cam.position.set(0, 0, 4.2);
@@ -279,7 +285,7 @@ export function revealIndex() { return RV.cur; }
 // list: rollBox() 결과. onShow(i, item) 아이템이 다 보였을 때, onEnd() 끝
 export function revealStart(list, onShow, onEnd) {
   revealClear();
-  RV.list = list; RV.onShow = onShow; RV.onEnd = onEnd; RV.cur = -1; RV.state = 'box'; RV.t = 0;
+  RV.list = list; RV.onShow = onShow; RV.onEnd = onEnd; RV.cur = -1; RV.state = 'box'; RV.t = 0; RV.best = -1; RV.shake = 0;
   RV.box.visible = RV.lid.visible = true; RV.box.position.set(0, -0.15, 0); RV.box.rotation.set(0.35, -0.5, 0); RV.lid.position.set(0, 0.42, 0); RV.lid.rotation.set(0.35, -0.5, 0);
   for (const it of list) {
     const tex = canvasTex(itemCanvas(it));
@@ -289,7 +295,7 @@ export function revealStart(list, onShow, onEnd) {
 }
 export function revealClear() {
   for (const m of RV.items) { RV.scene.remove(m); m.geometry.dispose(); if (m.material.uniforms) m.material.uniforms.map.value.dispose(); m.material.dispose(); }
-  RV.items = []; RV.state = 'off'; RV.glow.visible = false; if (RV.box) RV.box.visible = RV.lid.visible = false;
+  RV.items = []; RV.state = 'off'; RV.best = -1; RV.shake = 0; RV.glow.visible = false; if (RV.box) RV.box.visible = RV.lid.visible = false;
 }
 export function revealPointer(nx, ny) { RV.tTilt.set(U.clamp(nx, -1, 1), U.clamp(ny, -1, 1)); }
 // 탭: 상자 뜯기 또는 다음 물건. 돌려준 값: 'rip', 'next', 'busy', 'end'
@@ -301,14 +307,27 @@ export function revealTap() {
 export function revealNext() {
   if (RV.cur >= 0) { const prev = RV.items[RV.cur]; prev.userData.out = true; }
   RV.cur++;
-  if (RV.cur >= RV.list.length) { RV.state = 'end'; RV.t = 0; RV.glow.visible = false; if (RV.onEnd) RV.onEnd(); return 'end'; }
+  if (RV.cur >= RV.list.length) { revealSum(); if (RV.onEnd) RV.onEnd(); return 'end'; }
   const m = RV.items[RV.cur]; m.visible = true; m.position.set(0, -0.6, -0.2); m.scale.setScalar(0.4); m.userData.in = 0;
   RV.state = 'show'; RV.t = 0;
   const it = RV.list[RV.cur];
+  // 나오는 순간 손에서 떨리듯 흔들림. 귀할수록 세게
+  RV.shake = it.rar === 'S' ? 0.6 : it.rar === 'R' ? 0.45 : 0.25;
   RV.glow.visible = it.rar !== 'N'; RV.glow.material.color.set(it.rar === 'S' ? '#ffd36b' : '#9fdcff');
   if (RV.onShow) RV.onShow(RV.cur, it);
   return 'next';
 }
+// 다 넘기면 다섯 장을 위쪽에 늘어놓고 제일 비싼 것을 앞으로 빼서 반짝이게 함
+function revealSum() {
+  RV.state = 'sum'; RV.t = 0;
+  let best = 0; RV.list.forEach((it, k) => { if (it.value > RV.list[best].value) best = k; });
+  RV.best = best;
+  // 앞서 왼쪽으로 치운 장은 다시 왼쪽에서 들어오고, 방금 본 장은 그 자리에서 옮겨 감
+  for (const m of RV.items) { m.userData.out = false; m.userData.sumT = 0; m.userData.enter = !m.visible || Math.abs(m.position.x) > 1.5; m.visible = !m.userData.enter; }
+  const it = RV.list[best];
+  RV.glow.visible = true; RV.glow.material.color.set(it.rar === 'S' ? '#ffd36b' : it.rar === 'R' ? '#9fdcff' : '#fff1c9');
+}
+export function revealBest() { return RV.best; }
 export function revealUpdate(dt, aspect) {
   if (RV.state === 'off') return;
   RV.cam.aspect = aspect; RV.cam.fov = aspect < 0.8 ? 52 : 38; RV.cam.updateProjectionMatrix();
@@ -320,9 +339,11 @@ export function revealUpdate(dt, aspect) {
     const k = Math.min(1, RV.t / 0.55);
     RV.lid.position.set(k * 1.8, 0.42 + k * 2.2, k * 0.6); RV.lid.rotation.z = k * 2.4;
     RV.box.position.y = -0.15 - k * k * 2.6; RV.box.rotation.x = 0.35 + k * 0.4;
+    RV.box.position.x = Math.sin(time * 60) * RV.shake * 0.08;
     if (k >= 1) { RV.box.visible = RV.lid.visible = false; revealNext(); }
   }
-  RV.shake = Math.max(0, RV.shake - dt);
+  RV.shake = Math.max(0, RV.shake - dt * 1.4);
+  if (RV.state === 'sum') { sumUpdate(dt, aspect, time); return; }
   for (let k = 0; k < RV.items.length; k++) {
     const m = RV.items[k]; if (!m.visible) continue;
     const u = m.material.uniforms; u.time.value = time; u.tilt.value.copy(RV.tilt);
@@ -335,9 +356,31 @@ export function revealUpdate(dt, aspect) {
       m.position.set(0, -0.6 + e * 0.7, -0.2 + e * 0.3);
       m.scale.setScalar((0.4 + e * 0.6) * big * (1 + (it.rar !== 'N' ? Math.sin(time * 4) * 0.015 : 0)));
       m.rotation.set(-RV.tilt.y * 0.35 + Math.sin(time * 1.3) * 0.03, RV.tilt.x * 0.5 + Math.sin(time * 0.9) * 0.05, 0);
-      if (RV.shake > 0) m.position.x += Math.sin(time * 70) * RV.shake * 0.05;
+      if (RV.shake > 0) { m.position.x += Math.sin(time * 70) * RV.shake * 0.11; m.rotation.z = Math.sin(time * 53) * RV.shake * 0.12; }
       RV.glow.position.set(m.position.x, m.position.y, -0.5); RV.glow.scale.setScalar(0.8 + Math.sin(time * 3) * 0.08 + (it.rar === 'S' ? 0.5 : 0));
       RV.glow.rotation.z = time * 0.3;
     }
+  }
+}
+// 합계 때 늘어놓기: 화면 폭에 맞춰 다섯 장을 위쪽 한 줄에, 하나씩 차례로 미끄러져 들어옴
+// 낮은 가로 화면(폰 눕힘)은 검수표가 오른쪽에 붙으니 왼쪽 가운데에 늘어놓음
+function sumUpdate(dt, aspect, time) {
+  const n = RV.items.length; if (!n) return;
+  const hh = RV.cam.position.z * Math.tan(RV.cam.fov * Math.PI / 360), hw = hh * aspect;
+  const side = aspect > 1 && R.h <= 560;
+  const cx = side ? -hw * 0.4 : 0, cy = side ? 0 : hh * 0.36, span = side ? hw * 1.1 : hw * 1.86;
+  const gap = Math.min(0.95, span / n), sc = Math.min(0.62, gap / 1.42);
+  const a = Math.min(1, dt * 9);
+  for (let k = 0; k < n; k++) {
+    const m = RV.items[k]; const u = m.material.uniforms; u.time.value = time; u.tilt.value.copy(RV.tilt);
+    m.userData.sumT = (m.userData.sumT || 0) + dt;
+    if (m.userData.enter) { if (m.userData.sumT < k * 0.07) continue; m.userData.enter = false; m.visible = true; m.position.set(-hw - 1, cy, 0); m.rotation.z = 0; }
+    const best = k === RV.best;
+    const tx = cx + (k - (n - 1) / 2) * gap, ty = cy + (best ? Math.sin(time * 2.4) * 0.03 : 0), tz = best ? 0.4 : 0;
+    m.position.x += (tx - m.position.x) * a; m.position.y += (ty - m.position.y) * a; m.position.z += (tz - m.position.z) * a;
+    const s = sc * (best ? 1.28 : 1); m.scale.setScalar(m.scale.x + (s - m.scale.x) * a);
+    m.rotation.set(-RV.tilt.y * 0.25, RV.tilt.x * 0.35 + (best ? Math.sin(time * 1.6) * 0.12 : 0), 0);
+    u.bright.value = best ? 1.08 + Math.max(0, Math.sin(time * 5)) * 0.25 : 0.92;
+    if (best) { RV.glow.position.set(m.position.x, m.position.y, -0.05); RV.glow.scale.setScalar(sc * 1.2 + Math.sin(time * 3) * 0.05); RV.glow.rotation.z = time * 0.3; }
   }
 }

@@ -7,6 +7,7 @@ import * as ST from './story.js';
 import { productMesh } from './goods.js';
 import { LINES } from './lines.js';
 import { sfx } from './audio.js';
+import { GLTFLoader } from './assets/vendor/loaders/GLTFLoader.js';
 
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion;
 const GRAV = 9.8;
@@ -31,47 +32,176 @@ const COST = { cup: 3000, mug: 8000, acryl: 12000, plant: 15000, rbox: 9900, key
 export function grabName(k) { return GRAB_NAME[k] || '물건'; }
 export function speedFor(m, pw) { return U.lerp(3.2, 13.5, pw) * U.clamp(1.3 / (0.7 + m * 0.6), 0.28, 1.15); }
 
-// ---------- 손 (1인칭) ----------
-const HAND = { g: null, l: null, anim: null, t: 0 };
-function makeHand() {
-  const skin = new THREE.MeshStandardMaterial({ color: 0xe2ad86, roughness: 0.7 });
-  const sleeve = new THREE.MeshStandardMaterial({ color: 0xf1f1ec, roughness: 0.85 });
-  const mk = (side) => {
-    const g = new THREE.Group();
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.05, 0.42, 10), sleeve); arm.rotation.x = Math.PI / 2; arm.position.z = 0.22; g.add(arm);
-    const fist = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.072, 0.095), skin); fist.position.z = -0.02; g.add(fist);
-    const th = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.026, 0.06), skin); th.position.set(-0.045 * side, -0.012, -0.03); g.add(th);
-    g.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.renderOrder = 5; } });
-    g.visible = false; R.camera.add(g); return g;
-  };
-  HAND.g = mk(1); HAND.l = mk(-1);
-}
+// ---------- 손 (1인칭 두 팔) ----------
+// hands.glb(100Avatars Eugenia의 두 팔, CC0)를 카메라에 붙임. 손목 자리, 손가락 방향(f), 손바닥 방향(n), 쥔 정도(c)만 정하면
+// 두 뼈 IK가 어깨와 팔꿈치를 풀어요. 모든 자리는 카메라 기준(x 오른쪽, y 위, -z 앞). 빈손이면 화면 아래로 내려 안 그림
+const ARM_S = 1.5;                         // 모델 배율 (어깨에서 손목까지 약 0.59m)
+const SH_MID = new V3(0, -0.25, 0);        // 두 어깨 가운데
+const HAND = { gltf: null, want: false, rig: null, arms: [], anim: null, wdt: 0, rq: new Q4() };
+new GLTFLoader().load('assets/hands.glb', (g) => { HAND.gltf = g; if (HAND.want) makeHand(); }, undefined, (e) => console.warn('hands.glb', e));
+const pose0 = () => ({ p: new V3(), f: new V3(0, 0, -1), n: new V3(-1, 0, 0), c: 0 });
+const mkPose = (p, f, n, c) => ({ p: new V3(p[0], p[1], p[2]), f: new V3(f[0], f[1], f[2]).normalize(), n: new V3(n[0], n[1], n[2]).normalize(), c });
+// 오른손 기준. 왼손은 x를 뒤집어 씀
 const POSE = {
-  hide: [0.32, -0.55, -0.25, 0, 0], ready: [0.24, -0.27, -0.3, 0.25, -0.35], jab: [0.05, -0.12, -0.64, 0, 0], big: [0.0, -0.08, -0.74, -0.2, 0.5],
-  throwA: [0.32, -0.02, -0.18, 0.7, -0.3], throwB: [0.08, -0.1, -0.72, -0.3, 0.2], grab: [0.12, -0.2, -0.55, 0, 0], block: [0.1, -0.13, -0.36, 0, 1.25],
+  rest: mkPose([0.22, -0.66, -0.02], [0.1, -0.5, -1], [-1, 0, 0], 0.25),
+  ready: mkPose([0.2, -0.3, -0.27], [-0.25, 0.4, -1], [-1, 0, 0.2], 1),
+  jab: mkPose([0.06, -0.14, -0.6], [0, 0.05, -1], [0, -1, 0], 1),
+  big: mkPose([0.0, -0.1, -0.68], [0.1, 0.1, -1], [-0.4, -0.9, 0], 1),
+  throwA: mkPose([0.32, -0.04, -0.12], [0, 1, -0.3], [0, 0, -1], 0.6),
+  throwB: mkPose([0.1, -0.12, -0.64], [0, -0.25, -1], [0, -1, 0], 0.1),
+  grab: mkPose([0.13, -0.24, -0.5], [0, -0.35, -1], [0, -1, 0], 0.35),
+  block: mkPose([0.1, -0.1, -0.3], [0, 1, -0.15], [-1, 0, 0.4], 1),
 };
-// name: jab, big, throw, air, block, grab, ready(k)
-export function handAnim(name, k) { HAND.anim = { name, t: 0, k: k || 0 }; }
-function setPose(g, a, b, t, mirror) {
-  const s = mirror ? -1 : 1;
-  g.position.set(U.lerp(a[0], b[0], t) * s, U.lerp(a[1], b[1], t), U.lerp(a[2], b[2], t));
-  g.rotation.set(U.lerp(a[3], b[3], t), 0, U.lerp(a[4], b[4], t) * s);
+function copyPose(o, s, sx) { o.p.copy(s.p); o.f.copy(s.f); o.n.copy(s.n); o.c = s.c; if (sx < 0) { o.p.x = -o.p.x; o.f.x = -o.f.x; o.n.x = -o.n.x; } return o; }
+function lerpPose(o, a, b, t, sx) { o.p.lerpVectors(a.p, b.p, t); o.f.lerpVectors(a.f, b.f, t); o.n.lerpVectors(a.n, b.n, t); o.c = U.lerp(a.c, b.c, t); if (sx < 0) { o.p.x = -o.p.x; o.f.x = -o.f.x; o.n.x = -o.n.x; } return o; }
+function grip(o, x, y, z, fx, fy, fz, nx, ny, nz, c) { o.p.set(x, y, z); o.f.set(fx, fy, fz); o.n.set(nx, ny, nz); o.c = c; }
+function mirrorAbout(o, s, cx) { o.p.set(2 * cx - s.p.x, s.p.y, s.p.z); o.f.set(-s.f.x, s.f.y, s.f.z); o.n.set(-s.n.x, s.n.y, s.n.z); o.c = s.c; }
+function damp(st, tg, k) {
+  st.p.lerp(tg.p, k); st.c += (tg.c - st.c) * k;
+  st.f.lerp(tg.f, k); if (st.f.lengthSq() < 1e-4) st.f.copy(tg.f); st.f.normalize();
+  st.n.lerp(tg.n, k); if (st.n.lengthSq() < 1e-4) st.n.copy(tg.n); st.n.normalize();
 }
-function updateHand(dt) {
-  if (!HAND.g) return;
-  const A = HAND.anim; const g = HAND.g, l = HAND.l;
-  if (CHG.on && CHG.kind === 'punch') { g.visible = true; l.visible = false; setPose(g, POSE.ready, POSE.ready, 0); g.position.z += CHG.k * 0.1; g.position.y -= CHG.k * 0.03; return; }
-  if (CHG.on && CHG.kind === 'throw') { g.visible = true; l.visible = false; setPose(g, POSE.ready, POSE.throwA, CHG.k); return; }
-  if (P.block > 0) { g.visible = l.visible = true; setPose(g, POSE.block, POSE.block, 0); setPose(l, POSE.block, POSE.block, 0, true); return; }
-  if (!A) { g.visible = l.visible = false; return; }
-  A.t += dt; l.visible = false; g.visible = true;
-  const u = A.t;
-  if (A.name === 'jab' || A.name === 'air') { if (u < 0.07) setPose(g, POSE.ready, POSE.jab, u / 0.07); else if (u < 0.28) setPose(g, POSE.jab, POSE.hide, (u - 0.07) / 0.21); else HAND.anim = null; }
-  else if (A.name === 'big') { if (u < 0.1) setPose(g, POSE.ready, POSE.big, u / 0.1); else if (u < 0.36) setPose(g, POSE.big, POSE.hide, (u - 0.1) / 0.26); else HAND.anim = null; }
-  else if (A.name === 'throw') { if (u < 0.09) setPose(g, POSE.throwA, POSE.throwB, u / 0.09); else if (u < 0.34) setPose(g, POSE.throwB, POSE.hide, (u - 0.09) / 0.25); else HAND.anim = null; }
-  else if (A.name === 'grab') { if (u < 0.08) setPose(g, POSE.hide, POSE.grab, u / 0.08); else if (u < 0.25) setPose(g, POSE.grab, POSE.hide, (u - 0.08) / 0.17); else HAND.anim = null; }
-  else if (A.name === 'hurt') { if (u < 0.25) { g.visible = l.visible = true; setPose(g, POSE.block, POSE.hide, u / 0.25); setPose(l, POSE.block, POSE.hide, u / 0.25, true); } else HAND.anim = null; }
+function makeHand() {
+  HAND.want = true;
+  if (HAND.rig || !HAND.gltf || !R.camera) return;
+  const sc = HAND.gltf.scene; sc.scale.setScalar(ARM_S); sc.updateMatrixWorld(true);
+  const la = sc.getObjectByName('LeftArm'), ra = sc.getObjectByName('RightArm'); if (!la || !ra) return;
+  const mid = la.getWorldPosition(new V3()).add(ra.getWorldPosition(new V3())).multiplyScalar(0.5);
+  sc.position.copy(SH_MID).sub(mid);
+  sc.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; m.renderOrder = 5; } });
+  const arms = [];
+  for (const side of ['Right', 'Left']) {
+    const sx = side === 'Right' ? 1 : -1, bn = (n) => sc.getObjectByName(side + n);
+    const A = { up: bn('Arm'), lo: bn('ForeArm'), hand: bn('Hand'), sx, fingers: [], pole: new V3(0.55 * sx, -1, 0.35).normalize(), st: pose0(), tg: pose0() };
+    if (!A.up || !A.lo || !A.hand) return;
+    A.q0 = [A.up.quaternion.clone(), A.lo.quaternion.clone(), A.hand.quaternion.clone()];
+    // 쉬는 자세(T자)에서 손가락은 바깥(±x), 손바닥은 아래(-y)
+    const fR = new V3(sx, 0, 0), nR = new V3(0, -1, 0);
+    A.rest = new THREE.Matrix4().makeBasis(fR, nR, new V3().crossVectors(fR, nR)).transpose();
+    for (const f of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) for (let k = 1; k <= 3; k++) {
+      const b = bn('Hand' + f + k); if (!b || !b.children[0]) continue;
+      const dir = b.children[0].position.clone().normalize();
+      A.fingers.push({ b, q0: b.quaternion.clone(), ax: new V3().crossVectors(dir, nR).normalize(), w: f === 'Thumb' ? [0.2, 0.4, 0.45][k - 1] : [0.8, 1.05, 0.75][k - 1] });
+    }
+    copyPose(A.st, POSE.rest, sx); copyPose(A.tg, POSE.rest, sx);
+    arms.push(A);
+  }
+  const rig = new THREE.Group(); rig.add(sc); rig.visible = false; R.camera.add(rig);
+  HAND.rig = rig; HAND.arms = arms;
+}
+// name: jab, big, throw, air, grab, hurt, place(진열할 때 앞으로 짧게 뻗기)
+export function handAnim(name, k) { HAND.anim = { name, t: 0, k: k || 0 }; }
+
+// 든 것에 맞춰 손 자리 잡기. 두 손으로 드는 것이면 true
+const _hp = new V3();
+function sideGrip(o, p, hw, y) { grip(o, p.x + hw + 0.03, p.y + y, p.z + 0.06, -0.3, 0.2, -1, -1, 0, 0.3, 0.6); }
+function holdPose(h, m, tR, tL) {
+  const k = h.k;
+  if (k === 'person') { const pk = CHG.on ? CHG.k : 0; grip(tR, 0.24, -0.42 + pk * 0.06, -0.5 + pk * 0.14, 0, 0.15, -1, 0, 1, 0, 0.45); mirrorAbout(tL, tR, 0); return true; }
+  if (!m) return false;
+  const p = m.position;
+  if (k === 'box') {   // 상자 양옆, 가까운 쪽 절반을 잡음
+    const sc = h.box.parcel ? 0.78 : 1, hw = 0.235 * sc * m.scale.x;
+    grip(tR, p.x + hw + 0.035, p.y + 0.17 * sc * m.scale.y, p.z + 0.2 * sc, -0.15, 0.1, -1, -1, 0.15, 0, 0.35);
+    mirrorAbout(tL, tR, p.x); return true;
+  }
+  if (k === 'grab') {
+    const g = h.rec.kind;
+    if (g === 'chair' || g === 'stool') { grip(tR, p.x + 0.22, -0.3, -0.58, 0, 0.3, -1, -1, 0, 0, 0.9); mirrorAbout(tL, tR, p.x); return true; }
+    if (g === 'keyboard') { grip(tR, p.x + 0.25, p.y + 0.01, p.z + 0.05, -0.2, 0, -1, -1, 0.4, 0, 0.6); mirrorAbout(tL, tR, p.x); return true; }
+    sideGrip(tR, p, { stapler: 0.06, mug: 0.06, plant: 0.09, papers: 0.12 }[g] || 0.07, 0.05); return false;
+  }
+  if (k === 'mop' || k === 'broom') { _hp.set(0, 0.75, 0).applyEuler(m.rotation).add(p); grip(tR, _hp.x + 0.04, _hp.y - 0.05, _hp.z + 0.05, -0.15, 0, -1, -1, 0, 0, 1); return false; }
+  if (k === 'item' && PRODUCTS[h.p]) { const d = PRODUCTS[h.p].dims; sideGrip(tR, p, d[0] * 0.5, d[1] * 0.4); return false; }
+  if (k === 'cup') { sideGrip(tR, p, 0.042, 0.055); tR.c = 0.75; return false; }
+  sideGrip(tR, p, k === 'copies' ? 0.12 : 0.055, 0.04); return false;   // 쓰레기, 복사물, 캔 같은 것
+}
+function animPose(A, tR, tL) {
+  const u = A.t, nm = A.name;
+  if (nm === 'jab' || nm === 'air') { if (u < 0.07) lerpPose(tR, POSE.ready, POSE.jab, u / 0.07, 1); else if (u < 0.2) lerpPose(tR, POSE.jab, POSE.ready, (u - 0.07) / 0.13, 1); else HAND.anim = null; }
+  else if (nm === 'big') { if (u < 0.1) lerpPose(tR, POSE.ready, POSE.big, u / 0.1, 1); else if (u < 0.26) lerpPose(tR, POSE.big, POSE.ready, (u - 0.1) / 0.16, 1); else HAND.anim = null; }
+  else if (nm === 'throw') { if (u < 0.09) lerpPose(tR, POSE.throwA, POSE.throwB, u / 0.09, 1); else if (u < 0.3) copyPose(tR, POSE.throwB, 1); else HAND.anim = null; }
+  else if (nm === 'grab') { if (P.held) HAND.anim = null; else if (u < 0.08) lerpPose(tR, POSE.rest, POSE.grab, u / 0.08, 1); else if (u < 0.25) lerpPose(tR, POSE.grab, POSE.rest, (u - 0.08) / 0.17, 1); else HAND.anim = null; }
+  else if (nm === 'hurt') { if (u < 0.25) { lerpPose(tR, POSE.block, POSE.rest, u / 0.25, 1); lerpPose(tL, POSE.block, POSE.rest, u / 0.25, -1); } else HAND.anim = null; }
+  else if (nm === 'place') {   // 0.12초: 오른손이 앞으로 짧게 뻗었다 돌아옴
+    if (u < 0.12) { const k = Math.sin(Math.PI * u / 0.12); if (P.held) { tR.p.x -= 0.07 * k; tR.p.y += 0.1 * k; tR.p.z -= 0.2 * k; tR.c = U.lerp(tR.c, 0.15, k); } else lerpPose(tR, POSE.rest, POSE.grab, k, 1); }
+    else HAND.anim = null;
+  }
   else HAND.anim = null;
+}
+function handTargets() {
+  const AR = HAND.arms[0], AL = HAND.arms[1], tR = AR.tg, tL = AL.tg;
+  const h = P.held; const m = h ? (h.k === 'box' ? h.box.mesh : h.k === 'grab' ? h.rec.mesh : h.mesh) : null;
+  copyPose(tR, POSE.rest, 1); copyPose(tL, POSE.rest, -1);
+  if (h) holdPose(h, m, tR, tL);
+  if (CHG.on && CHG.kind === 'punch') { copyPose(tR, POSE.ready, 1); tR.p.z += CHG.k * 0.1; tR.p.y -= CHG.k * 0.03; }
+  else if (CHG.on && CHG.kind === 'throw' && !h) lerpPose(tR, POSE.ready, POSE.throwA, CHG.k, 1);
+  if (P.block > 0) { copyPose(tR, POSE.block, 1); copyPose(tL, POSE.block, -1); }
+  else if (HAND.anim) animPose(HAND.anim, tR, tL);
+  // 걸을 때 살짝 흔들림 (든 게 있으면 그 물건이 이미 흔들려서 따라감)
+  if (!h) {
+    const v = Math.min(1, Math.hypot(P.vx, P.vz) / 3), bx = Math.sin(P.bob * 0.5) * 0.01 * v, by = Math.abs(Math.sin(P.bob)) * 0.015 * v;
+    tR.p.x += bx; tR.p.y += by; tL.p.x += bx; tL.p.y += by;
+  }
+}
+// 두 뼈 IK. 모두 세계 좌표로 풀고 뼈에는 부모 기준 회전으로 넣음
+const ikS = new V3(), ikE = new V3(), ikH = new V3(), ikT = new V3(), ikD = new V3(), ikP = new V3(), ikU = new V3(), ikV = new V3(), ikF = new V3(), ikN = new V3(), ikX = new V3(), ikC = new V3();
+const ikQ1 = new Q4(), ikQ2 = new Q4(), ikQ3 = new Q4(), ikM = new THREE.Matrix4();
+function aimBone(bone, from, to) {   // 세계 방향 from이 to를 보게 뼈를 돌림
+  ikQ1.setFromUnitVectors(from.normalize(), to.normalize());
+  bone.getWorldQuaternion(ikQ2).premultiply(ikQ1);
+  bone.parent.getWorldQuaternion(ikQ3).invert();
+  bone.quaternion.copy(ikQ3.multiply(ikQ2)); bone.updateMatrixWorld(true);
+}
+function solveArm(A) {
+  const st = A.st;
+  A.up.quaternion.copy(A.q0[0]); A.lo.quaternion.copy(A.q0[1]); A.hand.quaternion.copy(A.q0[2]);
+  for (const F of A.fingers) { F.b.quaternion.copy(F.q0); ikQ1.setFromAxisAngle(F.ax, 0.12 + st.c * F.w); F.b.quaternion.multiply(ikQ1); }
+  A.up.updateMatrixWorld(true);
+  A.up.getWorldPosition(ikS); A.lo.getWorldPosition(ikE); A.hand.getWorldPosition(ikH);
+  const a = ikS.distanceTo(ikE), b = ikE.distanceTo(ikH);
+  HAND.rig.localToWorld(ikT.copy(st.p));
+  ikD.subVectors(ikT, ikS); let d = ikD.length(); if (d < 1e-5) return; ikD.divideScalar(d);
+  d = U.clamp(d, Math.abs(a - b) + 0.01, (a + b) * 0.995);
+  const cosA = U.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+  // 팔꿈치는 바깥 아래 뒤로
+  ikP.copy(A.pole).applyQuaternion(HAND.rq); ikP.addScaledVector(ikD, -ikP.dot(ikD)); if (ikP.lengthSq() < 1e-6) ikP.set(0, -1, 0); ikP.normalize();
+  ikV.copy(ikS).addScaledVector(ikD, a * cosA).addScaledVector(ikP, a * sinA);
+  aimBone(A.up, ikU.subVectors(ikE, ikS), ikV.sub(ikS));
+  A.lo.getWorldPosition(ikE); A.hand.getWorldPosition(ikH);
+  ikT.copy(ikS).addScaledVector(ikD, d);
+  aimBone(A.lo, ikU.subVectors(ikH, ikE), ikV.subVectors(ikT, ikE));
+  // 손 방향 (카메라 기준 → 세계)
+  ikF.copy(st.f).applyQuaternion(HAND.rq).normalize();
+  ikN.copy(st.n).applyQuaternion(HAND.rq); ikN.addScaledVector(ikF, -ikN.dot(ikF)); if (ikN.lengthSq() < 1e-6) return; ikN.normalize();
+  // 아래팔을 손바닥 쪽으로 반쯤 비틀어 손목이 꼬이지 않게
+  ikX.subVectors(ikT, ikE).normalize();
+  A.lo.getWorldQuaternion(ikQ2); ikU.set(0, -1, 0).applyQuaternion(ikQ2); ikU.addScaledVector(ikX, -ikU.dot(ikX));
+  ikV.copy(ikN).addScaledVector(ikX, -ikN.dot(ikX));
+  if (ikU.lengthSq() > 1e-6 && ikV.lengthSq() > 1e-6) {
+    const ang = Math.atan2(ikX.dot(ikC.crossVectors(ikU, ikV)), ikU.dot(ikV));
+    ikQ1.setFromAxisAngle(ikX, ang * 0.5); ikQ2.premultiply(ikQ1);
+    A.lo.parent.getWorldQuaternion(ikQ3).invert(); A.lo.quaternion.copy(ikQ3.multiply(ikQ2)); A.lo.updateMatrixWorld(true);
+  }
+  // 쉬는 자세의 (손가락, 손바닥)을 원하는 (f, n)으로 보내는 회전
+  ikM.makeBasis(ikF, ikN, ikC.crossVectors(ikF, ikN)).multiply(A.rest);
+  ikQ1.setFromRotationMatrix(ikM);
+  A.lo.getWorldQuaternion(ikQ3).invert(); A.hand.quaternion.copy(ikQ3.multiply(ikQ1));
+}
+// main.js가 든 물건 자리를 잡은 뒤 매 프레임 부름 (그래야 손이 물건에 붙어 따라감)
+export function handsUpdate() {
+  if (!HAND.rig || HAND.arms.length < 2) return;
+  const dt = HAND.wdt;
+  if (HAND.anim) HAND.anim.t += dt;
+  handTargets();
+  const fast = !!HAND.anim || CHG.on || P.block > 0;
+  const k = 1 - Math.exp(-dt * (fast ? 40 : 16));
+  let hide = !fast && !P.held;
+  for (const A of HAND.arms) { damp(A.st, A.tg, k); if (A.st.p.y > -0.56) hide = false; }
+  HAND.rig.visible = !hide;
+  if (hide) return;
+  HAND.rig.updateWorldMatrix(true, true); HAND.rig.getWorldQuaternion(HAND.rq);
+  for (const A of HAND.arms) solveArm(A);
 }
 
 // ---------- 힘 모으기 (던지기, 치기 공용 화면) ----------
@@ -785,7 +915,7 @@ export function refreshTargets() {
   for (const d of W.desks) if (d.screen && !W.targets.some((t) => t.obj === d.screen)) addTarget('monitor', d.screen, { owner: d.owner });
 }
 export function dayReset() {
-  chargeStop();
+  chargeStop(); HAND.anim = null;
   for (const b of bodies.slice()) { settle(b); removeBody(b); }
   for (const f of flyers.splice(0)) f.m.position.y = f.floor;
   for (const p of W.shards.slice()) removePile(p);
@@ -799,7 +929,7 @@ export function dayReset() {
 }
 let messAcc = 0;
 export function update(dt) {
-  updateCharge(dt); updateHand(dt);
+  updateCharge(dt); HAND.wdt = dt;   // 손은 main.js가 든 물건 자리를 잡은 뒤 handsUpdate()로 움직임
   if (dt > 0) { updateBodies(dt); updateFlyers(dt); updateWobble(dt); updateTargets(dt); updateFlashes(dt); }
   updateDeco(dt);
   messAcc += dt;

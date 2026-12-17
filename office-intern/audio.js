@@ -7,7 +7,7 @@ function ctx() {
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return null;
     ac = new C();
-    master = ac.createGain(); master.gain.value = 0.8; master.connect(ac.destination);
+    master = ac.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(ac.destination);
     const len = ac.sampleRate * 1.5; noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   } catch (e) { ac = null; }
@@ -32,9 +32,29 @@ function noise(t0, dur, vol, ftype, f0, f1, q) {
   const g = c.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   s.connect(f); f.connect(g); g.connect(master); s.start(t0, Math.random() * 0.5); s.stop(t0 + dur + 0.02);
 }
+// 목소리 비슷한 소리: 톱니파를 입 모양 대역(formant)으로 거름
+function voice(f0, f1, t0, dur, vol, form, q) {
+  const c = ctx(); if (!c) return;
+  const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t0); if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+  f.type = 'bandpass'; f.frequency.value = form || 600; f.Q.value = q || 2.5;
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(0.05, dur * 0.3)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(f); f.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+// 낮게 웅웅 떠는 소리(모터, 진동): 소리 크기를 lfo로 흔듦
+function hum(type, freq, lfo, t0, dur, vol, lp) {
+  const c = ctx(); if (!c) return;
+  const o = c.createOscillator(), f = c.createBiquadFilter(), am = c.createGain(), g = c.createGain(), m = c.createOscillator(), mg = c.createGain();
+  o.type = type; o.frequency.value = freq; f.type = 'lowpass'; f.frequency.value = lp || 800;
+  am.gain.value = 0.6; m.frequency.value = lfo; mg.gain.value = 0.4; m.connect(mg); mg.connect(am.gain);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02); g.gain.setValueAtTime(vol, t0 + Math.max(0.03, dur - 0.05)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(f); f.connect(am); am.connect(g); g.connect(master); o.start(t0); m.start(t0); o.stop(t0 + dur + 0.02); m.stop(t0 + dur + 0.02);
+}
 const now = () => (ctx() ? ac.currentTime : 0);
+// 연달아 놓을 때 반음씩 올림(최대 8단)
+const up = (k) => Math.pow(2, Math.min(8, Math.max(0, k | 0)) / 12);
 
-export const sfx = {
+const base = {
   beep() { const t = now(); tone('square', 1850, 1850, t, 0.075, 0.12); },
   till() { const t = now(); tone('triangle', 1318, 1318, t, 0.25, 0.18); tone('triangle', 1760, 1760, t + 0.07, 0.35, 0.16); noise(t, 0.18, 0.12, 'bandpass', 2500, 1200, 2); },
   tape() { const t = now(); noise(t, 0.32, 0.35, 'bandpass', 900, 3200, 1.5); noise(t + 0.05, 0.25, 0.2, 'highpass', 3000, 6000, 0.7); },
@@ -82,7 +102,44 @@ export const sfx = {
   boing() { const t = now(); tone('sine', 180, 520, t, 0.25, 0.14); },
   ooh() { const t = now(); for (let i = 0; i < 6; i++) tone('sine', 220 + Math.random() * 160, 150 + Math.random() * 80, t + i * 0.03, 0.7, 0.025); noise(t, 0.7, 0.04, 'bandpass', 700, 400, 1); },
   snore() { const t = now(); noise(t, 0.8, 0.08, 'lowpass', 300, 160, 1.5); tone('sawtooth', 70, 60, t, 0.7, 0.02); },
+  // 진열 (k: 연달아 놓은 단, 0~8)
+  placeSoft(k) { const t = now(), m = up(k); noise(t, 0.1, 0.24, 'lowpass', 750 * m, 220, 0.8); tone('sine', 190 * m, 125 * m, t, 0.09, 0.08); },
+  placeHard(k) { const t = now(), m = up(k); noise(t, 0.045, 0.26, 'bandpass', 1900 * m, 950 * m, 2); tone('triangle', 540 * m, 390 * m, t, 0.06, 0.09); noise(t, 0.015, 0.12, 'highpass', 4500, 6000, 0.7); },
+  placeClink(k) { const t = now(), m = up(k); tone('triangle', 2093 * m, 2093 * m, t, 0.13, 0.065); tone('sine', 3136 * m, 3136 * m, t + 0.018, 0.1, 0.04); noise(t, 0.025, 0.12, 'highpass', 4200, 6500, 0.7); },
+  boxOpen() { const t = now(); noise(t, 0.13, 0.22, 'bandpass', 500, 1500, 1.2); noise(t + 0.1, 0.06, 0.24, 'lowpass', 900, 250, 0.8); noise(t + 0.15, 0.06, 0.2, 'lowpass', 800, 230, 0.8); tone('sine', 210, 140, t + 0.1, 0.08, 0.07); },
+  boxFold() { const t = now(); for (let i = 0; i < 4; i++) noise(t + i * 0.045, 0.05, 0.2 - i * 0.03, 'bandpass', 900 + i * 350, 1800, 1.6); noise(t + 0.2, 0.08, 0.2, 'lowpass', 700, 200, 0.8); tone('sine', 160, 100, t + 0.2, 0.09, 0.07); },
+  slotFull() { const t = now(); noise(t, 0.05, 0.16, 'lowpass', 900, 300, 0.8); tone('sine', 784, 784, t + 0.03, 0.12, 0.09); tone('sine', 1175, 1175, t + 0.11, 0.22, 0.08); },
+  // 계산과 출고
+  scan() { const t = now(); tone('square', 2650, 2650, t, 0.055, 0.09); tone('sine', 2650, 2650, t, 0.05, 0.05); },
+  drawerOpen() { const t = now(); noise(t, 0.18, 0.16, 'bandpass', 1300, 450, 1.5); tone('sine', 120, 70, t + 0.15, 0.12, 0.22); noise(t + 0.15, 0.05, 0.2, 'lowpass', 1200, 300, 0.8); tone('triangle', 2637, 2637, t + 0.17, 0.45, 0.06); tone('triangle', 3520, 3520, t + 0.2, 0.35, 0.035); },
+  drawerClose() { const t = now(); noise(t, 0.08, 0.28, 'lowpass', 1500, 300, 0.8); tone('sine', 140, 60, t, 0.12, 0.26); tone('triangle', 900, 860, t + 0.01, 0.09, 0.035); },
+  bill() { const t = now(); noise(t, 0.07, 0.18, 'highpass', 3000, 5200, 0.6); noise(t + 0.01, 0.05, 0.1, 'bandpass', 1500, 2200, 1.5); },
+  cardTap() { const t = now(); noise(t, 0.025, 0.15, 'bandpass', 2500, 1800, 2); tone('sine', 1200, 1200, t + 0.03, 0.05, 0.055); },
+  cardOk() { const t = now(); tone('sine', 1318, 1318, t, 0.09, 0.11); tone('sine', 1760, 1760, t + 0.1, 0.18, 0.11); },
+  receipt() { const t = now(); for (let i = 0; i < 14; i++) noise(t + i * 0.045, 0.035, 0.09, 'bandpass', 2600 + (i % 3) * 400, 3400, 5); tone('sawtooth', 90, 92, t, 0.65, 0.018); },
+  tapeRip() { const t = now(); noise(t, 0.45, 0.26, 'bandpass', 600, 3600, 1.4); for (let i = 0; i < 9; i++) noise(t + i * 0.045, 0.04, 0.12, 'highpass', 2500 + i * 250, 5000, 0.8); },
+  labelPrint() { const t = now(); hum('sawtooth', 140, 22, t, 0.6, 0.03, 600); noise(t, 0.6, 0.09, 'bandpass', 2800, 2600, 4); noise(t + 0.62, 0.03, 0.2, 'highpass', 3000, 5000, 0.7); },
+  tally() { const t = now(); tone('triangle', 1800, 1800, t, 0.025, 0.045); noise(t, 0.012, 0.06, 'highpass', 4000, 5000, 0.7); },
+  stamp() { const t = now(); tone('sine', 160, 60, t, 0.14, 0.28); noise(t, 0.08, 0.24, 'lowpass', 900, 200, 0.8); noise(t, 0.02, 0.1, 'highpass', 3000, 5000, 0.7); },
+  // 딴짓
+  vend() { const t = now(); tone('sine', 90, 45, t, 0.25, 0.36); noise(t, 0.2, 0.26, 'lowpass', 600, 150, 0.8); for (let i = 0; i < 3; i++) tone('triangle', 420 + i * 140, 380, t + 0.08 + i * 0.05, 0.06, 0.045); tone('sine', 130, 70, t + 0.28, 0.12, 0.28); noise(t + 0.28, 0.08, 0.2, 'lowpass', 800, 200, 0.8); },
+  canOpen() { const t = now(); noise(t, 0.02, 0.3, 'highpass', 4000, 6000, 0.7); noise(t + 0.02, 0.35, 0.14, 'highpass', 5000, 3000, 0.5); },
+  gulp() { const t = now(); for (let i = 0; i < 2; i++) { tone('sine', 300, 170, t + i * 0.28, 0.09, 0.17); noise(t + i * 0.28, 0.08, 0.09, 'lowpass', 500, 200, 1); } },
+  munch() { const t = now(); for (let i = 0; i < 4; i++) { const s = t + i * 0.11 + Math.random() * 0.03; noise(s, 0.05, 0.2, 'bandpass', 1200 + Math.random() * 1200, 2600, 1.4); noise(s, 0.04, 0.12, 'lowpass', 400, 150, 0.8); } },
+  flush() { const t = now(); noise(t, 0.5, 0.22, 'lowpass', 600, 1800, 0.7); noise(t + 0.45, 0.9, 0.2, 'lowpass', 1800, 260, 0.7); for (let i = 0; i < 5; i++) tone('sine', 260 + Math.random() * 200, 160, t + 0.5 + i * 0.13, 0.08, 0.03); },
+  chairRoll() { const t = now(); noise(t, 0.35, 0.12, 'lowpass', 260, 180, 0.9); hum('square', 55, 18, t, 0.35, 0.02, 300); },
+  chairSpin() { const t = now(); noise(t, 0.4, 0.1, 'bandpass', 600, 1500, 1.2); tone('sawtooth', 300, 420, t, 0.22, 0.02); },
+  doorCreak() { const t = now(); for (let i = 0; i < 11; i++) voice(190 + Math.sin(i * 1.3) * 50, 210 + Math.sin(i * 1.3 + 0.6) * 50, t + i * 0.06, 0.075, 0.035, 900, 5); },
+  microwave() { const t = now(); tone('sine', 2093, 2093, t, 0.9, 0.13); tone('sine', 4186, 4186, t, 0.5, 0.035); },
+  // 사람
+  gasp() { const t = now(); noise(t, 0.32, 0.18, 'bandpass', 1200, 2600, 1.5); voice(520, 780, t + 0.02, 0.2, 0.03, 1400, 2); },
+  grumble() { const t = now(); voice(125, 108, t, 0.5, 0.06, 500, 2.2); voice(116, 98, t + 0.36, 0.42, 0.05, 450, 2.2); },
+  laughLow() { const t = now(); for (let i = 0; i < 4; i++) { voice(165 - i * 6, 140 - i * 6, t + i * 0.16, 0.12, 0.05, 700, 2); noise(t + i * 0.16, 0.1, 0.04, 'bandpass', 1500, 1200, 1.5); } },
+  typing() { const t = now(); let s = t; for (let i = 0; i < 6; i++) { noise(s, 0.03, 0.06 + Math.random() * 0.03, 'bandpass', 2600 + Math.random() * 900, 2000, 3); s += 0.06 + Math.random() * 0.07; } },
+  phoneVibe() { const t = now(); hum('square', 165, 30, t, 0.35, 0.04, 420); hum('square', 165, 30, t + 0.5, 0.35, 0.04, 420); },
 };
+// 없는 이름을 불러도 터지지 않고 부드러운 기본음(ui)이 나요
+export const sfx = new Proxy(base, { get(o, k) { if (k in o || typeof k === 'symbol') return o[k]; return o.ui; } });
 
 // 전화벨: tick()에서 1.6초마다 울림
 export function setRinging(on) { ringing = !!on; ringT = 0; }

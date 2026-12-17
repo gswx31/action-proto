@@ -353,7 +353,7 @@ const C = {
     name: '사장님 옛 동료', model: 'dress', colors: { Red: '#a4161a', LimeGreen: '#111111', Gold: '#e8c547' }, gait: 'swagger', speed: 1.3, spot: [-1.2, 2.7], patience: 35,
     props: [['shades'], ['bag', 0x111111]],
     enter: ['진수 오빠 여기 있죠? 다 알고 왔어', '어머 간판 촌스러운 거 봐. 진수 오빠 회사 맞네'],
-    chat: ['홈쇼핑 때 오빠가 나한테 빌려 간 돈 있거든', '진수 오빠 아직도 그 가발 써?', '방송 잘되더라? 나만 몰랐네', '오빠 나오라고 해. 나 여기서 안 가', '그 프라이팬 사건 알아? 모르지?', '인턴이죠? 고생이 많다 진짜'],
+    chat: ['홈쇼핑 때 오빠가 나한테 빌려 간 돈 있거든', '진수 오빠 아직도 그 반짝이 정장 입고 다녀?', '방송 잘되더라? 나만 몰랐네', '오빠 나오라고 해. 나 여기서 안 가', '그 프라이팬 사건 알아? 모르지?', '인턴이죠? 고생이 많다 진짜'],
     lines: { hit: ['어머 이게 뭐야!', '진수 오빠 회사 수준 알 만하네'], down: ['어머머머!'], up: ['오빠한테 치료비 받을 거야'] },
     pers: { size: 0.95, guts: 0.5, style: 'flee' },
     arrive(a) {
@@ -414,7 +414,7 @@ bus.on('playerThrew', (pos, vel) => {
   p.mode = 'scared'; p.t = 0; p.from.copy(p.g.position); p.dur = 0.9; sfx.squawk(); UI.say('초코', '살려 줘! 살려 줘!', 1.6);
   const a = p.owner; if (a && !a.data.done) { say(a, '우리 초코한테 뭘 던져요!!', 2.6); BR.riot(1, '앵무새 놀라게 함'); finish(a, '새한테 던짐'); }
 });
-const PSQ = ['인턴 바보!', '사장님 대머리!', '계산해! 계산해!', '월급 루팡!', '초코 예뻐!', '퇴근! 퇴근!'];
+const PSQ = ['인턴 바보!', '사장님 노잼!', '계산해! 계산해!', '월급 루팡!', '초코 예뻐!', '퇴근! 퇴근!'];
 function updateParrot(dt) {
   const p = PARROT; if (!p) return;
   const a = p.owner; p.t += dt;

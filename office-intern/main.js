@@ -1,5 +1,5 @@
 // 오피스 인턴: 시작, 매 프레임, 조작, 집고 놓기, 안내 데스크, 랜덤박스 검수, 하루 정산
-import { THREE, R, W, P, G, N, U, CFG, PRODUCTS, GOODS, DAYS, bus, store, PT } from './core.js';
+import { THREE, R, W, P, G, N, U, CFG, PRODUCTS, GOODS, DAYS, bus, store, PT, Q, OPT, setOpt, migrate } from './core.js';
 import { GLTFLoader } from './assets/vendor/loaders/GLTFLoader.js';
 import * as WO from './world.js';
 import * as PE from './people.js';
@@ -10,11 +10,15 @@ import { sfx, resume, ambience, tick as audioTick, setMuted, isMuted, setRinging
 import * as CH from './chaos.js';
 import * as BR from './brawl.js';
 import * as WD from './weird.js';
+import * as FX from './fx.js';
+import * as SL from './slack.js';
 
 const V3 = THREE.Vector3;
 const DAY_TITLE = ['첫 출근', '발주하고 진상 받고', '검수하고 생방송', '거래처 오는 날', '출고 폭주', '팝업 행사', '평가의 날'];
 const S = { mode: 'title', built: false, loaded: false, locked: false, intentUnlock: false, keys: {}, joy: { x: 0, y: 0, on: false, id: -1, cx: 0, cy: 0 }, look: { id: -1, x: 0, y: 0 }, runToggle: false, aHeld: false, aRepeat: 0, target: null, ctx: null, desk: null, reveal: null, dayStart: 0, phoneT: 0, slackAcc: 0, tvT: 0, hudT: 0, condDirty: false, lastT: 0, camLerp: 0 };
-const save0 = store.load();
+const save0 = (() => { const raw = store.load(); try { return migrate(raw, ST.freshState()); } catch (e) { console.error(e); return migrate(raw); } })(), mid0 = store.mid();
+// 검수용 주소: ?day=3이면 수요일 아침부터 새 판(앞 날은 기본값), ?fresh=1이면 저장 무시하고 새 판
+const QDAY = U.clamp(parseInt(Q.get('day'), 10) || 0, 0, 7), QFRESH = Q.get('fresh') === '1';
 
 // ---------- 렌더러 ----------
 function setupRenderer() {
@@ -61,21 +65,65 @@ function load() {
   Promise.all(jobs).then(() => {
     S.loaded = true; GD.revealInit(); UI.loadProgress(1);
     let auto = null; try { auto = sessionStorage.getItem('office-intern:auto'); sessionStorage.removeItem('office-intern:auto'); } catch (e) { /* no storage */ }
-    if (auto) startGame(auto); else UI.titleShow(true, save0, true);
+    // 검수용 주소는 한 번만 먹고 지움. 새로고침하면 평소처럼 첫 화면
+    if (!auto && (QDAY || QFRESH)) { auto = 'new'; try { const u = new URL(location.href); u.searchParams.delete('day'); u.searchParams.delete('fresh'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* ignore */ } }
+    if (auto) startGame(auto); else UI.titleShow(true, save0, true, midFor(save0));
   }).catch((e) => { console.error(e); document.getElementById('tBtns').innerHTML = '<div class="loadTxt">짐을 못 옮겼어요. 새로고침해 주세요</div>'; });
+}
+
+// ---------- 중간 저장 ----------
+// 게임 1시간마다(정각), 창을 내리거나 처음 화면으로 갈 때도 저장한다.
+// 이어 하기는 그날 아침부터 다시 하되 진열, 상자, 돈, 주문은 저장한 시각 것을 쓴다(지난 사건을 건너뛸 길이 main.js에 없어서)
+function midFor(save) {
+  const m = mid0; if (!m || typeof m.day !== 'number' || !m.stock) return null;
+  if (save) return !save.ended && save.day === m.day ? m : null;
+  return m;
+}
+function canCont() { const m = midFor(save0); return !!((save0 && !save0.ended && (save0.day > 0 || m)) || (!save0 && m)); }
+function applyMid(m) {
+  G.money = m.money || 0; if (m.stash) G.stash = m.stash;
+  G.stock = m.stock; G.boxes = m.boxes || [];
+  if (m.orders) G.orders = m.orders; if (m.orderSeq) G.orderSeq = Math.max(G.orderSeq || 0, m.orderSeq);
+  if (m.deliveries) G.deliveries = m.deliveries;
+}
+// 저장할 수 있는 때면 쓰고 true. 개봉 중이나 정산 화면에서는 미룸
+function midSave() {
+  if (S.mode !== 'play' || !G.s || G.ended || G.phase === 'end' || UI.UIS.reveal || UI.UIS.result) return false;
+  const stock = {}; for (const s of W.slots) if (s.zone !== 'meet') stock[s.id] = { p: s.p, n: s.n };
+  const hb = P.held && P.held.k === 'box' ? P.held.box : null;
+  // 들고 있던 상자는 내 발밑에 놓은 것으로
+  const boxes = W.boxes.map((b) => { const h = b === hb, p = b.mesh.position; return { id: b.id, p: b.p, n: b.n, open: b.open, parcel: b.parcel, items: b.items, label: b.label, sealed: b.sealed, order: b.order, onPile: !!b.onPile && !h, correct: !!b.correct, x: h ? P.x : p.x, y: h ? 0 : p.y, z: h ? P.z : p.z, ry: h ? P.yaw : b.mesh.rotation.y }; });
+  store.saveMid({ v: 3, day: G.day, t: G.t, money: G.money, stash: G.stash, stock, boxes, orders: G.orders, orderSeq: G.orderSeq, deliveries: G.deliveries });
+  return true;
+}
+let saveDay = -1, saveHour = -1;
+function autosaveTick() {
+  const h = Math.floor(G.t / 60);
+  if (G.day !== saveDay) { saveDay = G.day; saveHour = h; return; }
+  if (h !== saveHour && midSave()) saveHour = h;
 }
 
 // ---------- 게임 시작 ----------
 function startGame(kind) {
   if (S.built) { try { sessionStorage.setItem('office-intern:auto', kind); } catch (e) { /* ignore */ } if (kind === 'new') store.clear(); location.reload(); return; }
-  if (kind === 'cont' && save0 && !save0.ended) ST.replaceState(save0); else { store.clear(); ST.replaceState(ST.freshState()); }
-  WO.buildWorld(); S.built = true; CH.initWorld();
+  const mid = kind === 'cont' ? midFor(save0) : null;
+  if (kind === 'cont' && canCont()) { ST.replaceState(save0 && !save0.ended ? save0 : migrate(Object.assign(ST.freshState(), { day: mid.day }))); if (mid) applyMid(mid); }
+  else {
+    store.clear(); ST.replaceState(migrate(ST.freshState()));
+    if (QDAY) G.day = QDAY - 1;
+    DK().money0 = G.money; // 새 판 시작 돈(만 원)은 첫날 '오늘 번 내 돈'에 넣지 않음
+    store.save(JSON.parse(JSON.stringify(G))); // 첫날 아침도 남겨 둬야 중간 저장에서 이어 갈 수 있음
+  }
+  WO.buildWorld(); S.built = true; CH.initWorld(); SL.initWorld();
   applyStock();
   for (const b of G.boxes || []) { const nb = WO.makeBox(b); nb.onPile = b.onPile; nb.correct = b.correct; if (b.onPile) nb.mesh.position.copy(pilePos(W.boxes.indexOf(nb))); WO.boxCollider(nb, !b.onPile); }
   WO.refreshAllTags();
   UI.titleShow(false);
-  resume(); ambience(true);
+  resume(); ambience(true); setMuted(OPT.mute);
+  const had = W.boxes.slice();
   startDayFlow();
+  // 중간 저장에서 이어 가면 아침 택배는 이미 받은 셈이라, 하루 시작에 새로 생긴 상자를 치움
+  if (mid) { for (const b of W.boxes.slice()) if (had.indexOf(b) < 0) WO.removeBox(b); UI.toast(`진열과 돈은 ${U.hm(mid.t)} 그대로예요`, 'good'); }
 }
 function applyStock() {
   if (G.stock) { for (const s of W.slots) { const v = G.stock[s.id]; if (v) WO.slotSet(s, v.p, v.n); } return; }
@@ -104,7 +152,7 @@ function startDayFlow() {
   P.sit = null; S.desk = null;
   P.x = 0; P.z = -2.4; P.yaw = Math.PI; P.pitch = -0.05; P.vx = P.vz = 0;
   ST.startDay();
-  BR.onDayStart(); WD.onDayStart(); CH.refreshTargets();
+  BR.onDayStart(); WD.onDayStart(); SL.onDayStart(); CH.refreshTargets();
   S.mode = 'play'; S.dayStart = performance.now(); G.phase = 'pre';
   UI.clearSubs(); UI.resultHide();
   UI.banner(DAYS[G.day], DAY_TITLE[G.day], 3.5);
@@ -127,6 +175,10 @@ function endDay(reason) {
   const pay = G.clockIn !== null ? CFG.PAY : 0;
   const owe = (G.today.damage || 0) + (G.today.settle || 0);
   G.money += pay - owe;
+  // 오늘 번 내 돈: 어제 정산 끝난 때의 돈과 비교 (예전 저장이라 기준이 없으면 일당에서 뺄 것만 셈)
+  const k = DK(), base = k.money0 != null ? k.money0 : G.day === 0 ? 0 : null;
+  const earned = base != null ? G.money - base : pay - owe, other = earned - (pay - owe);
+  k.money0 = G.money;
   const caughtNight = ST.nightReview();
   const lvUp = G.lv > G.lvSeen; G.lvSeen = G.lv;
   const fin = G.day === 6 || reason === 'audit';
@@ -134,15 +186,26 @@ function endDay(reason) {
   const m = G.morning || G.s; const d = (k) => (G.s[k] || 0) - (m[k] || 0);
   const sign = (v) => (v > 0 ? '+' + v : String(v));
   const t = G.today;
-  const summary = { '요일': DAYS[G.day], '할 일 완료': t.tasksDone, '할 일 놓침': t.tasksFail, '출고': t.shipped, '손님 계산': t.served, '매출': t.sales, '실수': t.mistakes, '땡땡이 분': Math.round(t.slackMin), '신뢰': G.s.trust, '동료': G.s.team, '썸': G.s.crush, '의심': G.s.sus, '화제성': G.s.hype, '난동': G.s.riot || 0, '물어내기': t.damage || 0, '합의금': t.settle || 0, '내 돈': G.money, '회사 레벨': G.lv };
+  const summary = { '요일': DAYS[G.day], '할 일 완료': t.tasksDone, '할 일 놓침': t.tasksFail, '출고': t.shipped, '손님 계산': t.served, '매출': t.sales, '실수': t.mistakes, '땡땡이 분': Math.round(t.slackMin), '신뢰': G.s.trust, '동료': G.s.team, '썸': G.s.crush, '의심': G.s.sus, '화제성': G.s.hype, '난동': G.s.riot || 0, '물어내기': t.damage || 0, '합의금': t.settle || 0, '계산 손해': k.lost, '내 돈': G.money, '회사 레벨': G.lv };
   const secs = Math.round((performance.now() - S.dayStart) / 1000);
   G.history.push({ day: G.day, trust: G.s.trust, done: t.tasksDone, sales: t.sales });
   const bar = (k, n, c) => `<div class="bar"><span>${n}</span><i><u style="width:${U.clamp(G.s[k] || 0, 0, 100)}%;background:${c}"></u></i><em class="${(k === 'sus' || k === 'riot' ? -d(k) : d(k)) >= 0 ? 'up' : 'dn'}">${sign(d(k))}</em></div>`;
   let html = `<div class="rsHead"><small>${DAYS[G.day]} 정산</small><b>${DAY_TITLE[G.day]}</b></div>`;
   if (G.flags.earlyText) { html += `<div class="early">${G.flags.earlyText}</div>`; G.flags.earlyText = ''; }
-  html += `<div class="nums"><div><small>할 일</small><b>${t.tasksDone}<i>/${t.tasksDone + t.tasksFail}</i></b></div><div><small>출고</small><b>${t.shipped}건</b></div><div><small>쇼룸 매출</small><b>${U.won(t.sales)}</b></div><div><small>실수</small><b>${t.mistakes}</b></div><div><small>땡땡이</small><b>${Math.round(t.slackMin)}분</b></div><div><small>일당</small><b>${U.won(pay)}</b></div>${t.damage ? `<div><small>물어내기</small><b>-${U.won(t.damage)}</b></div>` : ''}${t.settle ? `<div><small>합의금</small><b>-${U.won(t.settle)}</b></div>` : ''}${t.riot ? `<div><small>오늘 난동</small><b>${t.riot}</b><i> (사람 ${t.hits || 0}번 침)</i></div>` : ''}</div>`;
+  // 업무 보고: 줄마다 0에서 하나씩 올라감 (data-n 숫자, data-f 단위). 다 오르면 사장님 도장이 쾅
+  const row = (n, v, f, sub, cls) => `<div class="tl wait${cls ? ' ' + cls : ''}"><span>${n}${sub ? `<small>${sub}</small>` : ''}</span><b data-n="${Math.round(v)}" data-f="${f}">${f === 'won' ? U.won(0) : '0' + f}</b></div>`;
+  const cut = [`일당 ${U.won(pay)}`, t.damage ? `물어내기 -${U.won(t.damage)}` : '', t.settle ? `합의금 -${U.won(t.settle)}` : '', other ? `그 밖에 ${other > 0 ? '+' : ''}${U.won(other)}` : ''].filter(Boolean).join(', ');
+  html += `<div class="rpt"><div class="rptH"><b>일일 업무 보고</b><small>인턴 ${DAYS[G.day]}</small></div>`
+    + row('쇼룸 매출', t.sales, 'won', t.served ? `손님 ${t.served}명` : '')
+    + row('계산', t.served, '건', t.served ? `현금 ${k.cash}건, 카드 ${k.card}건` : '')
+    + row('출고', t.shipped, '건', k.packed ? `오늘 포장 ${k.packed}상자${k.packBad ? `, 수량 틀림 ${k.packBad}상자` : ''}` : '')
+    + row('실수', t.mistakes, '번', k.lost ? `계산하다 손해 본 돈 ${U.won(k.lost)}` : '', t.mistakes ? 'bad' : '')
+    + row('오늘 번 내 돈', earned, 'won', cut, 'big' + (earned < 0 ? ' neg' : ''))
+    + `</div>`;
+  html += `<div class="nums"><div><small>할 일</small><b>${t.tasksDone}<i>/${t.tasksDone + t.tasksFail}</i></b></div><div><small>땡땡이</small><b>${Math.round(t.slackMin)}분</b></div>${k.boxes ? `<div><small>랜덤박스 개봉</small><b>${k.boxes}상자</b><i> 합계 ${U.won(k.boxSum)}</i></div>` : ''}${t.riot ? `<div><small>오늘 난동</small><b>${t.riot}</b><i> (사람 ${t.hits || 0}번 침)</i></div>` : ''}</div>`;
   html += `<div class="bars">${bar('trust', '사장님 신뢰', '#2f9e44')}${bar('team', '동료 호감', '#1c7ed6')}${bar('crush', '채린 썸', '#e64980')}${bar('hype', '방송 화제성', '#f08c00')}${bar('sus', '의심', '#c92a2a')}${bar('riot', '난동', '#7048e8')}</div>`;
-  html += `<div class="boss"><b>마 사장 한마디</b>${ST.bossComment()}</div>`;
+  const dt = d('trust'), grade = (t.riot || 0) >= 12 ? '경고' : t.mistakes >= 5 || dt <= -8 ? '재교육' : dt >= 6 && t.mistakes <= 1 ? '우수' : dt >= 0 ? '양호' : '미흡';
+  html += `<div class="boss stamped"><b>마 사장 한마디</b>${ST.bossComment()}<i class="stamp${grade === '우수' || grade === '양호' ? '' : ' red'}">${grade}</i></div>`;
   if (lvUp) html += `<div class="lvup">회사 레벨 ${G.lv}. 내일 아침 사무실이 조금 바뀌어 있어요</div>`;
   if (caughtNight) html += `<div class="warn">밤에 사장님이 CCTV를 돌려 봤어요</div>`;
   if (end) {
@@ -250,13 +313,13 @@ function bindInput() {
     if (UI.UIS.reveal) { const n = ndc(e); GD.revealPointer(n[0], n[1]); return; }
     if (e.pointerId === S.look.id) {
       const dx = e.clientX - S.look.x, dy = e.clientY - S.look.y; S.look.x = e.clientX; S.look.y = e.clientY;
-      look(dx * 0.0062, dy * 0.0062);
+      const k = 0.0062 * OPT.sens; look(dx * k, dy * k);
     }
   });
   const endLook = (e) => { if (e.pointerId === S.look.id) S.look.id = -1; };
   c.addEventListener('pointerup', (e) => { endLook(e); if (e.button === 0) S.aHeld = false; if (e.button === 1) CH.throwRelease(); });
   c.addEventListener('pointercancel', endLook);
-  document.addEventListener('mousemove', (e) => { if (S.locked && S.mode === 'play' && !UI.blocksLook()) look(e.movementX * 0.0022, e.movementY * 0.0022); });
+  document.addEventListener('mousemove', (e) => { if (S.locked && S.mode === 'play' && !UI.blocksLook()) { const k = 0.0022 * OPT.sens; look(e.movementX * k, e.movementY * k); } });
   window.addEventListener('mouseup', (e) => { if (e.button === 0) S.aHeld = false; if (e.button === 1) CH.throwRelease(); });
   // 폰 조작: 조이스틱, 버튼
   const jz = document.getElementById('joyZone'), joy = document.getElementById('joy'), knob = document.getElementById('joyK');
@@ -272,14 +335,21 @@ function bindInput() {
   btn('bG', () => { if (S.mode !== 'play' || UI.blocksLook()) return; CH.throwPress(); }, () => CH.throwRelease());
   btn('bPh', () => { if (S.mode !== 'play') return; togglePhone(); });
   btn('bRun', () => { S.runToggle = !S.runToggle; document.getElementById('bRun').classList.toggle('lit', S.runToggle); });
+  btn('bPause', () => { document.getElementById('bPause').classList.remove('on'); if (S.mode === 'play') pause(true); });
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (S.mode === 'play' && !UI.UIS.pause) pause(true); S.aHeld = false; S.joy.on = false; S.joy.x = S.joy.y = 0; CH.throwCancel(); BR.punchCancel(); } });
+  // 창을 내리면 멈추고 진열과 돈을 바로 저장(폰은 뒤로 간 탭이 꺼지기 쉬움)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { midSave(); if (S.mode === 'play' && !UI.UIS.pause) pause(true); S.aHeld = false; S.joy.on = false; S.joy.x = S.joy.y = 0; CH.throwCancel(); BR.punchCancel(); } });
+  window.addEventListener('pagehide', () => { midSave(); });
 }
 function look(dx, dy) { if (P.sit === 'desk') return; P.yaw -= dx; P.pitch = U.clamp(P.pitch - dy, -1.35, 1.25); }
 
 // ---------- 플레이어 ----------
 const fwd = new V3(), tmp = new V3(), camDir = new V3();
+// 데스크 고정 카메라 [눈, 보는 곳]. 가로는 오른쪽을 데스크 창이 덮으니 계산대를 화면 왼쪽에,
+// 세로(P)는 아래쪽을 창이 덮으니 높이 올라가 내려다보며 계산대를 화면 위쪽에 둠. 출고는 상자 쪽으로
+const DESK_CAM = { pay: [new V3(-3.2, 1.62, 3.25), new V3(-3.15, 0.9, 2.1)], ship: [new V3(-3.6, 1.62, 3.25), new V3(-3.55, 0.9, 2.15)], payP: [new V3(-3.5, 2.05, 3.45), new V3(-3.5, 0.4, 2.1)], shipP: [new V3(-3.85, 2.05, 3.45), new V3(-3.85, 0.4, 2.2)] };
+const UP = new V3(0, 1, 0), DM4 = new THREE.Matrix4(), DQ = new THREE.Quaternion();
 function updatePlayer(dt) {
   if (S.desk) return;
   let ix = 0, iz = 0;
@@ -319,12 +389,12 @@ function updatePlayer(dt) {
 function updateCamera(dt) {
   const cam = R.camera;
   if (S.desk) {
-    const tp = new V3(-3.2, 1.62, 3.25); const look = new V3(-3.45, 0.9, 2.1);
     S.camLerp = Math.min(1, S.camLerp + dt * 3);
-    cam.position.lerp(tp, Math.min(1, dt * 6));
-    const m = new THREE.Matrix4().lookAt(cam.position, look, new V3(0, 1, 0));
-    const q = new THREE.Quaternion().setFromRotationMatrix(m);
-    cam.quaternion.slerp(q, Math.min(1, dt * 6));
+    const dc = DESK_CAM[(S.desk.mode === 'ship' ? 'ship' : 'pay') + (R.h > R.w ? 'P' : '')];
+    cam.position.lerp(dc[0], Math.min(1, dt * 6));
+    DM4.lookAt(cam.position, dc[1], UP);
+    DQ.setFromRotationMatrix(DM4);
+    cam.quaternion.slerp(DQ, Math.min(1, dt * 6));
     return;
   }
   const sitY = P.sit === 'sofa' ? 1.05 : CFG.EYE;
@@ -347,18 +417,34 @@ function holdMesh(m, k) {
 }
 function setHeld(h) {
   P.held = h; P.push = 0.6;
-  const names = { box: () => (h.box.parcel ? `택배 상자 (${Object.values(h.box.items).reduce((a, c) => a + c, 0)}개 담김)` : `${PRODUCTS[h.box.p] ? PRODUCTS[h.box.p].name : '빈'} 상자 ${h.box.n}개${h.box.open ? '' : ' (닫힘)'}`), item: () => PRODUCTS[h.p].name, cup: () => (h.full ? '커피 한 잔' : '빈 컵'), copies: () => `복사물 ${h.n}장`, trash: () => WO.litterInfo(h.kind).name, mop: () => '대걸레', broom: () => '빗자루', grab: () => CH.grabName(h.rec.kind), person: () => (h.agent.name || '사람') };
-  UI.setHeld(h ? names[h.k]() : '');
+  const names = { box: () => (h.box.parcel ? `택배 상자 (${Object.values(h.box.items).reduce((a, c) => a + c, 0)}개 담김)` : h.box.n === 0 ? '빈 상자' : `${PRODUCTS[h.box.p] ? PRODUCTS[h.box.p].name : '빈'} 상자 ${h.box.n}개${h.box.open ? '' : ' (닫힘)'}`), item: () => PRODUCTS[h.p].name, cup: () => (h.full ? '커피 한 잔' : '빈 컵'), copies: () => `복사물 ${h.n}장`, trash: () => WO.litterInfo(h.kind).name, mop: () => '대걸레', broom: () => '빗자루', grab: () => CH.grabName(h.rec.kind), person: () => (h.agent.name || '사람') };
+  UI.setHeld(h ? (names[h.k] ? names[h.k]() : '') : '');
 }
 function refreshHeldLabel() { if (P.held) setHeld(P.held); }
 function updateHeld(dt) {
   P.push = Math.max(0, P.push - dt * 4);
-  const h = P.held; if (!h) return;
-  const m = h.k === 'box' ? h.box.mesh : h.k === 'grab' ? h.rec.mesh : h.mesh; if (!m) return;
-  const p = h.k === 'grab' ? CH.grabHoldPos(h.rec.kind) : (HELD_POS[h.k] || HELD_POS.item);
-  const v = Math.min(1, Math.hypot(P.vx, P.vz) / 3);
-  const pull = CH.heldPull();
-  m.position.set(p[0] + Math.sin(P.bob * 0.5) * 0.012 * v + pull * 0.08, p[1] + Math.abs(Math.sin(P.bob)) * 0.02 * v - P.push * 0.04 + pull * 0.1, p[2] - P.push * 0.09 + pull * 0.2);
+  const h = P.held;
+  const m = !h ? null : h.k === 'box' ? h.box.mesh : h.k === 'grab' ? h.rec.mesh : h.mesh;
+  if (m) {
+    const p = h.k === 'grab' ? CH.grabHoldPos(h.rec.kind) : (HELD_POS[h.k] || HELD_POS.item);
+    const v = Math.min(1, Math.hypot(P.vx, P.vz) / 3);
+    const pull = CH.heldPull();
+    // 세로 화면은 옆이 좁아서 오른쪽에 든 것을 안쪽으로 당김
+    const ax = U.clamp(R.camera.aspect / 1.3, 0.55, 1);
+    m.position.set(p[0] * ax + Math.sin(P.bob * 0.5) * 0.012 * v + pull * 0.08, p[1] + Math.abs(Math.sin(P.bob)) * 0.02 * v - P.push * 0.04 + pull * 0.1, p[2] - P.push * 0.09 + pull * 0.2);
+  }
+  CH.handsUpdate();
+  peekSlot();
+}
+// 칸을 보고 있으면 조준점 위에 채운 수(7/24)
+function peekSlot() {
+  const tg = S.target, h = P.held;
+  if (tg && tg.t === 'slot' && tg.ref.zone !== 'meet') {
+    const s = tg.ref;
+    const p = s.p || (h && h.k === 'box' && !h.box.parcel ? h.box.p : h && h.k === 'item' ? h.p : null);
+    if (p && WO.slotAccepts(s, p)) { FX.peek(s.n + '/' + WO.slotCap(s, p)); return; }
+  }
+  FX.peek(null);
 }
 function cupMesh(full) {
   const g = new THREE.Group();
@@ -439,9 +525,11 @@ function context0(tg) {
   const h = P.held, t = tg ? tg.t : null, ref = tg ? tg.ref : null;
   const c = {};
   if (P.busy > 0) { c.a = P.busyLabel || S.busyLabel || '하는 중...'; return c; }
+  { const sh = SL.contextHeld(tg, h); if (sh) return sh; }
   // 들고 있는 게 없을 때
   if (!h) {
-    if (t === 'box') { if (ref.onPile) { c.a = '출고 대기 중'; c.doA = () => UI.toast('기사님이 가져갈 상자예요'); return c; } c.a = '상자 들기'; c.doA = () => pickBox(ref); if (!ref.parcel) { c.e = ref.open ? '상자 닫기' : '상자 열기'; c.doE = () => toggleBox(ref); } }
+    { const sc = SL.context(tg); if (sc) return sc; }
+    if (t === 'box') { if (ref.onPile) { c.a = '출고 대기 중'; c.doA = () => UI.toast('기사님이 가져갈 상자예요'); return c; } c.a = !ref.parcel && ref.n === 0 ? '빈 상자 들기' : '상자 들기'; c.doA = () => pickBox(ref); if (!ref.parcel) { c.e = ref.open ? '상자 닫기' : '상자 열기'; c.doE = () => toggleBox(ref); } }
     else if (t === 'slot' && ref.n > 0 && ref.zone !== 'meet') { c.a = PRODUCTS[ref.p].name + ' 하나 집기'; c.doA = () => takeFromSlot(ref); }
     else if (t === 'slot' && ref.zone === 'meet' && ref.n > 0) { c.a = '생수 집기'; c.doA = () => takeFromSlot(ref); }
     else if (t === 'tag') { c.a = '가격표 바꾸기'; c.doA = () => { if (!ref.p) { UI.toast('비어 있는 칸이에요. 먼저 굿즈를 깔아요'); return; } unlockPointer(); UI.openPrice(ref.p); }; }
@@ -456,7 +544,7 @@ function context0(tg) {
     else if (t === 'copies') { c.a = '복사물 집기'; c.doA = () => pickCopies(ref); }
     else if (t === 'cups') { c.a = '컵 집기'; c.doA = () => { setHeld({ k: 'cup', full: false, mesh: cupMesh(false) }); holdMesh(P.held.mesh, 'cup'); sfx.pick(); }; }
     else if (t === 'coffee') { c.a = '컵부터 들어요'; c.doA = () => UI.toast('옆에 컵이 쌓여 있어요'); }
-    else if (t === 'cooler') { c.a = '물 마시기'; c.doA = () => { sfx.coffee(); UI.say('나', '물맛이 회사 맛이다', 1.8); }; }
+    else if (t === 'cooler') { c.a = '물 마시기'; c.doA = () => { sfx.coffee(); UI.say('나', '정수기 물 미지근하다', 1.8); }; }
     else if (t === 'tv') { c.a = G.flags.tvOn ? 'TV 끄기' : 'TV 켜기'; c.doA = toggleTV; }
     else if (t === 'tripod') { c.a = G.flags.tripodOn ? '카메라 켜져 있음' : '방송 카메라 켜기'; c.doA = () => { if (!G.flags.tripodOn) { G.flags.tripodOn = true; sfx.good(); UI.toast('카메라 빨간 불 들어왔어요'); S.condDirty = true; } }; }
     else if (t === 'sofa') { c.a = '앉아서 쉬기'; c.doA = sitSofa; }
@@ -487,7 +575,7 @@ function context0(tg) {
     c.e = '상자 닫기'; c.doE = () => toggleBox(b);
     if (t === 'slot') {
       const ok = b.n > 0 && WO.slotAccepts(ref, b.p) && (ref.n === 0 || ref.p === b.p) && ref.n < WO.slotCap(ref, b.p);
-      if (b.n > 0) { c.a = ok ? '진열하기' : (WO.slotAccepts(ref, b.p) ? (ref.n >= WO.slotCap(ref, b.p) ? '칸이 꽉 찼어요' : '다른 물건 칸이에요') : '여기 둘 물건이 아니에요'); c.doA = () => (ok ? stockOne(ref) : (sfx.bad(), UI.crossPulse())); c.repeat = ok; }
+      if (b.n > 0) { c.a = ok ? '진열하기' : (WO.slotAccepts(ref, b.p) ? (ref.n > 0 && ref.p !== b.p ? '여긴 다른 물건 칸이에요' : '꽉 찼어요') : '여기 둘 물건이 아니에요'); c.doA = () => stockOne(ref); c.repeat = ok; }
       if (ref.n > 0 && (ref.p === b.p || b.n === 0) && ref.zone !== 'meet' && b.n < PRODUCTS[ref.p].perBox) { c.b = '도로 담기'; c.doB = () => unstockOne(ref); }
     }
     if (b.n === 0 && t === 'bin') { c.a = '빈 상자 버리기 (' + ({ paper: '종이', plastic: '플라스틱', can: '캔', general: '일반' }[tg.kind]) + ')'; c.doA = () => trashBox(b, tg.kind); }
@@ -573,17 +661,73 @@ function putBox(tg, toDesk) {
   placeBox(b, pt);
   P.held = null; UI.setHeld(''); sfx.thud();
 }
-function toggleBox(b) { b.open = !b.open; WO.buildBoxMesh(b); if (b.open) sfx.tape(); else sfx.place(); refreshHeldLabel(); }
+// 열기: 닫힌 상자를 살짝 눌렀다가(0.1초) 열린 모양으로 바뀌며 통 튐(0.2초). 닫기는 바로
+const backOut = (v) => { const c1 = 1.70158, c3 = c1 + 1, w = v - 1; return 1 + c3 * w * w * w + c1 * w * w; };
+function toggleBox(b) {
+  if (b.anim) return;
+  const m = b.mesh;
+  if (b.open) { b.open = false; b.folded = false; m.scale.set(1, 1, 1); WO.buildBoxMesh(b); sfx.place(); refreshHeldLabel(); return; }
+  b.anim = true; let swapped = false;
+  const swap = () => { if (swapped) return; swapped = true; b.open = true; WO.buildBoxMesh(b); sfx.boxOpen(); refreshHeldLabel(); };
+  FX.tween(0.3, (k) => {
+    const t = k * 0.3;
+    if (t < 0.1) { const u = t / 0.1; m.scale.set(1 + 0.05 * u, 1 - 0.12 * u, 1 + 0.05 * u); return; }
+    swap();
+    const v = (t - 0.1) / 0.2;
+    m.scale.set(0.7 + 0.3 * backOut(v), 1 - 0.14 * (1 - v) * (1 - v) + 0.09 * Math.sin(Math.PI * v), 1);
+  }, () => { swap(); m.scale.set(1, 1, 1); b.anim = false; });
+}
+// 빈 상자는 살짝 접힌 채로
+function foldBox(b, on) {
+  if (!!b.folded === on) return;
+  b.folded = on; const m = b.mesh;
+  if (on) sfx.boxFold();
+  FX.tween(on ? 0.22 : 0.12, (k) => { const e = on ? backOut(k) : 1 - k; m.scale.set(1 - 0.08 * e, 1 - 0.2 * e, 1); });
+}
+// 진열 소리: 품목마다 다르고, 연달아 놓을수록 조금씩 높아짐(최대 8단)
+const PLACE_SND = { plush: 'placeSoft', snack: 'placeSoft', ramen: 'placeSoft', keyring: 'placeClink', water: 'placeClink' };
+const STK = { t: 0, k: 0 };
+function stockCombo() { const t = performance.now(); STK.k = t - STK.t < 450 ? Math.min(8, STK.k + 1) : 0; STK.t = t; return STK.k; }
+function slotTop(slot) { return slot.origin.clone().addScaledVector(slot.fwd, slot.d * 0.2).add(new V3(0, Math.min(slot.maxH, 0.3) * 0.6 + 0.08, 0)); }
+// 물건 하나를 from(세계)에서 칸의 i번째 자리로 0.16초 포물선. 닿으면 살짝 눌렸다 펴지고 칸 인스턴스로 바뀜
+function flyToSlot(p, from, slot, i, onLand) {
+  const m = GD.productMesh(p); const q = new THREE.Quaternion(); const to = WO.slotItemAt(slot, p, i, new V3(), q);
+  m.position.copy(from); m.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), -0.6)); R.scene.add(m);
+  slot.fly = (slot.fly || 0) + 1;
+  FX.flyTo(m, to, 0.16, () => {
+    if (onLand) onLand();
+    FX.squash(m, 0.09, 0.22, () => { R.scene.remove(m); slot.fly = Math.max(0, (slot.fly || 0) - 1); WO.refreshSlot(slot); });
+  }, { q });
+}
+// 칸의 i번째 물건이 상자 위로 쏙 (도로 담기, 출고 상자에 담기)
+function flyToBox(p, slot, i, b) {
+  const m = GD.productMesh(p); WO.slotItemAt(slot, p, i, m.position, m.quaternion); R.scene.add(m);
+  FX.flyTo(m, b.mesh.localToWorld(new V3(0, 0.25, 0)), 0.14, () => R.scene.remove(m));
+}
 function stockOne(slot) {
   const b = P.held.box; if (b.n <= 0) return;
-  WO.slotSet(slot, b.p, slot.n + 1); b.n--; sfx.place();
-  if (b.n === 0) ST.baseDone('unbox');
+  const p = b.p, cap = WO.slotCap(slot, p);
+  // 못 놓는 칸이면 왜 안 되는지 그 칸 위에 띄움
+  if (!WO.slotAccepts(slot, p)) { sfx.bad(); UI.crossPulse(); FX.pop('여기 둘 물건이 아니에요', { at: slotTop(slot), kind: 'bad' }); return; }
+  if (slot.n > 0 && slot.p !== p) { sfx.bad(); UI.crossPulse(); FX.pop('여긴 다른 물건 칸이에요', { at: slotTop(slot), kind: 'bad' }); return; }
+  if (slot.n >= cap) { sfx.slotFull(); FX.pop('꽉 찼어요', { at: slotTop(slot), kind: 'info' }); return; }
+  const i = slot.n, k = stockCombo(), full = i + 1 >= cap;
+  flyToSlot(p, b.mesh.localToWorld(new V3(0, 0.32, 0)), slot, i, () => {
+    sfx[PLACE_SND[p] || 'placeHard'](k);
+    FX.pop('+1', { at: slotTop(slot), kind: 'good' });
+    if (full) { sfx.slotFull(); FX.pop('꽉 찼어요', { at: slotTop(slot), kind: 'info' }); }
+  });
+  WO.slotSet(slot, p, slot.n + 1); b.n--;
+  CH.handAnim('place');
+  bus.emit('stocked', { p, slotId: slot.id, n: slot.n, full });
+  if (b.n === 0) { ST.baseDone('unbox'); foldBox(b, true); }
   if (b.n === 0 || b.n % 2 === 0) WO.buildBoxMesh(b);
   refreshHeldLabel(); S.condDirty = true;
 }
 function unstockOne(slot) {
   const b = P.held.box; if (!b.p) b.p = slot.p;
-  WO.slotSet(slot, slot.p, slot.n - 1); b.n++; sfx.pick(); WO.buildBoxMesh(b); refreshHeldLabel(); S.condDirty = true;
+  flyToBox(slot.p, slot, slot.n - 1, b);
+  WO.slotSet(slot, slot.p, slot.n - 1); b.n++; sfx.pick(); foldBox(b, false); WO.buildBoxMesh(b); refreshHeldLabel(); S.condDirty = true;
 }
 function trashBox(b, kind) {
   R.camera.remove(b.mesh); WO.removeBox(b); P.held = null; UI.setHeld('');
@@ -600,12 +744,16 @@ function takeParcel() {
 function parcelTake(slot) {
   const b = P.held.box; const cnt = Object.values(b.items).reduce((a, x) => a + x, 0);
   if (cnt >= 9) { UI.toast('상자가 꽉 찼어요'); sfx.bad(); return; }
+  flyToBox(slot.p, slot, slot.n - 1, b);
   b.items[slot.p] = (b.items[slot.p] || 0) + 1; WO.slotSet(slot, slot.p, slot.n - 1); sfx.pick(); WO.buildBoxMesh(b); refreshHeldLabel();
 }
 function parcelBack(slot) {
   const b = P.held.box; if (!b.items[slot.p]) return;
-  if (slot.n >= WO.slotCap(slot, slot.p)) { UI.toast('칸이 꽉 찼어요'); return; }
-  b.items[slot.p]--; if (!b.items[slot.p]) delete b.items[slot.p]; WO.slotSet(slot, slot.p, slot.n + 1); sfx.place(); WO.buildBoxMesh(b); refreshHeldLabel();
+  if (slot.n >= WO.slotCap(slot, slot.p)) { sfx.slotFull(); FX.pop('꽉 찼어요', { at: slotTop(slot), kind: 'info' }); return; }
+  const p = slot.p, i = slot.n, k = stockCombo();
+  b.items[p]--; if (!b.items[p]) delete b.items[p];
+  flyToSlot(p, b.mesh.localToWorld(new V3(0, 0.25, 0)), slot, i, () => sfx[PLACE_SND[p] || 'placeHard'](k));
+  WO.slotSet(slot, p, slot.n + 1); WO.buildBoxMesh(b); refreshHeldLabel(); CH.handAnim('place');
 }
 function isDeskSurface(tg) { return tg && tg.point && tg.t === 'surface' && tg.point.y > 0.9 && tg.point.y < 1.1 && tg.point.x > -4.6 && tg.point.x < -1.4 && tg.point.z > 1.9 && tg.point.z < 2.5; }
 function deskOwnerAt(tg) {
@@ -621,8 +769,20 @@ function takeFromSlot(slot) {
   const p = slot.p; WO.slotSet(slot, p, slot.n - 1);
   const m = GD.productMesh(p); holdMesh(m, 'item'); setHeld({ k: 'item', p, mesh: m }); sfx.pick(); S.condDirty = true;
 }
+// 손에 든 그 물건이 칸으로 날아가 착
 function itemToSlot(slot) {
-  const h = P.held; WO.slotSet(slot, h.p, slot.n + 1); R.camera.remove(h.mesh); P.held = null; UI.setHeld(''); sfx.place();
+  const h = P.held, p = h.p, i = slot.n, k = stockCombo(), cap = WO.slotCap(slot, p);
+  P.held = null; UI.setHeld('');
+  slot.fly = (slot.fly || 0) + 1;
+  WO.slotSet(slot, p, slot.n + 1);
+  const full = slot.n >= cap, q = new THREE.Quaternion(), to = WO.slotItemAt(slot, p, i, new V3(), q);
+  FX.flyTo(h.mesh, to, 0.16, () => {
+    sfx[PLACE_SND[p] || 'placeHard'](k);
+    if (slot.zone !== 'meet') { FX.pop('+1', { at: slotTop(slot), kind: 'good' }); if (full) { sfx.slotFull(); FX.pop('꽉 찼어요', { at: slotTop(slot), kind: 'info' }); } }
+    FX.squash(h.mesh, 0.09, 0.22, () => { R.scene.remove(h.mesh); slot.fly = Math.max(0, (slot.fly || 0) - 1); WO.refreshSlot(slot); });
+  }, { q });
+  CH.handAnim('place');
+  if (slot.zone !== 'meet') bus.emit('stocked', { p, slotId: slot.id, n: slot.n, full });
   if (h.loose) ST.progress('reshelf');
   S.condDirty = true;
 }
@@ -631,7 +791,7 @@ function putItem(tg) {
   const h = P.held; R.camera.remove(h.mesh);
   const pt = tg && tg.point && (tg.t === 'surface' || tg.t === 'floor') && tg.dist < CFG.REACH + 0.5 ? tg.point : new V3(P.x - Math.sin(P.yaw) * 0.7, 0, P.z - Math.cos(P.yaw) * 0.7);
   const l = spawnLoose(h.p, pt.x, pt.y > 1.4 ? 0 : pt.y, pt.z); l.mesh.rotation.set(0, P.yaw, 0);
-  P.held = null; UI.setHeld(''); sfx.place();
+  P.held = null; UI.setHeld(''); sfx[PLACE_SND[h.p] || 'placeHard'](0);
 }
 function pickLoose(it) { removeLoose(it); const m = GD.productMesh(it.p); holdMesh(m, 'item'); setHeld({ k: 'item', p: it.p, mesh: m, loose: true }); sfx.pick(); }
 function pickLitter(it) { WO.removeLitter(it); const m = WO.makeLitterMesh(it.kind); holdMesh(m, 'trash'); setHeld({ k: 'trash', kind: it.kind, mesh: m }); sfx.pick(); }
@@ -640,7 +800,7 @@ function putSmall(tg) {
   const pt = tg && tg.point && (tg.t === 'surface' || tg.t === 'floor') && tg.dist < CFG.REACH + 0.5 ? tg.point : new V3(P.x - Math.sin(P.yaw) * 0.7, 0, P.z - Math.cos(P.yaw) * 0.7);
   const kind = h.k === 'cup' ? 'cup' : h.k === 'copies' ? 'paper' : h.kind;
   WO.spawnLitter(kind, pt.x, pt.y > 1.4 ? 0 : pt.y, pt.z);
-  P.held = null; UI.setHeld(''); sfx.place();
+  P.held = null; UI.setHeld(''); if (h.k === 'cup') sfx.placeClink(0); else sfx.place();
 }
 function trashHeld(bin, kind) {
   const h = P.held; R.camera.remove(h.mesh); P.held = null; UI.setHeld('');
@@ -734,10 +894,31 @@ function clockTap() {
 }
 
 // ---------- 안내 데스크 ----------
+// 계산과 출고 기록(그날치). 하루 정산에서 보여 줌. G.desk는 v3에서 생긴 칸이라 옛 저장엔 없을 수 있음
+function DK() {
+  const k = G.desk = G.desk || {};
+  if (k.day !== G.day) { k.day = G.day; k.lost = 0; k.mis = 0; k.cash = 0; k.card = 0; k.packed = 0; k.packBad = 0; k.boxes = 0; k.boxSum = 0; k.boxBest = 0; }
+  return k;
+}
+const BAG = new V3(-2.95, 0.84, 2.42), PV = new V3();
+// 계산대 손님이 하는 짧은 말
+const SAY = {
+  card: ['카드요', '카드 되죠?', '카드로 할게요'],
+  short: ['거스름돈 덜 주셨는데요?', '저기요 돈이 모자라요', '이거 다시 세 보세요'],
+  over: ['어 더 주셨는데... 잘 쓸게요', '헐 이득', '오 감사합니다~'],
+  cardOver: ['어? 금액이 왜 이렇게 많이 나와요?', '잠깐만요 이거 왜 이렇게 비싸요?', '저 이만큼 안 샀는데요?'],
+  cardUnder: ['어 이거 할인된 거예요?', '생각보다 싸네요?'],
+  bye: ['감사합니다~', '또 올게요', '수고하세요', '포장 예쁘게 해 주셨네요'],
+};
+// 물건마다 놓는 소리
+function placeSnd(p) { const s = PRODUCTS[p] ? PRODUCTS[p].shape : ''; if (p === 'plush') sfx.placeSoft(); else if (p === 'keyring' || s === 'cup' || s === 'bottle') sfx.placeClink(); else sfx.placeHard(); }
+// 화면 점에서 선분까지 거리(픽셀). 훑을 때 빠르게 지나가도 놓치지 않게
+function segDist(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy; const t = L ? U.clamp(((px - ax) * dx + (py - ay) * dy) / L, 0, 1) : 0; return Math.hypot(px - ax - dx * t, py - ay - dy * t); }
 function counterCust() { const q = N.queue[0]; return q && q.state === 'atCounter' && !q.gone ? q : null; }
 function enterDesk() {
   unlockPointer(); S.camLerp = 0.01;
-  S.desk = { mode: 'idle', step: '', items: [], total: 0, typed: 0, given: 0, change: 0, changeLog: [], order: null, scanned: {}, left: 0, meshes: [] };
+  S.desk = { mode: 'idle', step: '', items: [], total: 0, typed: 0, given: 0, change: 0, changeLog: [], order: null, scanned: {}, left: 0, meshes: [], sweep: null, tape: null };
+  deskInput();
   UI.openDesk(); sfx.ui();
   deskRefresh();
 }
@@ -754,100 +935,192 @@ function deskRefresh() {
     if (c) startPay(c);
     else if (W.deskParcel && !W.deskParcel.sealed) { d.mode = 'ship'; d.step = 'pick'; d.parcel = W.deskParcel; }
   }
-  UI.renderDesk(Object.assign({ cust: d.cust || {} }, d, { note: d.mode === 'idle' ? (N.queue.length ? '손님이 줄 서러 오는 중이에요' : '') : '' }));
+  UI.renderDesk(Object.assign({ cust: d.cust || {} }, d, { note: d.mode === 'idle' ? (N.queue.length ? '손님이 줄 서러 오는 중이에요' : '') : d.note || '' }));
 }
+// 꾹 누른 채 끌기(훑기, 테이프)와 Enter/Space 확인. 캔버스 누름은 bindInput이 deskTap으로 넘겨줌
+function deskInput() {
+  if (S.deskBound) return; S.deskBound = true;
+  window.addEventListener('pointermove', (e) => { const d = S.desk; if (d && d.sweep && UI.UIS.desk && (e.buttons & 1)) deskDrag(e.clientX, e.clientY); });
+  const up = () => { const d = S.desk; if (d && d.sweep) deskUp(); };
+  window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  window.addEventListener('keydown', (e) => { if (!S.desk || !UI.UIS.desk || UI.UIS.choice || UI.UIS.pause || e.repeat) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); deskConfirm(); } });
+}
+// 손님이 고른 물건을 계산대에 하나씩 내려놓음 (0.15초 간격)
 function counterMeshes(c) {
   if (c.data.items) return c.data.items;
-  c.data.items = c.data.cart.map((it, k) => { const m = GD.productMesh(it.p); m.position.copy(W.spots.counterItems(k)); m.rotation.y = Math.PI + U.rand(-0.4, 0.4); R.scene.add(m); return { p: it.p, price: it.price, mesh: m, scanned: false }; });
-  return c.data.items;
+  const list = c.data.items = c.data.cart.map((it, k) => { const m = GD.productMesh(it.p); m.position.copy(W.spots.counterItems(k)); m.rotation.y = Math.PI + U.rand(-0.4, 0.4); m.visible = false; R.scene.add(m); return { p: it.p, price: it.price, mesh: m, scanned: false, ready: false }; });
+  list.forEach((it, k) => setTimeout(() => {
+    if (c.data.items !== list) return;
+    const m = it.mesh, y = m.position.y; m.visible = true; m.position.y = y + 0.16;
+    tween(0.13, (q) => { m.position.y = y + 0.16 * (1 - q * q); }, () => { m.position.y = y; it.ready = true; if (c.data.items === list) placeSnd(it.p); });
+  }, 120 + k * 150));
+  return list;
 }
 function clearCounter(c) {
   const list = c ? [c] : N.list;
   for (const a of list) if (a.data && a.data.items) { for (const it of a.data.items) R.scene.remove(it.mesh); a.data.items = null; }
 }
+// 짧은 움직임. fn(q) q: 0에서 1
+function tween(dur, fn, done) { const t0 = performance.now(); const st = () => { const q = Math.min(1, (performance.now() - t0) / (dur * 1000)); fn(q); if (q < 1) requestAnimationFrame(st); else if (done) done(); }; requestAnimationFrame(st); }
 function startPay(c) {
-  const d = S.desk; d.mode = 'pay'; d.cust = c; d.items = counterMeshes(c); d.total = d.items.filter((i) => i.scanned).reduce((a, i) => a + i.price, 0);
-  d.step = d.items.every((i) => i.scanned) ? d.step || 'scan' : 'scan'; c.data.serving = true;
-  if (d.step === 'scan' && d.items.length && d.items.every((i) => i.scanned)) afterScan();
+  const d = S.desk; d.mode = 'pay'; d.cust = c; d.items = counterMeshes(c);
+  d.total = Math.max(0, d.items.filter((i) => i.scanned).reduce((a, i) => a + i.price, 0) - (c.data.disc || 0));
+  d.step = 'scan'; c.data.serving = true;
+  if (d.items.length && d.items.every((i) => i.scanned)) afterScan();
 }
+// 캔버스를 누른 곳(정규화 좌표). 계산 중이면 바코드, 출고면 상자에 넣기나 테이프 시작
 function deskTap(nx, ny) {
   const d = S.desk; if (!d) return;
-  if (d.mode === 'pay' && d.step === 'scan') {
-    const list = d.items.filter((i) => !i.scanned).map((i) => i.mesh);
-    const h = WO.raycastScreen(nx, ny, list); if (!h) return;
-    const it = d.items.find((i) => { let o = h.object; while (o) { if (o === i.mesh) return true; o = o.parent; } return false; });
-    if (!it) return;
-    it.scanned = true; d.total += it.price; sfx.beep();
-    const m = it.mesh; const t0 = performance.now();
-    const fly = () => { const k = (performance.now() - t0) / 260; m.position.lerp(new V3(-2.75, 1.05, 2.35), Math.min(1, k * 0.6)); m.scale.setScalar(Math.max(0.01, 1 - k)); if (k < 1) requestAnimationFrame(fly); else m.visible = false; };
-    fly();
-    if (d.items.every((i) => i.scanned)) afterScan();
-    deskRefresh(); return;
+  const x = (nx + 1) / 2 * R.w, y = (1 - ny) / 2 * R.h;
+  d.sweep = { x, y };
+  if (d.step === 'scan' && (d.mode === 'pay' || d.mode === 'ship')) { UI.deskLaser(x, y); sweep(x, y, x, y, true); }
+  else if (d.mode === 'ship' && d.step === 'tape' && parcelNear(x, y)) { d.tape = { x0: x, y0: y }; sfx.tapeRip(); UI.deskTape(x, y, x, y); }
+}
+function deskDrag(x, y) {
+  const d = S.desk, s = d.sweep;
+  if (d.tape) tapeDrag(x, y);
+  else if (d.step === 'scan' && (d.mode === 'pay' || d.mode === 'ship')) { UI.deskLaser(x, y); sweep(s.x, s.y, x, y, false); }
+  s.x = x; s.y = y;
+}
+function deskUp() { const d = S.desk; d.sweep = null; UI.deskLaser(null); if (d.tape) sealParcel(); }
+// 지나간 길(a→b) 가까이 있는 물건을 찍음. 한 번 누르면 제일 가까운 하나만
+function sweep(ax, ay, bx, by, tap) {
+  const d = S.desk; const ship = d.mode === 'ship';
+  const list = ship ? d.meshes : d.items;
+  const rad = Math.max(26, Math.min(R.w, R.h) * 0.05) * (tap ? 1.3 : 1);
+  let best = null, bestD = 1e9;
+  for (const it of list) {
+    const m = ship ? it : it.mesh;
+    if (ship ? !m.userData.ready || m.userData.done : it.scanned || !it.ready) continue;
+    PV.copy(m.position); PV.y += PRODUCTS[ship ? m.userData.p : it.p].dims[1] * 0.5; PV.project(R.camera);
+    if (PV.z > 1) continue;
+    const dd = segDist((PV.x + 1) / 2 * R.w, (1 - PV.y) / 2 * R.h, ax, ay, bx, by);
+    if (dd > rad) continue;
+    if (tap) { if (dd < bestD) { bestD = dd; best = it; } }
+    else if (ship) shipItem(m); else scanItem(it);
   }
-  if (d.mode === 'ship') {
-    const list = d.meshes.filter((m) => m.visible).concat(d.parcel ? [d.parcel.mesh] : []);
-    const h = WO.raycastScreen(nx, ny, list); if (!h) return;
-    let o = h.object; let hitParcel = false, item = null;
-    while (o) { if (d.parcel && o === d.parcel.mesh) hitParcel = true; if (d.meshes.indexOf(o) >= 0) item = o; o = o.parent; }
-    if (item && d.step === 'scan') { item.visible = false; d.scanned[item.userData.p] = (d.scanned[item.userData.p] || 0) + 1; d.left--; sfx.beep(); }
-    else if (hitParcel && d.step === 'label') { d.parcel.label = true; d.parcel.order = d.order.id; d.parcel.open = true; WO.buildBoxMesh(d.parcel); sfx.place(); d.step = 'tape'; }
-    else if (hitParcel && d.step === 'tape') { sealParcel(); }
-    deskRefresh();
+  if (tap && !best) {
+    const ms = ship ? list.filter((m) => m.userData.ready && !m.userData.done) : list.filter((i) => !i.scanned && i.ready).map((i) => i.mesh);
+    const h = ms.length ? WO.raycastScreen(ax / R.w * 2 - 1, -(ay / R.h) * 2 + 1, ms) : null;
+    if (h) { let o = h.object; while (o && ms.indexOf(o) < 0) o = o.parent; if (o) best = ship ? o : list.find((i) => i.mesh === o); }
   }
+  if (best) { if (ship) shipItem(best); else scanItem(best); }
+}
+// 삑. 봉투 쪽(계산대 안쪽 아래)으로 쏙 들어가고 합계가 올라감
+function scanItem(it) {
+  const d = S.desk; it.scanned = true; d.total += it.price; d.lastScan = it; sfx.scan(); UI.deskBeep();
+  const m = it.mesh; PV.copy(m.position); PV.y += 0.22;
+  FX.pop('+' + U.won(it.price), { at: PV.clone(), kind: 'money' });
+  FX.flyTo(m, BAG, 0.2, () => { m.visible = false; });
+  if (d.items.every((i) => i.scanned)) { d.step = 'scanned'; setTimeout(() => { if (S.desk === d && d.mode === 'pay' && d.step === 'scanned') afterScan(); }, 280); }
+  deskRefresh();
 }
 function afterScan() {
   const d = S.desk; const c = d.cust;
   if (c.data.type === 'haggle' && !c.data.haggled) {
     c.data.haggled = true; d.step = 'haggle'; d.note = '손님이 깎아 달래요';
     c.say('팬인데 천 원만 깎아 주시면 안 돼요?', 3);
+    const disc = () => { c.data.disc = 1000; d.total = Math.max(0, d.total - 1000); };
     UI.choice('깎아 달라는 손님', '"맨날 사러 오는데 천 원만요. 네?"', [
       { t: '"정가대로 받을게요"', fn: () => { if (Math.random() < 0.3) { c.say('에이 그럼 안 살래요', 2.4); abortPay(true); return; } c.say('쳇 알았어요', 2); payStart(); } },
-      { t: '"천 원 빼 드릴게요"', fn: () => { d.total = Math.max(0, d.total - 1000); c.say('감사합니다!', 2); const w = ST.watched(); if (w === 'boss' || w === 'cctv') ST.stat('trust', -2, '맘대로 할인'); payStart(); } },
-      { t: '"사장님한테 물어볼게요"', fn: () => { const ok = G.s.trust > 55 || Math.random() < 0.5; ST.msg('마 사장', ok ? '단골이면 해 줘. 대신 리뷰 써 달라 그래' : '안 된다. 원가가 얼만데'); if (ok) d.total = Math.max(0, d.total - 1000); ST.stat('trust', 1); payStart(); } },
+      { t: '"천 원 빼 드릴게요"', fn: () => { disc(); c.say('감사합니다!', 2); const w = ST.watched(); if (w === 'boss' || w === 'cctv') ST.stat('trust', -2, '맘대로 할인'); payStart(); } },
+      { t: '"사장님한테 물어볼게요"', fn: () => { const ok = G.s.trust > 55 || Math.random() < 0.5; ST.msg('마 사장', ok ? '단골이면 해 줘. 대신 리뷰 써 달라 그래' : '안 된다. 원가가 얼만데'); if (ok) disc(); ST.stat('trust', 1); payStart(); } },
     ]);
+    deskRefresh();
     return;
   }
   payStart();
 }
 function payStart() {
-  const d = S.desk; if (!d || d.mode !== 'pay') return;
-  if (Math.random() < 0.55) { d.step = 'card'; d.typed = 0; d.cust.say('카드요', 1.5); }
-  else { d.step = 'cash'; let g = Math.ceil(d.total / 10000) * 10000; if (g === d.total && Math.random() < 0.5) g += 10000; if (d.total > 45000 && Math.random() < 0.5) g = Math.ceil(d.total / 50000) * 50000; d.given = g; d.change = 0; d.changeLog = []; d.cust.say(U.won(g) + ' 드릴게요', 2); sfx.cash(); }
+  const d = S.desk; if (!d || d.mode !== 'pay') return; const c = d.cust;
+  // 손님이 정한 결제 수단과 낸 돈은 데스크를 나갔다 와도 그대로
+  if (!c.data.pay) {
+    if (Math.random() < 0.55) c.data.pay = { m: 'card' };
+    else { let g = Math.ceil(d.total / 10000) * 10000; if (g === d.total && Math.random() < 0.5) g += 10000; if (d.total > 45000 && Math.random() < 0.5) g = Math.ceil(d.total / 50000) * 50000; c.data.pay = { m: 'cash', g }; }
+    c.say(c.data.pay.m === 'card' ? U.pick(SAY.card) : U.pick([U.won(c.data.pay.g) + ' 드릴게요', '현금이요. 여기 ' + U.won(c.data.pay.g)]), 2);
+  }
+  if (c.data.pay.m === 'card') { d.step = 'card'; d.typed = 0; }
+  else { d.step = 'cash'; d.given = c.data.pay.g; d.change = 0; d.changeLog = []; sfx.bill(); setTimeout(() => { if (S.desk === d) sfx.drawerOpen(); }, 160); }
   deskRefresh();
 }
 function deskKey(k) {
   const d = S.desk; if (!d || d.step !== 'card') return; sfx.key();
-  if (k === '<') d.typed = Math.floor(d.typed / 10); else if (k === '00') d.typed = Math.min(9999999, d.typed * 100); else d.typed = Math.min(9999999, d.typed * 10 + Number(k));
+  if (k === '<') d.typed = Math.floor(d.typed / 10);
+  else if (k === '00' || k === '000') d.typed = Math.min(9999999, d.typed * (k === '00' ? 100 : 1000));
+  else d.typed = Math.min(9999999, d.typed * 10 + Number(k));
   deskRefresh();
 }
+// 카드: 결제 요청 → 카드 대기 → 댐 → 승인 → 영수증 찍찍 → 끝
 function cardGo() {
-  const d = S.desk; const c = d.cust; const diff = d.typed - d.total;
+  const d = S.desk; if (!d || d.step !== 'card') return; const c = d.cust;
   if (d.typed <= 0) { sfx.bad(); return; }
-  sfx.beep(); setTimeout(() => sfx.till(), 200);
-  if (diff === 0) finishPay(d.total, 0);
-  else if (diff > 0) { c.say('어? 금액이 왜 이렇게 많이 나와요?', 3); ST.stat('mistakes', 1, '카드 금액 틀림'); ST.stat('trust', -2); G.today.angry++; finishPay(d.total, 0, true); }
-  else { ST.stat('mistakes', 1, '카드 덜 찍음'); finishPay(d.typed, d.total - d.typed); }
+  const typed = d.typed, diff = typed - d.total;
+  d.step = 'cardWait'; sfx.key();
+  if (diff > 0) c.say(U.pick(SAY.cardOver), 3);
+  deskRefresh();
+  const alive = () => S.desk === d && d.cust === c && !c.gone;
+  setTimeout(() => {
+    if (!alive()) return;
+    sfx.cardTap(); if (c.gesture) c.gesture('Interact'); d.step = 'cardAuth'; deskRefresh();
+    setTimeout(() => {
+      if (!alive()) return;
+      sfx.cardOk(); d.step = 'receipt'; deskRefresh(); setTimeout(() => sfx.receipt(), 90);
+      setTimeout(() => {
+        if (!alive()) return;
+        if (diff === 0) finishPay(d, d.total, 0, false, 'card', 0);
+        else if (diff > 0) { ST.stat('mistakes', 1, '카드 금액 틀림'); ST.stat('trust', -2); G.today.angry++; DK().mis++; finishPay(d, d.total, 0, true, 'card', diff); }
+        else { ST.stat('mistakes', 1, '카드 덜 찍음'); lose(-diff); if (Math.random() < 0.4) c.say(U.pick(SAY.cardUnder), 2.2); finishPay(d, typed, -diff, false, 'card', diff); }
+      }, 1000);
+    }, 480);
+  }, 700);
+}
+// 현금: 금고에서 한 장씩 거스름 칸으로. v는 권종
+function cashAdd(v) {
+  const d = S.desk; if (!d || d.step !== 'cash' || !v) return;
+  if (d.changeLog.length >= 24) { sfx.bad(); return; }
+  d.change += v; d.changeLog.push(v); if (v >= 1000) sfx.bill(); else sfx.coin();
+  deskRefresh();
+}
+// 거스름 칸에서 한 장 되돌림. v: 칸 순번, 'd권종'이면 그 권종 마지막 장, 없으면 마지막 장
+function cashBack(v) {
+  const d = S.desk; if (!d || d.step !== 'cash' || !d.changeLog.length) return;
+  const s = v === undefined || v === null ? '' : String(v);
+  const i = s[0] === 'd' ? d.changeLog.lastIndexOf(Number(s.slice(1))) : s === '' ? d.changeLog.length - 1 : Number(s);
+  if (!(i >= 0 && i < d.changeLog.length)) return;
+  const x = d.changeLog.splice(i, 1)[0]; d.change -= x; if (x >= 1000) sfx.bill(); else sfx.coin();
+  deskRefresh();
 }
 function cashGo() {
-  const d = S.desk; const c = d.cust; const need = d.given - d.total; const diff = d.change - need;
-  if (diff < 0) { c.say('거스름돈 덜 주셨는데요?', 2.6); sfx.bad(); return; }
-  sfx.till();
-  if (diff > 0) { ST.stat('mistakes', 1, '거스름돈 더 줌'); if (Math.random() < 0.3) c.say('어 더 주셨네요? 감사합니다~', 2.4); }
-  finishPay(d.total, diff);
+  const d = S.desk; if (!d || d.step !== 'cash') return; const c = d.cust;
+  const need = d.given - d.total, diff = d.change - need;
+  if (diff < 0) { c.say(U.pick(SAY.short), 2.6); sfx.bad(); deskRefresh(); return; }
+  sfx.drawerClose();
+  if (diff > 0) { ST.stat('mistakes', 1, '거스름돈 더 줌'); lose(diff); if (Math.random() < 0.5) c.say(U.pick(SAY.over), 2.4); }
+  finishPay(d, d.total, diff, false, 'cash', diff);
 }
-function finishPay(amount, loss, angry) {
-  const d = S.desk; const c = d.cust;
+function deskConfirm() {
+  const d = S.desk;
+  if (d.step === 'card') cardGo(); else if (d.step === 'cash') cashGo();
+  else if (d.mode === 'ship' && d.step === 'scan' && d.order) printLabel();
+  else if (d.mode === 'ship' && d.step === 'tape') { sfx.tapeRip(); sealParcel(); }
+}
+// 계산하다 회사 돈을 잃음 (정산에 적힘)
+function lose(x) { const k = DK(); k.lost += x; k.mis++; FX.pop('-' + U.won(x), { kind: 'bad' }); }
+function finishPay(d, amount, loss, angry, method, diff) {
+  const c = d.cust; if (!c) return;
   G.today.sales += amount; G.week.sales += amount; G.today.served++; G.week.served++; G.today.lost += loss || 0;
+  DK()[method]++;
   ST.progress('serve'); ST.baseDone('serve'); ST.addXp(Math.round(amount / 1000));
+  bus.emit('sale', { total: d.total, method, ok: !diff, diff: diff || 0, items: d.items.map((i) => i.p), paid: amount, who: c });
   c.data.serving = false; clearCounter(c);
-  if (!angry) c.say(U.pick(['감사합니다~', '또 올게요', '포장 예쁘게 해 주셨네요']), 2);
+  if (!angry) c.say(U.pick(SAY.bye), 2);
+  FX.pop('+' + U.won(amount), { kind: 'money', big: true });
   PE.fanLeave(c, !!angry);
-  d.mode = 'idle'; d.step = ''; d.items = []; d.total = 0; d.cust = null; d.skimmed = false;
-  deskRefresh();
+  d.mode = 'idle'; d.step = ''; d.items = []; d.total = 0; d.cust = null; d.skimmed = false; d.lastScan = null;
+  if (S.desk === d) deskRefresh();
 }
 function abortPay(angry) {
   const d = S.desk; const c = d.cust;
-  for (const it of d.items) if (!it.scanned) { /* 계산 안 한 건 다시 진열해야 함 */ }
   for (const it of d.items) spawnLoose(it.p, it.mesh.position.x, 1.0, it.mesh.position.z);
   clearCounter(c); c.data.serving = false; c.data.cart = [];
   PE.fanLeave(c, angry);
@@ -855,33 +1128,75 @@ function abortPay(angry) {
   ST.addTask('reshelf', '계산대에 남은 굿즈 다시 진열', { need: 1, trust: 1, quiet: true });
   deskRefresh();
 }
+// 출고: 주문을 고르면 상자 속 물건이 데스크 위로 하나씩 나옴
 function pickOrder(id) {
-  const d = S.desk; const o = G.orders.find((x) => x.id === Number(id)); if (!o) return;
+  const d = S.desk; if (!d || d.mode !== 'ship') return; const o = G.orders.find((x) => x.id === Number(id)); if (!o) return;
   d.order = o; d.step = 'scan'; d.scanned = {}; d.left = 0;
-  // 상자 속 물건을 꺼내 데스크 위에 늘어놓음
   for (const m of d.meshes) R.scene.remove(m); d.meshes = [];
-  let k = 0;
-  for (const p in d.parcel.items) for (let i = 0; i < d.parcel.items[p]; i++) { const m = GD.productMesh(p); m.userData.p = p; m.position.set(-3.75 + (k % 5) * 0.2, 1.0, 2.38 - Math.floor(k / 5) * 0.14); m.rotation.y = U.rand(-0.5, 0.5); R.scene.add(m); d.meshes.push(m); k++; }
+  const from = W.spots.deskParcel; let k = 0;
+  for (const p in d.parcel.items) for (let i = 0; i < d.parcel.items[p]; i++) {
+    const m = GD.productMesh(p); m.userData.p = p; m.position.set(from.x, from.y + 0.25, from.z); m.rotation.y = U.rand(-0.5, 0.5); m.visible = false; R.scene.add(m); d.meshes.push(m);
+    const to = new V3(-3.78 + (k % 3) * 0.17, 1.0, 2.36 - Math.floor(k / 3) * 0.16);
+    setTimeout(() => { if (S.desk !== d || d.meshes.indexOf(m) < 0) return; m.visible = true; FX.flyTo(m, to, 0.22, () => { m.userData.ready = true; if (S.desk === d) placeSnd(p); }); }, 80 + k * 90);
+    k++;
+  }
   d.left = k;
   if (!k) UI.toast('상자가 비어 있어요. 선반에서 담아 와요');
   deskRefresh();
 }
+// 꺼낸 물건을 누르면 삑 하고 상자로 날아 들어감
+function shipItem(m) {
+  const d = S.desk; m.userData.done = true;
+  d.scanned[m.userData.p] = (d.scanned[m.userData.p] || 0) + 1; d.left--; sfx.scan(); UI.deskBeep();
+  PV.copy(W.spots.deskParcel); PV.y += 0.22;
+  FX.flyTo(m, PV.clone(), 0.22, () => { m.visible = false; if (S.desk === d) placeSnd(m.userData.p); });
+  deskRefresh();
+}
+// 송장: 프린터에서 밀려 나와 상자로 날아가 붙음
 function printLabel() {
-  const d = S.desk; if (!d.order) return;
-  if (d.left > 0) { UI.toast('아직 안 찍은 물건이 ' + d.left + '개 있어요'); sfx.bad(); return; }
+  const d = S.desk; if (!d || d.mode !== 'ship' || d.step !== 'scan' || !d.order) return;
+  if (d.left > 0) { UI.toast('아직 안 넣은 물건이 ' + d.left + '개 있어요'); sfx.bad(); return; }
   const o = d.order; let same = true;
   for (const k of new Set(Object.keys(o.items).concat(Object.keys(d.scanned)))) if ((o.items[k] || 0) !== (d.scanned[k] || 0)) same = false;
-  const go = () => { d.correct = same; d.step = 'label'; sfx.label(); deskRefresh(); };
-  if (!same) UI.choice('수량이 달라요', '주문이랑 찍은 게 안 맞아요. 그래도 송장 뽑을까요?', [{ t: '다시 담아 올게요', fn: () => { exitDesk(); } }, { t: '그냥 보낸다', bad: true, fn: go }]);
+  const go = () => {
+    if (S.desk !== d || d.step !== 'scan') return;
+    d.correct = same; d.step = 'print'; sfx.labelPrint(); deskRefresh();
+    setTimeout(() => {
+      if (S.desk !== d || d.step !== 'print') return;
+      PV.copy(d.parcel.mesh.position); PV.y += 0.24; PV.project(R.camera);
+      UI.deskLabelFly((PV.x + 1) / 2 * R.w, (1 - PV.y) / 2 * R.h, () => {
+        if (S.desk !== d || d.step !== 'print') return;
+        d.parcel.label = true; d.parcel.order = d.order.id; d.parcel.open = true; WO.buildBoxMesh(d.parcel); sfx.place(); d.step = 'tape'; deskRefresh();
+      });
+    }, 760);
+  };
+  if (!same) UI.choice('수량이 달라요', '주문이랑 넣은 게 안 맞아요. 그래도 송장 뽑을까요?', [{ t: '다시 담아 올게요', fn: () => { exitDesk(); } }, { t: '그냥 보낸다', bad: true, fn: go }]);
   else go();
 }
+function parcelNear(x, y) {
+  const d = S.desk; if (!d.parcel) return false;
+  PV.copy(d.parcel.mesh.position); PV.y += 0.2; PV.project(R.camera);
+  if (Math.hypot((PV.x + 1) / 2 * R.w - x, (1 - PV.y) / 2 * R.h - y) < Math.max(70, Math.min(R.w, R.h) * 0.14)) return true;
+  return !!WO.raycastScreen(x / R.w * 2 - 1, -(y / R.h) * 2 + 1, [d.parcel.mesh]);
+}
+// 테이프: 꾹 눌러 끌면 쭉 늘어나고, 충분히 끌거나 손을 떼면 붙음
+function tapeDrag(x, y) {
+  const t = S.desk.tape; UI.deskTape(t.x0, t.y0, x, y);
+  if (Math.hypot(x - t.x0, y - t.y0) > Math.min(R.w, R.h) * 0.16) sealParcel();
+}
 function sealParcel() {
-  const d = S.desk; const b = d.parcel;
-  b.open = false; b.sealed = true; b.correct = !!d.correct; b.order = d.order.id; WO.buildBoxMesh(b); sfx.tape();
+  const d = S.desk; const b = d.parcel; d.tape = null; UI.deskTape(null);
+  if (!b || !d.order || d.step !== 'tape') return;
+  b.open = false; b.sealed = true; b.correct = !!d.correct; b.order = d.order.id; WO.buildBoxMesh(b);
   d.order.packed = true;
   for (const m of d.meshes) R.scene.remove(m); d.meshes = [];
   W.deskParcel = null;
-  b.onPile = true; WO.boxCollider(b, false); b.mesh.position.copy(pilePos()); b.mesh.rotation.y = U.rand(-0.2, 0.2);
+  const k = DK(); k.packed++; if (!b.correct) k.packBad++;
+  bus.emit('packed', { orderId: d.order.id, ok: b.correct });
+  PV.copy(b.mesh.position); PV.y += 0.45; FX.pop('포장 끝', { at: PV.clone(), kind: 'good' });
+  // 봉한 상자는 출고 대기 자리로 휙
+  b.onPile = true; WO.boxCollider(b, false); b.mesh.rotation.y = U.rand(-0.2, 0.2);
+  FX.flyTo(b.mesh, pilePos(), 0.5, () => sfx.thud());
   UI.toast('포장 끝. 출고 대기 자리로 옮겼어요', 'good'); ST.addXp(5);
   d.mode = 'idle'; d.step = ''; d.order = null; d.parcel = null; d.scanned = {};
   deskRefresh();
@@ -896,7 +1211,7 @@ function openRbox(mode) {
 function startReveal(mode, onEnd) {
   unlockPointer();
   const items = GD.rollBox(mode === 'stream' ? 0.6 : 0);
-  S.reveal = { mode, items, judged: 0, correct: 0, onEnd };
+  S.reveal = { mode, items, judged: 0, correct: 0, onEnd, sum: 0 };
   UI.revealUI(true);
   if (mode === 'stream') UI.streamUI(true);
   UI.revealText(`<b>${mode === 'inspect' ? '랜덤박스 검수' : mode === 'stream' ? '생방송 중 랜덤박스' : '몰래 까는 랜덤박스'}</b><span>상자를 눌러 뜯어요</span>`, '', []);
@@ -907,42 +1222,54 @@ function revealCanvasTap() {
   const st = GD.revealState();
   if (st === 'box') { GD.revealTap(); sfx.rip(); setTimeout(() => sfx.tape(), 120); return; }
   if (st === 'show' && r.mode !== 'inspect') { GD.revealTap(); }
+  if (st === 'sum') UI.tallySkip();
 }
+// 위 글: 몇 번째 장인지와 지금까지 나온 시세 합
+function rvTop(r, i, hint) { return `<b>${i + 1} / ${r.items.length}</b><span>${hint}</span>${r.sum ? `<em>지금까지 ${U.won(r.sum)}</em>` : ''}`; }
 function revealShow(i, it) {
   const r = S.reveal; if (!r) return;
   if (it.rar !== 'N') { sfx.sparkle(it.rar === 'S' ? 2 : 1); PT('event', { type: 'rare', rar: it.rar }); }
   else sfx.woosh();
-  const top = `<b>${i + 1} / ${r.items.length}</b><span>${r.mode === 'inspect' ? '불량인지 보고 판정해요' : '눌러서 다음'}</span>`;
-  if (r.mode === 'inspect') UI.revealText(top, UI.itemInfo(it, false), [{ t: '정상', act: 'judge', v: 'ok', cls: 'main' }, { t: '불량', act: 'judge', v: 'bad', cls: 'bad' }]);
-  else UI.revealText(top, UI.itemInfo(it, true), [{ t: i + 1 < r.items.length ? '다음' : '끝', act: 'rvNext', cls: 'main' }]);
+  // 검수는 판정한 뒤에야 시세를 보여 줌 (불량은 시세가 확 떨어져서 답이 보임)
+  if (r.mode === 'inspect') UI.revealText(rvTop(r, i, '불량인지 보고 판정해요'), UI.itemInfo(it, false, false), [{ t: '정상', act: 'judge', v: 'ok', cls: 'main' }, { t: '불량', act: 'judge', v: 'bad', cls: 'bad' }]);
+  else { r.sum += it.value; UI.revealText(rvTop(r, i, '눌러서 다음'), UI.itemInfo(it, true, true), [{ t: i + 1 < r.items.length ? '다음' : '끝', act: 'rvNext', cls: 'main' }]); }
   if (r.mode === 'stream') { const L = it.rar === 'S' ? ST.CHAT_S : it.rar === 'R' ? ST.CHAT_R : ST.CHAT_N; for (let k = 0; k < (it.rar === 'N' ? 2 : 5); k++) setTimeout(() => UI.streamChat(U.pick(ST.VIEWERS), U.pick(L), it.rar !== 'N' ? 'hot' : ''), k * 250); if (it.rar !== 'N') sfx.crowd(); }
 }
 function judge(v) {
-  const r = S.reveal; const it = GD.revealItem(); if (!r || !it) return;
+  const r = S.reveal; const it = GD.revealItem(); if (!r || !it || r.judging) return;
   const ok = (v === 'bad') === !!it.defect;
-  r.judged++; if (ok) r.correct++;
+  r.judged++; if (ok) r.correct++; r.sum += it.value; r.judging = true;
   if (ok) { sfx.good(); UI.toast(it.defect ? '불량 잡았어요' : '정상 맞아요', 'good'); } else { sfx.bad(); UI.toast(it.defect ? '불량을 놓쳤어요' : '멀쩡한 걸 불량 처리했어요', 'bad'); ST.stat('mistakes', 1, '검수'); }
-  UI.revealText('', UI.itemInfo(it, true), []);
-  setTimeout(() => { if (S.reveal) GD.revealNext(); }, 650);
+  UI.revealText(rvTop(r, GD.revealIndex(), ok ? '맞았어요' : '틀렸어요'), UI.itemInfo(it, true, true), []);
+  setTimeout(() => { if (S.reveal !== r) return; r.judging = false; GD.revealNext(); }, 650);
 }
+// 다섯 장을 늘어놓고 검수표에 한 줄씩 적은 뒤 합계가 톡톡 올라감
 function revealEnd() {
   const r = S.reveal; if (!r) return;
-  const rares = r.items.filter((it) => it.rar !== 'N' && !it.defect);
+  const items = r.items, total = items.reduce((a, it) => a + it.value, 0);
+  const bi = Math.max(0, GD.revealBest()), best = items[bi];
+  const rares = items.filter((it) => it.rar !== 'N' && !it.defect);
+  const k = DK(); k.boxes++; k.boxSum += total; k.boxBest = Math.max(k.boxBest, best.value);
+  bus.emit('boxTotal', { total, best: best.value, rare: items.filter((it) => it.rar !== 'N').length, bestName: best.name, bestRar: best.rar, jackpot: !!items.jackpot, mode: r.mode });
+  if (items.jackpot) { sfx.sparkle(2); PT('event', { type: 'jackpot', total }); }
   const done = () => {
     if (r.mode === 'inspect') { G.today.inspected++; G.week.inspected++; ST.progress('inspect'); ST.addXp(5); if (r.correct === r.items.length) ST.stat('trust', 2, '검수 정확'); }
     const cb = r.onEnd; closeReveal(); if (cb) cb(r.items);
   };
-  if (r.mode !== 'stream' && rares.length) {
-    const best = rares.sort((a, b) => b.value - a.value)[0];
-    UI.revealText('<b>검수 끝</b>', UI.itemInfo(best, true), []);
-    UI.choice(best.rar === 'S' ? '시크릿이 나왔다' : '홀로 레어가 나왔다', `${U.josa(best.name, '이', '가')} 나왔다. 중고장터에 올리면 ${U.won(best.value)}쯤 받는다.${r.mode === 'inspect' ? ' 검수 기록엔 아직 안 적었다.' : ' 어차피 몰래 깐 거다.'}`, [
-      { t: '재고로 돌려놓는다', fn: () => { if (r.mode === 'inspect') ST.stat('trust', 1); done(); } },
-      { t: '주머니에 넣는다', bad: true, fn: () => { const w = ST.sneaky('pocket', best.name); if (w !== 'boss') { ST.pocket(best); UI.say('나', '심장이 쿵쾅거린다', 2); } done(); } },
-    ]);
-  } else {
-    UI.revealText('<b>끝</b>', '', [{ t: '닫기', act: 'rvClose', cls: 'main' }]);
-    S.reveal.closeFn = done;
-  }
+  UI.revealText(`<b>${items.jackpot ? '대박 박스' : r.mode === 'inspect' ? '검수 끝' : r.mode === 'stream' ? '방송 개봉 끝' : '개봉 끝'}</b><span>${r.mode === 'inspect' ? `${items.length}개 중 ${r.correct}개 맞혔어요` : ''}</span>`, null, []);
+  UI.revealSheet(items, total, { mode: r.mode, best: bi, jackpot: !!items.jackpot }, () => {
+    if (S.reveal !== r) return;
+    if (r.mode !== 'stream' && rares.length) {
+      const top = rares.slice().sort((a, b) => b.value - a.value)[0];
+      UI.choice(top.rar === 'S' ? '시크릿이 나왔다' : '홀로 레어가 나왔다', `${U.josa(top.name, '이', '가')} 나왔다. 중고장터에 올리면 ${U.won(top.value)}쯤 받는다.${r.mode === 'inspect' ? ' 검수 기록엔 아직 안 적었다.' : ' 어차피 몰래 깐 거다.'}`, [
+        { t: '재고로 돌려놓는다', fn: () => { if (r.mode === 'inspect') ST.stat('trust', 1); done(); } },
+        { t: '주머니에 넣는다', bad: true, fn: () => { const w = ST.sneaky('pocket', top.name); if (w !== 'boss') { ST.pocket(top); UI.say('나', '심장이 쿵쾅거린다', 2); } done(); } },
+      ]);
+    } else {
+      UI.revealText(null, null, [{ t: '닫기', act: 'rvClose', cls: 'main' }]);
+      r.closeFn = done;
+    }
+  });
 }
 function closeReveal() { GD.revealClear(); UI.revealUI(false); UI.streamUI(false); S.reveal = null; }
 
@@ -950,9 +1277,9 @@ function closeReveal() { GD.revealClear(); UI.revealUI(false); UI.streamUI(false
 bus.on('ui', (a, v) => {
   switch (a) {
     case 'start': if (S.loaded) startGame(v); break;
-    case 'resume': UI.pauseShow(false); break;
-    case 'mute': setMuted(!isMuted()); UI.muteLabel(isMuted()); break;
-    case 'toTitle': location.reload(); break;
+    case 'resume': UI.pauseShow(false); lockPointer(); break;
+    case 'mute': setMuted(!isMuted()); UI.muteLabel(isMuted()); setOpt('mute', isMuted()); break;
+    case 'toTitle': midSave(); location.reload(); break;
     case 'phoneClose': UI.closePhone(); break;
     case 'pcClose': UI.closePC(); break;
     case 'deskClose': exitDesk(); break;
@@ -965,8 +1292,8 @@ bus.on('ui', (a, v) => {
     case 'excelGo': { const vals = UI.excelVals(); if (vals) { ST.submitExcel(vals); UI.renderPC(); } break; }
     case 'key': deskKey(v); break;
     case 'cardGo': cardGo(); break;
-    case 'cash': { const d = S.desk; if (d && d.step === 'cash') { d.change += Number(v); d.changeLog.push(Number(v)); Number(v) >= 1000 ? sfx.cash() : sfx.coin(); deskRefresh(); } break; }
-    case 'cashUndo': { const d = S.desk; if (d && d.changeLog.length) { d.change -= d.changeLog.pop(); deskRefresh(); } break; }
+    case 'cash': cashAdd(Number(v)); break;
+    case 'cashUndo': cashBack(v); break;
     case 'cashGo': cashGo(); break;
     case 'skim': { const d = S.desk; if (!d || d.skimmed) { UI.toast('한 번이면 충분하다'); break; } d.skimmed = true; const w = ST.sneaky('skim'); if (w !== 'boss') { G.money += 10000; G.week.stolen += 10000; G.stash.push({ name: '돈통에서 뺀 만 원', value: 10000, sell: false }); sfx.cash(); UI.say('나', '아무도 못 봤겠지 아마', 1.8); } break; }
     case 'pickOrder': pickOrder(v); break;
@@ -1055,13 +1382,15 @@ function frame() {
     updatePlayer(wdt);
     PE.updatePeople(wdt);
     WO.updateWorld(wdt, N.list);
-    CH.update(wdt); BR.update(wdt); WD.update(wdt);
+    CH.update(wdt); BR.update(wdt); WD.update(wdt); SL.update(wdt);
+    FX.update(wdt);
     updateCamera(dt);
     updateTarget();
     updateHeld(dt);
     // 누르고 있으면 계속 (진열, 담기, 닦기)
     if (S.aHeld && S.ctx && S.ctx.repeat) { S.aRepeat -= dt; if (S.aRepeat <= 0) { S.aRepeat = 0.16; doA(); } }
     if (S.condDirty) { S.condDirty = false; ST.checkConds(); }
+    autosaveTick();
     hudAcc += dt;
     if (hudAcc > 0.5) { hudAcc = 0; G.base = ST.baseCounts(); UI.hud(); WO.setTimeOfDay(G.t); if (UI.UIS.phone && UI.UIS.tab !== 'talk') UI.renderPhone(); else UI.badge(); if (S.desk && S.desk.mode === 'idle' && counterCust()) deskRefresh(); }
   } else if (S.mode === 'title') {
@@ -1082,6 +1411,7 @@ function frame() {
 // ---------- 시작 ----------
 CH.init({ spawnLoose, placeBox: (b, pt, ry) => { placeBox(b, pt, ry); }, clearHeld: () => { P.held = null; UI.setHeld(''); }, throwPerson: (pw) => BR.carryThrow(pw) });
 BR.init({ removeLoose });
+SL.init({ setHeld, holdMesh, clearHeld: () => { P.held = null; UI.setHeld(''); }, lockPointer, unlockPointer });
 PT('init', { slug: 'office-intern', title: '오피스 인턴' });
 PT('setIdle', true);
 setupRenderer();

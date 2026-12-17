@@ -1,7 +1,9 @@
 // 사람들: Quaternius 인물 모델(CC0) + 공용 동작(걷기, 서 있기, 손 흔들기...). 앉는 자세는 뼈를 돌려 만든다.
-import { THREE, R, W, G, P, N, U, PRODUCTS, GOODS, bus } from './core.js';
+import { THREE, R, W, G, P, N, U, CFG, PRODUCTS, GOODS, bus } from './core.js';
 import { clone as skClone } from './assets/vendor/utils/SkeletonUtils.js';
 import { findPath, slotSet } from './world.js';
+import { line, lineMaybe, CHATS } from './lines.js';
+import { sfx } from './audio.js';
 
 const V3 = THREE.Vector3;
 const CAL = {};
@@ -189,17 +191,35 @@ export function spawnStaff(id, atDesk) {
   a.data.next = U.rand(20, 60);
   return a;
 }
-// 동료 평소 행동: 자리에서 일하다 가끔 탕비실, 정수기, 복사기
+// 동료 평소 행동: 자리에서 타자 치다 가끔 커피, 간식, 정수기, 복사기, 전화, 옆자리 수다
+// 손님이나 사건(script, busy)이 부르면 그쪽이 먼저다
+const snd = (n) => { const f = sfx[n]; if (typeof f === 'function') f(); };
+const nearMe = (a, r) => U.dist2(a.pos.x, a.pos.z, P.x, P.z) < r * r;
 function staffBrain(a, dt) {
   if (a.id === 'boss' || a.data.script || a.data.busy || G.phase !== 'work') return;
-  if (a.data.away) return;
-  a.data.next -= dt;
-  if (a.data.next > 0 || a.path) return;
-  a.data.next = U.rand(45, 120);
+  if (a.data.away || a.data.chat) return;
+  const d = a.data;
+  // 자리에서 타자: 치다 쉬다. 소리는 가까울 때만
+  if (a.sitting && a.sitting.typing) {
+    d.typT = (d.typT || 0) - dt;
+    if (d.typT <= 0) { d.typing = !d.typing; d.typT = d.typing ? U.rand(2, 6) : U.rand(1, 3.5); }
+    if (d.typing && (d.keyT = (d.keyT || 0) - dt) <= 0) { d.keyT = U.rand(0.6, 0.9); if (nearMe(a, 3)) snd('typing'); }
+  } else d.typing = false;
+  d.next -= dt;
+  if (d.next > 0 || a.path || d.call > 0) return;
+  d.next = U.rand(35, 80);
   const seat = seatOf(a.id); if (!seat) return;
   const back = () => a.goto(seat.x, seat.z, () => a.sit(seat, true));
   const r = Math.random();
-  if (r < 0.4) {
+  if (r < 0.2) {
+    // 커피 타기
+    const sp = W.spots.pantry.coffee;
+    a.goto(sp.x, sp.z + U.rand(-0.25, 0.25), () => {
+      a.faceAngle(sp.ry); a.gesture('Interact');
+      if (nearMe(a, 6)) sfx.coffee();
+      setTimeout(() => { if (a.gone || a.data.script) return; const s = lineMaybe(a, 'coffee'); if (s && Math.random() < 0.5) a.say(s, 2.4); back(); }, 2600);
+    });
+  } else if (r < 0.38) {
     // 탕비실 간식
     const sp = W.spots.pantry.snack;
     a.goto(sp.x + U.rand(-0.4, 0.4), sp.z, () => {
@@ -212,14 +232,115 @@ function staffBrain(a, dt) {
         back();
       }, 1400);
     });
-  } else if (r < 0.6) {
+  } else if (r < 0.48) {
     const sp = W.spots.pantry.cooler; a.goto(sp.x, sp.z, () => { a.faceAngle(sp.ry); a.gesture('Interact'); setTimeout(() => { if (!a.gone) back(); }, 1500); });
-  } else if (r < 0.75) {
+  } else if (r < 0.58) {
     const sp = W.spots.copierStand; a.goto(sp.x, sp.z + U.rand(-0.3, 0.3), () => { a.faceAngle(sp.ry); a.gesture('Interact'); bus.emit('copierUse', a); setTimeout(() => { if (!a.gone) back(); }, 2200); });
+  } else if (r < 0.76) {
+    startCall(a, seat);
+  } else if (r < 0.92 && startChat(a)) {
+    // 수다는 tickChat이 끌고 감
   } else {
     // 그냥 기지개
-    if (a.sitting) { a.standUp(); a.gesture('Wave'); setTimeout(() => { if (!a.gone) a.sit(seat, true); }, 1800); }
+    if (a.sitting) { a.standUp(); a.gesture('Wave'); setTimeout(() => { if (!a.gone && !a.path && !a.data.script) a.sit(seat, true); }, 1800); }
   }
+}
+// 타자 치던 손을 잠깐 뗌 (전화, 코 막기). 끝나면 다시 키보드로
+function freeHands(a) { if (a.sitting && a.sitting.typing) { a.sit(a.sitting.seat, false); a.data.retype = true; } a.data.typing = false; }
+function backToKeys(a) {
+  if (a.data.call > 0 || a.data.nose > 0) return;
+  if (a.data.retype && a.sitting && !a.sitting.typing && !(a.data.filming > 0)) { const ry = a.sitting.ry; a.sit(a.sitting.seat, true); a.faceAngle(ry); }
+  a.data.retype = false;
+}
+// 전화 받는 척: 자리에서 받거나 일어나서 서성이며. 손에 폰은 brawl.js가 들려 줌
+function startCall(a, seat) {
+  a.data.call = U.rand(6, 10);
+  if (nearMe(a, 4)) snd('phoneVibe');
+  if (a.sitting && Math.random() < 0.65) freeHands(a);
+  else { a.data.callWalk = true; a.goto(seat.x + U.rand(-1.1, 1.1), seat.z + U.rand(0.5, 1.1)); }
+  const s = lineMaybe(a, 'call');
+  if (s) setTimeout(() => { if (!a.gone && a.data.call > 0) a.say(s, 3.2); }, 700);
+}
+function endCall(a) {
+  a.data.call = 0;
+  if (a.data.callWalk) { a.data.callWalk = false; if (!a.data.script && !a.data.busy && !a.data.hostile && !(a.stun > 0) && G.phase === 'work' && !a.data.away) { const s = seatOf(a.id); if (s) a.goto(s.x, s.z, () => a.sit(s, true)); } return; }
+  backToKeys(a);
+}
+
+// ---------- 둘이 모여 수다 ----------
+const CHAT = { on: null };
+let usedChats = [];
+const freeOne = (o) => !!(o && !o.gone && o.kind === 'staff' && o.id !== 'boss' && o.root.visible && !o.data.script && !o.data.busy && !o.data.away && !o.data.outside && !o.data.hostile && !o.data.chat && !(o.data.call > 0) && !(o.data.nose > 0) && !o.carried && !(o.stun > 0));
+function startChat(a) {
+  if (CHAT.on) return false;
+  const others = N.list.filter((o) => o !== a && freeOne(o) && o.sitting && !o.path);
+  if (!others.length) return false;
+  const b = U.pick(others);
+  const ok = CHATS.filter((c) => !c.no || (c.no.indexOf(a.id) < 0 && c.no.indexOf(b.id) < 0));
+  const fresh = ok.filter((c) => usedChats.indexOf(c) < 0);
+  const conv = U.pick(fresh.length ? fresh : ok); if (!conv) return false;
+  usedChats.push(conv);
+  const st = b.sitting;
+  CHAT.on = { a, b, conv, i: 0, t: 0, wait: 0, go: false, bRy: st.ry };
+  a.data.chat = b.data.chat = true; a.data.typing = b.data.typing = false;
+  a.goto(st.x + (Math.random() < 0.5 ? -0.75 : 0.75), st.z + 0.45, () => { const c = CHAT.on; if (!c || c.a !== a) return; c.go = true; c.wait = 0.4; a.face(b.pos.x, b.pos.z); b.face(a.pos.x, a.pos.z); });
+  return true;
+}
+function endChat() {
+  const c = CHAT.on; if (!c) return; CHAT.on = null;
+  for (const o of [c.a, c.b]) { if (o.gone) continue; o.data.chat = false; }
+  if (!c.b.gone && c.b.sitting) c.b.faceAngle(c.bRy);
+  const a = c.a;
+  if (!a.gone && !a.data.script && !a.data.busy && !a.data.hostile && !(a.stun > 0) && !a.data.away && G.phase === 'work') { const s = seatOf(a.id); if (s) a.goto(s.x, s.z, () => a.sit(s, true)); }
+}
+function tickChat(dt) {
+  const c = CHAT.on; if (!c) return;
+  c.t += dt;
+  const alive = (o) => !o.gone && !o.data.script && !o.data.busy && !o.data.hostile && !o.data.away && !o.data.outside && !o.carried && !(o.stun > 0);
+  if (!alive(c.a) || !alive(c.b) || G.phase !== 'work' || c.t > 40 || (!c.go && c.t > 15)) { endChat(); return; }
+  if (!c.go) return;
+  c.wait -= dt; if (c.wait > 0) return;
+  if (c.i >= c.conv.l.length) { endChat(); return; }
+  const who = c.i % 2 === 0 ? c.a : c.b;
+  who.say(c.conv.l[c.i], 3.2);
+  if (who === c.a) a2b(c.a, c.b); else a2b(c.b, c.a);
+  c.i++; c.wait = c.i >= c.conv.l.length ? 2 : U.rand(2.8, 3.6);
+}
+function a2b(x, y) { if (!x.path) x.face(y.pos.x, y.pos.z); }
+
+// ---------- 냄새 (전자레인지 생선) ----------
+// 가까운 사람부터 하나씩 코를 막고 투덜댄다. 게임 15분 동안 네 명까지
+const SMELL = { t: 0, x: 0, z: 0, next: 0, done: [] };
+export function smell(x, z) { SMELL.x = x; SMELL.z = z; SMELL.t = 15 * CFG.SEC_PER_MIN; SMELL.next = 1.2; SMELL.done = []; }
+function tickSmell(dt) {
+  if (SMELL.t <= 0) return;
+  SMELL.t -= dt; SMELL.next -= dt;
+  if (SMELL.next > 0 || SMELL.done.length >= 4) return;
+  SMELL.next = U.rand(2.6, 3.6);
+  let best = null, bd = 13 * 13;
+  for (const o of N.list) {
+    if (SMELL.done.indexOf(o) >= 0 || !o.root.visible || o.gone || o.carried || o.stun > 0 || o.data.hostile || o.data.weird || o.data.script || o.data.outside || (o.kind !== 'staff' && o.kind !== 'fan')) continue;
+    const dd = U.dist2(o.pos.x, o.pos.z, SMELL.x, SMELL.z); if (dd < bd) { bd = dd; best = o; }
+  }
+  if (!best) { SMELL.done.push(null); return; }
+  SMELL.done.push(best);
+  freeHands(best); best.data.nose = 3.5;
+  if (!best.path) best.face(SMELL.x, SMELL.z);
+  best.say(line(best, 'nose'), 3, true);
+  if (nearMe(best, 8)) snd('grumble');
+}
+function tickLife(dt) {
+  for (const a of N.list) {
+    const d = a.data;
+    if (d.call > 0) { d.call -= dt; if (d.call <= 0 || a.stun > 0 || a.carried) endCall(a); }
+    if (d.nose > 0) { d.nose -= dt; if (d.nose <= 0) { d.nose = 0; backToKeys(a); } }
+  }
+  tickChat(dt); tickSmell(dt);
+}
+// 하루 시작에 생활 상태 비우기
+export function lifeReset() {
+  CHAT.on = null; usedChats = []; SMELL.t = 0;
+  for (const a of N.list) { const d = a.data; d.chat = false; d.call = 0; d.nose = 0; d.typing = false; d.retype = false; d.callWalk = false; }
 }
 export function sendStaffOut(id, cb) {
   const a = N.byId[id]; if (!a) return;
@@ -342,6 +463,7 @@ export function spawnVisitor(id, model, name, colors) {
 
 export function updatePeople(dt) {
   for (let i = N.list.length - 1; i >= 0; i--) { const a = N.list[i]; if (a.root.visible || a.path) a.update(dt); }
+  tickLife(dt);
 }
 export function clearVisitors() {
   for (const a of N.list.slice()) if (a.kind !== 'staff') a.remove();

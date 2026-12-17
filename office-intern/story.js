@@ -5,6 +5,7 @@ import * as WO from './world.js';
 import * as UI from './ui.js';
 import { sfx, setRinging } from './audio.js';
 import * as DR from './director.js';
+import { ROOM, ROOM_HELLO, ROOM_OOPS, OOPS_SAY, FRIDGE, BOSS_ROAST, line, lineMaybe } from './lines.js';
 
 const BOSS = '마 사장';
 const ME = '나';
@@ -12,16 +13,18 @@ const ME = '나';
 export function freshState() {
   const z = () => ({ sales: 0, shipped: 0, shipBad: 0, served: 0, lost: 0, tasksDone: 0, tasksFail: 0, inspected: 0, opened: 0, stolen: 0, card: 0, envelope: 0, slackMin: 0, streams: 0, mistakes: 0, angry: 0, damage: 0, settle: 0, riot: 0, hits: 0, kos: 0, gotHit: 0 });
   return {
-    v: 2, day: 0, t: CFG.DAY_START, phase: 'pre', ended: false, clockIn: null, clockOut: false,
+    v: 3, day: 0, t: CFG.DAY_START, phase: 'pre', ended: false, clockIn: null, clockOut: false,
     s: { trust: 50, team: 40, crush: 0, sus: 0, hype: 0, slack: 0, mistakes: 0, riot: 0 },
-    money: 0, stash: [], xp: 0, lv: 1, lvSeen: 1, unlocked: { meeting: false, studio: false, desk2: false, rack3: false },
+    money: 10000, stash: [], xp: 0, lv: 1, lvSeen: 1, unlocked: { meeting: false, studio: false, desk2: false, rack3: false },
     stock: null, prices: { acryl: 12000, keyring: 9000, plush: 25000, rbox: 9900 },
     boxes: [], orders: [], orderSeq: 1021, deliveries: [],
     copier: { paper: 40 },
     week: z(), today: z(), tasks: [], msgs: [], unread: 0, msgSeq: 1,
     flags: {}, rec: [], history: [], cctvLive: false, morning: null,
+    desk: {}, fun: {}, ppl: {},
   };
 }
+const PP = () => G.ppl || (G.ppl = {});
 export function replaceState(src) { for (const k of Object.keys(G)) delete G[k]; Object.assign(G, src); }
 
 // ---------- 수치 ----------
@@ -45,7 +48,7 @@ let msgToastAt = 0;
 export function msg(from, text, choices, fn) {
   const m = { id: G.msgSeq++, from, text, t: G.t };
   if (choices) { m.choices = choices; replyFns[m.id] = fn; }
-  G.msgs.push(m); if (G.msgs.length > 80) G.msgs.splice(0, G.msgs.length - 80);
+  G.msgs.push(m); if (G.msgs.length > 120) G.msgs.splice(0, G.msgs.length - 120);
   G.unread = (G.unread || 0) + 1;
   // 톡 알림은 한 번에 하나만 크게. 몰리면 폰 안에만 쌓임
   const nowMs = performance.now();
@@ -63,7 +66,7 @@ export function reply(id, idx) {
 // ---------- 할 일 ----------
 export function addTask(kind, text, o) {
   o = o || {};
-  const t = { id: U.uid('t'), kind, text, who: o.who || null, due: o.due || null, hint: o.hint || '', data: o.data || {}, done: false, failed: false, trust: o.trust === undefined ? 3 : o.trust, team: o.team || 0, crush: o.crush || 0, need: o.need || 1, got: 0, urgent: !!o.urgent };
+  const t = { id: U.uid('t'), kind, text, who: o.who || null, due: o.due || null, hint: o.hint || '', data: o.data || {}, done: false, failed: false, trust: o.trust === undefined ? 3 : o.trust, team: o.team || 0, crush: o.crush || 0, need: o.need || 1, got: 0, urgent: !!o.urgent, failMsg: o.failMsg || '' };
   G.tasks.push(t);
   if (!o.quiet) { UI.toast('할 일: ' + text, 'task'); }
   return t;
@@ -93,11 +96,12 @@ function failTask(t, why) {
   stat('trust', -Math.max(2, t.trust + 1));
   if (t.who && t.who !== 'boss') stat('team', -2);
   if (why) msg(t.who === 'boss' || !t.who ? BOSS : PE.STAFF[t.who] ? PE.STAFF[t.who].name : BOSS, why);
+  if (t.kind === 'phone' && G.flags.ringing) { G.flags.ringing = null; setRinging(false); }
   if (t.kind === 'stream') { G.flags.streamWait = false; const b = N.byId.boss; if (b) { b.data.script = false; } DR.done('stream'); }
   if (t.kind === 'greet') { const a = N.byId.client; if (a && !a.gone) { a.say('사람을 세워 두고 뭐 하는 거야. 갑니다', 3); a.data.script = false; G.flags.clientWait = false; PE.walkOut(a, () => DR.done('client')); } }
 }
 function afterTask(t) {
-  if (t.kind === 'coffee' && t.who === 'boss' && G.day === 0) setTimeout(() => say(BOSS, '음 물 맛이네. 됐어 내일부터 잘해'), 600);
+  if (t.kind === 'coffee' && t.who === 'boss' && G.day === 0) setTimeout(() => say(BOSS, '아 이거 커피야 보리차야? 됐어 첫날이니까 봐준다'), 600);
 }
 // 조건으로 끝나는 일들
 export function checkConds() {
@@ -115,7 +119,11 @@ export function checkConds() {
   }
 }
 function checkDue() {
-  for (const t of G.tasks) if (!t.done && !t.failed && t.due && G.t > t.due) failTask(t, t.failMsg);
+  for (const t of G.tasks) {
+    if (t.done || t.failed || !t.due) continue;
+    if (G.t > t.due) failTask(t, t.failMsg);
+    else if (!t.urgent && G.t >= t.due - 10) t.urgent = true;
+  }
 }
 
 // ---------- 말 ----------
@@ -188,11 +196,11 @@ function pickRestock() {
 function nag() {
   if (G.phase !== 'work' || G.t - (G.flags.lastNag || 0) < 40) return;
   const bc = baseCounts(); const L = [];
-  if (bc.boxes >= 4) L.push('문 앞에 박스 산 됐다. 안 풀고 뭐 하냐');
-  if (bc.queue >= 3) L.push('데스크에 손님 줄 선 거 안 보이냐? 계산부터 해');
-  if (bc.orders >= 4) L.push('출고 밀렸다. 기사님 오기 전에 포장해 놔');
-  if (bc.empty >= 5) L.push('쇼룸 선반이 텅텅이다. 채워라');
-  if ((W.mess || 0) >= 8) L.push('사무실 꼴이 이게 뭐냐. 당장 치워');
+  if (bc.boxes >= 4) L.push(U.pick(['문 앞 박스 산 됐다. 너 거기 박스로 집 짓냐?', '문 앞에 박스 쌓인 거 안 보여? 손님이 박스 넘어서 들어온다', '박스 언제 풀 거야. 택배 기사님이 우리 창고인 줄 알겠다']));
+  if (bc.queue >= 3) L.push(U.pick(['데스크에 손님 줄 선 거 안 보이냐? 지금 돈이 줄 서 있는 거야', '손님 기다리다 간다! 계산부터 해 계산!', '자 지금 데스크 대기 고객 폭주입니다. 인턴 어디 갔어']));
+  if (bc.orders >= 4) L.push(U.pick(['출고 밀렸다. 기사님 오기 전에 포장 안 하면 니가 들고 뛰어', '주문 쌓였다. 고객님들 리뷰에 별 하나 박는다']));
+  if (bc.empty >= 5) L.push(U.pick(['쇼룸 선반 텅텅이다. 우리 지금 폐업 세일 하냐?', '선반 비었다. 손님이 빈 선반 보고 뭘 사냐']));
+  if ((W.mess || 0) >= 8) L.push(U.pick(['사무실 꼴이 이게 뭐냐. 전쟁 났냐? 당장 치워', '바닥에 굴러다니는 거 다 돈이다. 치워']));
   if (!L.length) return;
   G.flags.lastNag = G.t;
   bossSay(U.pick(L), 3); stat('trust', -2, '일 밀림');
@@ -218,10 +226,12 @@ function morningBoxes(list) {
 }
 
 export function startDay() {
-  EV = []; DR.reset();
+  EV = []; DR.reset(); RQ.length = 0; SOON.length = 0; PE.lifeReset();
+  if (HUNT.on && N.byId.park) N.byId.park.data.script = false; HUNT.on = false;
+  const pp = PP(); pp.rlog = []; pp.rnext = 0; pp.sl = {}; pp.toilet = 0; pp.tlT = -99; pp.tlPend = false; pp.fridge = null; pp.fish = -99; pp.kick = -99; pp.stockT = -99;
   G.phase = 'pre'; G.t = CFG.DAY_START; G.clockIn = null; G.clockOut = false; G.cctvLive = false;
   G.tasks = G.tasks.filter((t) => !t.done && !t.failed && t.carry);
-  G.flags.tvOn = false; G.flags.tripodOn = false; G.flags.lunch = false;
+  G.flags.tvOn = false; G.flags.tripodOn = false; G.flags.lunch = false; G.flags.lunchOut = false; G.flags.lunchBackAt = 0; G.flags.workEnded = false; G.flags.confessDone = G.flags.confessDone || false;
   G.flags.ringing = null; G.flags.streamWait = false; G.flags.clientWait = false; G.flags.confessWait = false; G.flags.gossipOn = false; G.flags.remote = false; G.flags.courierOnWay = false; G.flags.popup = false; G.flags.earlyText = '';
   setRinging(false);
   const today = { sales: 0, shipped: 0, shipBad: 0, served: 0, lost: 0, tasksDone: 0, tasksFail: 0, inspected: 0, opened: 0, stolen: 0, card: 0, envelope: 0, slackMin: 0, streams: 0, mistakes: 0, angry: 0 };
@@ -245,6 +255,11 @@ export function startDay() {
   // 법카 내역 (다음 날 아침 반반 확률)
   if (G.flags.cardPending) { const v = G.flags.cardPending; G.flags.cardPending = 0; if (Math.random() < 0.55) at(H(9, 40), () => { msg(BOSS, `법카 내역에 ${U.won(v)}짜리 이상한 게 있던데. 이거 뭐냐?`, ['제가 실수로...', '모르는 일인데요'], (i) => { if (i === 0) { stat('trust', -10); stat('sus', 10); msg(BOSS, '실수? 월급에서 깐다'); G.money = Math.max(0, G.money - v); } else { stat('sus', 28, '거짓말'); msg(BOSS, '모른다고? 알았다. 나중에 보자'); } }); }); else G.flags.cardHidden = (G.flags.cardHidden || 0) + v; }
   PLAN[G.day]();
+  // 진수네 직원방: 첫날 인사, 아침 공지, 퇴근 전, 일주일에 한 번 잘못 올린 톡
+  if (G.day === 0) at(H(9, 25), () => roomScript(ROOM_HELLO));
+  else if (Math.random() < 0.6) at(H(9, U.ri(5, 20)), () => room('morning'));
+  if (G.day < 6 && Math.random() < 0.6) at(CFG.WORK_END - U.ri(4, 9), () => room('offwork'));
+  if (!pp.oops && (G.day === 3 || (G.day === 2 && Math.random() < 0.5))) { pp.oops = true; at(H(U.ri(13, 15), U.ri(0, 50)), oopsScript); }
   DR.at(CFG.LUNCH, 'lunch', () => { lunch(); return 'quick'; }, { cue: 'msg', rest: 15 });
   // 새 레벨로 열린 곳 알림
   if (unl.length) at(H(9, 2), () => { const t = { meeting: '회의실 공사 끝났다. 오늘부터 써', studio: '스튜디오 열었다. 방송은 이제 거기서 한다', desk2: '오늘 신입 하나 들어온다. 도윤이. 니 옆자리다', rack3: '쇼룸 선반 하나 더 들였다. 채워 놔' }; unl.forEach((u) => msg(BOSS, t[u])); });
@@ -256,12 +271,12 @@ const PLAN = [
   // 월: 첫 출근. 기본 일 손에 익히기
   () => {
     morningBoxes([['ramen'], ['a4'], ['acryl']]);
-    at(CFG.DAY_START + 1, () => { msg(BOSS, '인턴 출근 첫날이지? 문 앞에 출퇴근 단말기 있다. 거기 찍고 들어와'); });
+    at(CFG.DAY_START + 1, () => { msg(BOSS, '인턴 첫날이지? 문 앞에 출퇴근 단말기 있다. 거기 찍고 들어와. 9시 1분부터 지각이다 알지?'); });
     at(CFG.DAY_START + 3, () => { PE.spawnStaff('boss', false); const b = N.byId.boss; b.teleport(-2.2, 3.0, 0); G.flags.bossIn = true; });
     G.flags.onClock = () => {
       const b = N.byId.boss;
       if (b) { b.goto(-1.2, 1.6, () => { b.face(P.x, P.z); b.gesture('Wave'); }); }
-      say(BOSS, '왔냐? 니가 그 인턴이구나. 마진수다. 방송에서 봤지? 못 봤어? 홈쇼핑 15년 했다', 4.5);
+      say(BOSS, '왔냐? 니가 그 인턴이구나. 마진수다. 방송에서 봤지? 못 봤어? 홈쇼핑 15년에 콜 수로 상 받은 사람이다', 4.5);
       say(BOSS, '니 일은 딱 두 개다. 문 앞에 박스 오면 뜯어서 선반 채우는 거', 3.6);
       say(BOSS, '그리고 손님 오면 데스크에서 계산, 온라인 주문 오면 포장해서 내보내기. 이걸 하루 종일 한다', 4.6);
       say(BOSS, '중간중간 내가 따로 시키는 거 있으면 그거 하고. CCTV로 다 본다?', 3.4);
@@ -324,7 +339,7 @@ const PLAN = [
     G.flags.onClock = () => { newOrder(); G.flags.popup = true; };
     at(H(11, 0), () => msg('김 대리', '사장실 책상 옆에 돈봉투 있는 거 봤냐 ㅋㅋ 월세래. 저렇게 두고 다니네'));
     DR.at(H(14, 0), 'phone', () => phoneCall('fan'), { cue: 'phone' });
-    DR.at(H(18, 10), 'confess', () => { if (G.s.crush < 55) return false; confession(); return null; }, { max: 45 });
+    DR.at(H(18, 10), 'confess', () => { if (G.s.crush < 55 || !confession()) { chaerinHome(); return false; } return null; }, { max: 45 });
     DR.at(H(18, 50), 'remote', () => { remoteStream(); return null; }, { now: true, cue: 'msg', max: 40 });
   },
   // 일: 재고 실사, 평가
@@ -386,7 +401,7 @@ export function submitExcel(vals) {
   const t = open('excel')[0]; if (!t) return;
   let wrong = 0; t.data.rows.forEach((r, i) => { if (String(r[1]) !== String(vals[i] || '')) wrong++; });
   t.data.vals = vals.slice();
-  if (wrong === 0) { finish(t); say(ME, '오타 없이 다 쳤다. 이 맛에 엑셀 하지'); }
+  if (wrong === 0) { finish(t); say(ME, '오타 하나 없다. 나 엑셀 좀 치네'); }
   else if (wrong <= 1) { finish(t); stat('mistakes', 1, '엑셀 오타'); msg(t.who ? PE.STAFF[t.who].name : BOSS, '숫자 하나 틀렸던데 내가 고쳤다. 다음엔 두 번 봐'); }
   else { failTask(t); stat('mistakes', wrong, '엑셀 오타'); msg(t.who ? PE.STAFF[t.who].name : BOSS, '이거 숫자가 다 틀렸잖아. 다시는 안 맡긴다'); }
 }
@@ -556,20 +571,30 @@ function chaerinHelp() {
 function hoesik() {
   UI.choice('금요일 회식', '사장님: 오늘 고생했다! 삼겹살 간다. 인턴도 와', [
     { t: '간다. 채린 선배 옆자리로', sub: '썸 +', fn: () => { stat('crush', 10, '옆자리'); stat('team', 4); G.flags.hoesik = 'chaerin'; endEarly('회식 자리에서 채린 선배가 고기를 계속 내 앞에 놔 줬다. 사장님은 노래방 가자고 했고, 다들 못 들은 척했다.'); } },
-    { t: '간다. 사장님 옆에서 잔 채우기', sub: '신뢰 +', fn: () => { stat('trust', 6); stat('team', 2); G.flags.hoesik = 'boss'; endEarly('사장님 옆에서 소주를 따랐다. 홈쇼핑 시절 얘기를 세 번 들었다. 세 번째엔 나도 따라 할 수 있었다.'); } },
+    { t: '간다. 사장님 옆에서 잔 채우기', sub: '신뢰 +', fn: () => { stat('trust', 6); stat('team', 2); G.flags.hoesik = 'boss'; endEarly('사장님 옆에서 소주를 따랐다. 홈쇼핑 시절 프라이팬 팔던 얘기만 세 번 들었다. 막차 끊겨서 택시비로 일당 반이 나갔다.'); } },
     { t: '"저 약속이 있어서요"', fn: () => { stat('team', -4, '회식 빠짐'); G.flags.hoesik = 'skip'; think('회식 빠졌다. 이제 사무실엔 나 혼자 남았다'); } },
   ]);
 }
 function endEarly(text) { G.flags.earlyText = text; bus.emit('endDay', 'hoesik'); }
 function confession() {
-  const c = N.byId.chaerin; if (!c) return;
-  c.data.script = true; c.standUp();
+  const c = N.byId.chaerin; if (!c || c.data.outside || !c.root.visible) return false;
+  c.data.script = true; c.data.away = false; c.standUp();
   c.goto(0.8, 1.3, () => { c.faceAngle(0); c.say('인턴님 잠깐 얘기 좀 해요', 3); });
   msg('오채린', '퇴근하기 전에 입구 쪽으로 잠깐 올래요?');
   G.flags.confessWait = true;
+  return true;
 }
+// 토요일 저녁 채린을 남겨 뒀다가 일이 끝나면 퇴근시킴
+function chaerinHome() {
+  G.flags.confessWait = false;
+  const c = N.byId.chaerin; if (!c || c.data.outside) return;
+  c.data.script = false;
+  if (G.phase !== 'work' && !c.data.away) PE.sendStaffOut('chaerin');
+}
+bus.on('dirDone', (name) => { if (name === 'confess' && G.flags.confessWait) chaerinHome(); });
 function confessTalk() {
-  G.flags.confessWait = false; DR.done('confess');
+  G.flags.confessWait = false; G.flags.confessDone = true; DR.done('confess');
+  soon(4, chaerinHome);
   UI.choice('오채린', '"일주일밖에 안 됐는데 인턴님 오면 괜히 기분이 좋아요. 다음 주에도 계속 와요?"', [
     { t: '"선배 보러라도 올게요"', fn: () => { stat('crush', 25, '고백 받음'); G.flags.couple = true; PT('event', { type: 'romance' }); } },
     { t: '"정규직 되면 올게요"', fn: () => { stat('crush', 8); } },
@@ -664,6 +689,315 @@ function audit() {
   }, 3500);
 }
 
+// ---------- 게임 시간으로 미루기 (선택 창이 떠 있으면 같이 멈춤) ----------
+const SOON = [];
+function soon(s, fn) { SOON.push({ t: s, fn }); }
+function tickSoon(dt) {
+  for (let i = SOON.length - 1; i >= 0; i--) { const o = SOON[i]; o.t -= dt; if (o.t <= 0) { SOON.splice(i, 1); try { o.fn(); } catch (err) { console.error(err); } } }
+}
+// 새 소리는 이름만 부른다. 없으면 조용히 넘어감
+const snd = (n) => { const f = sfx[n]; if (typeof f !== 'function') return false; f(); return true; };
+const here = (a) => !!(a && !a.gone && a.root.visible && !a.data.outside && !a.data.away);
+const calm = (a) => here(a) && !a.data.hostile && !a.carried && (!a.bs || a.bs.mode === 'stand');
+const near = (a, x, z, r) => U.dist2(a.pos.x, a.pos.z, x, z) < r * r;
+// 그 자리 근처에서 말할 수 있는 사람들 (가까운 순)
+function folks(x, z, r) {
+  return N.list.filter((a) => calm(a) && !a.data.weird && !a.data.script && (a.kind === 'staff' || a.kind === 'fan') && near(a, x, z, r) && ((a.pos.z < 10) === (z < 10)))
+    .sort((p, q) => U.dist2(p.pos.x, p.pos.z, x, z) - U.dist2(q.pos.x, q.pos.z, x, z));
+}
+function walkThen(a, x, z, maxS, fn) {
+  let fired = false; const go = () => { if (fired) return; fired = true; fn(); };
+  a.goto(x, z, go); soon(maxS, () => { if (!fired && !a.gone) { if (a.path) a.stop(); go(); } });
+}
+
+// ---------- 진수네 직원방 (단톡) ----------
+// 직원들끼리 내 얘기를 하는 방. 내가 한 짓에 몇 마디씩 주고받는다. 30분에 네 줄까지, 한 번에 한 판씩.
+if (typeof document !== 'undefined') {
+  const css = document.createElement('style');
+  css.textContent = '#phBody .rooms{position:sticky;top:-10px;z-index:2;display:flex;gap:6px;margin:-10px -10px 10px;padding:8px 10px;background:#f2f4f7;border-bottom:1px solid #dde1e7}'
+    + '#phBody .rooms button{flex:1;border:0;border-radius:12px;padding:8px 4px;background:#e3e7ed;font:800 12.5px var(--f);color:#6b7383;cursor:pointer}'
+    + '#phBody .rooms button.on{background:#1b1e24;color:#fff}'
+    + '#phBody .rooms i{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;margin-left:5px;padding:0 4px;border-radius:9px;background:#e03131;color:#fff;font:800 11px var(--f);font-style:normal;vertical-align:1px}';
+  document.head.appendChild(css);
+}
+const CALLN = { boss: '사장님', park: '박 과장님', kim: '김 대리님', chaerin: '채린 씨', choi: '최 PD님', newbie: '도윤 씨' };
+const CALLX = { boss: { park: '박 과장', kim: '김 대리', chaerin: '채린이', choi: '최 PD', newbie: '도윤이' }, park: { kim: '김 대리', choi: '최 PD' }, choi: { kim: '김 대리', newbie: '도윤이' } };
+function callName(v, by) {
+  if (!v) return '누구';
+  if (CALLX[by] && CALLX[by][v.id]) return CALLX[by][v.id];
+  if (CALLN[v.id]) return CALLN[v.id];
+  if (v.kind === 'courier') return '택배 기사님';
+  if (v.kind === 'guard') return '경비 아저씨';
+  if (v.id === 'client') return '오 부장님';
+  return v.data && v.data.weird && v.name ? v.name : '손님';
+}
+const NTH = ['', '한 번', '두 번', '세 번', '네 번', '다섯 번', '여섯 번', '일곱 번'];
+const canTalk = (id) => id === 'boss' || !!N.byId[id];
+const RQ = []; let rqT = 0;
+function roomPick(pool, not) {
+  const ids = Object.keys(pool || {}).filter((id) => canTalk(id) && not.indexOf(id) < 0 && pool[id].length);
+  if (!ids.length) return null; const id = U.pick(ids); return [id, U.pick(pool[id])];
+}
+// kind: lines.js ROOM 이름. ctx: { v 맞은 사람, f 음식, m 금액, k 횟수 }
+export function room(kind, ctx) {
+  ctx = ctx || {};
+  const R0 = ROOM[kind]; if (!R0 || G.phase === 'end') return false;
+  const pp = PP();
+  pp.rlog = (pp.rlog || []).filter((t) => G.t - t < 30 && G.t >= t);
+  const left = 4 - pp.rlog.length;
+  if (RQ.length || G.t < (pp.rnext || 0) || left < 2) return false;
+  const v = ctx.v || null, vid = v ? v.id : null;
+  const first = roomPick(R0.a, vid ? [vid] : []); if (!first) return false;
+  const L = [first]; const used = [first[0]];
+  if (R0.self && vid && R0.self[vid] && canTalk(vid) && Math.random() < 0.7) { L.push([vid, U.pick(R0.self[vid])]); used.push(vid); }
+  const nb = Math.random() < 0.45 ? 2 : 1;
+  for (let i = 0; i < nb; i++) { const r = roomPick(R0.b, used); if (!r) break; L.push(r); used.push(r[0]); }
+  const fill = (s, by) => s.replace(/\{n\}/g, callName(v, by)).replace(/\{f\}/g, ctx.f || '반찬').replace(/\{m\}/g, ctx.m ? U.won(ctx.m) : '큰돈').replace(/\{k\}/g, NTH[ctx.k] || '몇 번');
+  roomPush(L.slice(0, left).map((x) => [x[0], fill(x[1], x[0])]));
+  pp.rnext = G.t + 20;
+  return true;
+}
+function roomPush(list) {
+  const pp = PP(); const was = RQ.length;
+  for (const x of list) { RQ.push(x); (pp.rlog = pp.rlog || []).push(G.t); }
+  if (!was) rqT = U.rand(1.2, 2.2);
+}
+function roomScript(list) { const L = list.filter((x) => canTalk(x[0])).map((x) => [x[0], x[1]]); if (L.length >= 2 && L[0][0] === list[0][0]) roomPush(L); }
+// 누가 뒷담을 직원방에 잘못 올림
+function oopsScript() {
+  const list = ROOM_OOPS.filter((s) => s.every((x) => canTalk(x[0]))); if (!list.length) return;
+  const s = U.pick(list); const who = s[0][0];
+  const L = s.map((x) => [x[0], x[1]]);
+  L[1].push(() => { const a = N.byId[who]; if (OOPS_SAY[who] && here(a) && near(a, P.x, P.z, 14)) a.say(OOPS_SAY[who], 2.6, true); });
+  roomPush(L);
+}
+function roomMsg(id, text) {
+  const pp = PP(); const from = PE.STAFF[id] ? PE.STAFF[id].name : id;
+  G.msgs.push({ id: G.msgSeq++, from, text, t: G.t, room: 'staff' }); if (G.msgs.length > 120) G.msgs.splice(0, G.msgs.length - 120);
+  G.unread = (G.unread || 0) + 1; pp.ru = (pp.ru || 0) + 1;
+  const nowMs = performance.now();
+  if (nowMs - msgToastAt > 6500) { msgToastAt = nowMs; if (!snd('phoneVibe')) sfx.ping(); UI.toast('직원방 ' + from + ': ' + text, 'msg'); }
+  UI.renderPhone();
+}
+function tickRoom(dt) {
+  if (!RQ.length) return;
+  rqT -= dt; if (rqT > 0) return;
+  const x = RQ.shift(); roomMsg(x[0], x[1]); if (x[2]) x[2]();
+  rqT = U.rand(1.6, 3.4);
+}
+
+// ---------- 사장님이 직접 봤을 때 (홈쇼핑 말투로 몰아세움) ----------
+function roast(kind) {
+  const set = BOSS_ROAST[kind] && BOSS_ROAST[kind].length ? BOSS_ROAST[kind] : BOSS_ROAST.any;
+  const L = U.pick(set); const b = N.byId.boss;
+  if (b && here(b) && near(b, P.x, P.z, 12)) {
+    if (!b.sitting) { b.face(P.x, P.z); b.gesture('Interact'); }
+    L.forEach((s, i) => soon(i * 3.1, () => { if (!b.gone) b.say(s, 3, true); }));
+    L.forEach((s) => UI.say(BOSS, s, 3.1));
+  } else msg(BOSS, L.join(' '));
+}
+const CCTV_SLACK = { nap: '자냐? CCTV에 침 흘리는 거 다 나온다', bossChair: '내 의자에 앉았냐? CCTV로 다 봤다. 쿠션 꺼지면 니가 산다', chairRide: '사무실에서 의자 타고 노냐? CCTV로 보고 있다', fridge: '냉장고에서 뭐 꺼내 먹었냐? CCTV에 다 나온다', kickVend: '자판기 왜 차냐. CCTV로 다 보인다' };
+function cctvSlack(k) { const s = CCTV_SLACK[k]; if (!s) return; soon(2, () => msg(BOSS, s)); stat('trust', -3, 'CCTV에 찍힘'); }
+
+// ---------- 다른 담당이 보내는 소식 받기 ----------
+bus.on('agentHit', (a, info, ko) => {
+  if (!a || !info || info.chair || G.phase === 'end') return;
+  const mine = info.by === 'me' || info.owner === 'me' || info.src === 'punch' || info.src === 'shove' || info.src === 'person';
+  if (!mine || Math.random() > 0.55) return;
+  if (a.kind !== 'staff' && !N.list.some((o) => o.kind === 'staff' && here(o) && near(o, a.pos.x, a.pos.z, 12))) return;
+  const k = a.id === 'boss' ? 'hitBoss' : a.kind === 'staff' ? 'hit' : 'hitCustomer';
+  soon(U.rand(1.6, 3), () => room(k, { v: a }));
+  void ko;
+});
+bus.on('sale', (e) => {
+  if (!e || G.phase === 'end') return;
+  if (e.ok === false) { if (Math.random() < 0.6) soon(2, () => room('saleBad')); }
+  else if ((e.total || 0) >= 45000 && Math.random() < 0.5) soon(2, () => room('saleBig', { m: e.total }));
+});
+bus.on('packed', (e) => { if (e && e.ok === false && Math.random() < 0.55) soon(2, () => room('packBad')); });
+bus.on('boxTotal', (e) => {
+  if (!e || G.phase === 'end') return;
+  // desk(B)가 보냄: best는 최고 카드 시세(숫자), rare는 레어 이상 장수, bestRar는 최고 카드 등급, jackpot은 대박 박스
+  const big = !!e.jackpot || e.bestRar === 'S' || e.rare === true || (typeof e.rare === 'number' && e.rare >= 3) || (e.total || 0) >= 30000;
+  if (!big || Math.random() > 0.7) return;
+  if (UI.UIS.stream) soon(3, () => room('boxStream'));
+  else if (N.list.some((o) => o.kind === 'staff' && here(o) && near(o, P.x, P.z, 7))) soon(2.5, () => room('boxSeen'));
+});
+// 칸을 꽉 채우면 가끔 칭찬
+bus.on('stocked', (e) => {
+  if (!e || !e.full || G.phase !== 'work') return;
+  const pp = PP(); if (G.t - (pp.stockT || -99) < 35 || Math.random() > 0.4) return;
+  const pk = N.byId.park;
+  let a = pk && calm(pk) && !pk.data.script && near(pk, P.x, P.z, 10) ? pk : null;
+  if (!a) a = folks(P.x, P.z, 8).find((o) => o.kind === 'staff') || null;
+  const s = a ? lineMaybe(a, 'stock') : ''; if (!s) return;
+  pp.stockT = G.t;
+  a.say(s, 2.8, true); if (!a.sitting && !a.path) a.face(P.x, P.z);
+});
+
+// ---------- 딴짓 (slack.js가 보냄) ----------
+const SLACK_MIN = { toilet: 10, nap: 12, bossChair: 3, chairRide: 2 };
+bus.on('slack', (e) => {
+  if (!e || !e.kind || G.phase === 'end') return;
+  const pp = PP(); pp.sl = pp.sl || {}; pp.slEnd = pp.slEnd || {};
+  const k = e.kind, ph = e.phase, by = e.by || null;
+  const x = e.x !== undefined ? e.x : P.x, z = e.z !== undefined ? e.z : P.z;
+  if (ph === 'start') pp.sl[k] = G.t;
+  // 땡땡이 시간 (시작부터 끝까지, 모르면 기본값)
+  if ((ph === 'end' || ph === 'caught') && SLACK_MIN[k] && !(pp.sl[k] === -1 && G.t - (pp.slEnd[k] || -99) <= 3)) {
+    // slack.js가 보낸 분(nap end min, toilet end min:10)이 있으면 그걸 씀
+    const st = pp.sl[k]; const m = typeof e.min === 'number' ? U.clamp(e.min, 0, 60) : st > 0 ? U.clamp(G.t - st, 1, 60) : SLACK_MIN[k];
+    G.s.slack += m; G.today.slackMin += m; G.week.slackMin = (G.week.slackMin || 0) + m;
+    pp.sl[k] = -1; pp.slEnd[k] = G.t;
+  }
+  switch (k) {
+    case 'kickVend': if (G.t - (pp.kick || -99) >= 1) { pp.kick = G.t; kickVend(x, z, by); } break;
+    case 'fishMicrowave': if (G.t - (pp.fish || -99) >= 10) { pp.fish = G.t; fishSmell(x, z); } break;
+    case 'fridge': if (ph === 'end' || ph === 'caught') fridgeAte(e, by); break;
+    case 'toilet': toilet(ph); break;
+    case 'nap': if (ph === 'caught') caughtNap(by); break;
+    case 'bossChair': if (ph === 'caught') caughtChair(by); break;
+    case 'chairRide':
+      if (ph !== 'caught') break;
+      if (by && by.id === 'boss') { roast('chairRide'); stat('trust', -2, '의자 타고 놂'); }
+      if (by) soon(2.5, () => room('chairRide', { v: by })); else if (G.cctvLive) cctvSlack('chairRide');
+      break;
+    case 'vend':
+      if (ph === 'end' && Math.random() < 0.12) { const a = folks(x, z, 6)[0]; const s = a ? lineMaybe(a, 'vend') : ''; if (s) a.say(s, 2.4); }
+      if (ph === 'caught' && by && by.id === 'boss') by.say('음료수 뽑을 시간에 박스나 하나 더 까라', 2.6, true);
+      break;
+  }
+});
+function kickVend(x, z, by) {
+  const b = N.byId.boss;
+  const bossSaw = (by && by.id === 'boss') || (b && calm(b) && near(b, x, z, 10) && ((b.pos.z < 10) === (z < 10)));
+  const L = folks(x, z, 10).filter((a) => !(bossSaw && a.id === 'boss')).slice(0, 2);
+  L.forEach((a, i) => soon(0.3 + i * 0.9, () => { if (!calm(a)) return; if (!a.sitting && !a.path) a.face(x, z); a.say(line(a, 'kickVend'), 2.4, true); }));
+  if (bossSaw) { soon(1.2, () => roast('kickVend')); stat('trust', -2, '자판기 걷어참'); }
+  else if (!by && G.cctvLive) cctvSlack('kickVend');
+  if (L.length && Math.random() < 0.35) soon(3, () => room('kickVend'));
+}
+function fishSmell(x, z) {
+  PE.smell(x, z);
+  const L = folks(P.x, P.z, 7).filter((a) => a.kind === 'staff');
+  if (L.some((a) => a.id === 'boss')) { soon(2.5, () => roast('fish')); stat('trust', -2, '사무실 생선 냄새'); }
+  if (L.some((a) => a.id !== 'boss')) { stat('team', -3, '생선 냄새'); if (Math.random() < 0.6) soon(7, () => room('fishMe')); }
+  else if (Math.random() < 0.5) soon(9, () => room('fish'));
+}
+function toilet(ph) {
+  if (ph === 'caught') return;
+  const pp = PP();
+  if (G.t - (pp.tlT || -99) > 12) {
+    pp.tlT = G.t; pp.toilet = (pp.toilet || 0) + 1;
+    if (pp.toilet >= 3 && (pp.toilet === 3 || Math.random() < 0.6)) { pp.tlPend = true; soon(8, toiletNag); }
+  }
+  if (ph === 'end' && pp.tlPend) soon(1.5, toiletNag);
+}
+function toiletNag() {
+  const pp = PP(); if (!pp.tlPend) return; pp.tlPend = false;
+  const pk = N.byId.park; if (!pk || pk.data.outside) return;
+  const s = line(pk, 'toilet').replace(/\{k\}/g, NTH[pp.toilet] || '몇 번');
+  if (calm(pk) && near(pk, P.x, P.z, 12)) { if (!pk.sitting) pk.face(P.x, P.z); pk.say(s, 3.2, true); }
+  else msg('박 과장', s);
+  stat('trust', -1, '화장실 너무 자주 감');
+  if (Math.random() < 0.4) soon(4, () => room('toilet', { k: pp.toilet }));
+}
+function caughtNap(by) {
+  if (by && by.id === 'boss') { roast('nap'); stat('trust', -6, '근무 중 꿀잠'); soon(5, () => room('nap')); return; }
+  if (by) {
+    if (!by.sitting && !by.path) by.face(P.x, P.z);
+    by.say(line(by, 'nap'), 2.8, true);
+    if (by.id === 'kim' || by.id === 'choi') bus.emit('pplFilm', by, 2.6);
+    if (by.id === 'park') stat('trust', -2, '박 과장한테 걸림');
+    if (Math.random() < 0.6) soon(3.5, () => room('nap'));
+    return;
+  }
+  if (G.cctvLive) cctvSlack('nap');
+}
+function caughtChair(by) {
+  if (by && by.id === 'boss') { roast('bossChair'); stat('trust', -5, '사장님 의자에 앉음'); soon(6, () => room('bossChairBoss')); return; }
+  if (by) {
+    if (!by.sitting && !by.path) by.face(P.x, P.z);
+    by.say(line(by, 'bossChair'), 2.8, true);
+    if (by.id === 'kim' || by.id === 'choi') bus.emit('pplFilm', by, 2.6);
+    if (Math.random() < 0.6) soon(3.5, () => room('bossChairStaff'));
+    return;
+  }
+  if (G.cctvLive) cctvSlack('bossChair');
+}
+
+// ---------- 냉장고 반찬 도둑 찾기 (박 과장) ----------
+const HUNT = { on: false };
+const fillF = (s, fr) => s.replace(/\{f\}/g, fr.f);
+function fridgeAte(e, by) {
+  const pp = PP();
+  if (pp.fridge && !pp.fridge.done && G.t - pp.fridge.t < 5) { if (by && !pp.fridge.wit) pp.fridge.wit = by.id; return; }
+  const fr = pp.fridge = { t: G.t, f: e.food || '반찬', wit: null, done: false };
+  const pk = N.byId.park;
+  // 주인이 바로 옆에서 봄
+  if ((by && by.id === 'park') || (pk && calm(pk) && near(pk, P.x, P.z, 4))) { fr.done = true; soon(0.8, () => fridgeBusted(fr)); return; }
+  if (by && by.id === 'boss') { fr.wit = 'boss'; roast('fridge'); stat('trust', -3, '냉장고 털다 걸림'); }
+  else if (by) fr.wit = by.id;
+  else { const w = folks(P.x, P.z, 5).find((a) => a.kind === 'staff' && a.id !== 'boss'); if (w) fr.wit = w.id; }
+  if (fr.wit && fr.wit !== 'boss') { const w = N.byId[fr.wit]; soon(0.8, () => { if (!calm(w)) return; if (!w.sitting && !w.path) w.face(P.x, P.z); w.say(line(w, 'fridgeSee'), 2.8, true); }); }
+  if (!fr.wit && G.cctvLive) cctvSlack('fridge');
+  DR.at(G.t + U.ri(60, 130), 'fridgeHunt', () => fridgeHunt(fr), { cue: '탕비실에서 냉장고 문 쾅 닫는 소리가 난다', max: 80 });
+}
+function fridgeBusted(fr) {
+  fr.done = true;
+  const pk = N.byId.park; const s = fillF(U.pick(FRIDGE.busted), fr);
+  if (pk && here(pk) && near(pk, P.x, P.z, 14)) { if (!pk.sitting) pk.face(P.x, P.z); pk.say(s, 3.2, true); }
+  else msg('박 과장', s);
+  stat('team', -5, '박 과장 반찬 먹음');
+  soon(3, () => room('fridgeBusted', { f: fr.f }));
+}
+function fridgeHunt(fr) {
+  const pk = N.byId.park;
+  if (fr.done || G.phase !== 'work') return false;
+  if (!pk || !calm(pk) || pk.data.script || pk.data.busy || pk.data.chat) { fr.tries = (fr.tries || 0) + 1; if (fr.tries < 3) DR.at(G.t + 30, 'fridgeHunt', () => fridgeHunt(fr), { max: 80 }); return false; }
+  HUNT.on = true; pk.data.script = true; pk.standUp();
+  const say = (a, s, d) => { if (a && !a.gone) a.say(s, d || 3, true); };
+  const end = () => {
+    if (!HUNT.on) return; HUNT.on = false; fr.done = true;
+    if (!pk.gone) { pk.data.script = false; if (calm(pk)) { if (G.phase !== 'work') PE.sendStaffOut('park'); else { const s = PE.seatOf('park'); if (s) pk.goto(s.x, s.z, () => pk.sit(s, true)); } } }
+    DR.done('fridgeHunt');
+  };
+  const step = (fn) => () => { if (!HUNT.on || !calm(pk) || G.phase !== 'work') { end(); return; } fn(); };
+  const sus = U.shuffle(['kim', 'chaerin', 'choi', 'newbie'].map((id) => N.byId[id]).filter((a) => a && calm(a) && !a.data.script)).slice(0, 2);
+  const outcome = () => {
+    if (fr.wit || fr.ratted) { fridgeBusted(fr); soon(3.5, end); return; }
+    if (Math.random() < 0.45) { say(pk, U.pick(FRIDGE.sus), 3); stat('team', -2, '냉장고 용의자'); soon(3.4, end); return; }
+    say(pk, U.pick(FRIDGE.blameKim), 3);
+    const k = N.byId.kim; soon(2.4, () => { if (here(k)) say(k, U.pick(FRIDGE.kimReply), 2.8); });
+    soon(5.2, step(() => { say(pk, U.pick(FRIDGE.giveUp), 3.2); soon(3.4, end); }));
+  };
+  const toMe = () => walkThen(pk, P.x, P.z, 10, step(() => {
+    pk.face(P.x, P.z);
+    if (near(pk, P.x, P.z, 14)) say(pk, U.pick(FRIDGE.toMe), 2.8); else msg('박 과장', '인턴. 너 아까 탕비실 있었지');
+    soon(2.8, step(outcome));
+  }));
+  const ask = (i) => {
+    const s = sus[i]; if (!s || !calm(s)) { toMe(); return; }
+    walkThen(pk, s.pos.x + 0.7, s.pos.z + 0.5, 9, step(() => {
+      pk.face(s.pos.x, s.pos.z); say(pk, U.pick(FRIDGE.ask), 2.6);
+      soon(1.6, step(() => {
+        if (!calm(s)) { ask(i + 1); return; }
+        if (!s.sitting && !s.path) s.face(pk.pos.x, pk.pos.z);
+        if (fr.wit === s.id) { say(s, lineMaybe(s, 'rat') || line(s, 'see'), 2.8); fr.ratted = true; soon(2.2, step(toMe)); return; }
+        say(s, lineMaybe(s, 'deny') || '저 아니에요', 2.6);
+        soon(2.4, step(() => ask(i + 1)));
+      }));
+    }));
+  };
+  // 냉장고 문 앞에 서서 냉장고(6.3, 9.55)를 봄
+  walkThen(pk, 6.3, 8.8, 9, step(() => {
+    pk.face(6.3, 9.55); say(pk, fillF(U.pick(FRIDGE.start), fr), 3.2);
+    room('fridgeHunt', { f: fr.f });
+    soon(3.4, step(() => ask(0)));
+  }));
+  return null;
+}
+
 // ---------- 매 프레임 ----------
 let minuteAcc = 0;
 export function tick(dt, scale) {
@@ -673,8 +1007,10 @@ export function tick(dt, scale) {
   while (minuteAcc >= 1) { minuteAcc -= 1; G.t += 1; onMinute(); }
   // 전화벨 시간
   if (G.flags.ringing) { G.flags.ringT += dt; }
-  // CCTV
-  if (!G.flags.bossIn && G.phase === 'work') {
+  // CCTV (부서진 카메라는 다시 켜지 않는다)
+  const camDead = !!(W.cctv && W.cctv.dead);
+  if (camDead) { if (G.cctvLive) { G.cctvLive = false; W.cctv.live = false; } }
+  else if (!G.flags.bossIn && G.phase === 'work') {
     G.flags.cctvT -= dt;
     if (G.flags.cctvT <= 0) {
       G.cctvLive = !G.cctvLive;
@@ -684,6 +1020,7 @@ export function tick(dt, scale) {
   } else if (G.cctvLive) { G.cctvLive = false; if (W.cctv) W.cctv.live = false; }
   // 대화 거리 사건
   if (G.flags.gossipOn && Math.hypot(P.x - 4.8, P.z - 6.4) < 2.2) gossipTalk();
+  tickSoon(dt); tickRoom(dt);
 }
 function onMinute() {
   const t = G.t;
@@ -709,7 +1046,7 @@ function onMinute() {
     G.flags.nextOrd -= 1;
     if (G.flags.ordersOn && G.flags.nextOrd <= 0 && t < endT - 60) { G.flags.nextOrd = U.rand(40, 65) * DAYK[G.day]; const o = newOrder(); UI.toast('출고 주문 #' + o.id + ' 들어왔어요', 'task'); }
     // 택배 기사
-    for (const pt of [780, 1020]) if (t === pt && !G.flags.pickups[pt]) { G.flags.pickups[pt] = 1; courier(true); }
+    for (const pt of [780, 1020]) if (t >= pt && t < pt + 60 && !G.flags.pickups[pt]) { G.flags.pickups[pt] = 1; courier(true); }
     if (G.deliveries.some((d) => d.at <= t) && !G.flags.courierOnWay && t % 10 === 0) { courier(false); }
     // 일이 밀리면 재촉
     if (t % 10 === 0) nag();
@@ -723,13 +1060,15 @@ function onMinute() {
     // 사장님 참견
     if (G.flags.bossIn && t % 25 === 0 && Math.random() < 0.6 && !DR.busy()) bossWander();
     // 점심 끝나면 동료 복귀
-    if (t === CFG.LUNCH + 60) for (const id of ['park', 'kim', 'chaerin', 'choi', 'newbie']) { const a = N.byId[id]; if (a && a.data.outside) PE.bringStaffBack(id); }
-    // 퇴근 시간
-    if (t === endT) {
-      G.phase = 'late';
+    if (G.flags.lunchOut && t >= (G.flags.lunchBackAt || CFG.LUNCH + 60) && t < endT) { G.flags.lunchOut = false; for (const id of ['park', 'kim', 'chaerin', 'choi', 'newbie']) { const a = N.byId[id]; if (a && a.data.outside) PE.bringStaffBack(id); } }
+    // 퇴근 시간 (시간이 건너뛰어도 한 번)
+    if (t >= endT && !G.flags.workEnded) {
+      G.flags.workEnded = true; G.phase = 'late';
       msg(BOSS, G.day === 6 ? '오늘은 여기까지. 면담하자' : '퇴근 시간이다. 칼퇴할 사람은 퇴근 찍고 가라');
       for (const id of ['park', 'kim', 'choi', 'newbie']) if (N.byId[id] && !N.byId[id].data.script) PE.sendStaffOut(id);
-      if (!(G.day === 5 && G.flags.confessWait)) { if (N.byId.chaerin && !N.byId.chaerin.data.script) PE.sendStaffOut('chaerin'); }
+      // 토요일엔 채린 썸이 높으면 고백하러 남는다
+      const stay = G.day === 5 && (G.flags.confessWait || (G.s.crush >= 55 && !G.flags.confessDone));
+      if (!stay) { if (N.byId.chaerin && !N.byId.chaerin.data.script) PE.sendStaffOut('chaerin'); }
       if (G.flags.bossIn && G.day !== 6) bossOut();
     }
   }
@@ -741,7 +1080,7 @@ function lunch() {
   msg('김 대리', '점심 뭐 먹냐?', ['채린 선배랑 김밥', '팀 점심 따라간다', '혼자 탕비실 컵라면'], (i) => {
     if (i === 0) { stat('crush', 6, '둘이 점심'); stat('team', 1); bus.emit('skipTo', CFG.LUNCH + 55, '채린 선배가 김밥 꼬다리를 나한테 줬다. 이게 무슨 뜻인지 하루 종일 생각했다.'); }
     else if (i === 1) { stat('team', 4, '팀 점심'); bus.emit('skipTo', CFG.LUNCH + 55, '박 과장이 돈가스를 쐈다. 대신 분리수거 얘기를 사십 분 들었다.'); }
-    else { think('다들 나갔다. 사무실에 나 혼자다'); for (const id of ['park', 'kim', 'chaerin', 'choi', 'newbie']) if (N.byId[id] && !N.byId[id].data.script) PE.sendStaffOut(id); }
+    else { think('다들 나갔다. 사무실에 나 혼자다'); G.flags.lunchOut = true; G.flags.lunchBackAt = Math.max(G.t + 40, CFG.LUNCH + 60); for (const id of ['park', 'kim', 'chaerin', 'choi', 'newbie']) if (N.byId[id] && !N.byId[id].data.script) PE.sendStaffOut(id); }
   });
 }
 
@@ -758,12 +1097,12 @@ export function talk(a) {
   if (a.kind === 'courier') { a.say('서명은 사진으로 대신했어요~', 2); return; }
   if (a.kind === 'fan') { a.say(a.state === 'atCounter' ? '계산 안 해 줘요?' : U.pick(['구경만 할게요', '이거 실물 더 예쁘네요', '랜덤박스 시크릿 나온 적 있어요?']), 2.4); return; }
   const L = {
-    boss: G.s.trust > 70 ? ['요즘 잘하더라. 방송 출연 생각 있냐?', '니가 있으니까 내가 방송에 집중이 된다'] : G.s.trust < 35 ? ['할 말 있으면 일로 보여 줘라', '나 지금 바쁘다'] : ['뭐. 할 일 없냐?', '인턴, 커피는 아직이지?', '구독 눌렀냐? 내 방송'],
-    park: ['분리수거는 습관이야. 몸에 배야 돼', '복사기 종이 다 쓰면 채워 놔', '인턴 때 나는 더 했어'],
-    kim: ['야 인턴, 몰래 알려 주는 건데 창고 소파 CCTV 안 보인다', '나 지금 일하는 척 중이다 말 걸지 마', '사장님 방송 조회수 떨어지면 다 우리 탓이다'],
-    chaerin: G.s.crush > 40 ? ['인턴님 오늘 셔츠 잘 어울려요', '이따 탕비실에서 쉬어요 같이'] : ['네? 아 무슨 일이에요?', '시안 수정만 여섯 번째예요 하하'],
-    choi: ['방송 각 나오는 얘기 있으면 가져와', '사장님 리액션 좀 받아 줘라. 니가 웃어야 시청자가 웃어'],
-    newbie: ['선배님 이건 어디 둬요?', '인턴이랑 신입이랑 뭐가 달라요?'],
+    boss: G.s.trust > 70 ? ['요즘 잘하더라. 방송 고정 한번 해 볼래?', '자 여러분 이 인턴 보이시죠? 제가 키웠습니다', '니 덕에 콜 수 올랐다. 월급은 그대로다'] : G.s.trust < 35 ? ['할 말 있으면 일로 보여 줘라', '나 지금 바쁘다. 니 얼굴 보면 더 바빠진다', '말 걸 시간에 박스 하나 더 까라'] : ['뭐. 할 일 없냐? 내가 만들어 줘?', '인턴, 커피는 아직이지?', '구독 눌렀냐? 알림 설정까지 해라', '방송 댓글 좀 달아 줘라. 칭찬으로'],
+    park: ['분리수거는 습관이야. 몸에 배야 돼', '복사기 종이 다 쓰면 채워 놔. 빈 채로 두는 사람 내가 다 안다', '인턴 때 나는 주말에도 나왔어', '김 대리 따라 하지 마라. 걔는 이미 늦었어', '말 걸지 말고 메일로 보내'],
+    kim: ['야 인턴, 몰래 알려 주는 건데 창고 소파는 CCTV 사각이다', '나 지금 일하는 척 중이다 말 걸지 마', '사장님 방송 조회수 떨어지면 다 우리 탓이다', '과장님 냉장고 반찬 건드리지 마라. 그 사람 진짜 끝까지 찾는다', '퇴근까지 몇 시간 남았냐 세지 마. 더 길어진다'],
+    chaerin: G.s.crush > 40 ? ['인턴님 오늘 셔츠 잘 어울려요', '이따 탕비실에서 쉬어요 같이', '인턴님 오면 시안 수정도 좀 덜 짜증 나요'] : ['네? 아 무슨 일이에요?', '시안 수정만 일곱 번째예요. 사장님이 처음 거가 낫대요', '지금 폰트 고르는 중이라 예민해요 미안'],
+    choi: ['방송 각 나오는 얘기 있으면 가져와', '사장님 리액션 좀 받아 줘라. 니가 웃어야 시청자가 웃어', '편집하다 사장님 얼굴만 여덟 시간 봤다. 꿈에 나온다', '너 카메라 마사지 좀 받아야겠다. 화면에서 너무 굳어 있어'],
+    newbie: ['선배님 이건 어디 둬요?', '인턴이랑 신입이랑 뭐가 달라요? 월급이요?', '저 어제 사장님 방송 봤는데요... 아니에요', '선배님 여기 원래 이렇게 시끄러워요?'],
   }[a.id];
   if (L) { a.say(U.pick(L), 3); if (!a.sitting) a.face(P.x, P.z); }
 }
@@ -791,19 +1130,19 @@ export function deskDelivery(owner, what) {
 
 // ---------- 하루 끝 ----------
 const ENDINGS = {
-  caught: { t: '횡령 들킴', bad: true, x: '일요일 오후, 사장님이 노트북을 돌려 보여 줬다. 중고장터 캡처, 법카 내역, 그리고 창고 앞을 서성이는 내 얼굴까지 있었다. "방송 15년 하면서 별사람 다 봤는데 너 같은 애는 처음이다." 수료증 대신 내용증명이 집으로 왔다.' },
+  caught: { t: '횡령 들킴', bad: true, x: '일요일 오후, 사장님이 노트북을 돌려 보여 줬다. 중고장터 캡처, 법카 내역, 그리고 창고 앞을 서성이는 내 얼굴까지 있었다. "방송 15년 하면서 별사람 다 봤는데 너 같은 애는 처음이다." 그다음 주에 집으로 내용증명이 왔다. 엄마가 먼저 뜯어 봤다.' },
   fired: { t: '잘림', bad: true, x: '사장님이 "우리랑은 결이 안 맞는 것 같다"고 했다. 사실 나도 그렇게 생각하고 있었다. 사원증을 반납하고 나오는데 김 대리가 몰래 컵라면 두 개를 쥐여 줬다.' },
   myshop: { t: '내 굿즈 회사 차리기', x: '중고장터로 모은 돈에 동료들이 붙었다. 길 건너 2층에 작은 사무실을 얻었다. 사장님은 방송에서 나를 배신자라고 30분 동안 떠들었고, 그 영상이 채널 역대 조회수를 찍었다.' },
-  manager: { t: '팀장 승진', x: '인턴이 일주일 만에 팀장이 되는 회사가 어디 있냐고? 여기 있다. 사장님이 명함을 새로 파 줬는데 직함에 오타가 나 있었다.' },
-  streamer: { t: '방송 고정 출연', x: '"인턴이 까 봐" 클립이 터졌다. 사장님은 다음 주부터 나를 공동 진행자로 쓰겠다고 했다. 출연료는 협의 중이라는데, 그 말을 벌써 세 번째 듣고 있다.' },
+  manager: { t: '팀장 승진', x: '일주일 만에 인턴이 팀장이 됐다. 팀원은 도윤이 하나다. 사장님이 명함을 새로 파 줬는데 직함에 오타가 나 있었다.' },
+  streamer: { t: '방송 고정 출연', x: '"인턴이 까 봐" 클립이 터졌다. 사장님은 다음 주부터 나를 공동 진행자로 쓰겠다고 했다. 출연료를 물어보니까 "일단 얼굴 팔리는 게 돈이다"라고 했다.' },
   romance: { t: '사내 연애', x: '토요일 밤, 채린 선배랑 같이 퇴근했다. 월요일부터 사장님이 우리 둘을 같은 프로젝트에 넣었다. 아는 건지 모르는 건지 아직도 모르겠다.' },
   hired: { t: '정규직 전환', x: '사장님이 근로계약서를 내밀었다. 연봉 칸은 사장님 엄지손가락에 가려 있었다. 그래도 서명했다. 월요일부터 진짜 막내가 된다.' },
   rupang: { t: '월급 루팡', x: '일주일 동안 창고 소파에서 보낸 시간을 합치면 반나절이 넘는다. 아무도 몰랐다. 사장님은 조용히 일하는 스타일이 마음에 든다며 인턴을 한 달 더 하자고 했다.' },
   extend: { t: '인턴 연장', x: '"한 달만 더 보자." 사장님 말에 고개를 끄덕였다. 다음 달에도 똑같은 말을 들을 것 같은 예감이 든다.' },
-  legend: { t: '전설의 난동 인턴', x: '인턴이 의자를 던지는 영상이 사장님 채널 역대 조회수를 갈아 치웠다. 댓글창은 "이 회사 인턴 뭐냐"로 도배됐다. 사장님은 내 얼굴로 썸네일을 만들고 키링까지 찍었다. 수습 평가서 대신 출연 계약서가 날아왔다.' },
+  legend: { t: '전설의 난동 인턴', x: '인턴이 의자를 던지는 영상이 사장님 채널 역대 조회수를 갈아 치웠다. 댓글창은 "이 회사 인턴 뭐냐"로 도배됐다. 사장님은 내 얼굴로 썸네일을 만들고 키링까지 찍었다. 월요일에 출연 계약서를 받았는데 출연료 칸이 비어 있었다.' },
   assault: { t: '폭행으로 잘림', bad: true, x: '사장님이 진단서 두 장이랑 CCTV 캡처를 책상에 올려놨다. "인턴아. 나도 방송은 좋은데 이건 아니다." 사원증을 반납하고 나오는데 경비 아저씨가 건물 밖까지 따라 나왔다.' },
   frenemy: { t: '김 대리와 앙숙에서 절친', x: '일주일 내내 서로 종이 뭉치를 던졌다. 일요일 밤 치킨집에서 김 대리가 맥주를 따르며 말했다. "너 들어오고 회사 다닐 맛 난다." 다음 주부터 둘이 같이 사장님 의자에 뽁뽁이를 깔 계획이다.' },
-  evicted: { t: '사장님과 같이 쫓겨남', bad: true, x: '본사에서 라이선스를 끊는다는 메일이 왔고, 같은 날 건물주가 민원 서류를 들고 올라왔다. 해 질 무렵 사장님이랑 나는 굿즈 상자를 끌어안고 길가 연석에 나란히 앉아 있었다. 사장님이 폰을 켜더니 말했다. "인턴아 이것도 찍자. 이게 진짜 방송이다."' },
+  evicted: { t: '사장님과 같이 쫓겨남', bad: true, x: '본사에서 라이선스를 끊는다는 메일이 왔고, 같은 날 건물주가 민원 서류를 들고 올라왔다. 해 질 무렵 사장님이랑 나는 굿즈 상자를 끌어안고 길가 연석에 나란히 앉아 있었다. 사장님이 폰을 켜더니 말했다. "인턴아 폰 좀 들어 봐. 라이브 켜자."' },
 };
 export function computeEnding(final) {
   const s = G.s;
@@ -834,7 +1173,7 @@ export function bossComment() {
   if (d >= 3) return '그럭저럭. 인턴치고는 나쁘지 않다.';
   if (d <= -10) return '오늘 너 때문에 머리 아팠다. 내일은 좀 다르겠지?';
   if (d < 0) return '할 말은 많은데 참는다. 내일 보자.';
-  return '오늘 뭐 했는지 기억도 안 난다. 그게 칭찬은 아니다.';
+  return '오늘 뭐 했냐? 진짜 궁금해서 묻는 거다.';
 }
 // 녹화된 장면 다시 보기 (밤에 30%)
 export function nightReview() {

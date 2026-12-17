@@ -55,7 +55,8 @@ export function minute() {
   let i = D.q.findIndex((e) => e.now);
   if (i < 0) { if (t < D.rest) return; i = 0; }
   const e = D.q.splice(i, 1)[0];
-  if (e.when && !e.when()) { D.rest = Math.max(D.rest, t + 2); return; }
+  // 아직 때가 아니면 버리지 않고 뒤로 돌려 다시 본다 (여러 번 안 되면 그때 버림)
+  if (e.when && !e.when()) { e.tries = (e.tries || 0) + 1; if (e.tries < 8) D.q.push(e); D.rest = Math.max(D.rest, t + 2); return; }
   D.pend = e; D.pendT = e.cue ? 2.6 : 0.05;
   cue(e.cue);
 }
