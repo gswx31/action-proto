@@ -376,7 +376,6 @@ function kill(e, src) {
         G.hurtDirs = [];
         if (kp && kp.id !== vp.id) {
           G.deathCam = { t: 0, x: e.x, y: e.y, ku: ku && ku.pid !== 0 ? ku : null };
-          G.slowT = Math.max(G.slowT || 0, 0.45);
           buzz([60, 40, 120]);
         }
       }
