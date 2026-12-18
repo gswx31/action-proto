@@ -1,0 +1,146 @@
+오피스 인턴 재료 출처 (Credits)
+================================
+
+모든 3D 모델과 그림은 무료 공개 에셋이에요. CC0(퍼블릭 도메인)이 먼저, 그다음 CC BY 3.0(출처 표시)만 썼어요.
+비상업 조건이 붙은 것이나 라이선스가 불분명한 것은 쓰지 않았어요.
+
+게임용으로 바꾼 점 (공통)
+- props.glb: 아래 가구, 소품 모델을 한 파일로 합침(모델마다 이름 붙은 노드 하나). 애니메이션 없앰, 같은 재질 합침. 크기와 색은 게임 안에서 바꿔 씀.
+- chars/*.glb: 인물 모델. 애니메이션은 boss.glb에만 8개(Idle, Idle_Neutral, Walk, Run, Wave, Interact, HitRecieve, Punch_Right) 남기고 나머지 파일에서는 뺌(뼈 이름이 같아서 같이 씀). 옷 색은 게임 안에서 바꿈. 앉은 자세는 게임 코드가 뼈를 돌려 만듦.
+- monsters.png: Kenney Monster Builder Pack 스프라이트 시트 그대로. 게임이 조각을 이어 붙여 괴짜몬 몬스터 30종을 만들고 굿즈 그림에 씀.
+
+
+1) Kenney - Furniture Kit
+   만든 이: Kenney (www.kenney.nl)
+   주소: https://kenney.nl/assets/furniture-kit
+   라이선스: CC0 1.0  https://creativecommons.org/publicdomain/zero/1.0/
+   쓴 것: cardboardBoxClosed, cardboardBoxOpen, desk, chairDesk, computerScreen, computerKeyboard, computerMouse, laptop,
+          kitchenCabinet, kitchenSink, kitchenCoffeeMachine, kitchenFridgeLarge, kitchenMicrowave, kitchenBar, kitchenBarEnd,
+          trashcan, pottedPlant, plantSmall1, loungeSofa, televisionModern, table, tableRound, stoolBar, bookcaseOpen,
+          coatRackStanding, rugDoormat, rugRectangle, lampSquareFloor, speaker, doorwayFront, doorway, sideTable
+
+2) Kenney - Monster Builder Pack (monsters.png)
+   만든 이: Kenney (www.kenney.nl)
+   주소: https://kenney.nl/assets/monster-builder-pack
+   라이선스: CC0 1.0
+
+3) 인물 (chars/) - Quaternius, Poly Pizza에서 받음, 전부 CC0 1.0
+   boss.glb    "Business Man"       https://poly.pizza/m/JFrLIKqvCH   (마 사장, 오 부장)
+   worker.glb  "Worker"             https://poly.pizza/m/Yg2bQZO6Hj   (택배 기사, 손님)
+   punk.glb    "Punk"               https://poly.pizza/m/djXoqejw6w   (최 PD, 손님)
+   hoodie.glb  "Hoodie Character"   https://poly.pizza/m/gKLBoRsyKe   (김 대리, 꼬마, 손님)
+   casual.glb  "Casual Character"   https://poly.pizza/m/kZ3DmIoGip   (박 과장, 도윤, 손님)
+   woman.glb   "Animated Woman"     https://poly.pizza/m/qJ2gsTUBHL   (오채린, 손님)
+   dress.glb   "Animated Woman"     https://poly.pizza/m/nIItLV9nxS   (손님)
+   만든 이: Quaternius (https://quaternius.com)
+
+4) 소품 - CC0 1.0
+   "Shelf Tall" (비품 선반)         Quaternius  https://poly.pizza/m/TDgvIuorcX
+   "Trash Bag"                      Quaternius  https://poly.pizza/m/jYrMKg2Q7C
+   "Sign" (입구 입간판)             Quaternius  https://poly.pizza/m/4MSsNFk5fc
+   "Water Bottle"                   Quaternius  https://poly.pizza/m/KpxDpidn1Z
+
+5) 소품 - CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), 모두 Poly Pizza에서 받음, 크기와 색을 바꿔 씀
+   "Shelves" (쇼룸, 창고, 탕비실 선반)   by J-Toastie        https://poly.pizza/m/OD78iJOQoN
+   "Storage Shelf" (창고 선반)            by Jarlan Perez     https://poly.pizza/m/6gKdASmfB9U
+   "POS Machine" (데스크 컴퓨터)          by J-Toastie        https://poly.pizza/m/ju1CrAV1UY
+   "Card Reader" (카드 단말기)            by J-Toastie        https://poly.pizza/m/ZhjtUap8Ng
+   "Fluorescent Light" (형광등)           by Nick Slough      https://poly.pizza/m/J8dFHQHQJZ
+   "Cash Stack" (사장실 돈봉투)           by J-Toastie        https://poly.pizza/m/aLp0P2nXJ2
+   "Security Camera" (CCTV)               by J-Toastie        https://poly.pizza/m/a6J7IDufQP
+   "Mop & Bucket" (대걸레)                by J-Toastie        https://poly.pizza/m/kWobe0q7tf
+   "Camera stand" (방송 카메라)           by Jason Oudshoorn  https://poly.pizza/m/5CHQvf_emuN
+   "Office Printer / Copier" (복사기)     by Bruno Oliveira   https://poly.pizza/m/bgNnmejxBa-
+   "Water Cooler" (정수기)                by J-Toastie        https://poly.pizza/m/zWi9p5FSxD
+   "File Cabinet" (서류 캐비닛)           by J-Toastie        https://poly.pizza/m/9732ObD3OY
+   "Dry Erase Board" (화이트보드)         by Jarlan Perez     https://poly.pizza/m/cgrhoDImyFt
+   "Bins" (분리수거함)                    by Dilan Shah       https://poly.pizza/m/75lHRN19gMY
+   "Vending Machine" (자판기)             by dook             https://poly.pizza/m/yNG4vqWVq0
+   "Coffee cup" (커피 컵)                 by Poly by Google   https://poly.pizza/m/fIuM_PW5prV
+   "Large Stack of Paper" (복사물)        by Jarlan Perez     https://poly.pizza/m/8IY5NMKWEJW
+   "Small Stack of Paper" (서류)          by Jarlan Perez     https://poly.pizza/m/aiBozYlPe--
+   "Office Phone" (데스크 전화기)         by dook             https://poly.pizza/m/YxfMuchpUF
+   "Office Chair" (회의실 의자)           by CMHT Oculus      https://poly.pizza/m/dCEsSsJJ1Md
+   "Executive Desk" (사장님 책상)         by Zsky             https://poly.pizza/m/maMILE0taC
+   "Executive Chair" (사장님 의자)        by Zsky             https://poly.pizza/m/hW11P9DDXa
+   "Computer Desk" (props.glb에 들어 있음) by Zsky            https://poly.pizza/m/OhXey2fljr
+
+6) hands.glb (1인칭 두 팔) - CC0 1.0
+   이름: Eugenia (100Avatars 3차 #226)의 두 팔만 잘라 낸 것. 술상(sul-table/assets/hands.glb)에서 그대로 복사
+   만든 이: Polygonal Mind / VIPE (https://www.polygonalmind.com)
+   배포처: Open Source Avatars  https://www.opensourceavatars.com
+   주소: https://arweave.net/saOexMViu7mqSeaXfQzNIPrKWQ0nqkSf-FpOQjZfBcU
+   라이선스: CC0 1.0  https://creativecommons.org/publicdomain/zero/1.0/
+   표시 문구: "Characters from 100Avatars by Polygonal Mind (https://www.polygonalmind.com), CC0 / CC BY 4.0. Modified for this game."
+   바꾼 점: 팔 말고 다 지움, 두 텍스처를 1024x512 한 장으로 붙임, 소매 청록 -> 파랑(여기까지 술상 때). 게임 안에서 1.5배로 키우고 뼈를 돌려 자세를 만듦
+
+7) vendor/ (코드)
+   three.js 0.187.0 addons: loaders/GLTFLoader.js, utils/BufferGeometryUtils.js, utils/SkeletonUtils.js
+   만든 이: three.js authors  https://github.com/mrdoob/three.js
+   주소: https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/
+   라이선스: MIT (vendor/LICENSE), 고치지 않음 (sul-table/assets/vendor 에서 복사)
+
+8) kit/ (v4에서 코드 도형 소품을 바꾼 것) - 모두 Poly Pizza에서 받음. 파일은 받은 그대로이고, 크기와 방향과 색은 게임 안에서 바꿔 씀
+   CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+   stapler.glb   "Stapler"      by CreativeTrio   https://poly.pizza/m/mQ9uliJkPK    (책상 스테이플러)
+   phone.glb     "Phone"        by Quaternius     https://poly.pizza/m/k2kgBepoMU    (사람들이 찍을 때 드는 폰)
+   glove.glb     "Glove"        by Quaternius     https://poly.pizza/m/l1zv4LaA4I    (감정 덕후 흰 장갑, 흰색으로 바꾸고 왼손은 뒤집어 씀)
+   CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+   broom.glb     "Broom"        by Poly by Google https://poly.pizza/m/bzCi_ZLQPN4   (창고 빗자루)
+   cap.glb       "Cap"          by J-Toastie      https://poly.pizza/m/aWxhfEnYwl    (손님 야구 모자, 손님마다 색을 바꿈)
+   nightcap.glb  "Santa Hat"    by Joe Dorman     https://poly.pizza/m/3QKT0IHKALm   (잠옷 이웃 수면 모자, 빨강을 하늘색으로 바꿈)
+   parrot.glb    "Parrot"       by jeremy         https://poly.pizza/m/3zS1cxISN0E   (앵무새 손님의 초코)
+   selfie.glb    "Selfie Stick" by Gabriel Valdivia https://poly.pizza/m/afItoGCR6WR (몰카 유튜버 셀카봉)
+
+9) goods/ (v5 상품 겉모양) - 모두 Poly Pizza에서 받음. 파일은 받은 그대로이고, 게임이 불러올 때 묶인 자세로 굳히고 크기와 방향과 색을 바꿔 씀
+   CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+   blob.glb       "Green Blob"  by Quaternius      https://poly.pizza/m/y4kJh8EeYS   (괴짜몬 인형 몸통. 천 느낌 색으로 바꾸고 애니메이션은 안 씀)
+   CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+   carabiner.glb  "Carabiner"   by Poly by Google  https://poly.pizza/m/anKcLI1xqyp  (키링 고리. 세로로 세우고 분홍으로 바꿈)
+
+10) deco/ (v5 내 책상 꾸미기 소품) - 파일은 받은 그대로이고, 크기와 방향은 게임 안에서 바꿔 씀
+   CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+   plant.glb       "plantSmall2"      Kenney Furniture Kit  https://kenney.nl/assets/furniture-kit   (작은 화분)
+   lamp.glb        "lampRoundTable"   Kenney Furniture Kit  https://kenney.nl/assets/furniture-kit   (탁상 스탠드, 갓만 은은하게 빛나게 바꿈)
+   cushion.glb     "pillowBlue"       Kenney Furniture Kit  https://kenney.nl/assets/furniture-kit   (낮잠 쿠션, 눕혀서 씀)
+   bear.glb        "bear"             Kenney Furniture Kit  https://kenney.nl/assets/furniture-kit   (곰인형)
+   fan.glb         "Desk Fan"         by CreativeTrio  https://poly.pizza/m/OlTLyyXoXY   (미니 선풍기)
+   mug.glb         "Mug With Office Tool" by CreativeTrio  https://poly.pizza/m/4jSgnM5WWk   (펜꽂이 머그)
+   clock.glb       "Alarm Clock"      by CreativeTrio  https://poly.pizza/m/y5f363OS9C   (탁상시계)
+   trophy.glb      "Trophy"           by CreativeTrio  https://poly.pizza/m/fLy8KmmD1t   (트로피)
+   headphones.glb  "Headphones"       by CreativeTrio  https://poly.pizza/m/PSsWSIAYIL   (헤드폰)
+   CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+   frame.glb       "Picture frame"    by Gabriel Valdivia  https://poly.pizza/m/6FS0HuI4XXz   (액자, 세워서 씀)
+
+11) sign/ (v6 사장님 친필 사인 글씨)
+   pen.woff  나눔손글씨 펜(Nanum Pen Script) 일부 글자만 남긴 것
+   만든 이: NHN Corporation (Sandoll Communication 디자인)
+   주소: https://github.com/google/fonts/tree/main/ofl/nanumpenscript
+   라이선스: SIL Open Font License 1.1 (sign/OFL.txt 원문 그대로 같이 둠)
+   바꾼 점: 사인 옆 한마디에 쓰는 글자 50자쯤만 남김(3.2MB -> 13KB), 힌팅 뺌, woff로 바꿈.
+            OFL의 예약 글꼴 이름(Nanum, NanumPen 등)을 피하려고 글꼴 이름을 OiSignPen으로 바꿈.
+            사장님 사인의 '마' 글자와 흘려 쓴 선, 하트, 반려 도장은 글꼴이 아니라 게임 코드가 캔버스에 그림
+
+12) kit/ (v6 주마다 다른 주와 새 손님 셋) - 모두 Poly Pizza에서 받음. 파일은 받은 그대로이고, 크기와 방향과 색은 게임 안에서 바꿔 씀
+   CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+   smoke.glb    "Smoke"          by Quaternius  https://poly.pizza/m/RReLSfPo1Q   (밤샌 팬 머리 위 초록 김, 초록으로 바꾸고 반투명하게 씀)
+   CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+   spray.glb    "Spray Bottle"   by J-Toastie   https://poly.pizza/m/uQ6VGKpkWm   (탕비실 섬유탈취제)
+   chicken.glb  "Chicken Bucket" by J-Toastie   https://poly.pizza/m/BFI9xp5uzQ   (잘못 온 배달 치킨)
+
+13) lounge/ (오피스 인턴 2 라운지) - Poly Pizza에서 받음
+   CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+   canfridge.glb  "Can Fridge"  by Quaternius  https://poly.pizza/m/8OHbykvREu   (라운지 음료 냉장고)
+   바꾼 점: 안에 든 캔 19개를 지우고 씀(그 자리에 게임이 음료 칸을 채움). 크기와 방향은 게임 안에서 바꿈
+
+14) cafe/ (사무실판 커피 바와 탕비실 양념 선반) - 모두 Poly Pizza에서 받음. 파일은 받은 그대로이고, 크기와 방향은 게임 안에서 바꿔 씀
+   CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)  모두 Kenney Food Kit  https://kenney.nl/assets/food-kit
+   salt.glb      "Shaker Salt"     by Kenney  https://poly.pizza/m/iNvqUZRjev   (소금통)
+   hotsauce.glb  "Bottle Ketchup"  by Kenney  https://poly.pizza/m/Yi64J2aKtI   (핫소스 병, 빨간 병을 핫소스로 씀)
+   milk.glb      "Carton"          by Kenney  https://poly.pizza/m/T2QjC2ZQya   (우유팩)
+   decaf.glb     "Bag"             by Kenney  https://poly.pizza/m/fLNcjJnsJi   (디카페인 원두 봉지)
+   syrup.glb     "Bottle Musterd"  by Kenney  https://poly.pizza/m/itJkZdvRFS   (바닐라 시럽 병, 노란 병을 시럽으로 씀)
+
+직접 만든 것: 벽, 바닥, 천장 무늬, 간판과 포스터 글씨, 굿즈 포장 그림과 랜덤박스 내용물 그림(몬스터는 위 2번 조각), 문짝, 칸막이,
+홀로 반짝이 셰이더, 모든 소리(WebAudio로 합성), 인형에 매단 그림 태그, 키링 그림 판, 아크릴 스탠드 그림 판과 받침,
+책상에 세운 굿즈의 얇은 판과 투명 받침.
