@@ -65,10 +65,48 @@ function tone(f, dur, type, vol, slide, delay) {
   o.connect(g); g.connect(a.destination);
   o.start(t0); o.stop(t0 + dur + 0.02);
 }
+let NOISE = null;
+function noise(dur, vol, freq, q, delay, type) {
+  if (muted || demo) return;
+  const a = ac(); if (!a) return;
+  if (!NOISE) {
+    const len = Math.floor(a.sampleRate * 0.6);
+    NOISE = a.createBuffer(1, len, a.sampleRate);
+    const d = NOISE.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const t0 = a.currentTime + (delay || 0);
+  const s = a.createBufferSource(); s.buffer = NOISE;
+  const f = a.createBiquadFilter(); f.type = type || 'lowpass'; f.frequency.value = freq || 1200; f.Q.value = q || 0.7;
+  const gn = a.createGain();
+  gn.gain.setValueAtTime(vol, t0);
+  gn.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+  s.connect(f); f.connect(gn); gn.connect(a.destination);
+  s.start(t0, Math.random() * 0.3); s.stop(t0 + dur + 0.03);
+}
 const SFX = {
-  hit() { const n = performance.now(); if (n - lastHitSfx < 60) return; lastHitSfx = n; tone(180 + Math.random() * 60, 0.05, 'square', 0.03); },
-  kill() { tone(660, 0.07, 'square', 0.05); tone(990, 0.12, 'square', 0.05, 0, 0.07); },
-  die() { tone(260, 0.35, 'sawtooth', 0.05, -160); },
+  hit() { const n = performance.now(); if (n - lastHitSfx < 60) return; lastHitSfx = n; tone(180 + Math.random() * 60, 0.05, 'square', 0.02); noise(0.04, 0.03, 1500); },
+  // 내가 때렸을 때: 둔탁한 퍽 + 짧은 딱
+  hitMe(big) {
+    const n = performance.now(); if (n - lastHitSfx < 45) return; lastHitSfx = n;
+    noise(0.08, 0.16, 1700, 0.9);
+    tone(150, 0.09, 'sine', 0.2, -90);
+    tone(1100 + Math.random() * 200, 0.025, 'square', 0.03);
+    if (big) { tone(70, 0.16, 'sine', 0.22, -35); noise(0.14, 0.1, 500, 0.7, 0.01); }
+  },
+  // 내가 맞았을 때
+  hurtMe() { noise(0.1, 0.12, 900); tone(240, 0.13, 'sawtooth', 0.06, -110); },
+  swing() { noise(0.09, 0.05, 2600, 1.3, 0, 'bandpass'); },
+  // 잡았을 때: 쾅 + 올라가는 소리
+  kill(big) {
+    noise(0.2, 0.2, 650, 0.8);
+    tone(95, 0.3, 'sine', 0.24, -55);
+    [880, 1175, 1568].forEach((f, i) => tone(f, 0.09, 'triangle', 0.06, 0, 0.05 + i * 0.06));
+    if (big) [1760, 2093].forEach((f, i) => tone(f, 0.14, 'triangle', 0.06, 0, 0.25 + i * 0.08));
+  },
+  orb() { tone(1250 + Math.random() * 600, 0.07, 'sine', 0.05); },
+  streak(n) { [659, 784, 988, 1319].slice(0, Math.min(4, n + 1)).forEach((f, i) => tone(f, 0.11, 'square', 0.04, 0, i * 0.07)); },
+  die() { noise(0.25, 0.15, 500); tone(260, 0.4, 'sawtooth', 0.06, -170); },
   skill() { tone(420, 0.08, 'triangle', 0.05, 260); },
   draw(tier) {
     const up = { common: 0, normal: 1, rare: 2, hero: 3, boncae: 5 }[tier] || 0;
@@ -200,9 +238,21 @@ function hurt(e, dmg, src) {
   if (e.st.sleep > 0) wake(e);
   e.hp -= dmg;
   e.flash = 0.12;
+  e.hitT = G.t;
   const big = dmg >= 100;
-  addText(e.x + rnd(-8, 8), e.y - e.r - 6, String(Math.round(dmg)), big ? '#ffd23f' : (e.pid === 0 ? '#ff6b6b' : '#ffffff'), big ? 30 : 20, 0.7, true);
-  if ((src && src.pid === 0) || e.pid === 0) SFX.hit();
+  const mine = !!(src && src.unit && src.unit.pid === 0 && src.unit.kind === 'main' && !G.players[0].bot);
+  const meHit = e.pid === 0 && e.kind === 'main' && !G.players[0].bot;
+  addText(e.x + rnd(-10, 10), e.y - e.r - 6, String(Math.round(dmg)), big ? '#ffd23f' : (meHit ? '#ff6b6b' : (mine ? '#ffffff' : '#dddddd')), big ? 32 : (mine ? 24 : 18), 0.75, true, mine);
+  hitBits(e, mine || big ? 9 : 5, big);
+  if (mine) {
+    SFX.hitMe(big || e.hp <= 0);
+    hitStop(big ? 0.075 : 0.05);
+    feelHit(big);
+  } else if (meHit) {
+    SFX.hurtMe();
+    feelHurt(dmg / e.maxHp);
+    if (dmg / e.maxHp > 0.08) hitStop(0.04);
+  } else if (src && src.pid === 0) SFX.hit();
   if (e.hp <= 0) kill(e, src);
 }
 function heal(u, amt) {
@@ -217,6 +267,7 @@ function kill(e, src) {
   e.dead = true; e.hp = 0; e.died = true;
   burst(e.x, e.y, e.kind === 'main' ? 16 : 9, G.players[e.pid] ? G.players[e.pid].color : '#fff');
   G.fx.push({ k: 'poof', x: e.x, y: e.y, t: 0, T: 0.4, r: e.r });
+  if (e.kind === 'main' || e.kind === 'summon') G.fx.push({ k: 'smoke', x: e.x, y: e.y, t: 0, T: 1.6, r: e.r });
   const kp = src && src.pid != null ? G.players[src.pid] : null;
   const vp = G.players[e.pid];
   Object.keys(G.uniq).forEach((k) => { if (G.uniq[k] === e) G.uniq[k] = null; });
@@ -250,7 +301,15 @@ function kill(e, src) {
       const by = src.unit ? src.unit.def.name : '';
       pushFeed(`<b style="color:${kp.color}">${esc(kp.name)}</b> <span class="dim">${esc(by)}</span> ▸ <b style="color:${vp.color}">${esc(vp.name)}</b> <span class="dim">${esc(e.def.name)}</span>`);
       if (kp.id === 0) {
-        SFX.kill();
+        const bigKill = TIER_RANK[e.def.tier] >= 3;
+        if (!kp.bot) {
+          SFX.kill(bigKill);
+          hitStop(bigKill ? 0.16 : 0.11);
+          G.slowT = bigKill ? 0.5 : 0.28;
+          feelKill(bigKill);
+          dropOrbs(e, 6);
+          killBanner(kp, vp, e, nemBefore === vp.id);
+        }
         if (nemBefore === vp.id) { addText(e.x, e.y - 50, '복수 성공!', '#ffd23f', 30, 1.4); SFX.revenge(); }
         PT('event', 'kill', { n: kp.kills, what: e.def.name });
       } else if (nemBefore === vp.id) {
@@ -265,9 +324,10 @@ function kill(e, src) {
     } else {
       pushFeed(`<b style="color:${vp.color}">${esc(vp.name)}</b> <span class="dim">${esc(e.def.name)} 버리고 다시 뽑기</span>`);
     }
-    if (vp.id === 0) SFX.die();
+    if (vp.id === 0) { SFX.die(); if (!vp.bot) { feelHurt(1); hitStop(0.14); } }
   } else if (kp && kp.id !== e.pid) {
     kp.money += e.kind === 'flag' ? 0 : 20;
+    if (kp.id === 0 && !kp.bot && e.kind !== 'flag') { dropOrbs(e, 2); SFX.kill(false); hitStop(0.05); }
   }
 }
 function nemesisOf(p) {
@@ -930,6 +990,7 @@ function updateUnits(dt) {
     }
   }
 }
+const isHumanMain = (u) => u.kind === 'main' && G.players[u.pid] && !G.players[u.pid].bot;
 function attack(u, e) {
   u.atkCd = u.def.int;
   u.swing = 0.14;
@@ -937,11 +998,13 @@ function attack(u, e) {
   u.aimYaw = Math.atan2(e.x - u.x, e.y - u.y); u.aimT = 0.45;
   u.fire = u.def.atk === 'melee' ? (u.def.kick ? 'attack-kick-right' : 'attack-melee-right') : (u.def.kickShot ? 'attack-kick-right' : 'holding-right-shoot');
   const src = { pid: u.pid, unit: u };
+  if (isHumanMain(u)) SFX.swing();
   if (u.def.atk === 'melee') {
     hurt(e, u.def.dmg, src);
+    if (!e.dead) knockFrom(e, u.x, u.y, (u.kind === 'main' ? 38 : 18) * clamp(34 / e.r, 0.35, 1.2));
     G.fx.push({ k: 'slash', x: (u.x + e.x) / 2, y: (u.y + e.y) / 2, a: Math.atan2(e.y - u.y, e.x - u.x), t: 0, T: 0.15, r: u.r + 10, color: G.players[u.pid].color });
   } else {
-    shoot(u, Math.atan2(e.y - u.y, e.x - u.x), { dmg: u.def.dmg, spd: 620, range: u.def.rng + 260, r: u.def.shotE ? 10 : 6, e: u.def.shotE, color: u.def.shotC || '#ffffff', homing: e });
+    shoot(u, Math.atan2(e.y - u.y, e.x - u.x), { dmg: u.def.dmg, spd: 620, range: u.def.rng + 260, r: u.def.shotE ? 10 : 6, e: u.def.shotE, color: u.def.shotC || '#ffffff', homing: e, knock: 10 });
   }
 }
 function separate() {
@@ -964,7 +1027,62 @@ function separate() {
 }
 
 // ---------------------------------------------------------------- 효과
-function addText(x, y, text, color, size, T, rise) { G.texts.push({ x, y, text, color, size, t: 0, T, rise: rise !== false }); }
+function addText(x, y, text, color, size, T, rise, pop) { G.texts.push({ x, y, text, color, size, t: 0, T, rise: rise !== false, pop: !!pop }); }
+// 손맛: 멈칫(히트스톱), 화면 흔들림, 맞은 표시
+const FEEL = { shake: 0, roll: 0, kick: 0 };
+function hitStop(s) { if (demo || !G) return; G.freeze = Math.max(G.freeze || 0, s); }
+function feelHit(big) {
+  FEEL.shake = Math.max(FEEL.shake, big ? 0.12 : 0.06);
+  FEEL.kick = Math.max(FEEL.kick, big ? 1.6 : 1);
+  flashEl('hitmark', big ? 'on big' : 'on');
+}
+function feelHurt(r) {
+  FEEL.shake = Math.max(FEEL.shake, 0.08 + Math.min(0.25, r * 0.6));
+  FEEL.roll = (Math.random() < 0.5 ? -1 : 1) * (0.05 + Math.min(0.12, r * 0.4));
+  flashEl('hurtflash', 'on');
+}
+function feelKill(big) {
+  FEEL.shake = Math.max(FEEL.shake, big ? 0.3 : 0.18);
+  FEEL.kick = Math.max(FEEL.kick, big ? 3 : 2);
+  flashEl('hitmark', 'on kill');
+  flashEl('killflash', 'on');
+  const x = $('kills'); if (x) { x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop'); }
+}
+function flashEl(id, cls) {
+  const el = $(id); if (!el) return;
+  el.className = ''; void el.offsetWidth; el.className = cls;
+}
+// 맞은 자리에서 튀는 조각(빨강, 큰 건 흰 별)
+function hitBits(e, n, big) {
+  const h0 = unitHeight(e) * 0.55;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283, s = rnd(60, 200);
+    G.fx.push({ k: 'hb', x: e.x, y: e.y, h: h0 + rnd(-0.2, 0.3), vx: Math.cos(a) * s, vy: Math.sin(a) * s, vh: rnd(1.5, 4.2), t: 0, T: rnd(0.35, 0.6),
+      color: big && i % 2 ? '#fff6c0' : (i % 3 === 0 ? '#ffffff' : '#c81e2e'), s: big ? 0.11 : 0.08 });
+  }
+}
+// 잡으면 용돈 구슬이 튀어나와 내 쪽으로 빨려 온다
+function dropOrbs(e, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283, s = rnd(40, 140);
+    G.fx.push({ k: 'orb', x: e.x, y: e.y, h: 0.8, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vh: rnd(2.5, 4.5), t: 0, T: 3, wait: rnd(0.3, 0.5) });
+  }
+}
+let streak = { n: 0, t: -9 };
+function killBanner(kp, vp, e, revenge) {
+  const now = G.t;
+  streak.n = now - streak.t < 4.5 ? streak.n + 1 : 1;
+  streak.t = now;
+  const T = D.TIERS[e.def.tier] || D.TIERS.common;
+  const head = revenge ? '복수 성공!' : (streak.n >= 2 ? `연속 ${streak.n}킬!` : '처치!');
+  const el = $('killmsg');
+  if (!el) return;
+  el.innerHTML = `<div class="kh${revenge ? ' rv' : ''}">${head}</div><div class="ks"><span style="color:${vp.color}">${esc(vp.name)}</span>의 <span style="color:${T.color}">${esc(e.def.tier === 'boncae' ? '본캐' : e.def.name)}</span>  <b>+100원</b></div>`;
+  el.className = ''; void el.offsetWidth; el.className = 'on';
+  clearTimeout(killBanner.tm);
+  killBanner.tm = setTimeout(() => { el.className = ''; }, 1600);
+  if (streak.n >= 2) SFX.streak(streak.n);
+}
 function burst(x, y, n, color) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * 6.283, s = rnd(80, 260);
@@ -977,6 +1095,21 @@ function updateFx(dt) {
   for (const f of G.fx) {
     f.t += dt;
     if (f.k === 'bit') { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 0.92; f.vy *= 0.92; }
+    else if (f.k === 'hb') { f.x += f.vx * dt; f.y += f.vy * dt; f.h += f.vh * dt; f.vh -= 11 * dt; if (f.h < 0.05) { f.h = 0.05; f.vh *= -0.3; f.vx *= 0.6; f.vy *= 0.6; } }
+    else if (f.k === 'orb') {
+      const mu = G.me && G.me.unit;
+      if (f.t < f.wait || !mu) {
+        f.x += f.vx * dt; f.y += f.vy * dt; f.h += f.vh * dt; f.vh -= 12 * dt;
+        if (f.h < 0.15) { f.h = 0.15; f.vh *= -0.4; f.vx *= 0.5; f.vy *= 0.5; }
+      } else {
+        const dx = mu.x - f.x, dy = mu.y - f.y, d = hyp(dx, dy);
+        f.sp = Math.min(1100, (f.sp || 120) + 1800 * dt);
+        const st = Math.min(d, f.sp * dt);
+        f.x += dx / (d || 1) * st; f.y += dy / (d || 1) * st;
+        f.h += (unitHeight(mu) * 0.5 - f.h) * Math.min(1, dt * 8);
+        if (d < mu.r * 0.8) { f.t = f.T; SFX.orb(); }
+      }
+    }
   }
   G.fx = G.fx.filter((f) => f.t < f.T);
   for (const s of G.texts) { s.t += dt; if (s.rise) s.y -= 40 * dt; }
@@ -1223,7 +1356,7 @@ function makeAvatar(body) {
   obj.traverse((o) => {
     if (!o.isMesh) return;
     let m = mats.get(o.material);
-    if (!m) { m = o.material.clone(); if (m.emissive) { m.emissive.set(0xffffff); m.emissiveIntensity = 0; } mats.set(o.material, m); }
+    if (!m) { m = o.material.clone(); if (m.emissive) { m.emissive.set(0xff1f1f); m.emissiveIntensity = 0; } mats.set(o.material, m); }
     o.material = m;
   });
   return { obj, C: C0, mixer: new THREE.AnimationMixer(obj), mats: [...mats.values()], acts: {}, cur: null, shot: null, list: [] };
@@ -1482,14 +1615,15 @@ function updateVis(v, dt) {
       else v.dieT = 1.0;
     }
     v.dieT += dt;
-    if (v.av) animUpdate(v.av, 'idle', 1, dt);
+    if (v.av) { animUpdate(v.av, 'idle', 1, dt); for (const m of v.av.mats) if (m.emissive) m.emissiveIntensity = 0.55; }
     if (v.dieT > 0.85) v.root.position.y = v.lift - (v.dieT - 0.85) * 2.2;
     if (v.dieT > 1.35) { disposeVis(v); VIS.delete(u.id); }
     return;
   }
   const lift = onBeacon(u.x, u.y) ? BEACON_LIFT : 0;
   v.lift += (lift - v.lift) * Math.min(1, dt * 12);
-  v.root.position.set(u.x * S, v.lift, u.y * S);
+  const hk = u.hitT != null ? Math.max(0, 1 - (G.t - u.hitT) / 0.3) : 0;
+  v.root.position.set(u.x * S, v.lift + Math.sin(hk * Math.PI) * 0.22, u.y * S);
   if (v.aura) { const k = 0.85 + Math.sin(G.t * 4) * 0.15; v.aura.scale.setScalar(u.r * S * 3.4 * k); }
   if (v.prop) { faceCam(v.prop, 0.35); return; }
   const av = v.av;
@@ -1497,7 +1631,9 @@ function updateVis(v, dt) {
   u.aimT = Math.max(0, (u.aimT || 0) - dt);
   const want = u.aimT > 0 ? u.aimYaw : u.yaw;
   v.yaw = lerpAngle(v.yaw, want, Math.min(1, dt * 14));
+  av.obj.rotation.order = 'YXZ';
   av.obj.rotation.y = v.yaw;
+  av.obj.rotation.x = -hk * 0.35;
   av.obj.rotation.z = u.st.stun > 0 ? Math.sin(G.t * 22) * 0.18 : 0;
   let base = 'idle', spd = 1;
   const f = u.def.spd * (u.st.slow > 0 ? 0.5 : 1);
@@ -1513,7 +1649,7 @@ function updateVis(v, dt) {
     u.fire = null;
   }
   animUpdate(av, base, spd, dt);
-  const fl = u.flash > 0 ? Math.min(0.85, u.flash * 7) : 0;
+  const fl = u.hitT != null ? Math.max(0, 1 - (G.t - u.hitT) / 0.35) * 0.75 : 0;
   for (const m of av.mats) if (m.emissive) m.emissiveIntensity = fl;
   if (v.item) faceCam(v.item, u.face < 0 ? -0.5 : 0.5);
   if (v.hat) faceCam(v.hat, 0.3);
@@ -1612,6 +1748,13 @@ function updateFxVis() {
     else if (f.k === 'spark') { for (let i = 0; i < 3; i++) cube(f.x * S + Math.cos(i * 2.1) * 0.15 * (1 + k * 2), lift + 0.8 + Math.sin(i * 2.1) * 0.15, f.y * S, 0.12 * (1 - k), f.color); }
     else if (f.k === 'poof') { for (let i = 0; i < 7; i++) { const a = i * 0.9; cube(f.x * S + Math.cos(a) * f.r * S * (0.5 + k), lift + 0.3 + k * 0.8 + (i % 2) * 0.2, f.y * S + Math.sin(a) * f.r * S * (0.5 + k), 0.24 * (1 - k), '#ffffff'); } }
     else if (f.k === 'dust') cube(f.x * S, lift + 0.15 + k * 0.5, f.y * S, 0.2 * (1 - k), '#d9c7a0');
+    else if (f.k === 'hb') cube(f.x * S, lift + f.h, f.y * S, f.s * (1 - k * 0.5), f.color);
+    else if (f.k === 'smoke') {
+      if (f.t < 0.75) continue;
+      const kk = (f.t - 0.75) / (f.T - 0.75);
+      for (let i = 0; i < 10; i++) { const a = i * 0.63; const rr2 = f.r * S * (0.3 + kk * 0.9) * (0.6 + (i % 3) * 0.2); cube(f.x * S + Math.cos(a) * rr2, lift + 0.2 + kk * 1.4 + (i % 4) * 0.18, f.y * S + Math.sin(a) * rr2, 0.22 * (1 - kk), i % 2 ? '#e8e8e8' : '#bdbdbd'); }
+    }
+    else if (f.k === 'orb') { const pl = 0.13 + Math.sin(f.t * 18) * 0.03; cube(f.x * S, lift + f.h, f.y * S, pl, Math.sin(f.t * 12) > 0 ? '#ffe14d' : '#c8ff5a'); }
     else if (f.k === 'ring' || f.k === 'flashc' || f.k === 'drop') {
       let m = FXV.get(f);
       if (!m) {
@@ -1754,7 +1897,8 @@ function drawOverlay() {
     const a = proj(s.x, s.y, 1.5);
     if (!a.ok) continue;
     octx.globalAlpha = clamp(1 - (s.t / s.T - 0.6) / 0.4, 0, 1);
-    label(s.text, a.x, a.y, Math.round(s.size * 0.75), s.color);
+    const pk = s.pop && s.t < 0.14 ? 1.7 - s.t / 0.14 * 0.7 : 1;
+    label(s.text, a.x, a.y, Math.round(s.size * 0.75 * pk), s.color);
   }
   octx.globalAlpha = 1;
   drawPointers();
@@ -1818,6 +1962,19 @@ function render3d(dt) {
   const cx = clamp(cam.x, 200, W - 200), cy = clamp(cam.y, TOP + 120, H - 160);
   camera.position.set(cx * S, camDist * Math.sin(PITCH), cy * S + camDist * Math.cos(PITCH));
   camera.lookAt(cx * S, 0, cy * S);
+  const rnow = performance.now();
+  const rdt = Math.min(0.05, (rnow - (render3d.last || rnow)) / 1000);
+  render3d.last = rnow;
+  if (FEEL.shake > 0.002) {
+    camera.position.x += (Math.random() - 0.5) * FEEL.shake * 2;
+    camera.position.z += (Math.random() - 0.5) * FEEL.shake * 2;
+  }
+  if (Math.abs(FEEL.roll) > 0.001) camera.rotateZ(FEEL.roll * 0.6);
+  const fov = 45 - FEEL.kick * 0.6;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  FEEL.shake *= Math.exp(-rdt * 13);
+  FEEL.roll *= Math.exp(-rdt * 8);
+  FEEL.kick *= Math.exp(-rdt * 11);
   camera.updateMatrixWorld();
   if (world && world.userData.ring) world.userData.ring.material.opacity = 0.45 + Math.sin(G.t * 3) * 0.3;
   // 동아리방
@@ -1863,19 +2020,22 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (G && ready) {
-    if (running && !document.hidden) {
-      updatePlayers(dt);
-      updateUnits(dt);
-      updateShots(dt);
-      updateTels(dt);
+    let sdt = dt;
+    if (G.freeze > 0) { G.freeze -= dt; sdt = 0; }
+    else if (G.slowT > 0) { G.slowT -= dt; sdt = dt * 0.35; }
+    if (running && !document.hidden && sdt > 0) {
+      updatePlayers(sdt);
+      updateUnits(sdt);
+      updateShots(sdt);
+      updateTels(sdt);
       separate();
-      updateClubs(dt);
+      updateClubs(sdt);
       G.units = G.units.filter((u) => !u.dead);
-      updateFx(dt);
+      updateFx(sdt);
       checkWin();
-      G.t += dt;
+      G.t += sdt;
     }
-    render3d(dt);
+    render3d(sdt);
     hudT -= dt;
     if (hudT <= 0 && running) { hudT = 0.1; updateHud(); }
   }
