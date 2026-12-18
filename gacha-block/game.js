@@ -87,11 +87,13 @@ function noise(dur, vol, freq, q, delay, type) {
 const SFX = {
   hit() { const n = performance.now(); if (n - lastHitSfx < 60) return; lastHitSfx = n; tone(180 + Math.random() * 60, 0.05, 'square', 0.02); noise(0.04, 0.03, 1500); },
   // 내가 때렸을 때: 둔탁한 퍽 + 짧은 딱
-  hitMe(big) {
+  // 연타가 이어질수록 소리가 조금씩 높아진다
+  hitMe(big, combo) {
     const n = performance.now(); if (n - lastHitSfx < 45) return; lastHitSfx = n;
-    noise(0.08, 0.16, 1700, 0.9);
-    tone(150, 0.09, 'sine', 0.2, -90);
-    tone(1100 + Math.random() * 200, 0.025, 'square', 0.03);
+    const up = 1 + Math.min(8, Math.max(0, (combo || 1) - 1)) * 0.07;
+    noise(0.08, 0.16, 1700 * up, 0.9);
+    tone(150 * up, 0.09, 'sine', 0.2, -90);
+    tone((1100 + Math.random() * 200) * up, 0.025, 'square', 0.03);
     if (big) { tone(70, 0.16, 'sine', 0.22, -35); noise(0.14, 0.1, 500, 0.7, 0.01); }
   },
   // 내가 맞았을 때
@@ -101,7 +103,8 @@ const SFX = {
   kill(big) {
     noise(0.2, 0.2, 650, 0.8);
     tone(95, 0.3, 'sine', 0.24, -55);
-    [880, 1175, 1568].forEach((f, i) => tone(f, 0.09, 'triangle', 0.06, 0, 0.05 + i * 0.06));
+    tone(48, 0.45, 'sine', 0.2, -12);
+    [880, 1175, 1568].forEach((f, i) => { tone(f, 0.09, 'triangle', 0.06, 0, 0.05 + i * 0.06); tone(f, 0.09, 'triangle', 0.018, 0, 0.22 + i * 0.06); });
     if (big) [1760, 2093].forEach((f, i) => tone(f, 0.14, 'triangle', 0.06, 0, 0.25 + i * 0.08));
   },
   orb() { tone(1250 + Math.random() * 600, 0.07, 'sine', 0.05); },
@@ -115,7 +118,18 @@ const SFX = {
   alert() { [392, 523, 659, 784].forEach((f, i) => tone(f, 0.16, 'square', 0.045, 0, i * 0.11)); tone(1047, 0.4, 'square', 0.045, 0, 0.44); },
   revenge() { [784, 988, 1319].forEach((f, i) => tone(f, 0.1, 'triangle', 0.06, 0, i * 0.06)); },
   build() { tone(330, 0.08, 'triangle', 0.05); tone(495, 0.12, 'triangle', 0.05, 0, 0.08); },
+  // 치명타: 쨍
+  crit() { tone(2300, 0.05, 'square', 0.035); tone(3100, 0.12, 'triangle', 0.04, -400, 0.02); noise(0.06, 0.08, 4200, 1.2, 0, 'highpass'); },
+  // 몸이 조각나 흩어질 때, 조각이 바닥에 부딪힐 때
+  shatter() { noise(0.12, 0.14, 3000, 0.9, 0, 'bandpass'); [0, 0.04, 0.09].forEach((d) => tone(500 + Math.random() * 500, 0.04, 'square', 0.03, -200, d)); },
+  clack(v) { const n = performance.now(); if (n - (SFX._ck || 0) < 35) return; SFX._ck = n; tone(260 + Math.random() * 260, 0.035, 'square', 0.03 * v); noise(0.03, 0.05 * v, 2600, 1, 0, 'bandpass'); },
+  heart() { tone(62, 0.12, 'sine', 0.22, -20); tone(55, 0.14, 'sine', 0.18, -18, 0.17); },
+  multi(n) { const b = [523, 659, 784, 1047, 1319], c = Math.min(5, n + 1); for (let i = 0; i < c; i++) tone(b[i], 0.09, 'square', 0.045, 0, i * 0.055); tone(b[Math.min(4, n - 1)] * 2, 0.35, 'triangle', 0.05, 0, c * 0.055); },
+  stop() { [1319, 988, 1568].forEach((f, i) => tone(f, 0.12, 'square', 0.045, 0, i * 0.07)); noise(0.18, 0.12, 900, 0.8); },
 };
+// 폰 진동(되는 폰에서만)
+const CAN_BUZZ = !!navigator.vibrate && matchMedia('(pointer: coarse)').matches;
+function buzz(p) { if (!CAN_BUZZ || demo) return; try { navigator.vibrate(p); } catch (e) { /* ignore */ } }
 
 
 // ---------------------------------------------------------------- 상태
@@ -132,7 +146,7 @@ function newGame(skin, name) {
     G.players.push({
       id: i, name: i === 0 ? name : BOT_NAMES[i - 1], skin: i === 0 ? skin : skins.splice((Math.random() * skins.length) | 0, 1)[0],
       bot: i > 0, color: COLORS[i], locker: L, kills: 0, money: 0, deaths: 0, killedBy: {},
-      rerolls: 0, dieN: 0, rerolling: false,
+      rerolls: 0, dieN: 0, rerolling: false, run: 0,
       state: 'drawing', drawT: 0, drawDef: null, revealed: false, deathPos: null,
       unit: null, club: null, idle: 0, ai: { think: Math.random() * 0.3 }, bestTier: null,
     });
@@ -239,18 +253,31 @@ function hurt(e, dmg, src) {
   e.hp -= dmg;
   e.flash = 0.12;
   e.hitT = G.t;
-  const big = dmg >= 100;
+  const crit = !!(src && src.crit);
+  const big = dmg >= 100 || crit;
   const mine = !!(src && src.unit && src.unit.pid === 0 && src.unit.kind === 'main' && !G.players[0].bot);
   const meHit = e.pid === 0 && e.kind === 'main' && !G.players[0].bot;
-  addText(e.x + rnd(-10, 10), e.y - e.r - 6, String(Math.round(dmg)), big ? '#ffd23f' : (meHit ? '#ff6b6b' : (mine ? '#ffffff' : '#dddddd')), big ? 32 : (mine ? 24 : 18), 0.75, true, mine);
+  let combo = 0;
+  if (mine) {
+    const cb = G.combo || (G.combo = { n: 0, t: -9 });
+    combo = G.t - cb.t < 1.2 ? cb.n + 1 : 1;
+    cb.n = combo; cb.t = G.t;
+  }
+  const col = big ? '#ffd23f' : (meHit ? '#ff6b6b' : (mine ? '#ffffff' : '#dddddd'));
+  addText(e.x + rnd(-10, 10), e.y - e.r - 6, (crit && (mine || meHit) ? '치명! ' : '') + Math.round(dmg), col, crit ? 34 : (big ? 32 : (mine ? 24 : 18)), crit ? 0.95 : 0.75, true, mine || crit);
   hitBits(e, mine || big ? 9 : 5, big);
   if (mine) {
-    SFX.hitMe(big || e.hp <= 0);
-    hitStop(big ? 0.075 : 0.05);
+    SFX.hitMe(big || e.hp <= 0, combo);
+    if (crit) SFX.crit();
+    hitStop(crit ? 0.09 : (big ? 0.075 : 0.05));
     feelHit(big);
+    impact(e, src, big);
+    buzz(crit ? 25 : 12);
   } else if (meHit) {
     SFX.hurtMe();
     feelHurt(dmg / e.maxHp);
+    hurtFrom(src);
+    buzz(30);
     if (dmg / e.maxHp > 0.08) hitStop(0.04);
   } else if (src && src.pid === 0) SFX.hit();
   if (e.hp <= 0) kill(e, src);
@@ -265,6 +292,9 @@ function heal(u, amt) {
 function kill(e, src) {
   if (e.dead) return;
   e.dead = true; e.hp = 0; e.died = true;
+  const ku = src && src.unit;
+  if (ku) { e.kdx = e.x - ku.x; e.kdy = e.y - ku.y; }
+  e.kpow = 1 + (src && src.crit ? 0.5 : 0) + (ku && isHumanMain(ku) ? 0.35 : 0);
   burst(e.x, e.y, e.kind === 'main' ? 16 : 9, G.players[e.pid] ? G.players[e.pid].color : '#fff');
   G.fx.push({ k: 'poof', x: e.x, y: e.y, t: 0, T: 0.4, r: e.r });
   if (e.kind === 'main' || e.kind === 'summon') G.fx.push({ k: 'smoke', x: e.x, y: e.y, t: 0, T: 1.6, r: e.r });
@@ -293,10 +323,16 @@ function kill(e, src) {
       }
     }
     const big = TIER_RANK[e.def.tier] >= 4;
+    const stopN = kp && kp.id !== vp.id && vp.run >= 3 ? vp.run : 0;
+    vp.run = 0;
     if (kp && kp.id !== vp.id) {
       const nemBefore = nemesisOf(kp);
       kp.kills++;
-      kp.money += 100;
+      kp.money += 100 + stopN * 50;
+      kp.run++;
+      if (stopN) pushFeed(`<b style="color:${kp.color}">${esc(kp.name)}</b>${hasBatchim(kp.name) ? '이' : '가'} <b style="color:${vp.color}">${esc(vp.name)}</b>의 <b style="color:#7cf2ff">${stopN}연속을 끊었어요</b>`);
+      if (kp.run === 3) pushFeed(`<b style="color:${kp.color}">${esc(kp.name)}</b> <b style="color:#ffd23f">3명 연속 처치 중</b>`);
+      else if (kp.run === 5 || kp.run === 8) pushAlert(`<b style="color:${kp.color}">${esc(kp.name)}</b> ${kp.run}명 연속 처치 중`, 'red');
       vp.killedBy[kp.id] = (vp.killedBy[kp.id] || 0) + 1;
       const by = src.unit ? src.unit.def.name : '';
       pushFeed(`<b style="color:${kp.color}">${esc(kp.name)}</b> <span class="dim">${esc(by)}</span> ▸ <b style="color:${vp.color}">${esc(vp.name)}</b> <span class="dim">${esc(e.def.name)}</span>`);
@@ -304,11 +340,13 @@ function kill(e, src) {
         const bigKill = TIER_RANK[e.def.tier] >= 3;
         if (!kp.bot) {
           SFX.kill(bigKill);
+          if (stopN) SFX.stop();
           hitStop(bigKill ? 0.16 : 0.11);
-          G.slowT = bigKill ? 0.5 : 0.28;
+          G.slowT = bigKill || stopN ? 0.5 : 0.28;
           feelKill(bigKill);
-          dropOrbs(e, 6);
-          killBanner(kp, vp, e, nemBefore === vp.id);
+          dropOrbs(e, 6 + Math.min(6, stopN));
+          killBanner(kp, vp, e, nemBefore === vp.id, stopN);
+          buzz(bigKill ? [30, 40, 70] : [25, 30, 40]);
         }
         if (nemBefore === vp.id) { addText(e.x, e.y - 50, '복수 성공!', '#ffd23f', 30, 1.4); SFX.revenge(); }
         PT('event', 'kill', { n: kp.kills, what: e.def.name });
@@ -324,7 +362,18 @@ function kill(e, src) {
     } else {
       pushFeed(`<b style="color:${vp.color}">${esc(vp.name)}</b> <span class="dim">${esc(e.def.name)} 버리고 다시 뽑기</span>`);
     }
-    if (vp.id === 0) { SFX.die(); if (!vp.bot) { feelHurt(1); hitStop(0.14); } }
+    if (vp.id === 0) {
+      SFX.die();
+      if (!vp.bot) {
+        feelHurt(1); hitStop(0.14);
+        G.hurtDirs = [];
+        if (kp && kp.id !== vp.id) {
+          G.deathCam = { t: 0, x: e.x, y: e.y, ku: ku && ku.pid !== 0 ? ku : null };
+          G.slowT = Math.max(G.slowT || 0, 0.45);
+          buzz([60, 40, 120]);
+        }
+      }
+    }
   } else if (kp && kp.id !== e.pid) {
     kp.money += e.kind === 'flag' ? 0 : 20;
     if (kp.id === 0 && !kp.bot && e.kind !== 'flag') { dropOrbs(e, 2); SFX.kill(false); hitStop(0.05); }
@@ -390,7 +439,7 @@ function shoot(u, ang, o) {
     x: u.x + Math.cos(ang) * (u.r * 0.6), y: u.y + Math.sin(ang) * (u.r * 0.6),
     vx: Math.cos(ang) * (o.spd || 560), vy: Math.sin(ang) * (o.spd || 560), dist: 0, max: o.range || 400,
     dmg: o.dmg, pid: u.pid, src: u, r: o.r || 7, e: o.e || null, color: o.color || '#fff', pierce: !!o.pierce, hit: new Set(),
-    stun: o.stun, slow: o.slow, knock: o.knock, pull: o.pull, mark: o.mark, homing: o.homing || null, spin: o.e ? 1 : 0, rot: 0,
+    crit: !!o.crit, stun: o.stun, slow: o.slow, knock: o.knock, pull: o.pull, mark: o.mark, homing: o.homing || null, spin: o.e ? 1 : 0, rot: 0,
   };
   G.shots.push(s);
   return s;
@@ -412,7 +461,7 @@ function updateShots(dt) {
       if (hyp(e.x - s.x, e.y - s.y) > s.r + e.r) continue;
       if (s.homing && e !== s.homing) continue;
       s.hit.add(e.id);
-      const src = { pid: s.pid, unit: s.src };
+      const src = { pid: s.pid, unit: s.src, crit: s.crit };
       applyHit(e, s, src);
       if (!e.dead) {
         if (s.knock) knockFrom(e, s.x - s.vx, s.y - s.vy, s.knock);
@@ -997,14 +1046,16 @@ function attack(u, e) {
   u.face = e.x >= u.x ? 1 : -1;
   u.aimYaw = Math.atan2(e.x - u.x, e.y - u.y); u.aimT = 0.45;
   u.fire = u.def.atk === 'melee' ? (u.def.kick ? 'attack-kick-right' : 'attack-melee-right') : (u.def.kickShot ? 'attack-kick-right' : 'holding-right-shoot');
-  const src = { pid: u.pid, unit: u };
+  const crit = Math.random() < CRIT_P;
+  const dmg = u.def.dmg * (crit ? 1.5 : 1);
+  const src = { pid: u.pid, unit: u, crit };
   if (isHumanMain(u)) SFX.swing();
   if (u.def.atk === 'melee') {
-    hurt(e, u.def.dmg, src);
-    if (!e.dead) knockFrom(e, u.x, u.y, (u.kind === 'main' ? 38 : 18) * clamp(34 / e.r, 0.35, 1.2));
-    G.fx.push({ k: 'slash', x: (u.x + e.x) / 2, y: (u.y + e.y) / 2, a: Math.atan2(e.y - u.y, e.x - u.x), t: 0, T: 0.15, r: u.r + 10, color: G.players[u.pid].color });
+    hurt(e, dmg, src);
+    if (!e.dead) knockFrom(e, u.x, u.y, (u.kind === 'main' ? 38 : 18) * clamp(34 / e.r, 0.35, 1.2) * (crit ? 1.4 : 1));
+    slashFx(u, Math.atan2(e.y - u.y, e.x - u.x), hyp(e.x - u.x, e.y - u.y) + e.r * 0.4, crit);
   } else {
-    shoot(u, Math.atan2(e.y - u.y, e.x - u.x), { dmg: u.def.dmg, spd: 620, range: u.def.rng + 260, r: u.def.shotE ? 10 : 6, e: u.def.shotE, color: u.def.shotC || '#ffffff', homing: e, knock: 10 });
+    shoot(u, Math.atan2(e.y - u.y, e.x - u.x), { dmg, crit, spd: 620, range: u.def.rng + 260, r: u.def.shotE ? 10 : 6, e: u.def.shotE, color: u.def.shotC || '#ffffff', homing: e, knock: 10 });
   }
 }
 function separate() {
@@ -1068,20 +1119,55 @@ function dropOrbs(e, n) {
     G.fx.push({ k: 'orb', x: e.x, y: e.y, h: 0.8, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vh: rnd(2.5, 4.5), t: 0, T: 3, wait: rnd(0.3, 0.5) });
   }
 }
-let streak = { n: 0, t: -9 };
-function killBanner(kp, vp, e, revenge) {
-  const now = G.t;
-  streak.n = now - streak.t < 4.5 ? streak.n + 1 : 1;
-  streak.t = now;
+const CRIT_P = 0.12;
+// 휘두른 궤적(반달). 내 것은 희고 크게
+function slashFx(u, a, reach, big) {
+  u.swN = (u.swN || 0) + 1;
+  const p = G.players[u.pid];
+  G.fx.push({ k: 'slash', x: u.x, y: u.y, a, t: 0, T: big ? 0.2 : 0.16, r: Math.max(u.r + 14, reach), h: unitHeight(u) * 0.55,
+    tilt: (u.swN % 2 ? 1 : -1) * 0.38, dir: u.swN % 2 ? 1 : -1, big: !!big, color: isHumanMain(u) ? '#ffffff' : (p ? p.color : '#ffffff') });
+}
+// 맞은 자리에 터지는 별
+function impact(e, src, big) {
+  const su = src && src.unit;
+  let dx = su ? su.x - e.x : rnd(-1, 1), dy = su ? su.y - e.y : rnd(-1, 1);
+  const d = hyp(dx, dy) || 1; dx /= d; dy /= d;
+  G.fx.push({ k: 'imp', x: e.x + dx * e.r * 0.7, y: e.y + dy * e.r * 0.7, h: unitHeight(e) * 0.6 + rnd(-0.1, 0.15), t: 0, T: big ? 0.16 : 0.12, s: big ? 1.25 : 0.85, rot: rnd(0, 1.5), color: big ? '#fff2a0' : '#ffffff' });
+}
+// 날 때린 쪽을 화면에 표시
+function hurtFrom(src) {
+  const su = src && src.unit;
+  if (!su) return;
+  const L = G.hurtDirs || (G.hurtDirs = []);
+  const old = L.find((h) => h.u === su);
+  if (old) { old.t0 = G.t; old.x = su.x; old.y = su.y; return; }
+  L.push({ u: su, x: su.x, y: su.y, t0: G.t });
+  if (L.length > 4) L.shift();
+}
+// 한 순간 흑백 반전
+function impactFrame() {
+  const c = $('cv'); if (!c) return;
+  c.classList.remove('impact'); void c.offsetWidth; c.classList.add('impact');
+  clearTimeout(impactFrame.tm);
+  impactFrame.tm = setTimeout(() => c.classList.remove('impact'), 90);
+}
+const MULTI = ['', '처치!', '더블 킬!', '트리플 킬!', '쿼드라 킬!', '펜타 킬!'];
+function killBanner(kp, vp, e, revenge, stopN) {
+  const st = G.streak || (G.streak = { n: 0, t: -9 });
+  st.n = G.t - st.t < 4.5 ? st.n + 1 : 1;
+  st.t = G.t;
+  const n = st.n, lv = Math.min(5, n);
   const T = D.TIERS[e.def.tier] || D.TIERS.common;
-  const head = revenge ? '복수 성공!' : (streak.n >= 2 ? `연속 ${streak.n}킬!` : '처치!');
+  const head = revenge ? '복수 성공!' : (stopN ? `${stopN}연속 저지!` : (n > 5 ? `${n}연속 킬!` : MULTI[n]));
   const el = $('killmsg');
   if (!el) return;
-  el.innerHTML = `<div class="kh${revenge ? ' rv' : ''}">${head}</div><div class="ks"><span style="color:${vp.color}">${esc(vp.name)}</span>의 <span style="color:${T.color}">${esc(e.def.tier === 'boncae' ? '본캐' : e.def.name)}</span>  <b>+100원</b></div>`;
+  const run = kp.run >= 2 ? `<i>이번 목숨 ${kp.run}킬</i>` : '';
+  el.innerHTML = `<div class="kh m${lv}${revenge ? ' rv' : ''}${stopN ? ' sd' : ''}">${head}</div><div class="ks"><span style="color:${vp.color}">${esc(vp.name)}</span>의 <span style="color:${T.color}">${esc(e.def.tier === 'boncae' ? '본캐' : e.def.name)}</span>  <b>+${100 + stopN * 50}원</b>${run}</div>`;
   el.className = ''; void el.offsetWidth; el.className = 'on';
   clearTimeout(killBanner.tm);
-  killBanner.tm = setTimeout(() => { el.className = ''; }, 1600);
-  if (streak.n >= 2) SFX.streak(streak.n);
+  killBanner.tm = setTimeout(() => { el.className = ''; }, 1600 + lv * 120);
+  if (n >= 2) SFX.multi(n);
+  if (n >= 3 || stopN || TIER_RANK[e.def.tier] >= 3) impactFrame();
 }
 function burst(x, y, n, color) {
   for (let i = 0; i < n; i++) {
@@ -1583,15 +1669,16 @@ function makeVis(u) {
       av.obj.position.y += v.h * 0.55;
       av.obj.scale.multiplyScalar(0.7);
     }
+    v.sc = av.obj.scale.x;
     animUpdate(av, 'idle', 1, 0);
   }
   scene.add(root);
   VIS.set(u.id, v);
   return v;
 }
-function disposeVis(v) {
+function disposeVis(v, keepMats) {
   scene.remove(v.root);
-  if (v.av) { v.av.mixer.stopAllAction(); v.av.mats.forEach((m) => m.dispose()); }
+  if (v.av) { v.av.mixer.stopAllAction(); if (!keepMats) v.av.mats.forEach((m) => m.dispose()); }
 }
 function clearVis() {
   VIS.forEach(disposeVis); VIS.clear();
@@ -1599,6 +1686,8 @@ function clearVis() {
   TELV.forEach((o) => { scene.remove(o.g); o.mats.forEach((m) => m.dispose()); }); TELV.clear();
   FXV.forEach((m) => { scene.remove(m); if (m.material && m.material !== VOX_MAT) m.material.dispose(); }); FXV.clear();
   CLUBV.forEach((c) => scene.remove(c.group)); CLUBV.clear();
+  DEBRIS.forEach((d) => { d.parts.forEach((p) => scene.remove(p.m)); d.mats.forEach((m) => m.dispose()); });
+  DEBRIS.length = 0;
 }
 function lerpAngle(a, b, k) {
   let d = b - a;
@@ -1611,8 +1700,10 @@ function updateVis(v, dt) {
   if (u.dead) {
     if (!v.dying) {
       v.dying = true; v.dieT = 0;
-      if (v.av && u.died && !u.vanish) animShot(v.av, 'die', 1.3);
-      else v.dieT = 1.0;
+      if (v.av && u.died && !u.vanish) {
+        if (breakApart(v)) { disposeVis(v, true); VIS.delete(u.id); return; }
+        animShot(v.av, 'die', 1.3);
+      } else v.dieT = 1.0;
     }
     v.dieT += dt;
     if (v.av) { animUpdate(v.av, 'idle', 1, dt); for (const m of v.av.mats) if (m.emissive) m.emissiveIntensity = 0.55; }
@@ -1635,6 +1726,8 @@ function updateVis(v, dt) {
   av.obj.rotation.y = v.yaw;
   av.obj.rotation.x = -hk * 0.35;
   av.obj.rotation.z = u.st.stun > 0 ? Math.sin(G.t * 22) * 0.18 : 0;
+  const sq = u.hitT != null ? Math.max(0, 1 - (G.t - u.hitT) / 0.16) : 0;
+  if (v.sc) av.obj.scale.set(v.sc * (1 + sq * 0.14), v.sc * (1 - sq * 0.2), v.sc * (1 + sq * 0.14));
   let base = 'idle', spd = 1;
   const f = u.def.spd * (u.st.slow > 0 ? 0.5 : 1);
   if (u.def.vehicle) base = 'drive';
@@ -1654,6 +1747,67 @@ function updateVis(v, dt) {
   if (v.item) faceCam(v.item, u.face < 0 ? -0.5 : 0.5);
   if (v.hat) faceCam(v.hat, 0.3);
   if (v.veh) { faceCam(v.veh, 0.25); v.veh.scale.x = Math.abs(v.veh.scale.x) * (u.face > 0 ? -1 : 1); }
+}
+
+// 로블록스처럼: 쓰러지면 머리, 몸통, 팔, 다리가 떨어져 때린 반대쪽으로 날아간다
+const DEBRIS = [];
+const PART_NAMES = ['head', 'arm-left', 'arm-right', 'leg-left', 'leg-right', 'torso'];
+function breakApart(v) {
+  const av = v.av, u = v.u;
+  const parts = PART_NAMES.map((n) => av.obj.getObjectByName(n)).filter(Boolean);
+  if (parts.length < 4) return false;
+  av.mixer.stopAllAction();
+  v.root.updateMatrixWorld(true);
+  const kd = hyp(u.kdx || 0, u.kdy || 0);
+  const dx = kd ? u.kdx / kd : 0, dz = kd ? u.kdy / kd : 0;
+  const pw = u.kpow || 1;
+  const near = camera.position.distanceTo(v.root.position) < 18;
+  const d = { parts: [], mats: av.mats, t: 0, near, g0: v.lift };
+  for (const p of parts) scene.attach(p);
+  for (const p of parts) {
+    const mesh = p.isMesh ? p : p.children.find((c) => c.isMesh);
+    const geo = mesh && mesh.geometry;
+    if (geo && !geo.boundingSphere) geo.computeBoundingSphere();
+    const bs = geo && geo.boundingSphere;
+    const a = Math.random() * 6.283, sp = rnd(0.6, 2.2);
+    d.parts.push({ m: p, c: bs ? bs.center.clone() : new THREE.Vector3(), r: (bs ? bs.radius : 0.3) * p.scale.y, s0: p.scale.clone(),
+      vx: dx * 3.4 * pw + Math.cos(a) * sp, vz: dz * 3.4 * pw + Math.sin(a) * sp, vy: rnd(2.6, 5) * (0.8 + pw * 0.25),
+      wx: rnd(-10, 10), wy: rnd(-6, 6), wz: rnd(-10, 10) });
+  }
+  for (const m of av.mats) if (m.emissive) m.emissiveIntensity = 0.75;
+  DEBRIS.push(d);
+  if (near) SFX.shatter();
+  return true;
+}
+function updateDebris(dt) {
+  if (!DEBRIS.length || dt <= 0) return;
+  for (let i = DEBRIS.length - 1; i >= 0; i--) {
+    const d = DEBRIS[i];
+    d.t += dt;
+    const fl = Math.max(0, 0.75 - d.t * 1.5);
+    for (const m of d.mats) if (m.emissive) m.emissiveIntensity = fl;
+    for (const p of d.parts) {
+      const o = p.m;
+      p.vy -= 18 * dt;
+      o.position.x += p.vx * dt; o.position.y += p.vy * dt; o.position.z += p.vz * dt;
+      o.rotation.x += p.wx * dt; o.rotation.y += p.wy * dt; o.rotation.z += p.wz * dt;
+      o.updateMatrix();
+      _v.copy(p.c).applyMatrix4(o.matrix);
+      const floor = d.g0 + p.r * 0.5;
+      if (_v.y < floor) {
+        o.position.y += floor - _v.y;
+        if (p.vy < -1.5 && d.near) SFX.clack(Math.min(1, -p.vy / 8));
+        if (p.vy < 0) p.vy = -p.vy * 0.32;
+        p.vx *= 0.55; p.vz *= 0.55; p.wx *= 0.5; p.wy *= 0.5; p.wz *= 0.5;
+      }
+      if (d.t > 1.45) o.scale.copy(p.s0).multiplyScalar(Math.max(0.001, 1 - (d.t - 1.45) / 0.35));
+    }
+    if (d.t > 1.8) {
+      for (const p of d.parts) scene.remove(p.m);
+      d.mats.forEach((m) => m.dispose());
+      DEBRIS.splice(i, 1);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- 투사체, 바닥 표시, 효과
@@ -1726,6 +1880,31 @@ function updateTelsVis() {
 }
 
 const FXV = new Map();
+// 가운데가 두껍고 끝이 가는 반달
+const SLASH_GEO = (() => {
+  const N = 20, pos = [], idx = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, th = -1.2 + 2.4 * t, w = 0.42 * Math.sin(Math.PI * t);
+    pos.push(Math.cos(th), 0, -Math.sin(th), Math.cos(th) * (1 - w), 0, -Math.sin(th) * (1 - w));
+    if (i < N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+})();
+const IMP_GEO = new THREE.PlaneGeometry(1, 1);
+let IMP_TEX = null;
+function impTex() {
+  if (IMP_TEX) return IMP_TEX;
+  const c = document.createElement('canvas'); c.width = c.height = 16;
+  const g = c.getContext('2d'); g.fillStyle = '#ffffff';
+  g.fillRect(7, 0, 2, 16); g.fillRect(0, 7, 16, 2); g.fillRect(5, 5, 6, 6);
+  [[3, 3], [12, 3], [3, 12], [12, 12], [4, 4], [11, 4], [4, 11], [11, 11]].forEach(([x, y]) => g.fillRect(x, y, 1, 1));
+  IMP_TEX = new THREE.CanvasTexture(c);
+  IMP_TEX.magFilter = THREE.NearestFilter; IMP_TEX.minFilter = THREE.NearestFilter; IMP_TEX.generateMipmaps = false;
+  return IMP_TEX;
+}
 const PCOUNT = 500;
 const particles = new THREE.InstancedMesh(BOX, new THREE.MeshLambertMaterial({ color: 0xffffff }), PCOUNT);
 particles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1755,6 +1934,28 @@ function updateFxVis() {
       for (let i = 0; i < 10; i++) { const a = i * 0.63; const rr2 = f.r * S * (0.3 + kk * 0.9) * (0.6 + (i % 3) * 0.2); cube(f.x * S + Math.cos(a) * rr2, lift + 0.2 + kk * 1.4 + (i % 4) * 0.18, f.y * S + Math.sin(a) * rr2, 0.22 * (1 - kk), i % 2 ? '#e8e8e8' : '#bdbdbd'); }
     }
     else if (f.k === 'orb') { const pl = 0.13 + Math.sin(f.t * 18) * 0.03; cube(f.x * S, lift + f.h, f.y * S, pl, Math.sin(f.t * 12) > 0 ? '#ffe14d' : '#c8ff5a'); }
+    else if (f.k === 'slash' || f.k === 'imp') {
+      let m = FXV.get(f);
+      if (!m) {
+        m = new THREE.Mesh(f.k === 'slash' ? SLASH_GEO : IMP_GEO, new THREE.MeshBasicMaterial({ color: f.color, map: f.k === 'imp' ? impTex() : null,
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+        m.rotation.order = 'YXZ';
+        scene.add(m);
+        FXV.set(f, m);
+      }
+      m.position.set(f.x * S, lift + f.h, f.y * S);
+      if (f.k === 'slash') {
+        m.rotation.set(f.tilt, -f.a + (k - 0.5) * 0.9 * f.dir, 0);
+        m.scale.setScalar(f.r * S * (0.8 + 0.3 * Math.min(1, k * 2)));
+        m.material.opacity = (f.big ? 1 : 0.85) * (1 - k * k);
+      } else {
+        m.quaternion.copy(camera.quaternion);
+        m.rotateZ(f.rot);
+        m.scale.setScalar(f.s * (0.35 + 0.65 * Math.min(1, k * 3)));
+        m.material.opacity = 1 - k;
+      }
+      seen.add(f);
+    }
     else if (f.k === 'ring' || f.k === 'flashc' || f.k === 'drop') {
       let m = FXV.get(f);
       if (!m) {
@@ -1774,6 +1975,54 @@ function updateFxVis() {
   particles.instanceMatrix.needsUpdate = true;
   if (particles.instanceColor) particles.instanceColor.needsUpdate = true;
   FXV.forEach((m, f) => { if (!seen.has(f)) { scene.remove(m); if (m.material && m.material !== VOX_MAT) m.material.dispose(); FXV.delete(f); } });
+}
+
+// ---------------------------------------------------------------- 손맛 겹판: 날 때린 쪽 표시, 연타 수
+const _cr = new THREE.Vector3(), _cf = new THREE.Vector3();
+function drawFeelOverlay() {
+  const me = G.me && G.me.state === 'alive' && !G.me.bot ? G.me.unit : null;
+  const L = G.hurtDirs;
+  if (!me) { if (L) L.length = 0; return; }
+  if (L && L.length) {
+    _cr.setFromMatrixColumn(camera.matrixWorld, 0);
+    camera.getWorldDirection(_cf);
+    let fx = _cf.x, fz = _cf.z, fl = Math.hypot(fx, fz);
+    if (fl < 0.01) { fx = -_cr.z; fz = _cr.x; fl = Math.hypot(fx, fz) || 1; }
+    fx /= fl; fz /= fl;
+    const rl = Math.hypot(_cr.x, _cr.z) || 1, rx = _cr.x / rl, rz = _cr.z / rl;
+    const R = Math.min(SW, SH) * 0.2 + 46, cx = SW / 2, cy = SH / 2;
+    octx.lineCap = 'butt';
+    for (let i = L.length - 1; i >= 0; i--) {
+      const h = L[i], age = G.t - h.t0;
+      if (age > 1.1) { L.splice(i, 1); continue; }
+      if (h.u && !h.u.dead) { h.x = h.u.x; h.y = h.u.y; }
+      const dx = h.x - me.x, dy = h.y - me.y;
+      const th = Math.atan2(dx * rx + dy * rz, dx * fx + dy * fz) - Math.PI / 2;
+      const al = 0.9 * clamp(1 - age / 1.1, 0, 1);
+      octx.strokeStyle = `rgba(0,0,0,${al * 0.5})`; octx.lineWidth = 14;
+      octx.beginPath(); octx.arc(cx, cy, R, th - 0.34, th + 0.34); octx.stroke();
+      octx.strokeStyle = `rgba(255,40,40,${al})`; octx.lineWidth = 9;
+      octx.beginPath(); octx.arc(cx, cy, R, th - 0.32, th + 0.32); octx.stroke();
+      const tx = cx + Math.cos(th) * (R + 16), ty = cy + Math.sin(th) * (R + 16);
+      octx.fillStyle = `rgba(255,40,40,${al})`;
+      octx.beginPath();
+      octx.moveTo(tx + Math.cos(th) * 10, ty + Math.sin(th) * 10);
+      octx.lineTo(tx + Math.cos(th + 1.9) * 8, ty + Math.sin(th + 1.9) * 8);
+      octx.lineTo(tx + Math.cos(th - 1.9) * 8, ty + Math.sin(th - 1.9) * 8);
+      octx.closePath(); octx.fill();
+    }
+  }
+  const cb = G.combo;
+  if (cb && cb.n >= 2 && G.t - cb.t < 1.2) {
+    const pq = proj(me.x, me.y, unitHeight(me) + 0.9);
+    if (!pq.ok) return;
+    const cx0 = pq.x + 46, cy0 = pq.y - 6;
+    const age = G.t - cb.t, pk = age < 0.1 ? 1.5 - age * 5 : 1;
+    const col = cb.n >= 8 ? '#ff5a36' : cb.n >= 5 ? '#ffb02e' : cb.n >= 3 ? '#ffff55' : '#ffffff';
+    octx.globalAlpha = clamp(1 - (age - 0.8) / 0.4, 0, 1);
+    label(cb.n + '연타', cx0, cy0, Math.round((16 + Math.min(10, cb.n)) * pk), col);
+    octx.globalAlpha = 1;
+  }
 }
 
 // ---------------------------------------------------------------- 글자(2D 겹판)
@@ -1901,6 +2150,7 @@ function drawOverlay() {
     label(s.text, a.x, a.y, Math.round(s.size * 0.75 * pk), s.color);
   }
   octx.globalAlpha = 1;
+  drawFeelOverlay();
   drawPointers();
 }
 function drawPointers() {
@@ -1952,7 +2202,7 @@ function camTarget() {
   const p = G.me;
   if (p.state === 'alive' && p.unit) return p.unit;
   const L = p.locker;
-  if (p.state === 'drawing' && p.deathPos && p.drawT > RESPAWN - 0.7) return p.deathPos;
+  if (p.state === 'drawing' && p.deathPos && p.drawT > RESPAWN - 1.2) return p.deathPos;
   return { x: L.x + (L.x < W / 2 ? 120 : -120), y: L.y };
 }
 function render3d(dt) {
@@ -1960,7 +2210,11 @@ function render3d(dt) {
   const k = Math.min(1, dt * 5);
   cam.x += (tg.x - cam.x) * k; cam.y += (tg.y - cam.y) * k;
   const cx = clamp(cam.x, 200, W - 200), cy = clamp(cam.y, TOP + 120, H - 160);
-  camera.position.set(cx * S, camDist * Math.sin(PITCH), cy * S + camDist * Math.cos(PITCH));
+  // 쓰러진 순간: 그 자리로 다가갔다가 돌아온다
+  let zd = camDist;
+  const dc = G.deathCam;
+  if (dc && dc.t < 1.35 && !G.me.bot && G.me.state !== 'alive') { dc.t += dt; zd = camDist * (1 - 0.38 * Math.sin(Math.min(1, dc.t / 1.35) * Math.PI)); }
+  camera.position.set(cx * S, zd * Math.sin(PITCH), cy * S + zd * Math.cos(PITCH));
   camera.lookAt(cx * S, 0, cy * S);
   const rnow = performance.now();
   const rdt = Math.min(0.05, (rnow - (render3d.last || rnow)) / 1000);
@@ -1983,6 +2237,7 @@ function render3d(dt) {
   // 유닛
   for (const u of G.units) if (!u.dead && !VIS.has(u.id)) makeVis(u);
   VIS.forEach((v) => updateVis(v, dt));
+  updateDebris(dt);
   updateShotsVis();
   updateTelsVis();
   updateFxVis();
@@ -2014,6 +2269,16 @@ function checkWin() {
   PT('setIdle', true);
 }
 
+// 피가 30% 아래면 심장이 뛰고 화면 가장자리가 빨갛게 맥박친다
+let hbT = 0, lowOn = false;
+function lowHpTick(dt) {
+  const u = G.me && G.me.state === 'alive' && !G.me.bot ? G.me.unit : null;
+  const r = u ? u.hp / u.maxHp : 1;
+  const on = r < 0.3;
+  if (on !== lowOn) { lowOn = on; const el = $('lowhp'); if (el) el.className = on ? 'on' : ''; }
+  if (on) { hbT -= dt; if (hbT <= 0) { hbT = r < 0.15 ? 0.62 : 0.85; SFX.heart(); } } else hbT = 0;
+}
+
 // ---------------------------------------------------------------- 루프
 let running = false, ready = false, last = performance.now();
 function frame(now) {
@@ -2038,6 +2303,7 @@ function frame(now) {
     render3d(sdt);
     hudT -= dt;
     if (hudT <= 0 && running) { hudT = 0.1; updateHud(); }
+    if (running) lowHpTick(dt);
   }
   requestAnimationFrame(frame);
 }
