@@ -103,7 +103,7 @@ def main():
             print('nothing new to deploy')
             return 0
         head = f"{slug} v{games[slug]['v']}: {note}" if slug != 'hub' else f'hub: {note}'
-        git('commit', '-q', '-m', head + '\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>')
+        git('commit', '-q', '-m', head + '\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')
         r = git('push', '-q', 'origin', 'main', check=False)
         if r.returncode != 0:
             git('pull', '--rebase', '-q', 'origin', 'main')
