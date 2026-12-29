@@ -465,9 +465,9 @@ const CSS = `
 .h-v u{display:block;flex:none;width:1em;height:.4em} /* 낱말 사이 틈 */
 .h-logo h1.h-v2{font-family:var(--fh);font-weight:700} /* 긴 이름: 큰 줄은 세로로, 마지막 낱말은 그 아래에 작게 가로로 놓아요 */
 .h-v2 .h-vm{position:absolute;left:0;right:0;top:0;bottom:0;justify-content:center}
-.h-v2 .h-vs{position:absolute;left:50%;bottom:0;display:flex;transform:translateX(-50%);font-size:.36em;color:var(--gold)}
+.h-v2 .h-vs{position:absolute;left:50%;bottom:-.1em;display:flex;transform:translateX(-50%);padding:.16em .32em .2em;font-size:.36em;color:var(--gold);background:rgba(20,15,11,.9);clip-path:polygon(1.5% 10%,22% 3%,48% 7%,77% 2%,98.5% 9%,100% 50%,98% 91%,74% 100%,46% 95%,20% 100%,1.5% 90%,0 48%)} /* 붓 자국이 성긴 끝자락이라 먹빛 판을 깔아요. 판이 없으면 밝은 배경에서 금색 글자가 묻혀요 */
 .h-vs i{display:block;flex:none;width:1.16em;height:1.06em;line-height:1.06em;text-align:center;transform:rotate(var(--r)) scale(var(--z))}
-.h-logo .h-v2.two~.h-seal{bottom:2.9em} /* 도장은 작은 줄 위로 올려요 */
+.h-logo .h-v2.two~.h-seal{bottom:3.25em} /* 도장은 작은 줄의 판 위로 올려요 */
 .h-start{position:absolute;left:0;right:0;bottom:calc(var(--sb) + 10.5vh);text-align:center;text-shadow:0 1px 5px rgba(0,0,0,.75)}
 .h-start em{display:block;margin-bottom:5px;font-size:17px;color:var(--g2)}
 .h-start em:empty{display:none}
@@ -475,6 +475,7 @@ const CSS = `
 .h-root[data-m=title] .h-start b{animation:h-breath 3.4s ease-in-out infinite}
 .h-title.go canvas{animation:h-down .75s .1s cubic-bezier(.45,.1,.3,1) both}
 .h-title.go .h-v i,.h-title.go .h-vs i{animation:h-ltr .5s calc(.38s + var(--d)*.13s) cubic-bezier(.2,.8,.2,1) both}
+.h-title.go .h-vs{animation:h-fade .4s .6s both} /* 판은 붓 자국이 다 내려온 뒤에 떠요 */
 .h-title.go .h-seal,.h-end.on .h-seal{animation:h-stamp .3s 1.05s cubic-bezier(.3,.7,.4,1) both}
 .h-title.go .h-start{animation:h-fade .6s 1.1s both}
 
@@ -528,6 +529,8 @@ const CSS = `
 .h-ebox{flex-direction:row;gap:52px;padding-top:calc(var(--st) + 20px)}
 .h-roll{font-size:min(13.4vh,84px)}
 }
+/* 세로가 짧은 폰(높이 740px 아래): 스킬 창이 화면에 다 안 들어가 '레벨 업' 단추가 아래로 밀려 안 보였어요. 창을 토스 단추 자리(맨 위 54px) 바로 아래까지 올리고 칸 높이를 줄여요 */
+@media (orientation:portrait) and (max-width:900px) and (max-height:740px){.h-sheet{max-height:calc(100% - var(--st) - 54px)}.h-slot{height:64px}.h-slot .h-mi{display:none}.h-sks{padding:8px 0}.h-sk{height:86px}.h-dx{min-height:54px}.h-db .h-big,.h-ft .h-big{height:46px}}
 @media (max-height:480px){.h-ab{height:50px}.h-row{min-height:48px}.h-bot{gap:5px}.h-slot{height:50px}.h-slot em,.h-slot .h-mi{display:none}.h-sks{min-height:0}.h-logo{top:calc(var(--st) + 5vh)}.h-start{bottom:calc(var(--sb) + 6vh)}}
 @media (hover:hover) and (pointer:fine){.h-ab kbd{display:block}.h-b:hover:not(.h-plate):not(.no){filter:brightness(1.1)}}
 @media (prefers-reduced-motion:reduce){.h-root *,.h-root *::after{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important}}

@@ -163,7 +163,8 @@ export function makeDuel(ctx) {
   const scaleX = (n, k) => { n.style.transform = `scaleX(${clamp(k, 0, 1).toFixed(4)})`; };
   function bars() {
     scaleX(dom.fi, fHp / fMax); scaleX(dom.fu, fHp / fMax); scaleX(dom.mi, mHp / mMax); scaleX(dom.mu, mHp / mMax);
-    scaleX(dom.ms, shd / mMax); dom.hpn.textContent = shd >= 1 ? `${fmtNum(Math.ceil(mHp))} +${fmtNum(shd)}` : `${fmtNum(Math.ceil(mHp))} / ${fmtNum(mMax)}`; dom.pips.forEach((p, i) => p.classList.toggle('on', i < pips));
+    const hpTop = Math.round(mMax), hpNow = Math.min(Math.ceil(mHp), hpTop); // 체력이 소수라서, 올림한 지금 체력이 반올림한 최대 체력보다 1 크게(408 / 407) 보일 때가 있었어요
+    scaleX(dom.ms, shd / mMax); dom.hpn.textContent = shd >= 1 ? `${fmtNum(hpNow)} +${fmtNum(shd)}` : `${fmtNum(hpNow)} / ${fmtNum(hpTop)}`; dom.pips.forEach((p, i) => p.classList.toggle('on', i < pips));
     ctx.heroHp = mHp;
   }
   const chip = (id, n = '', cls = '') => `<em class="d-chip ${cls}"><svg viewBox="0 0 40 24">${MU[id].icon}</svg>${n}</em>`; // 카드와 같은 그림이라 무엇이 걸려 있는지 바로 보여요
