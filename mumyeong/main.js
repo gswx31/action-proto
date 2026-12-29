@@ -1,7 +1,7 @@
 // 무명검객 본체: 그림판과 카메라, 들판과 대결 사이를 오가기, 저장, 누르기, 토스 틀과 말 주고받기
-import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, report, load, save, pf, track, Q } from './core.js';
-import { MASTERS, SLOTS, heroStats, offline } from './data.js';
-import { MU_IDS } from './mu.js';
+import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, report, load, takeOld, save, level, pf, track, Q, ALL } from './core.js';
+import { MASTERS, PARTNER, lookOf, heroStats, offline, upgrade } from './data.js';
+import { MU_IDS, spent, wayOf } from './mu.js';
 import { makeFigure, setRim } from './figure.js';
 import { makeFx } from './fx.js';
 import { makeSnd } from './audio.js';
@@ -18,7 +18,7 @@ view.touch = matchMedia('(pointer:coarse)').matches;
 view.low = (navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 2;
 let gl = null;
 try { gl = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch (e) {
-  loadEl.querySelector('span').textContent = '이 브라우저에서는 3D 화면을 열 수 없어요'; throw e;
+  loadEl.querySelector('span').textContent = '이 브라우저에서는 실행할 수 없습니다'; throw e;
 }
 gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.1;
 gl.shadowMap.enabled = !view.low; gl.shadowMap.type = THREE.PCFShadowMap;
@@ -39,9 +39,9 @@ cv.addEventListener('webglcontextlost', (e) => { // 그림판을 빼앗기면 �
 const ctx = {
   scene, cam, renderer: gl, canvas: cv, root: $('ui'), mode: 'title',
   hero: null, world: null, field: null, duel: null, ui: null, fx: null, snd: null, heroHp: 0,
-  toDuel, duelDone, toField: () => setMode('field'),
+  toDuel, duelDone, pickSkill, toField: () => setMode('field'),
   shake: (k) => { shakeK = Math.max(shakeK, k); },
-  dressHero() { const g = S.gear; ctx.hero.setGear({ sword: SLOTS.sword[g.sword.i].look, robe: SLOTS.robe[g.robe.i].look, hat: SLOTS.hat[g.hat.i].look }); },
+  dressHero() { ctx.hero.setGear({ sword: lookOf('sword'), robe: lookOf('robe'), hat: lookOf('hat') }); },
 };
 const build = (name, fn) => { try { ctx[name] = fn(); } catch (e) { report(e, name + ' 만들기'); } };
 
@@ -121,25 +121,37 @@ function veil(fn) { // 먹빛으로 덮고, 그 사이에 자리를 바꿔요
 }
 function setMode(m) { ctx.mode = m; if (ctx.ui) ctx.ui.mode(m); kit('setIdle', m === 'title' || m === 'end'); }
 const SOUTH = V(0, 0, 1);
-function toDuel(who) {
-  if (ctx.mode !== 'field' || veiling) return;
-  veil(() => {
-    const fig = ctx.field.figOf(who); if (!fig) return;
-    ctx.field.leave(); ctx.ui.closeAll(); setMode('duel');
-    if (ctx.world.duelMode) ctx.world.duelMode(true, fig.root.position.clone(), SOUTH);
-    ctx.duel.start(who);
-  });
+let asked = false; // 스킬 고르기를 이번에 한 번이라도 띄웠는지
+function enterDuel(who) {
+  const fig = ctx.field.figOf(who); if (!fig) return;
+  if (who && who.show) asked = true;
+  ctx.field.leave(); ctx.ui.closeAll(); setMode('duel');
+  if (ctx.world.duelMode) ctx.world.duelMode(true, fig.root.position.clone(), SOUTH);
+  ctx.duel.start(who);
+}
+function toDuel(who) { if (ctx.mode === 'field' && !veiling) veil(() => enterDuel(who)); }
+// 스킬 고르기: 첫 고수가 섰던 자리에서 검객이 스킬을 써 보여요. redo면 은자를 내고 처음부터 다시 고르는 것. 끝나면 서 있던 데로 돌아와요
+const partner = (redo) => { const m = ctx.world.masters[0], h = ctx.hero.root; return { ...PARTNER, redo: !!redo, at: [m.x, m.z], from: { x: h.position.x, z: h.position.z, r: h.rotation.y } }; };
+function pickSkill(redo) { toDuel(partner(redo)); }
+const unpicked = () => !S.way && S.beaten > 0;
+function askPick() { // 아직 안 골랐으면 열린 창이 다 닫힌 뒤에 한 번만 띄워요. 방치 보상을 받는 동안에는 기다려요
+  if (asked || !unpicked()) return;
+  if (ctx.mode === 'field' && !ctx.ui.anyOpen && !veiling) { pickSkill(false); return; }
+  setTimeout(askPick, 700);
 }
 function duelDone(who, won) {
   const at = ctx.hero.root.position.clone(), foe = ctx.field.figOf(who), f = foe ? foe.root.position.clone() : at;
   const go = () => {
     const w = ctx.world, h = ctx.hero.root;
     if (w.duelMode) w.duelMode(false);
-    if (won) { if (typeof who === 'number') w.openGate(who); h.position.set(f.x, 0, f.z + 2.4); } else for (let d = 7; d >= 2; d -= 0.5) if (!w.blocked(f.x, f.z + d) || d === 2) { h.position.set(f.x, 0, f.z + d); break; }
-    h.position.y = w.groundY(h.position.x, h.position.z); h.rotation.y = Math.PI;
-    ctx.heroHp = heroStats().hp; ctx.hero.loop('idle');
+    if (who.show) { h.position.set(who.from.x, 0, who.from.z); h.rotation.y = who.from.r; } else {
+      if (won) { if (typeof who === 'number') w.openGate(who); h.position.set(f.x, 0, f.z + 2.4); } else for (let d = 7; d >= 2; d -= 0.5) if (!w.blocked(f.x, f.z + d) || d === 2) { h.position.set(f.x, 0, f.z + d); break; }
+      h.rotation.y = Math.PI;
+    }
+    h.position.y = w.groundY(h.position.x, h.position.z); ctx.heroHp = heroStats().hp; ctx.hero.loop('idle');
     setMode('field'); ctx.field.back(who, won); snapFocus(); save();
-    if (ctx.snd) ctx.snd.amb(airOf());
+    if (!who.show && unpicked()) { enterDuel(partner(false)); return; } // 첫 승리 뒤에는 바로 스킬을 골라요
+    if (ctx.snd) ctx.snd.amb(airOf()); if (who.redo) ctx.ui.open('mu');
     if (won && who === MASTERS.length - 1) setTimeout(() => { if (ctx.mode === 'field') { setMode('end'); ctx.ui.end({ secs: S.secs, masks: S.masks, duels: S.duels, lost: S.lost }); } }, 1400);
   };
   if (!veil(go)) setTimeout(go, 300);
@@ -153,9 +165,9 @@ function start() {
   glide(1.7); snapStart(); setMode('field');
   if (gone) welcome(gone);
   if (S.beaten === 0) setTimeout(() => { if (ctx.mode === 'field') ctx.field.challenge(0); }, 1500); // 처음에는 길을 막은 졸개부터
-  if (Q.has('all')) ctx.ui.toast('무공을 다 배운 채로 시작했어요. 무공 창에서 갑, 을, 병을 눌러 봐요', 5);
-  if (plain && !wantLite) ctx.ui.toast('이 기기에서 배경을 다 그리지 못해 간단한 배경으로 열었어요', 4.5);
-  save(); track('start', { lv: Math.floor(S.lv), beaten: S.beaten, bg: full ? 1 : 0 });
+  if (unpicked()) setTimeout(askPick, 1800);
+  if (ALL) setTimeout(() => { if (ctx.mode === 'field') ctx.ui.open('mu'); }, 900);
+  save(); track('start', { lv: level(), beaten: S.beaten, bg: full ? 1 : 0 });
 }
 function snapStart() { focus.copy(ctx.hero.root.position); ahead.set(0, 0, 0); }
 function welcome(ms) { const r = offline(ms); if (!r) return; ctx.dressHero(); ctx.heroHp = heroStats().hp; ctx.ui.away(r); save(); }
@@ -245,16 +257,18 @@ window.MM_GAME = {
 };
 
 // ───────── 처음 ─────────
-function preview() { // ?all: 무공을 다 배운 채로 빌드 셋을 바로 견줘 보는 판. 기록은 따로 남아요
-  Object.assign(S, { beaten: 3, lv: 14, coin: 4000, nick: '철벽검', way: 'all' });
-  for (const id of MU_IDS) S.mu[id] = { l: 4, p: 0 };
-  S.gear.sword = { i: 4, up: 3, op: { k: 'crit', v: 18 } }; S.gear.robe = { i: 4, up: 3, op: { k: 'heal', v: 16 } }; S.gear.hat = { i: 3, up: 2, op: { k: 'poison', v: 12 } };
+function preview() { // ?all: 스킬을 다 배운 채로 빌드 셋을 바로 견줘 보는 판. 기록은 따로 남아요
+  Object.assign(S, { beaten: 3, lv: 14, coin: 4000, nick: '철벽검', way: 'poison', bonus: 0 });
+  for (const id of MU_IDS) S.mu[id] = { l: 4 };
+  S.gear = { sword: { g: 2, p: 14, up: 3 }, robe: { g: 2, p: 14, up: 3 }, hat: { g: 1, p: 11, up: 2 } };
   S.sets = [{ cho: ['dokjang', 'samyeon'], sim: 'mandok', jeol: 'yeon' }, { cho: ['sarang', 'jeom'], sim: 'myeong', jeol: 'bal' }, { cho: ['hosin', 'heup'], sim: 'cheolpo', jeol: 'jang' }]; S.si = 0;
+  S.bonus = Math.max(0, spent() - (level() - 1)) + 6;
 }
 async function boot() {
   const P = window.MM_PLATFORM;
   if (P && P.ready) await Promise.race([Promise.resolve(P.ready).catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]);
-  if (!load() && Q.has('all')) preview();
+  const had = load(), old = takeOld(); if (ALL && (!had || old)) preview(); else if (old) upgrade(old); // old: 네 번째 시안까지의 기록
+  if (S.way && !wayOf(S.way)) S.way = '';
   build('snd', () => makeSnd()); if (ctx.snd) ctx.snd.setMute(S.mute);
   build('fx', () => makeFx(ctx)); if (ctx.fx) ctx.fx.leaves(true);
   await place();
@@ -272,4 +286,4 @@ async function boot() {
   requestAnimationFrame(() => requestAnimationFrame(() => { loadEl.classList.add('off'); setTimeout(() => loadEl.remove(), 700); }));
   kit('init', { slug: 'mumyeong', title: '무명검객' }); kit('setIdle', true); pf('opened');
 }
-boot().catch((e) => { report(e, '처음'); const s = loadEl.querySelector('span'); if (s) s.textContent = '여는 중에 문제가 생겼어요. 새로 고쳐 주세요'; });
+boot().catch((e) => { report(e, '처음'); const s = loadEl.querySelector('span'); if (s) s.textContent = '실행 중 오류가 발생했습니다. 새로고침해 주세요'; });

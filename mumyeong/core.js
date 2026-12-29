@@ -72,29 +72,31 @@ export function pf(name, ...a) {
 export const track = (name, params = {}) => { pf('log', name, params); }; // 콘솔 분석에 보이는 행동 이름
 
 // ───────── 저장 ─────────
-const KEY = Q.has('all') ? 'mumyeong:all' : 'mumyeong:v1'; // ?all은 무공을 다 배운 채로 보는 판이라 기록을 따로 둬요
+export const ALL = Q.has('all'); // 스킬을 다 배운 채로 빌드 셋을 견줘 보는 판
+const KEY = ALL ? 'mumyeong:all' : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1'; // ?all은 스킬을 다 배운 채로, ?new는 열 때마다 처음부터 보는 판이라 기록을 따로 둬요
 const fresh = () => ({
   v: 1,
-  lv: 1, // 내공(년). 소수점까지 자라요
-  coin: 0,
-  gear: { sword: { i: 0, up: 0 }, robe: { i: 0, up: 0 }, hat: { i: 0, up: 0 } }, // i: data.js의 SWORDS, ROBES, HATS 번호. up: 그 칸을 벼린 횟수(갈아입어도 그대로). op: 붙은 말 {k, v}. pin: 손수 고른 것
-  bag: [], // 주웠지만 안 찬 장비 [{ slot, i, op }]
-  mu: { heup: { l: 1, p: 0 }, ungi: { l: 1, p: 0 }, tonap: { l: 1, p: 0 }, yeon: { l: 1, p: 0 } }, // 무공마다 성(l)과 모은 낱장(p). 표는 mu.js
-  sets: [0, 1, 2].map(() => ({ cho: ['heup', 'ungi'], sim: 'tonap', jeol: 'yeon' })), si: 0, // 빌드 셋과 지금 쓰는 것
-  way: '', // 처음에 고른 비급(data.js의 WAYS). 비어 있으면 다음에 이긴 뒤 골라요
-  hunt: -1, // 사냥할 구역. -1이면 알아서 골라요
-  news: { mu: 0, bag: 0 }, // 새로 얻은 것이 있다는 점
+  lv: 1, // 레벨. 소수점은 다음 레벨까지 찬 경험치
+  coin: 0, // 은자
+  gear: { sword: { g: 0, p: 0, up: 0 }, robe: { g: 0, p: 0, up: 0 }, hat: { g: 0, p: 0, up: 0 } }, // g: 등급, p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로)
+  mu: { heup: { l: 1 }, ungi: { l: 1 }, tonap: { l: 1 }, yeon: { l: 1 } }, // 스킬마다 레벨. 표는 mu.js
+  bonus: 0, // 레벨 말고 따로 받은 스킬 포인트
+  sets: [0, 1, 2].map(() => ({ cho: ['heup', 'ungi'], sim: 'tonap', jeol: 'yeon' })), si: 0, // 빌드. 셋을 다 쓰는 것은 ?all뿐이에요
+  way: '', // 처음에 고른 빌드(mu.js의 WAYS). 비어 있으면 첫 상대를 이긴 뒤 골라요
   beaten: 0, // 이긴 고수 수(0~4). 다음 상대는 MASTERS[beaten]
-  nick: '이름 없는 검객', // 별호
-  masks: 0, jars: 0, duels: 0, lost: 0, rivals: 0, // 쪼갠 가면, 깬 항아리, 이긴 대결, 진 대결, 이긴 떠돌이
+  nick: '무명검객', // 칭호
+  masks: 0, jars: 0, duels: 0, lost: 0, rivals: 0, // 처치, 깬 항아리, 이긴 대결, 진 대결, 이긴 떠돌이
   secs: 0, // 논 시간
-  auto: true, mute: false, duelAuto: false, // 알아서 다니기, 소리 끔, 대결 맡기기
-  seen: {}, // 한 번만 보여 준 도움말
+  auto: true, mute: false, duelAuto: false, // 자동 사냥, 소리 끔, 대결 자동
+  seen: {}, // 한 번씩만 보여 준 손짓
   at: 0, // 마지막으로 저장한 때
 });
 export const S = fresh();
-let mem = null, farAt = -1e9;
+export const level = () => Math.floor(S.lv + 1e-9);
+let mem = null, farAt = -1e9, old = null;
+export const takeOld = () => { const d = old; old = null; return d; }; // 네 번째 시안까지의 기록. data.js의 upgrade가 지금 규칙으로 옮겨요
 export function load() {
+  if (Q.has('new')) return false;
   let raw = null;
   try { raw = localStorage.getItem(KEY); } catch (e) { raw = mem; }
   const far = window.MM_PLATFORM && window.MM_PLATFORM.saved; // 토스가 간직한 기록. 더 나중 것을 써요
@@ -104,7 +106,8 @@ export function load() {
     const d = JSON.parse(raw), f = fresh();
     if (!d || d.v !== 1) return false;
     for (const k in f) if (d[k] !== undefined && typeof d[k] === typeof f[k]) S[k] = d[k];
-    for (const k of ['sword', 'robe', 'hat']) if (!S.gear[k]) S.gear[k] = { i: 0, up: 0 };
+    if (d.bonus === undefined) old = d;
+    for (const k of ['sword', 'robe', 'hat']) if (!S.gear[k]) S.gear[k] = f.gear[k];
     for (let i = 0; i < 3; i++) if (!S.sets[i] || !Array.isArray(S.sets[i].cho)) S.sets[i] = f.sets[i];
     return true;
   } catch (e) { return false; }
@@ -115,13 +118,9 @@ export function save() {
   try { localStorage.setItem(KEY, s); } catch (e) { /* 막혀 있으면 이번 판에서만 기억해요 */ }
   const n = performance.now(); if (n - farAt > 4000) { farAt = n; pf('save', s); } // 토스 쪽은 4초에 한 번까지만
 }
-export function wipe() { const f = fresh(); for (const k in f) S[k] = f[k]; save(); }
+export function wipe() { const f = fresh(); f.mute = S.mute; for (const k in f) S[k] = f[k]; save(); }
 
 // ───────── 글자 ─────────
-export function fmtYears(y) {
-  const m = Math.floor(y * 12 + 1e-6), a = Math.floor(m / 12), b = m % 12;
-  return a ? (b ? `${a}년 ${b}달` : `${a}년`) : `${b}달`;
-}
 export const fmtNum = (n) => (n >= 100000 ? (n / 10000).toFixed(1).replace(/\.0$/, '') + '만' : Math.round(n).toLocaleString('ko-KR'));
 
 // ───────── 그림판 무늬 ─────────
