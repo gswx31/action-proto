@@ -53,9 +53,16 @@ const SETS = {
   plank: ['step_wood', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]],
 };
 
+// 지역마다 쓰는 배경음은 main.js의 AIR가 골라요. 같은 녹음을 다르게 걸러서 여섯 지역이 저마다 다르게 들려요: birds 산길, wind 대숲, night 산채, snow 설산, maple 혈림, demon 마교
 // 배경음: [크기, 이 아래를 걷어요(Hz), 이 위를 걷어요(Hz)]
 // birds는 녹음의 94%가 낮은 웅웅거림이라 걷어 내고 나면 새소리만 작게 남아요. 그만큼 키운 숫자라 들리는 크기는 나머지와 비슷해요
-const AMB = { night: [0.18, 900, 7000], wind: [0.3, 90, 0], birds: [0.7, 700, 0] };
+// 네 번째부터: 녹음 이름(없으면 제 이름), 빠르기. 느리게 틀면 낮고 넓은 바람이 돼요
+const AMB = {
+  night: [0.18, 900, 7000], wind: [0.3, 90, 0], birds: [0.7, 700, 0],
+  snow: [0.34, 260, 5200, 'wind', 1.12], // 높고 메마른 눈바람
+  maple: [0.26, 90, 2600, 'wind', 0.86], // 낮게 스치는 숲바람
+  demon: [0.24, 300, 3000, 'night', 0.62], // 느려진 풀벌레가 낮게 울어요
+};
 
 // 5음계(솔 라 도 레 미 솔)와 거기서 고른 세 음
 const SCALE = [1, 9 / 8, 4 / 3, 3 / 2, 27 / 16, 2];
@@ -310,7 +317,7 @@ export function makeSnd() {
     spark: () => many(2, () => made(0.16, (x, sr) => { // 불티가 튀는 치익
       let lo = 0; for (let i = 0; i < x.length; i++) { const v = Math.random() * 2 - 1; lo += 0.45 * (v - lo); x[i] = (v - lo) * Math.exp(-i / sr / 0.032); }
     })),
-    boom: () => [thump(0.18, 80, 45, 0.06, 1.5)],
+    lump: () => [thump(0.18, 80, 45, 0.06, 1.5)], // 아주 낮은 쿵. 때리는 소리의 바닥
     sweep: () => many(4, () => whoosh(0.28, 260, 1900, 320, 1.5, 0.1, rnd(0.42, 0.52))),
     skin: () => [made(0.95, (x, sr) => { // 큰북: 치는 순간 살짝 높았다가 내려앉는 바탕음, 가죽이 떠는 배음들, 채가 닿는 소리
       for (const [m, a, fade] of [[1, 1, 0.85], [1.59, 0.55, 0.42], [2.14, 0.4, 0.32], [2.65, 0.3, 0.26], [3.16, 0.2, 0.2], [4.06, 0.12, 0.14]]) {
@@ -342,6 +349,25 @@ export function makeSnd() {
     glass: () => [bell(0.42, [[2637, 1, 0.4], [2645, 0.4, 0.36], [5290, 0.35, 0.2], [7420, 0.18, 0.12]])], // 바닥에 떨어진 쇠의 쨍
     crystal: () => [bell(1.25, [[1566, 1, 1.4], [1571, 0.5, 1.2], [3132, 0.42, 0.8], [4715, 0.24, 0.5], [6290, 0.1, 0.3]], 24000)], // 좋은 장비에만 쓰는 맑은 종
     rise: () => [bell(1.5, [[293.7, 0.8, 1.9, 0.05], [391.6, 0.8, 1.9, 0.16], [495.6, 0.7, 1.8, 0.28], [587.4, 0.7, 1.8, 0.4], [783.1, 0.4, 1.6, 0.5]], 22050)], // 아래 음부터 차례로 피어나는 화음
+    // 큰 스킬: 번개, 떨어지는 것, 용, 땅 울림, 도는 칼
+    arc: () => many(3, () => made(0.26, (x, sr) => { // 지직: 아주 짧은 터짐이 촘촘하다가 드문드문해져요
+      let e = 0, lo = 0, next = 0; for (let i = 0; i < x.length; i++) { const t = i / sr; if (i >= next) { e = rnd(0.35, 1) * Math.exp(-t / 0.1); next = i + rnd(0.002, 0.006 + t * 0.07) * sr; } e *= Math.exp(-1 / (0.0022 * sr)); const v = Math.random() * 2 - 1; lo += 0.55 * (v - lo); x[i] = (v - lo * 0.6) * e; }
+    })),
+    slam: () => [made(0.85, (x, sr) => { // 큰 것이 내리꽂히는 쿠웅. 배음이 있어서 폰에서도 묵직해요
+      let ph = 0, lo = 0; for (let i = 0; i < x.length; i++) { const t = i / sr; ph += TAU * (42 + 128 * Math.exp(-t / 0.05)) / sr; lo += 0.09 * (Math.random() * 2 - 1 - lo); x[i] = Math.tanh(Math.sin(ph) * 2.4 * Math.exp(-t / 0.2)) + lo * 2.6 * Math.exp(-t / 0.16); }
+    }, 24000)],
+    rumble: () => many(2, () => made(1.1, (x, sr) => { // 땅이 우르르. 낮은 잡음이 불규칙하게 출렁여요
+      let a = 0, b = 0, w = 1, to = 1; for (let i = 0; i < x.length; i++) { const u = i / x.length; if (!(i % 900)) to = rnd(0.35, 1); w += (to - w) * 0.004; a += 0.045 * (Math.random() * 2 - 1 - a); b += 0.045 * (a - b); x[i] = Math.tanh(b * 14) * w * Math.min(1, u * 14) * (1 - u) ** 1.5; }
+    }, 22050)),
+    growl: () => [made(1.15, (x, sr) => { // 용: 목 깊은 데서 떠는 소리. 톱니파 둘을 목청 두 군데(420, 1100 Hz)로 울려요
+      let p1 = 0, p2 = 0; const band = (f, q) => { const w = TAU * f / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al, c = Math.cos(w); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; return (v) => { const y = (al * (v - x2) + 2 * c * y1 - (1 - al) * y2) / a0; x2 = x1; x1 = v; y2 = y1; y1 = y; return y; }; };
+      const f1 = band(420, 2.2), f2 = band(1100, 2.6), f0 = band(190, 1.6);
+      for (let i = 0; i < x.length; i++) {
+        const u = i / x.length, t = i / sr, f = 58 + 46 * hump(u, 0.28) + 5 * Math.sin(TAU * 27 * t); p1 = (p1 + f / sr) % 1; p2 = (p2 + (f * 1.013) / sr) % 1;
+        const v = (p1 + p2 - 1) * (0.7 + 0.3 * Math.sin(TAU * 31 * t)) + (Math.random() * 2 - 1) * 0.35; x[i] = Math.tanh((f0(v) * 1.4 + f1(v) * 1.5 + f2(v) * 0.7) * 1.8) * Math.pow(hump(u, 0.22), 0.8);
+      }
+    }, 24000)],
+    spun: () => many(2, () => windy(0.62, 1.8, (u) => 900 + 900 * Math.abs(Math.sin(u * Math.PI * 4)), (u) => Math.pow(Math.abs(Math.sin(u * Math.PI * 4)), 1.6) * (1 - u * 0.55), 0.14)), // 도는 칼: 휙휙휙휙
   };
   const todo = new Set([...Object.keys(SETS), ...Object.keys(BAKE)]); // 아직 준비가 안 된 재료
   // 골짜기의 잔향: 가까운 나무에 부딪쳐 오는 메아리 몇 개와, 높은 소리부터 사그라드는 꼬리
@@ -390,7 +416,7 @@ export function makeSnd() {
   }
 
   // 조리법: [잔향, 성질, 층들]
-  let odd = false, chain = 0, chainAt = -9;
+  let odd = false, chain = 0, chainAt = -9, felled = 0, fellAt = -9; // felled: 잇달아 쓰러뜨린 수
   const COOK = {
     tap: [0.05, TOP, () => { lay('tok', 0.3, 1.5); lay('thud', 0.2, 1.3); }],
     swing: [0.2, 0, () => lay('swish', 0.42, rnd(0.92, 1.1))],
@@ -399,7 +425,7 @@ export function makeSnd() {
       odd = !odd;
       if (odd) { lay('tok', 0.95, rnd(0.94, 1.1)); lay('thud', 0.55); } else { lay('chop', 1.05, rnd(0.94, 1.1)); lay('tok', 0.42, rnd(1.15, 1.35)); }
     }],
-    hitBig: [0.4, TOP, () => { lay('tok', 1, 0.8); lay('chop', 1, 0.82); lay('tear', 0.75, 1.1, 0.008, 0.15); lay('boom', 1.2, 1.2); lay('dum', 0.7); }],
+    hitBig: [0.4, TOP, () => { lay('tok', 1, 0.8); lay('chop', 1, 0.82); lay('tear', 0.75, 1.1, 0.008, 0.15); lay('lump', 1.2, 1.2); lay('dum', 0.7); }],
     clang: [0.75, TOP | STILL, () => { // 완벽하게 받아친 챙. 첫 순간의 딱, 맑은 녹음, 0.8초 울림, 아래를 받치는 무게
       chain = vT - chainAt < 1.1 ? Math.min(chain + 1, 4) : 0; chainAt = vT; // 잇달아 받아치면 한 번에 조금씩 높아져요
       vR *= 1 + chain * 0.035 + rnd(-0.012, 0.012);
@@ -410,10 +436,14 @@ export function makeSnd() {
     hurt: [0.12, TOP, () => { lay('soft', 0.9, 0.62); lay('stamp', 0.8, 1.05); lay('dum', 0.7, 0.8); }],
     cue: [0.15, TOP | STILL, () => lay('cue', 0.5)],
     crack: [0.25, 0, () => { lay('twig', 1.1, 0.8); lay('tear', 0.55, 1.2, 0, 0.12); lay('tok', 0.4, 1.3); }],
-    split: [0.8, TOP, () => { // 가면이 쪼개지는 우지끈 쩍
+    split: [0.55, 0, () => { // 가면이 쪼개지는 우지끈 쩍. 잇달아 쓰러뜨리면 다섯 음을 밟고 올라가고, 무거운 층은 덜어서 시원하게 들려요
+      felled = vT - fellAt < 0.9 ? felled + 1 : 0; const rush = vT - fellAt < 0.13; fellAt = vT;
+      const step = Math.min(felled, 9), up = SCALE[felled % 5] * (felled > 4 ? 2 : 1); vR *= 1 + step * 0.018;
+      if (felled) lay('chime', (rush ? 0.1 : 0.16) + step * 0.008, (0.75 * up) / vR, 0.015, 0.4);
+      if (rush) { lay('tok', 0.6, rnd(0.8, 0.95)); lay('pop', 0.7, 0.95); lay('crisp', 0.35, 1, 0.02); return; } // 한꺼번에 쓰러지면 짧은 조각만
       const a = chance(0.5); // 두 조각이 자리를 바꿔 가며 1.0배와 0.7배로 겹쳐요
       lay(a ? 'rip' : 'tear', 1.25, 1); lay(a ? 'tear' : 'rip', 1.2, 0.7, 0.012);
-      lay('tok', 0.85, 0.72); lay('pop', 0.9, 0.9); lay('chop', 0.6, 0.8); lay('boom', 1.5); lay('dum', 0.6);
+      lay('tok', 0.85, 0.72); lay('pop', 0.9, 0.9); lay('chop', 0.6, 0.8); lay('lump', 1.5); lay('dum', 0.6);
       lay('crisp', 0.4, 0.85, 0.05); lay('twig', 0.6, 0.9, 0.09);
       lay('tok', 0.3, rnd(1.25, 1.45), rnd(0.2, 0.24)); lay('tok', 0.2, rnd(1.45, 1.7), rnd(0.29, 0.34)); // 떨어져 나간 반쪽들이 달그락
     }],
@@ -452,14 +482,23 @@ export function makeSnd() {
     skill: [0.6, 0, () => { lay('ting', 0.38, 1.2); lay('blade', 0.3, 1.3, 0, 0.6); lay('swish', 0.2, 0.85); }],
     ult: [1, TOP, () => { // 낮게 깔리다 0.12초에 터져요
       lay('sweep', 0.55, 0.75); lay('gong', 0.7, 1.2, 0, 0.88); lay('blade', 0.28, 0.85, 0.04, 0.7);
-      lay('deep', 1.5, 0.95, 0.12); lay('boom', 1.4, 0.9, 0.12); lay('skin', 1.1, 0.85, 0.12, 0.7); lay('spark', 0.35, 0.8, 0.12);
+      lay('deep', 1.5, 0.95, 0.12); lay('lump', 1.4, 0.9, 0.12); lay('skin', 1.1, 0.85, 0.12, 0.7); lay('spark', 0.35, 0.8, 0.12);
     }],
+    // 전직한 뒤의 큰 스킬
+    zap: [0.35, 0, () => { lay('arc', 0.7, rnd(0.92, 1.12)); lay('spark', 0.34, 1.15); lay('click', 0.3, 1.3); lay('swish', 0.2, 1.7); lay('dum', 0.32, 1.25); }],
+    boom: [0.9, TOP, () => { // 큰 것이 떨어져요: 쿠웅, 땅이 우르르, 돌 조각이 후드득
+      lay('slam', 1.7, rnd(0.94, 1.04)); lay('stamp', 0.9, 0.62); lay('lump', 1.2, 0.85); lay('tear', 0.5, 0.6, 0.01); lay('rumble', 0.8, 1, 0.05);
+      lay('dirt', 0.45, 0.7, rnd(0.16, 0.2)); lay('ping', 0.16, 0.6, rnd(0.24, 0.3)); lay('dirt', 0.32, 0.85, rnd(0.33, 0.4));
+    }],
+    roar: [1.1, TOP, () => { lay('growl', 1.35, rnd(0.94, 1.04)); lay('growl', 0.5, 0.67, 0.03); lay('gust', 0.8, 0.75); lay('rumble', 0.45, 0.8, 0.1); }],
+    quake: [0.5, 0, () => { lay('rumble', 1.1, rnd(0.9, 1.05)); lay('dum', 0.6, 0.7); lay('stamp', 0.6, 0.66); lay('dirt', 0.4, 0.75, 0.07); lay('dirt', 0.28, 0.9, 0.19); }],
+    whirl: [0.35, 0, () => { lay('spun', 0.62, rnd(0.94, 1.08)); lay('sweep', 0.3, 0.9); lay('blade', 0.1, 1.5, 0.03, 0.45); }],
     // 포탈과 전직과 보스
     portal: [0.9, TOP | STILL, () => { lay('suck', 0.85); lay('deep', 0.55, 1.3, 0.02); lay('chime', 0.24, 0.75, 0.04, 0.72); }],
     ascend: [1.3, TOP | STILL, () => { lay('rise', 1.1); lay('gong', 0.4, 1, 0, 1.5); for (let i = 0; i < 5; i++) lay('chime', 0.3 + i * 0.05, SCALE[[0, 1, 3, 4, 5][i]], i * 0.14, 1); }],
     bossIn: [0.9, TOP, () => { // 둥, 두웅
       lay('skin', 1.6, 0.84); lay('stamp', 0.8, 0.72); lay('dum', 0.45, 0.75);
-      lay('skin', 2.1, 0.74, 0.36); lay('stamp', 1, 0.62, 0.36); lay('boom', 1.1, 0.8, 0.36); lay('dum', 0.55, 0.66, 0.36);
+      lay('skin', 2.1, 0.74, 0.36); lay('stamp', 1, 0.62, 0.36); lay('lump', 1.1, 0.8, 0.36); lay('dum', 0.55, 0.66, 0.36);
     }],
     // 바닥에 떨어진 장비. crystal은 여기 둘에서만 써서, 들리면 좋은 것이 나온 거예요
     drop: [0.35, 0, () => { lay('glass', 0.42, rnd(0.94, 1.06)); lay('ting', 0.3, 1.3); lay('coin', 0.16, 0.8, 0.03); }],
@@ -470,10 +509,18 @@ export function makeSnd() {
     }],
   };
 
+  // 떼를 한 번에 치면 같은 소리가 줄줄이 와요. 자주 오는 것은 사이를 더 벌리고, 바로 앞 0.3초에 많이 났을수록 작게 내요
+  const GAP = { hit: 0.05, hitBig: 0.085, split: 0.07, crack: 0.09, coin: 0.06, swing: 0.035, throw: 0.035, block: 0.07, flee: 0.12, zap: 0.06, whirl: 0.14, quake: 0.2, boom: 0.09, roar: 0.3, poison: 0.09, drop: 0.05 };
+  const CROWD = new Set(['hit', 'hitBig', 'split', 'crack', 'coin', 'block', 'flee', 'throw', 'swing', 'zap', 'poison']);
+  let press = 0, pressAt = 0; // press: 요즈음 얼마나 붐볐는지
+  function thin(name, t) { // 붐빌 때 곱할 크기
+    if (!CROWD.has(name)) return 1; press = press * Math.exp(-Math.max(0, t - pressAt) / 0.3) + 1; pressAt = Math.max(pressAt, t);
+    return 1 / Math.sqrt(1 + Math.max(0, press - 3) * 0.22);
+  }
   const near = new Float64Array(12).fill(-9), lastAt = {};
   let nearI = 0, told = false;
   function crowded(name, t, top) {
-    if (lastAt[name] !== undefined && Math.abs(t - lastAt[name]) < 0.025) return true; // 같은 소리가 한꺼번에 오면 하나만 내요
+    if (lastAt[name] !== undefined && Math.abs(t - lastAt[name]) < (GAP[name] || 0.025)) return true; // 같은 소리가 한꺼번에 오면 하나만 내요
     let n = 0;
     for (let i = 0; i < near.length; i++) if (Math.abs(t - near[i]) < 0.04) n++;
     if (n >= 6 && !top) return true; // 0.08초에 6개까지
@@ -489,7 +536,7 @@ export function makeSnd() {
       if (g < 0.01 || crowded(name, t, c[1] & TOP)) return;
       vT = t; vTop = c[1] & TOP;
       vR = clamp(+rate || 1, 0.3, 3) * (c[1] & STILL ? 1 : rnd(0.96, 1.04)); // 부를 때마다 빠르기를 4%쯤 흔들어요
-      vOut = voice(g, +pan || 0, c[0]);
+      vOut = voice(g * thin(name, t), +pan || 0, c[0]);
       c[2]();
     } catch (e) { if (!told) { told = true; report(e, 'snd ' + name); } } // 소리 하나 때문에 게임이 멈추면 안 돼요
   }
@@ -590,7 +637,8 @@ export function makeSnd() {
   // ───────── 배경음 ─────────
   let ambWant = null, ambOn = null; // 바라는 이름, 지금 나는 것 { name, src, g }
   const ambRaw = {}, ambGot = {}; // 받아 둔 파일(약속), 푼 것(약속). 40초짜리라 지금 쓰는 것만 남겨요
-  const ambLoad = (name) => ambGot[name] || (ambGot[name] = (ambRaw[name] || pull('amb_' + name))
+  const tapeOf = (name) => AMB[name][3] || name; // 어느 녹음을 쓰는지
+  const ambLoad = (name) => ambGot[name] || (ambGot[name] = (ambRaw[name] || pull('amb_' + tapeOf(name)))
     .then((raw) => { delete ambRaw[name]; return raw ? decode(raw) : null; })
     .then((b) => (b ? { b, end: knit(b) } : null)).catch(() => null)
     .then((a) => { if (!a) delete ambGot[name]; return a; }));
@@ -598,7 +646,7 @@ export function makeSnd() {
     const n = name && AMB[name] ? name : null;
     if (n === ambWant || broken) return;
     ambWant = n;
-    if (ctx) ambGo(); else if (n && !ambRaw[n]) ambRaw[n] = pull('amb_' + n);
+    if (ctx) ambGo(); else if (n && !ambRaw[n]) ambRaw[n] = pull('amb_' + tapeOf(n));
   }
   async function ambGo() {
     const name = ambWant;
@@ -610,8 +658,8 @@ export function makeSnd() {
       if (ambOn) { glide(ambOn.g.gain, 0, 0.5); ambOn.src.stop(t + 3); ambOn = null; } // 1.5초쯤에 걸쳐 엇갈려요
       for (const k in ambGot) if (k !== name) delete ambGot[k];
       if (!a) return;
-      const [loud, hp, lp] = AMB[name], src = ctx.createBufferSource(), g = amp(0);
-      src.buffer = a.b; src.loop = true; src.loopStart = 0; src.loopEnd = a.end;
+      const [loud, hp, lp, , pace = 1] = AMB[name], src = ctx.createBufferSource(), g = amp(0);
+      src.buffer = a.b; src.loop = true; src.loopStart = 0; src.loopEnd = a.end; src.playbackRate.value = pace;
       let tail = src;
       if (hp) { const f = filt('highpass', hp); tail.connect(f); tail = f; }
       if (lp) { const f = filt('lowpass', lp); tail.connect(f); tail = f; }

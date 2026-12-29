@@ -31,7 +31,7 @@ export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const fitDist = (fov, aspect, w, h) => { const t = Math.tan((fov * Math.PI) / 360); return Math.max(h / (2 * t), w / (2 * t * aspect)); };
 
 // ───────── 화면과 시각(main.js가 채워요) ─────────
-export const view = { w: 390, h: 844, dpr: 1, aspect: 0.46, portrait: true, low: false, touch: false };
+export const view = { w: 390, h: 844, dpr: 1, aspect: 0.46, portrait: true, low: false, few: false, touch: false };
 export const time = {
   t: 0, dt: 0, raw: 0, scale: 1, // t: 게임 시각(초), dt: 느려짐이 들어간 프레임 시간, raw: 진짜 프레임 시간
   _to: 0, _k: 1,
@@ -72,19 +72,25 @@ export function pf(name, ...a) {
 export const track = (name, params = {}) => { pf('log', name, params); }; // 콘솔 분석에 보이는 행동 이름
 
 // ───────── 저장 ─────────
-export const ALL = Q.has('all'); // Lv.30에서 시작해 전직을 바로 해 보는 판
-const KEY = ALL ? 'mumyeong:all' : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1'; // ?all은 Lv.30에서, ?new는 열 때마다 처음부터 보는 판이라 기록을 따로 둬요
+export const ALL = Q.has('all'); // Lv.30에서 시작하고, 전직할 때마다 다시 Lv.30이라 5차 전직까지 이어서 해 보는 판
+export const TRY = Q.has('job') ? clamp(Math.floor(+Q.get('job')) || 1, 1, 5) : 0; // ?job=3이면 3차 전직 바로 앞(2차 직업 Lv.30)에서 시작하는 판
+const KEY = ALL ? 'mumyeong:all' : TRY ? `mumyeong:job${TRY}` : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1'; // 맛보기 판과 ?new(열 때마다 처음부터)는 기록을 따로 둬요
+export const JOB_LV = 30, JOB_MAX = 5; // 이 레벨에 전직해요. 전직은 다섯 번이고, 마지막 직업은 레벨에 끝이 없어요
+export const PER = 5, ZONE_N = JOB_MAX + 1, STAGE_N = ZONE_N * PER; // 지역마다 스테이지 다섯, 전직 단계마다 지역 하나라서 모두 서른이에요
+export const SLOT_IDS = ['sword', 'robe', 'hat', 'glove', 'shoe', 'charm']; // 장비 여섯 칸: 무기, 갑옷, 투구, 장갑, 신발, 목걸이
+export const stagePt = (i) => (i % PER === PER - 1 ? 2 : 1); // 그 스테이지의 보스를 처음 이기면 받는 스킬 포인트
 const fresh = () => ({
   v: 1,
   lv: 1, // 레벨(1~30). 소수점은 다음 레벨까지 찬 경험치
-  job: 0, // 전직 단계(0~2). 전직하면 캐릭터를 다시 고르고 lv는 1로 돌아가요
+  job: 0, // 전직 단계(0~5). 전직하면 캐릭터를 다시 고르고 lv는 1로 돌아가요
   way: '', // 지금 캐릭터(mu.js의 LINES): sword, poison, dart. 비어 있으면 맨 처음에 골라요
-  sk: [1, 1, 1, 1], bonus: 0, // 스킬 넷의 레벨, 보스가 준 스킬 포인트. 전직하면 처음부터예요
-  top: 0, stage: 0, // 보스를 이긴 스테이지 수(0~9), 지금 고른 스테이지(0~8). 표는 data.js의 STAGES
-  miss: [0, 0, 0, 0, 0, 0, 0, 0, 0], own: [0, 0, 0, 0, 0, 0, 0, 0, 0], // 스테이지마다: 보스 장비가 잇달아 안 나온 수, 한 번이라도 얻었으면 1
+  sk: [1, 1, 1, 1], // 스킬 넷의 레벨. 전직하면 처음부터예요. 보스가 준 포인트는 이긴 스테이지로 셈해요(mu.js)
+  per: PER, // 지역마다 스테이지 수. v10까지의 기록(셋)을 알아보고 옮겨 줘요
+  top: 0, stage: 0, // 보스를 이긴 스테이지 수(0~30), 지금 고른 스테이지(0~29). 표는 data.js의 STAGES
+  own: Array(STAGE_N).fill(0), // 스테이지마다 모은 장비. SLOT_IDS 차례로 한 자리씩 켜져서 여섯을 다 모으면 63이에요
   dryG: 0, // 영웅 이상 장비 없이 잡은 마리 수. 많이 쌓이면 다음 장비가 꼭 영웅이에요(data.js)
   coin: 0, // 은자
-  gear: { sword: { g: 0, p: 0, up: 0 }, robe: { g: 0, p: 0, up: 0 }, hat: { g: 0, p: 0, up: 0 } }, // g: 등급, p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로), b: 보스 장비면 그 스테이지 번호 + 1
+  gear: Object.fromEntries(SLOT_IDS.map((k) => [k, { g: 0, p: 0, up: 0, s: 0 }])), // g: 등급, p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로), s: 어느 벌인지(0은 처음 차림, 스테이지 번호 + 1)
   beaten: 0, // 0이면 객잔 앞을 막은 졸개를 아직 못 이긴 것, 1이면 이긴 것
   nick: '무명검객', // 칭호
   masks: 0, jars: 0, duels: 0, lost: 0, // 처치, 깬 항아리, 이긴 보스전, 진 보스전
@@ -94,31 +100,46 @@ const fresh = () => ({
   at: 0, // 마지막으로 저장한 때
 });
 export const S = fresh();
-export const JOB_LV = 30, JOB_MAX = 2; // 이 레벨에 전직해요. 전직은 두 번이고, 마지막 직업은 레벨에 끝이 없어요
 export const level = () => Math.floor(S.lv + 1e-9);
 export const full = () => S.job * JOB_LV + level(); // 전직까지 더한 레벨. 셈은 모두 이 수로 해서 전직해도 약해지지 않아요
 export const capped = () => S.job < JOB_MAX && level() >= JOB_LV; // 전직해야 더 오르는 레벨
+
+// ───────── 땅 ─────────
+// 땅은 객잔 마당과 세 구역이에요. 뒤의 세 지역(3~5)은 앞의 세 지역과 같은 땅을 좌우를 뒤집고 철을 바꿔 써요(world.js의 setTheme).
+// 지역 번호는 land.realm * 3 + 구역이에요. 지역을 옮기는 것은 main.js의 settle 한 곳에서만 해요
+export const EDGE = [-6, -35, -68]; // 구역이 시작하는 z
+export const land = { realm: 0 };   // 0이면 앞의 세 지역, 1이면 뒤의 세 지역
+export const zoneAt = (z) => (z > EDGE[0] ? -1 : land.realm * 3 + (z > EDGE[1] ? 0 : z > EDGE[2] ? 1 : 2)); // -1은 객잔 마당
+
 let mem = null, farAt = -1e9;
 export function load() {
   if (Q.has('new')) return false;
   let raw = null;
   try { raw = localStorage.getItem(KEY); } catch (e) { raw = mem; }
   const far = window.MM_PLATFORM && window.MM_PLATFORM.saved; // 토스가 간직한 기록. 더 나중 것을 써요
+  try { if (raw) JSON.parse(raw); } catch (e) { raw = null; } // 글이 깨졌으면 토스의 기록이라도 써요
   if (far) { try { if (!raw || (JSON.parse(far).at || 0) > (JSON.parse(raw).at || 0)) raw = far; } catch (e) { /* 깨진 기록은 버려요 */ } }
   if (!raw) return false;
   try {
     const d = JSON.parse(raw), f = fresh();
     if (!d || d.v !== 1) return false;
-    for (const k in f) if (d[k] !== undefined && typeof d[k] === typeof f[k]) S[k] = d[k];
-    if (d.job === undefined) { S.beaten = Math.min(S.beaten, 1); S.bonus = 0; S.way = ''; } // v9까지의 기록: 레벨과 장비와 은자는 그대로 두고, 캐릭터는 다시 고르고, 스킬 포인트는 다 돌려주고, 스테이지는 처음부터 올라가요
+    for (const k in f) if (d[k] !== undefined && d[k] !== null && typeof d[k] === typeof f[k]) S[k] = d[k];
+    if (d.job === undefined) { S.beaten = Math.min(S.beaten, 1); S.way = ''; } // v9까지의 기록: 레벨과 장비와 은자는 그대로 두고, 캐릭터는 다시 고르고, 스킬 포인트는 다 돌려주고, 스테이지는 처음부터 올라가요
     if (!['', 'sword', 'poison', 'dart'].includes(S.way)) S.way = '';
     S.job = clamp(Math.floor(S.job) || 0, 0, JOB_MAX); S.lv = Math.max(1, S.lv || 1); if (S.job < JOB_MAX) S.lv = Math.min(S.lv, JOB_LV);
-    S.top = clamp(Math.floor(S.top) || 0, 0, 9); S.stage = clamp(Math.floor(S.stage) || 0, 0, Math.min(S.top, S.job * 3 + 2, 8));
+    if (d.per === undefined) { // v10까지는 지역마다 스테이지가 셋이었어요. 이긴 데까지를 다섯짜리 자리로 옮겨요
+      const t = Math.max(0, Math.floor(S.top) || 0), n = Math.max(0, Math.floor(S.stage) || 0);
+      S.top = Math.floor(t / 3) * PER + [0, 1, 3][t % 3]; S.stage = Math.floor(n / 3) * PER + [0, 2, 4][n % 3]; S.own = f.own;
+    }
+    S.per = PER; S.top = clamp(Math.floor(S.top) || 0, 0, STAGE_N); S.stage = clamp(Math.floor(S.stage) || 0, 0, Math.min(S.top, STAGE_N - 1));
     if (!Array.isArray(S.sk) || S.sk.length !== 4) S.sk = f.sk; S.sk = S.sk.map((n) => clamp(Math.floor(n) || 1, 1, 10));
-    for (const k of ['sword', 'robe', 'hat']) if (!S.gear[k]) S.gear[k] = f.gear[k];
-    for (const k of ['miss', 'own']) S[k] = f[k].map((n, i) => Math.max(0, Math.floor(Array.isArray(S[k]) && S[k][i]) || 0));
+    for (const k of SLOT_IDS) {
+      const g = S.gear[k] && typeof S.gear[k] === 'object' ? S.gear[k] : f.gear[k], n = (v) => Math.max(0, +v || 0);
+      S.gear[k] = { g: clamp(Math.floor(n(g.g)), 0, 4), p: n(g.p), up: Math.floor(n(g.up)), s: g.s === undefined ? (n(g.p) ? clamp(Math.round(n(g.p) / [1, 1.3, 1.7, 2.2, 3][g.g || 0] / (JOB_LV / PER)), 1, STAGE_N) : 0) : clamp(Math.floor(n(g.s)), 0, STAGE_N) }; // 옛 장비는 세기에 맞는 스테이지의 것으로 봐요
+    }
+    S.own = f.own.map((n, i) => Math.floor(Array.isArray(S.own) && +S.own[i]) & 63);
     return true;
-  } catch (e) { return false; }
+  } catch (e) { Object.assign(S, fresh()); return false; } // 읽다가 깨진 데가 나오면 반쯤 읽은 것을 버리고 처음부터예요
 }
 export function save() {
   S.at = Date.now();
