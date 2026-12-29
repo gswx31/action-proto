@@ -1,5 +1,5 @@
-// 무명검객 화면: 들판 위의 글자와 단추, 이름표와 말풍선, 행낭과 수련 창, 제목, 쉬는 동안 창, 끝 카드.
-// 3D는 건드리지 않아요. ctx.root 안에 DOM만 넣고, 클래스와 움직임 이름은 모두 h-로 시작해요.
+// 무명검객 화면: 들판 위의 글자와 단추, 이름표와 말풍선, 행낭과 무공 창, 제목, 쉬는 동안 창, 끝 카드.
+// 3D는 건드리지 않아요. ctx.root 안에 DOM만 넣어요. 클래스와 움직임 이름은 h-로 시작하고, on이나 ok 같은 상태 이름은 h- 클래스에 붙여서만 써요.
 // refresh()는 바뀐 값만 DOM에 써요. 화면 시간은 느려짐이 없는 진짜 시간(time.raw)으로 흘러요.
 import { S, save, wipe, bus, view, time, toScreen, report, buzz, clamp, lerp, smooth, damp, rnd, V, fmtYears, fmtNum } from './core.js';
 import { GRADE, SLOTS, SLOT_STAT, ZONES, zoneNow, gearOf, gearPower, upCost, UP_MAX, BAG_MAX, MASTERS, masterTitle, heroStats, fullName, sellOf, wearBag, sellBag } from './data.js';
@@ -26,9 +26,10 @@ const spanOf = (sec) => { const m = Math.max(1, Math.round(sec / 60)), h = Math.
 const wear = (slot, it, op) => `${eul(fullName(slot, SLOTS[slot].indexOf(it), op))} ${slot === 'sword' ? '찼어요' : slot === 'robe' ? '입었어요' : it.look.hat === 'band' ? '둘렀어요' : '썼어요'}`;
 const swap = (r) => (r.coin ? `${eun(r.item.name)} 은자 ${fmtNum(r.coin)}냥에 팔았어요` : `${eul(fullName(r.slot, r.i, r.op))} 행낭에 넣었어요`);
 const pageSay = (r) => (r.learned ? `새 무공 ${eul(MU[r.mu].name)} 배웠어요` : r.up ? `${iga(MU[r.mu].name)} ${lvOf(r.mu)}성이 됐어요` : r.coin ? `남는 비급을 은자 ${fmtNum(r.coin)}냥에 팔았어요` : `${MU[r.mu].name} 비급 낱장 ${r.n}장`);
-const fromTo = (name, a, b) => { // 공격 14에서 17로. 반올림해서 같아 보이면 소수 한 자리까지 적어요
+const fromTo = (name, a, b) => { // 공격 14에서 17로. 반올림해서 같아 보이면 소수 한 자리까지 적어요. 붉은 글씨는 늘 때만
+  if (Math.abs(a - b) < 0.05) return `${name} <b>${fmtNum(a)}</b>, 지금과 같아요`;
   const same = Math.round(a) === Math.round(b), x = same ? a.toFixed(1) : fmtNum(a), y = same ? b.toFixed(1) : fmtNum(b);
-  return `${name} <b>${x}</b>에서 <b class="up">${y}</b>${ro(y)}`;
+  return `${name} <b>${x}</b>에서 <b${b > a ? ' class="up"' : ''}>${y}</b>${ro(y)}`;
 };
 
 // ───────── 장비와 세기 ─────────
@@ -36,7 +37,7 @@ const SLOT = ['sword', 'robe', 'hat'];
 const GRADE_INK = ['#665a44', '#36702b', '#28598f', '#93600a']; // 등급 색은 어두운 바탕에 맞춘 색이라 한지 위에서는 짙게 써요
 const GRADE_SAY = ['평범한 물건이에요', '쓸 만한 물건이에요', '귀한 물건이에요', '보물이에요'];
 const statOf = (slot, st) => (slot === 'sword' ? st.atk : slot === 'robe' ? st.hp : st.gi * 100);
-const statWith = (slot, g) => { const keep = S.gear[slot]; S.gear[slot] = g; const v = statOf(slot, heroStats()); S.gear[slot] = keep; return v; }; // 그 장비를 들었다고 치고 셈해요
+const statWith = (slot, g) => { const keep = S.gear[slot]; S.gear[slot] = g; try { return statOf(slot, heroStats()); } finally { S.gear[slot] = keep; } }; // 그 장비를 들었다고 치고 셈해요. 셈이 터져도 원래 장비로 꼭 돌려놓아요
 const gearSnap = () => { const o = {}; for (const s of SLOT) o[s] = { i: S.gear[s].i, up: S.gear[s].up }; return o; };
 
 // ───────── 그림(SVG). 색은 data.js의 look에서 가져와요 ─────────
@@ -91,7 +92,23 @@ function hatPic({ look: { hat, color: a, color2: b } }) {
 }
 const pic = (slot, it, i) => (slot === 'sword' ? swordPic(it, i) : slot === 'robe' ? robePic(it) : hatPic(it));
 
-const muPic = (id) => `<svg viewBox="0 0 40 24" aria-hidden="true">${MU[id].icon}</svg>`;
+// 무공 그림(40×24). 초식은 대결 카드와 같은 그림(mu.js의 icon)이고, 거기에 그림이 없는 심법과 절기는 여기서 그려요
+const lineP = (d, w = 2.6) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const fillP = (d, at) => `<path d="${d}" fill="currentColor"${at ? ` transform="${at}"` : ''}/>`;
+const dotP = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor"/>`;
+const DROP = 'M0-7c3.2 3.9 4.6 5.8 4.6 8a4.6 4.4 0 0 1-9.2 0c0-2.2 1.4-4.1 4.6-8z';
+const MU_ART = {
+  tonap: lineP('M5 9H25a3.6 3.6 0 1 0-3.6-3.6M35 15H15a3.6 3.6 0 1 0 3.6 3.6'), // 들숨과 날숨
+  sojucheon: lineP('M20 3.6a8.6 8.6 0 1 1-8.2 6') + dotP(11.8, 9.6, 2.3) + dotP(20, 12.2, 2.8), // 몸 안을 한 바퀴 도는 기운
+  mandok: fillP(DROP, 'translate(20 8)') + fillP(DROP, 'translate(9 16.5) scale(.8)') + fillP(DROP, 'translate(31 16.5) scale(.8)'), // 쌓이는 독 방울
+  siman: lineP('M4 12q16-15 32 0q-16 15-32 0z') + dotP(20, 12, 3.6), // 마음의 눈
+  cheolpo: lineP('M14 3l3.5-1q2.5 3 5 0l3.5 1 8 5.5-3.5 5-4.5-2.500V22H14V11l-4.5 2.5L6 8.500zM14 16.500H26', 2.3), // 쇠로 짠 적삼
+  myeong: lineP('M14.6 7a5.400 5.400 0 1 0 10.800 0a5.400 5.400 0 1 0-10.800 0zM5 16.600q7.500-3.600 15 0t15 0M12 21.600q4-2 8 0t8 0', 2.4), // 잔잔한 물에 비친 달
+  yeon: fillP('M3 21.500Q22 15 37 2Q27 19 3 21.500Z') + fillP('M37 21.500Q18 15 3 2Q13 19 37 21.500Z'), // 엇갈려 이어지는 칼자국
+  bal: fillP('M1 18Q24 15 39 2.500Q27 20.500 1 18Z') + fillP('M10 3l1.2 3 3 1.2-3 1.2L10 11.4 8.800 8.400l-3-1.2 3-1.2z'), // 한 칼과 반짝임
+  jang: dotP(20, 12, 4.4) + lineP('M11.5 5.6a10.6 10.6 0 0 0 0 12.8M28.5 5.6a10.6 10.6 0 0 1 0 12.8') + lineP('M5.5 3.4a17 17 0 0 0 0 17.2M34.5 3.4a17 17 0 0 1 0 17.2', 2), // 퍼져 나가는 기운
+};
+const muPic = (id) => svg(MU[id].icon || MU_ART[id] || '', '0 0 40 24');
 
 // 가면. figure.js가 3D 가면에 그리는 그림과 같은 생김새예요(그쪽 256칸을 64칸으로 줄였어요)
 const FACE = 'M32 3.500C51.500 3.500 60.500 15 59.500 30.500C58.500 47.500 44 61 32 61.500C20 61 5.500 47.500 4.500 30.500C3.500 15 12.500 3.500 32 3.500Z';
@@ -118,7 +135,6 @@ const IC = {
   coin: svg('<path fill="#dcae55" fill-rule="evenodd" d="M12 1.500A10.500 10.500 0 1 0 12 22.500A10.500 10.500 0 1 0 12 1.500ZM8.700 8.700H15.300V15.300H8.700Z"/><g fill="none" stroke="#8a6122" stroke-width="1.100"><circle cx="12" cy="12" r="8.700"/><path d="M8.700 8.700H15.300V15.300H8.700Z"/></g><path d="M4.900 8.400A8.200 8.200 0 0 1 9 4.400" fill="none" stroke="#fff0c6" stroke-width="1.400" stroke-linecap="round"/>'),
   snd: svg('<path d="M3.500 9.300H7.200L12.200 4.800V19.200L7.200 14.700H3.500Z" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round"><path class="on" d="M15.300 9.200Q17.300 12 15.300 14.800M18.100 6.700Q21.900 12 18.100 17.300"/><path class="off" d="M15.600 9.400L20.800 14.600M20.800 9.400L15.600 14.600"/></g>'),
   x: svg('<path d="M5 5L19 19M19 5L5 19" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round"/>'),
-  plus: svg('<path d="M12 4.500V19.500M4.500 12H19.500" fill="none" stroke="currentColor" stroke-width="3.300" stroke-linecap="round"/>'),
   bag: svg('<path d="M9.600 8.200Q5.200 6.800 5.400 3Q9.600 3 12 6.600Q14.400 3 18.600 3Q18.800 6.800 14.400 8.200Q20.500 10.600 20.500 16Q20.500 21.500 12 21.500Q3.500 21.500 3.500 16Q3.500 10.600 9.600 8.200Z" fill="currentColor"/><path d="M8.800 9Q12 10.600 15.200 9M12 10V13" fill="none" stroke="#1a140e" stroke-width="1.300" stroke-linecap="round"/>'),
   sit: svg('<circle cx="12" cy="5.300" r="3.200" fill="currentColor"/><path d="M12 9.500C8.800 9.500 7.400 12 7 15.300L3.100 18.500Q3.500 21.200 7 21.200H17Q20.500 21.200 20.900 18.500L17 15.300C16.600 12 15.200 9.500 12 9.500Z" fill="currentColor"/><path d="M8.300 18.300Q12 16.200 15.700 18.300" fill="none" stroke="#1a140e" stroke-width="1.300" stroke-linecap="round"/>'),
   lamp: svg('<path d="M12 1V4M12 19.500V23" stroke="currentColor" stroke-width="1.500" stroke-linecap="round"/><path class="lb" d="M7.600 6.300H16.400Q21.500 12 16.400 17.700H7.600Q2.500 12 7.600 6.300Z" stroke="currentColor" stroke-width="1.400"/><path class="lr" d="M12 6.300V17.700M9.200 6.300Q6.400 12 9.200 17.700M14.800 6.300Q17.600 12 14.800 17.700" fill="none" stroke-width="1.100"/><path d="M8 3.900H16V6.500H8ZM8 17.500H16V20.100H8Z" fill="currentColor"/>'),
@@ -204,7 +220,7 @@ const CSS = `
 .h-pap .h-lac::before{background:linear-gradient(180deg,#4a3926,#241a11 72%)}
 .h-seal{display:inline-grid;flex:none;grid-auto-flow:column;grid-template-rows:1fr 1fr;direction:rtl;padding:.2em .22em;background:var(--seal);color:#fcefdb;font:700 15px/1.06 var(--fh);text-align:center;clip-path:polygon(3% 5%,20% 0,46% 3%,78% 0,97% 4%,100% 28%,96% 51%,100% 80%,95% 97%,70% 100%,45% 96%,17% 100%,0 95%,4% 64%,0 36%);transform:rotate(-4deg)}
 .h-seal i{width:1.08em}
-.h-tray{position:relative;isolation:isolate;flex:none;width:60px;height:60px;--gc:#c9bfa8}
+.h-tray{display:block;position:relative;isolation:isolate;flex:none;width:60px;height:60px;--gc:#c9bfa8}
 .h-tray::before,.h-tray::after{content:"";position:absolute;inset:0;z-index:-1}
 .h-tray::before{clip-path:${cut(7)};background:radial-gradient(circle at 50% 46%,#4a3a25,#1c150f 80%)}
 .h-tray::after{clip-path:${ring(7, 2, 3.3)};background:var(--gc)}
@@ -223,7 +239,8 @@ const CSS = `
 /* 모드에 따라 보이고 숨기기 */
 .h-tl,.h-tr,.h-hunt,.h-bot,.h-live,.h-sh{opacity:0;visibility:hidden;transition:opacity .22s,transform .22s,visibility 0s .22s}
 .h-tl{transform:translate3d(-24px,0,0)}.h-bot{transform:translate3d(0,26px,0)}
-.h-root[data-m=field]>:is(.h-tl,.h-tr,.h-hunt,.h-bot,.h-live,.h-sh),.h-root[data-m=title]>.h-tr{opacity:1;visibility:visible;transform:none;transition:opacity .4s .08s,transform .55s .08s cubic-bezier(.2,.8,.2,1),visibility 0s}
+.h-root[data-m=field]>:is(.h-tl,.h-tr,.h-bot,.h-live,.h-sh),.h-root[data-m=title]>.h-tr{opacity:1;visibility:visible;transform:none;transition:opacity .4s .08s,transform .55s .08s cubic-bezier(.2,.8,.2,1),visibility 0s}
+.h-root[data-m=field]>.h-hunt{opacity:1;visibility:visible;transition:opacity .4s .08s,transform .13s ease-out}
 .h-sh{position:absolute;left:0;right:0}
 .h-sh1{top:0;height:calc(var(--st) + 130px);background:linear-gradient(180deg,rgba(14,10,7,.42),rgba(14,10,7,0))}
 .h-sh2{bottom:0;height:calc(var(--sb) + 210px);background:linear-gradient(0deg,rgba(14,10,7,.58),rgba(14,10,7,0))}
@@ -251,7 +268,7 @@ const CSS = `
 .h-purse{display:flex;align-items:center;height:48px;padding:0 15px 0 12px}
 .h-root[data-m=title] .h-purse{display:none}
 .h-root[data-m=title] .h-tr{right:auto;left:calc(var(--sl) + 10px);top:calc(var(--st) + 10px)}
-.h-hunt{position:absolute;z-index:3;left:calc(var(--sl) + 10px);top:calc(var(--st) + 116px);height:40px;padding:0 14px;font-size:14px;color:var(--dim);white-space:nowrap}
+.h-hunt{position:absolute;z-index:3;left:calc(var(--sl) + 10px);top:calc(var(--st) + 114px);height:48px;padding:0 14px;font-size:14px;color:var(--dim);white-space:nowrap}
 .h-hunt b{margin-left:5px;font-size:16px;color:var(--g2)}
 .h-cn{display:flex;align-items:center;gap:7px}
 .h-cn i{width:21px;height:21px}
@@ -314,7 +331,7 @@ const CSS = `
 .h-slip.sm .h-pic{inset:0}
 .h-slip.sm p{font:14.5px/1.35 var(--fb)}
 .h-pc{display:grid;place-items:center;height:100%;color:#f3d48a}.h-slip.sm .h-pc{color:#93600a}.h-li>svg{color:#93600a}
-.h-slip .up,.h-g .up,.h-t .up{color:#a2361f}
+.h-slip .up,.h-g .up,.h-pick .up{color:#a2361f}
 
 /* 이름표와 말풍선 */
 .h-live{position:absolute;inset:0;z-index:1}
@@ -333,12 +350,12 @@ const CSS = `
 .h-bb::before{content:"";position:absolute;inset:0;z-index:-1;clip-path:${cut(6)};background:#f6ecd5}
 .h-bub .h-tail{background:#f6ecd5}
 
-/* 구역 이름과 알림 한 줄 */
-.h-zone{position:absolute;z-index:4;left:50%;top:calc(var(--st) + 21%);width:320px;height:86px;margin-left:-160px;display:none}
+/* 구역 이름과 알림 한 줄. 위에서부터 사냥터 단추, 알림, 구역 이름 차례로 서로 겹치지 않게 놓아요 */
+.h-zone{position:absolute;z-index:4;left:50%;top:calc(var(--st) + max(26%,214px));width:320px;height:86px;margin-left:-160px;display:none}
 .h-zone.on{display:block}
 .h-zone canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transform-origin:0 50%}
 .h-zone b{position:absolute;inset:0;display:grid;place-items:center;opacity:0;font-size:36px;line-height:1.1;letter-spacing:.05em;white-space:nowrap;color:#f8efd9;text-shadow:0 1px 5px rgba(0,0,0,.6)}
-.h-toasts{position:absolute;z-index:50;left:0;right:0;top:calc(var(--st) + 118px);display:flex;flex-direction:column;align-items:center;gap:5px}
+.h-toasts{position:absolute;z-index:50;left:0;right:0;top:calc(var(--st) + 168px);display:flex;flex-direction:column;align-items:center;gap:5px}
 .h-toast{position:relative;display:none;max-width:min(96%,460px);padding:8px 38px 9px;text-align:center;font-size:16px;line-height:1.35;color:#f8efd9;background:linear-gradient(90deg,rgba(23,18,13,0),rgba(23,18,13,.86) 15%,rgba(23,18,13,.86) 85%,rgba(23,18,13,0));transition:opacity .2s}
 .h-toast.on{display:block}
 .h-toast.bye{opacity:0}
@@ -358,15 +375,14 @@ const CSS = `
 .h-sp b{font-size:18px;line-height:1.1;font-variant-numeric:tabular-nums}
 .h-x{flex:none;width:48px;height:48px;padding:13px;margin-right:-10px}
 .h-scroll{flex:0 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;margin:0 -6px;padding:0 6px calc(var(--sb) + 14px);scrollbar-width:thin;scrollbar-color:rgba(42,33,25,.3) transparent}
-.h-g,.h-t,.h-art{display:flex;align-items:center;gap:12px;border-top:1px solid var(--ln)}
-.h-g{padding:8px 0}
-.h-g:first-child,.h-t:first-child{border-top:0}
+.h-g{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--ln)}
+.h-g:first-child{border-top:0}
 .h-gt{flex:1;min-width:0}
 .h-gn{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
 .h-gn b{font-size:18px;line-height:1.35;color:var(--gi)}
 .h-gn i{display:inline-block;font:700 17px/1 var(--fh);color:var(--seal)}
-.h-gs,.h-ts{font-size:14.5px;line-height:1.4;color:var(--ik2)}
-.h-gs b,.h-ts b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+.h-gs{font-size:14.5px;line-height:1.4;color:var(--ik2)}
+.h-gs b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
 .h-up{flex:none;width:84px;height:54px;display:grid;place-content:center;gap:3px}
 .h-up b{font-size:16.5px;line-height:1.1}
 .h-up span{font-size:14px;line-height:1.1;color:var(--g2);white-space:nowrap}
@@ -376,7 +392,7 @@ const CSS = `
 .h-op{margin-top:1px;font-size:14.5px;line-height:1.35;color:#a2361f}
 .h-op:empty{display:none}
 .h-bh{display:flex;align-items:center;justify-content:space-between}
-.h-all{height:42px;padding:0 13px;font-size:14px}
+.h-all{height:48px;padding:0 13px;font-size:14px}
 .h-all.no{opacity:.4}
 .h-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:7px;padding:3px 0 10px;justify-items:center}
 .h-cell.none{opacity:.45;pointer-events:none}
@@ -388,7 +404,7 @@ const CSS = `
 .h-pb .h-big{height:48px;font-size:17px}
 .h-none{padding:4px 0 12px;font-size:14.5px;color:var(--ik2)}
 .h-tabs{flex:none;display:flex;align-items:center;gap:7px;padding:2px 0 9px}
-.h-tab{width:48px;height:44px}
+.h-tab{width:48px;height:48px}
 .h-tab b{font-size:19px}
 .h-pap .h-tab:not(.on)::before{background:none}.h-tab:not(.on){color:var(--ink)}.h-tab:not(.on)::after{background:var(--ln)}
 .h-bn{flex:1;min-width:0;text-align:right;white-space:nowrap}
@@ -415,28 +431,20 @@ const CSS = `
 .h-m.no .h-mb{opacity:.62}
 .h-m .h-st{align-self:center}
 .h-m.on .h-st{visibility:visible}
-.h-find{width:100%;height:42px;margin:0 0 11px;font-size:15px}
+.h-find{width:100%;height:48px;margin:0 0 11px;font-size:15px}
+.h-find.no{color:var(--ik2)}.h-find.no::before{background:none}.h-find.no::after{background:var(--ln)}
+.h-mus{height:min(86%,780px)}.h-mus .h-scroll{flex:1 1 auto}
 .h-st{flex:none;visibility:hidden;padding:5px 7px 4px;border:2px solid var(--seal);color:var(--seal);font:700 14px/1 var(--fh);white-space:nowrap;transform:rotate(-6deg)}
 .h-cnt{display:flex;align-items:center;gap:8px;padding:10px 3px 2px;border-top:1px solid var(--ln);color:var(--ik2)}
 .h-cnt i{width:27px;height:24px}
-.h-pts{flex:none;padding:0 3px 8px;font-size:16px;line-height:1.4}
-.h-pts b{font-size:21px;color:#a2361f}
-.h-t{padding:10px 0}
-.h-ch{flex:none;display:grid;place-items:center;width:54px;height:54px;font:700 27px/1 var(--fh)}
-.h-td{font-size:16px;line-height:1.35}
-.h-tally{display:flex;gap:4px;height:18px;margin-top:3px}
-.h-tally svg{flex:none;width:18px;height:18px;fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linecap:round}
-.h-tally .new{stroke-dasharray:1;animation:h-draw .26s ease-out both}
-.h-plus{flex:none;width:54px;height:54px;padding:15px}
-.h-pap .h-plus::before{background:linear-gradient(180deg,#d2614a,#a03526)}
-.h-plus::after{background:rgba(255,236,206,.5)}
-.h-plus.no{opacity:.34}
 .h-spk{position:absolute;left:50%;top:50%;width:0;height:0}
 .h-spk i{position:absolute;left:0;top:-1px;width:11px;height:2px;background:#e9a63c;opacity:0;transform-origin:0 50%}
 
-/* 쉬는 동안 얻은 것 */
-.h-away{position:absolute;z-index:32;left:50%;top:50%;width:min(350px,calc(100% - 32px));max-height:calc(100% - 32px);overflow-y:auto;padding:24px 26px 22px;pointer-events:auto;touch-action:pan-y;opacity:0;visibility:hidden;transform:translate(-50%,-46%);transition:opacity .2s,transform .2s,visibility 0s .2s}
+/* 쉬는 동안 얻은 것. 얻은 것이 많으면 목록만 밀려 올라가요 */
+.h-away{position:absolute;z-index:32;left:50%;top:50%;width:min(350px,calc(100% - 32px));max-height:calc(100% - 124px - var(--st) - var(--sb));display:flex;flex-direction:column;padding:24px 26px 22px;pointer-events:auto;touch-action:pan-y;opacity:0;visibility:hidden;transform:translate(-50%,-46%);transition:opacity .2s,transform .2s,visibility 0s .2s}
 .h-away.on{opacity:1;visibility:visible;transform:translate(-50%,-50%);transition:opacity .28s,transform .42s cubic-bezier(.16,.9,.24,1)}
+.h-away>*{flex:none}
+.h-away .h-list{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .h-away h2{padding-right:46px;font-size:24px;line-height:1.3}
 .h-away .h-seal{position:absolute;right:24px;top:22px}
 .h-awt{margin-top:4px;color:var(--ik2)}
@@ -446,7 +454,6 @@ const CSS = `
 .h-list b{font-size:18px}
 .h-li{position:relative;flex:none;width:28px;height:28px;display:grid;place-items:center}
 .h-li>svg{width:25px;height:25px}
-.h-li.tl{padding:3px}.h-li.tl svg{fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linecap:round}
 .h-li .h-tray{width:34px;height:34px;margin:-3px}.h-li .h-pic{inset:3px}
 
 /* 제목 */
@@ -454,7 +461,7 @@ const CSS = `
 .h-v i{display:block;flex:none;writing-mode:horizontal-tb;width:1.2em;height:1.06em;line-height:1.06em;text-align:center;transform:rotate(var(--r)) scale(var(--z))}
 .h-title{position:absolute;inset:0;z-index:15;opacity:0;visibility:hidden;transition:opacity .55s,visibility 0s .55s;background:linear-gradient(180deg,rgba(14,10,7,.3),rgba(14,10,7,0) 30%,rgba(14,10,7,0) 58%,rgba(14,10,7,.7))}
 .h-root[data-m=title] .h-title{opacity:1;visibility:visible;transition:opacity .4s}
-.h-logo{position:absolute;right:calc(var(--sr) + 8vw);top:calc(var(--st) + 9vh);width:1.62em;height:4.96em;font-size:clamp(54px,min(11.6vh,25vw),126px)}
+.h-logo{position:absolute;right:calc(var(--sr) + 8vw);top:calc(var(--st) + max(9vh,58px));width:1.62em;height:4.96em;font-size:clamp(54px,min(11.6vh,25vw),126px)}
 .h-logo canvas{position:absolute;inset:0;width:100%;height:100%}
 .h-logo h1{position:absolute;left:0;right:0;top:.3em;height:4.3em;font-size:inherit;color:#f8efd9;text-shadow:0 .03em .1em rgba(0,0,0,.55)}
 .h-logo .h-seal{position:absolute;left:-1.25em;bottom:1.1em;font-size:.27em}
@@ -471,8 +478,9 @@ const CSS = `
 /* 끝 카드: 족자가 펼쳐지고 별호가 나와요 */
 .h-end{position:absolute;inset:0;z-index:40;overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;touch-action:pan-y;opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s;background:radial-gradient(120% 70% at 50% 36%,rgba(40,29,19,.76),rgba(12,9,6,.94))}
 .h-end.on{opacity:1;visibility:visible;transition:opacity .5s}
-.h-ebox{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:calc(var(--st) + 20px) 20px calc(var(--sb) + 20px)}
-.h-roll{flex:none;width:2.5em;font-size:min(9.2vh,22vw,84px)}
+.h-ebox{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:calc(var(--st) + 56px) 20px calc(var(--sb) + 20px)}
+.h-roll{flex:none;width:2.5em;font-size:min(22vw,clamp(38px,calc((100vh - 426px - var(--st) - var(--sb)) / 5.4),84px))} /* 단추 둘까지 한 화면에 들어오게 족자 크기를 화면 높이에서 정해요 */
+@supports (height:1dvh){.h-roll{font-size:min(22vw,clamp(38px,calc((100dvh - 426px - var(--st) - var(--sb)) / 5.4),84px))}}
 .h-rp{position:relative;display:flex;justify-content:center;height:5em;padding-top:.36em;color:var(--ink);background:linear-gradient(90deg,rgba(90,62,30,.28),rgba(90,62,30,0) 12%,rgba(90,62,30,0) 88%,rgba(90,62,30,.28)),var(--h-hanji,none),var(--pap)}
 .h-rp::after{content:"";position:absolute;inset:.1em .15em;border:1px solid rgba(92,66,36,.5)}
 .h-rp .h-seal{position:absolute;left:.72em;bottom:1.15em;font-size:.235em}
@@ -500,7 +508,6 @@ const CSS = `
 @keyframes h-stamp{0%{opacity:0;transform:rotate(-13deg) scale(1.9)}65%{opacity:1;transform:rotate(-4deg) scale(.93)}100%{opacity:1;transform:rotate(-4deg)}}
 @keyframes h-roll{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes h-rod{from{transform:translateY(-5em)}to{transform:none}}
-@keyframes h-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 
 /* 가로 화면과 PC: 창은 오른쪽에 뜨고 아래 단추는 오른쪽 아래에 모여요 */
 @media (orientation:landscape),(min-width:901px){
@@ -510,14 +517,15 @@ const CSS = `
 .h-sh2{height:150px}
 .h-toasts{top:calc(var(--st) + 16px)}
 .h-zone{top:calc(var(--st) + 17%)}
-.h-sheet{left:auto;right:calc(var(--sr) + 14px);bottom:calc(var(--sb) + 14px);width:400px;max-width:none;max-height:calc(100% - 28px - var(--st) - var(--sb));margin:0;padding:14px 22px 6px;transform:translate3d(calc(100% + 70px),0,0)}
+.h-sheet{left:auto;right:calc(var(--sr) + 14px);bottom:calc(var(--sb) + 14px);width:400px;max-width:none;max-height:calc(100% - 76px - var(--st) - var(--sb));margin:0;padding:14px 22px 6px;transform:translate3d(calc(100% + 70px),0,0)} /* 맨 위 54px는 토스 단추 자리라 창도 그 아래에서 시작해요 */
+.h-mus{height:min(calc(100% - 76px - var(--st) - var(--sb)),780px)}
 .h-sheet::before,.h-sheet::after{bottom:0}
 .h-scroll{padding-bottom:12px}
-.h-logo{right:15vw}
-.h-ebox{flex-direction:row;gap:52px}
+.h-logo{right:max(15vw,130px)}
+.h-ebox{flex-direction:row;gap:52px;padding-top:calc(var(--st) + 20px)}
 .h-roll{font-size:min(13.4vh,84px)}
 }
-@media (max-height:480px){.h-ab{height:50px}.h-row{min-height:48px}.h-bot{gap:5px}.h-logo{top:calc(var(--st) + 5vh)}.h-start{bottom:calc(var(--sb) + 6vh)}}
+@media (max-height:480px){.h-ab{height:50px}.h-row{min-height:48px}.h-bot{gap:5px}.h-slot{height:50px}.h-slot em,.h-slot .h-mi{display:none}.h-logo{top:calc(var(--st) + 5vh)}.h-start{bottom:calc(var(--sb) + 6vh)}}
 @media (hover:hover) and (pointer:fine){.h-ab kbd{display:block}.h-b:hover:not(.h-plate):not(.no){filter:brightness(1.1)}}
 @media (prefers-reduced-motion:reduce){.h-root *,.h-root *::after{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important}}
 .h-low .h-go::after,.h-low .h-start b{animation:none!important}
@@ -566,7 +574,7 @@ export function makeUi(ctx) {
   const q = (s, p = R) => p.querySelector(s), qa = (s, p = R) => [...p.querySelectorAll(s)];
   const D = {
     live: q('.h-live'), tl: q('.h-tl'), nick: q('.h-nick'), lvn: q('.h-lvn'), lv: [...q('.h-lvn').children], hpg: q('.h-hpg'), hpf: q('.h-hpf'), yr: q('.h-yr i'), yrBox: q('.h-yr'),
-    cn: q('.h-cn'), coin: q('.h-cn b'), mute: q('.h-mute'), bot: q('.h-bot'), slips: q('.h-slips'), rival: q('.h-rival'), next: q('.h-next'),
+    tr: q('.h-tr'), cn: q('.h-cn'), coin: q('.h-cn b'), mute: q('.h-mute'), bot: q('.h-bot'), slips: q('.h-slips'), rival: q('.h-rival'), next: q('.h-next'),
     dotB: q('[data-w=bag] .h-dot'), dotM: q('[data-w=mu] .h-dot'), hunt: q('.h-hunt'), huntB: q('.h-hunt b'), auto: q('.h-auto'), autoS: q('.h-at em'), zone: q('.h-zone'), scrim: q('.h-scrim'), away: q('.h-away'), title: q('.h-title'), end: q('.h-end'), wipe: q('.h-wipe'), toasts: q('.h-toasts'),
   };
   const sheets = { bag: q('.h-bag'), mu: q('.h-mus') };
@@ -593,7 +601,7 @@ export function makeUi(ctx) {
   });
 
   // ───────── 위쪽: 내공, 은자, 체력 ─────────
-  let lv = -1, lvM = -1, coin = -1, coinN = -1, coinWas = 0, hold = 0; // 화면에 보이는 값. 진짜 값을 따라 부드럽게 올라가요
+  let lv = -1, lvM = -1, coin = -1, coinN = -1, coinL = 0, coinWas = 0, hold = 0; // 화면에 보이는 값. 진짜 값을 따라 부드럽게 올라가요
   let hp = -1, hpG = 1, hpK = 1, hpWait = 0;
   function drawLv() {
     setX(D.yr, clamp(lv - Math.floor(lv + 1e-9), 0, 1));
@@ -601,7 +609,10 @@ export function makeUi(ctx) {
     const a = Math.floor(m / 12), b = m % 12, two = b > 0 || !a;
     put(D.lv[0], a ? `${a}` : ''); put(D.lv[1], a ? '년' : ''); put(D.lv[2], two ? `${b}` : ''); put(D.lv[3], two ? '달' : '');
   }
-  function drawCoin() { const n = Math.round(coin); if (n !== coinN) { coinN = n; put(D.coin, fmtNum(n)); } }
+  function drawCoin() {
+    const n = Math.round(coin); if (n === coinN) return; coinN = n;
+    const s = fmtNum(n); put(D.coin, s); if (s.length !== coinL) { coinL = s.length; dirty = true; } // 자릿수가 바뀌면 주머니 폭도 달라져요
+  }
   function yearUp() { // 한 해가 찼어요
     anim(D.lvn, [{ transform: 'scale(1)', color: '#f1e6cd', textShadow: '0 0 0 rgba(255,200,90,0)' }, { transform: 'scale(1.25)', color: '#ffd976', textShadow: '0 0 13px rgba(255,196,84,.8)', offset: 0.3 }, { transform: 'scale(1)', color: '#f1e6cd', textShadow: '0 0 0 rgba(255,200,90,0)' }], 820);
     anim(D.yrBox, [{ backgroundColor: '#f8df9f' }, { backgroundColor: 'rgba(228,183,95,.24)' }], 700);
@@ -670,7 +681,7 @@ export function makeUi(ctx) {
   }
   // 주운 장비 열두 칸. 누르면 아래에 자세히 보이고, 거기서 바꿔 차거나 팔아요
   const cells = [], grid = q('.h-grid'), allB = q('.h-all'), noneT = q('.h-none'), pk = { e: q('.h-pick'), name: q('.h-pick b'), stat: q('.h-pick .h-gs'), op: q('.h-pick .h-op'), wear: qa('.h-pick .h-big')[0], sell: qa('.h-pick .h-big')[1] }; let picked = -1, bagSig = null;
-  for (let k = 0; k < BAG_MAX; k++) { const e = make('button', 'h-b h-cell', trayHTML()); e.type = 'button'; grid.appendChild(e); cells.push({ e, tray: q('.h-tray', e), pic: q('.h-pic', e) }); press(e, () => { picked = picked === k ? -1 : k; drawBag(); if (picked >= 0) pk.e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }); }
+  for (let k = 0; k < BAG_MAX; k++) { const e = make('button', 'h-b h-cell', trayHTML()); e.type = 'button'; grid.appendChild(e); cells.push({ e, tray: q('.h-tray', e), pic: q('.h-pic', e) }); press(e, () => { picked = picked === k ? -1 : k; drawBag(); if (picked < 0) return; lock = performance.now() + 280; pk.e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }); } // 창이 자라며 칸이 밀리니, 두 번 톡톡 눌러도 팔리지 않게 잠깐 쉬어요
   const itemOf = (it) => SLOTS[it.slot][it.i], stronger = (it) => gearPower(it.slot, it.i) > gearPower(it.slot);
   const spare = () => S.bag.filter((it) => !stronger(it)); // 지금 찬 것보다 약한 것
   function drawGrid() {
@@ -682,7 +693,7 @@ export function makeUi(ctx) {
     const sp = spare(); allB.hidden = !S.bag.length; tog(allB, 'no', !sp.length); put(allB, sp.length ? `약한 것 다 팔기 ${fmtNum(sp.reduce((n, it) => n + sellOf(it), 0))}냥` : '약한 것 다 팔기');
     const it = S.bag[picked]; pk.e.hidden = !it; if (!it) return;
     const t = itemOf(it); put(pk.name, fullName(it.slot, it.i, it.op)); pk.e.style.setProperty('--gi', GRADE_INK[t.g]); put(pk.op, optText(it.op));
-    putH(pk.stat, fromTo(SLOT_STAT[it.slot], statOf(it.slot, st), statWith(it.slot, { i: it.i, up: S.gear[it.slot].up }))); put(pk.sell, `팔기 ${fmtNum(sellOf(it))}냥`);
+    putH(pk.stat, fromTo(SLOT_STAT[it.slot], statOf(it.slot, st), statWith(it.slot, { i: it.i, up: S.gear[it.slot].up }))); put(pk.wear, it.slot === 'sword' ? '바꿔 차기' : it.slot === 'robe' ? '갈아입기' : '바꿔 쓰기'); put(pk.sell, `팔기 ${fmtNum(sellOf(it))}냥`);
   }
   press(pk.wear, () => { const it = wearBag(picked); if (!it) return; picked = -1; mark(it.slot); save(); play('gear'); if (ctx.dressHero) ctx.dressHero(); refresh(); anim(gr[it.slot].tray, POP, 320); });
   press(pk.sell, () => { const c = sellBag(picked); if (!c) return; picked = -1; save(); play('coins'); refresh(); });
@@ -745,7 +756,8 @@ export function makeUi(ctx) {
   function hunt(z, id) {
     if (z >= 0 && (z > zoneNow() || S.beaten < 1)) { toast('아직 못 가는 곳이에요', 1.6); return; }
     S.hunt = z; S.auto = true; save(); if (id) close(); refresh();
-    toast(z < 0 ? '사냥터를 알아서 골라요' : id ? `${eul(MU[id].name)} 찾으러 가요` : `${ZONES[z].name}: ${dropsOf(z)} 비급이 나와요`, 2.2);
+    const drops = z < 0 || id ? '' : dropsOf(z); // 그 구역 무공을 다 익혔으면 빈 글이에요
+    toast(z < 0 ? '사냥터를 알아서 골라요' : id ? `${eul(MU[id].name)} 찾으러 가요` : drops ? `${ZONES[z].name}: ${drops} 비급이 나와요` : `${ZONES[z].name}에서 사냥해요`, 2.2);
   }
   press(D.hunt, () => hunt(S.hunt >= zoneNow() ? -1 : S.hunt + 1));
 
@@ -760,7 +772,7 @@ export function makeUi(ctx) {
   function close() { if (!sheet) return; tog(sheets[sheet], 'on', false); sheet = null; tog(D.scrim, 'on', awayOn); }
   function closeAway() { if (!awayOn) return; awayOn = false; tog(D.away, 'on', false); tog(D.scrim, 'on', !!sheet); hold = 0.25; }
   function hideEnd() { if (!endOn) return; endOn = false; tog(D.end, 'on', false); disarm(); }
-  function closeAll() { close(); closeAway(); hideEnd(); }
+  function closeAll() { close(); closeAway(); if (endOn) moreWalk(); } // 안드로이드 뒤로 가기도 여기로 와요. 끝 카드를 닫는 것은 '더 걸을래요'와 같아서 endClose도 알려요
   press(D.scrim, () => { if (awayOn) closeAway(); else close(); });
   for (const e of qa('.h-x')) press(e, close);
   press(q('.h-ok'), closeAway);
@@ -875,8 +887,12 @@ export function makeUi(ctx) {
   }
 
   // ───────── 이름표와 말풍선 ─────────
-  const lim = { top: 8, hudR: 200, hudB: 110, bot: 0, botL: 0 }; // 이름표가 비켜 갈 자리. 화면 크기가 바뀔 때만 다시 재요
-  function measure() { dirty = false; lim.top = D.tl.offsetTop; lim.hudR = D.tl.offsetWidth; lim.hudB = D.tl.offsetTop + D.tl.offsetHeight; lim.bot = D.bot.offsetTop; lim.botL = D.bot.offsetLeft; }
+  const lim = { top: 8, hudR: 200, hudB: 110, trL: 1e4, trB: 8, bot: 0, botL: 0 }; // 이름표가 비켜 갈 자리. 화면 크기나 글자가 바뀔 때만 다시 재요
+  function measure() {
+    dirty = false; const low = D.hunt.hidden ? D.tl : D.hunt; // 왼쪽 위 글자 가운데 맨 아래 것
+    lim.top = D.tl.offsetTop; lim.hudR = D.tl.offsetWidth; lim.hudB = low.offsetTop + low.offsetHeight;
+    lim.trL = D.tr.offsetLeft; lim.trB = D.tr.offsetTop + D.tr.offsetHeight; lim.bot = D.bot.offsetTop; lim.botL = D.bot.offsetLeft;
+  }
   const plateP = [], bubP = [], _w = V(), _s = { x: 0, y: 0, behind: false };
   let plateList = null, bubN = 0;
   for (let i = 0; i < 6; i++) {
@@ -891,7 +907,7 @@ export function makeUi(ctx) {
   // 화면 자리 (x, y) 위에 올려놓아요. 화면 끝에서는 안쪽으로 밀고, 꼬리는 가리키던 곳을 그대로 가리켜요
   function place(o, x, y, dodge) {
     const half = o.w / 2, lo = half + 7, hi = view.w - half - 7, left = (hi > lo ? clamp(x, lo, hi) : view.w / 2) - half;
-    let top = lim.top; if (dodge) top += lerp(lim.hudB - lim.top + 4, 0, smooth(lim.hudR - 14, lim.hudR + 46, left)); // 위 왼쪽 나무패를 부드럽게 비켜요
+    let top = lim.top; if (dodge) top += Math.max(lerp(lim.hudB - lim.top + 4, 0, smooth(lim.hudR - 14, lim.hudR + 46, left)), lerp(0, lim.trB - lim.top + 4, smooth(lim.trL - 46, lim.trL + 14, left + o.w))); // 위쪽 두 귀퉁이의 글자를 부드럽게 비켜요
     let base = Math.max(y, top + o.h); if (dodge && left + o.w > lim.botL && lim.bot > 0) base = Math.max(Math.min(base, lim.bot - 5), lim.top + o.h);
     const px = Math.round(left * 2) / 2, py = Math.round((base - o.h) * 2) / 2, tx = Math.round(clamp(x - left, 14, Math.max(14, o.w - 14)));
     if (px !== o.px || py !== o.py) { o.px = px; o.py = py; o.e.style.transform = `translate3d(${px}px,${py}px,0)`; }
@@ -955,7 +971,8 @@ export function makeUi(ctx) {
       const first = nick === null; nick = S.nick; put(D.nick, nick); dirty = true; for (const e of qa('.h-hd .h-seal,.h-away .h-seal')) putH(e, sealIn(nick));
       if (!first) anim(D.nick, [{ transform: 'none', color: '#f3d48a' }, { transform: 'scale(1.3)', color: '#fff3c8', offset: 0.35 }, { transform: 'none', color: '#f3d48a' }], 900, { delay: 500 }); // 새 별호
     }
-    put(D.dotB, S.news.bag && sheet !== 'bag' ? '새' : ''); put(D.dotM, S.news.mu && sheet !== 'mu' ? '새' : '');
+    if (sheet) S.news[sheet] = 0; // 창을 열어 둔 동안 들어온 것은 이미 본 것이에요
+    put(D.dotB, S.news.bag ? '새' : ''); put(D.dotM, S.news.mu ? '새' : '');
     D.hunt.hidden = S.beaten < 2; put(D.huntB, S.hunt < 0 ? '알아서' : ZONES[Math.min(S.hunt, 2)].name);
     tog(D.auto, 'on', S.auto); put(D.autoS, S.auto ? '켬' : '끔'); if (D.auto._p !== S.auto) { D.auto._p = S.auto; D.auto.setAttribute('aria-pressed', S.auto); }
     drawMute(); drawNext(); drawRival();

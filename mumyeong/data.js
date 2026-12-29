@@ -188,10 +188,11 @@ export function giveGear(slot, i, op) {
   if (better) { const old = { slot, i: g.i, op: g.op || null }; g.i = i; g.op = op; stow(old); } else coin = stow({ slot, i, op });
   return { slot, i, item, op, better, coin };
 }
-export function wearBag(k) { // 행낭의 k번째 것을 차요. 손수 골랐으니 그 칸은 저절로 안 바뀌어요
+export function wearBag(k) { // 행낭의 k번째 것을 차요. 일부러 약한 것을 골랐으면 그 칸은 저절로 안 바뀌고, 가장 센 것을 차면 다시 저절로 바뀌어요
   const it = S.bag[k]; if (!it) return null;
-  const g = S.gear[it.slot], old = { slot: it.slot, i: g.i, op: g.op || null }; g.i = it.i; g.op = it.op; g.pin = 1;
+  const g = S.gear[it.slot], old = { slot: it.slot, i: g.i, op: g.op || null }; g.i = it.i; g.op = it.op;
   if (!old.op && old.i < 1) S.bag.splice(k, 1); else S.bag[k] = old;
+  g.pin = S.bag.some((b) => b.slot === it.slot && b.i > it.i) ? 1 : 0;
   return it;
 }
 export function sellBag(k) { const [it] = S.bag.splice(k, 1); if (!it) return 0; const c = sellOf(it); S.coin += c; return c; }
