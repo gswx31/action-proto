@@ -226,7 +226,7 @@ window.MM_GAME = {
 
 // ───────── 처음 ─────────
 function preview() { // ?all: 무공을 다 배운 채로 빌드 셋을 바로 견줘 보는 판. 기록은 따로 남아요
-  Object.assign(S, { beaten: 3, lv: 14, coin: 4000, nick: '철벽검' });
+  Object.assign(S, { beaten: 3, lv: 14, coin: 4000, nick: '철벽검', way: 'all' });
   for (const id of MU_IDS) S.mu[id] = { l: 4, p: 0 };
   S.gear.sword = { i: 4, up: 3, op: { k: 'crit', v: 18 } }; S.gear.robe = { i: 4, up: 3, op: { k: 'heal', v: 16 } }; S.gear.hat = { i: 3, up: 2, op: { k: 'poison', v: 12 } };
   S.sets = [{ cho: ['dokjang', 'samyeon'], sim: 'mandok', jeol: 'yeon' }, { cho: ['sarang', 'jeom'], sim: 'myeong', jeol: 'bal' }, { cho: ['hosin', 'heup'], sim: 'cheolpo', jeol: 'jang' }]; S.si = 0;

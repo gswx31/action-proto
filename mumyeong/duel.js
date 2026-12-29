@@ -1,7 +1,7 @@
 // 대결: 이름난 고수와 1대1 턴 대결. 내 차례에는 초식을 고르고, 상대 차례에는 칼이 닿는 순간 눌러 받아쳐요.
 import { S, save, time, view, clamp, lerp, rnd, rint, chance, ease, angDiff, toScreen, V, buzz, report, fmtNum, track, pf, hasPf, TAU } from './core.js';
-import { MASTERS, GRADE, SLOT_NAME, heroStats, masterTitle, givePrize, fullName } from './data.js';
-import { MU, KIND_NAME, cur, powOf, simPow, lvOf, needOf, opt, optText, buildName } from './mu.js';
+import { MASTERS, GRADE, SLOT_NAME, WAYS, takeWay, heroStats, masterTitle, givePrize, fullName } from './data.js';
+import { MU, KIND_NAME, TAGS, cur, powOf, simPow, lvOf, needOf, opt, optText, buildName } from './mu.js';
 
 // ───────── 숫자(해 보고 고치는 곳) ─────────
 // 시간은 초, 0은 칼이 닿는 순간이에요
@@ -17,6 +17,9 @@ export const N = {
   jang: { n: 3, close: 0.72, perfect: 0.09, good: 0.2, dmg: [1, 1.8, 2.7], burst: 2.6 }, // burst: 두른 강기를 터뜨릴 때 곱해요
   samyeon: { dmg: 0.46, crit: 0.34, gap: 0.3 }, dokjang: { dmg: 0.5, psn: 5 }, geup: { dmg: 2.1, graze: 0.65, wind: 0.46, win: [-0.08, 0.06] },
   jeom: { dmg: 0.4, slow: 1.35, weak: 0.7 }, hosin: 0.22, sarang: { k: 2.4, wide: 1.35 }, ungi: 0.06, tonap: 0.03,
+  feel: { // 맞는 순간의 손맛. k: 얼마나 느려지나, stop: 멈칫(초), push: 밀리는 거리(m), zoom: 화면이 당겨지는 만큼(도)
+    hit: { k: 0.05, stop: 0.055, push: 0.17, zoom: 1.5, shake: 0.022 }, big: { k: 0.04, stop: 0.1, push: 0.32, zoom: 2.8, shake: 0.05 }, gi: { k: 0.2, stop: 0.018, push: 0.07, zoom: 0.5, shake: 0.014 },
+  },
   psn: { dmg: 0.1, keep: 0.75, per: 0.6 }, // 독 하나가 한 합에 깎는 양, 합마다 남는 비율, 만독심법이 벨 때마다 쌓는 양
 };
 const jo = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); };
@@ -71,14 +74,18 @@ const CSS = `
 .d-intro.on{opacity:1;transform:none}.d-intro small{font-size:25px;letter-spacing:3px;color:#ffd98a}.d-intro b{font-weight:400;font-size:62px;letter-spacing:4px;line-height:1.05}
 .d-teach{position:absolute;left:0;right:0;top:30%;text-align:center;opacity:0;transition:opacity .12s;word-break:keep-all}.d-teach.on{opacity:1}
 .d-teach b{display:block;font:400 42px/1.2 var(--fh);color:#ffe9bb;text-shadow:0 2px 10px #000,0 0 4px #000;animation:dTeach .45s ease-in-out infinite alternate}.d-teach span{display:block;margin-top:6px;font-size:17px;text-shadow:0 1px 6px #000,0 0 3px #000}@keyframes dTeach{to{transform:scale(1.07)}}
-.d-end{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(12,9,7,.42)}.d-end.on{display:flex;animation:dIn .25s}
+.d-end{position:absolute;inset:0;display:none;overflow-y:auto;padding:12px 0;background:rgba(12,9,7,.42)}.d-end.on{display:flex;animation:dIn .25s}
 @keyframes dIn{from{opacity:0}}
-.d-paper{pointer-events:auto;position:relative;width:min(372px,calc(100vw - 32px));padding:30px 22px 20px;text-align:center;color:var(--ink);background:linear-gradient(#f6edd8,#e9dbbb);box-shadow:0 14px 40px rgba(0,0,0,.55),inset 0 0 0 1px #b99a5e,inset 0 0 0 6px #f3e8cf,inset 0 0 0 7px rgba(185,154,94,.5);word-break:keep-all;animation:dPop .35s cubic-bezier(.2,1.3,.4,1)}
+.d-paper{pointer-events:auto;position:relative;margin:auto;width:min(372px,calc(100vw - 32px));padding:30px 22px 20px;text-align:center;color:var(--ink);background:linear-gradient(#f6edd8,#e9dbbb);box-shadow:0 14px 40px rgba(0,0,0,.55),inset 0 0 0 1px #b99a5e,inset 0 0 0 6px #f3e8cf,inset 0 0 0 7px rgba(185,154,94,.5);word-break:keep-all;animation:dPop .35s cubic-bezier(.2,1.3,.4,1)}
 @keyframes dPop{from{transform:scale(.86) translateY(14px)}}
 .d-paper h3{margin:0 0 4px;font-weight:400;font-size:16px;color:#7a6445}.d-nick{display:block;font:400 50px/1.15 var(--fh);margin:2px 0 6px}.d-paper p{margin:5px 0;font-size:16px;line-height:1.5}
 .d-seal{position:absolute;right:18px;top:16px;width:54px;height:54px;background:var(--seal);color:#fff0d2;font:400 33px/54px var(--fh);transform:rotate(7deg);animation:dSeal .3s .25s both cubic-bezier(.3,1.5,.5,1)}@keyframes dSeal{from{opacity:0;transform:scale(2) rotate(-8deg)}}
 .d-got{margin:12px 0 2px;padding:0;list-style:none;text-align:left}.d-got li{padding:9px 4px;border-top:1px dashed rgba(122,100,69,.5);font-size:16px;line-height:1.4}.d-got li em{font-style:normal;font-size:14px;color:#8a7250;display:block}
 .d-btns{display:flex;gap:9px;margin-top:16px}.d-btns button{flex:1;height:52px;border:0;font-size:17px;color:#fff2d6;background:#2c2119;box-shadow:inset 0 0 0 1px rgba(217,169,78,.7);clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}.d-btns button.sub{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px #a5895a}.d-btns button:active{filter:brightness(1.25)}
+.d-nick.sm{font-size:36px}.d-ways{display:grid;gap:8px;margin:12px 0 8px}
+.d-way{display:flex;align-items:center;gap:12px;width:100%;min-height:84px;padding:10px 12px 10px 16px;border:0;text-align:left;color:#fff2d6;background:linear-gradient(90deg,var(--wc) 0 5px,rgba(0,0,0,0) 5px),linear-gradient(110deg,#3d2f22,#17120d 78%);box-shadow:inset 0 0 0 1px rgba(217,169,78,.5);clip-path:polygon(0 0,100% 0,100% calc(100% - 11px),calc(100% - 11px) 100%,0 100%)}
+.d-way svg{flex:none;width:46px;height:28px;color:var(--wc)}.d-way b{display:block;font:400 22px/1.25 var(--fh);color:var(--wc)}.d-way em{display:block;margin-top:2px;font-style:normal;font-size:14.5px;line-height:1.38}.d-way i{display:block;margin-top:3px;font-style:normal;font-size:13px;opacity:.72}.d-way:active{filter:brightness(1.3)}
+@media (orientation:landscape) and (max-height:560px){.d-paper.ways{width:min(780px,calc(100vw - 40px));padding:16px 20px 12px}.d-ways{grid-template-columns:repeat(3,1fr)}}
 @media (max-height:640px){.d-hint{top:calc(var(--st) + 118px)}.d-me{bottom:calc(var(--sb) + 104px)}.d-card{height:80px}.d-card svg{display:none}.d-rush{height:52px}.d-intro b{font-size:44px}.d-paper{padding:20px 18px 14px}.d-nick{font-size:38px}}
 @media (max-width:350px){.d-card span{font-size:12px}.d-nm b{font-size:23px}.d-nm small{font-size:13px}.d-mini{padding:0 9px}}
 `;
@@ -187,19 +194,24 @@ export function makeDuel(ctx) {
   const far = () => 0.12 * (foe.opts.size - 1) * 5 + 0.1 * Math.max(0, foe.opts.bulk - 1);
 
   // ───────── 때리기, 맞기 ─────────
+  const bite = (k, secs) => { if (performance.now() + secs * 1000 > time._to) time.slow(k, secs); }; // 맞는 순간의 멈칫. 이미 더 길게 느려져 있으면 그대로 둬요
+  function punch(big, gi) { // 멈칫하고, 밀리고, 화면이 살짝 당겨져요
+    const F = N.feel[big ? 'big' : gi ? 'gi' : 'hit']; bite(F.k, F.stop); foe.shove(F.push); C.fov = Math.max((C.gf || C.fov) - 4.5, C.fov - F.zoom); if (ctx.shake) ctx.shake(F.shake);
+  }
   function hitFoe(mult, o = {}) {
     const d = Math.max(1, Math.round(st.atk * mult * (o.gi ? st.gi * rushP : 1) * (broke > 0 && !o.counter && !o.psn ? N.breakMul : 1) * (shd > 0 ? 1 + 0.3 * simPow('cheolpo') : 1) * rnd(0.94, 1.06)));
     if (!o.psn && simPow('mandok')) { psn = Math.min(60, psn + N.psn.per * simPow('mandok')); state(); }
     const was = fHp / fMax; fHp = Math.max(0, fHp - d); stats.dealt += d; bars();
     const now = fHp / fMax; foe.crack(1 - now); foe.flash('#ffc888', 0.12); foe.squash(o.big ? 1.6 : 0.7);
-    if (!o.counter && !o.still) foe.play('hit', { wind: 0.03, hold: o.big ? 0.14 : 0.02 });
+    if (!o.counter && !o.still) foe.play('hit', { wind: 0.03, hold: o.big ? 0.14 : o.gi ? 0.02 : 0.07 });
+    if (!o.psn) punch(o.big, o.gi);
     foe.chest.getWorldPosition(a); headPos(foe, b);
     if (ctx.fx) {
       if (o.slash !== false) ctx.fx.slash(a, { angle: o.angle === undefined ? rnd(-0.7, 0.7) : o.angle, size: o.big ? 2.5 : o.counter ? 1.4 : 1.8, color: o.color || '#fff0cf', secs: o.big ? 0.28 : 0.2, width: o.big ? 1.5 : 1 });
-      ctx.fx.chips(b, { n: o.big ? 12 : 4, power: o.big ? 1.4 : 0.8 }); if (o.big) ctx.fx.spark(a, { n: 16, color: '#ffd59a' });
+      ctx.fx.chips(b, { n: o.big ? 12 : o.gi ? 4 : 7, power: o.big ? 1.4 : 0.9 }); if (o.big) ctx.fx.spark(a, { n: 16, color: '#ffd59a' }); else if (!o.gi && !o.psn) ctx.fx.spark(a, { n: 7, color: '#ffe6bb', power: 0.9 });
       ctx.fx.num(b.setY(b.y + 0.28), fmtNum(d), { cls: o.psn ? 'heal' : o.big ? 'big' : '' });
     }
-    snd(o.big ? 'hitBig' : 'hit', { gain: o.counter ? 0.6 : 1 }); buzz(o.big ? 24 : 9); ctx.shake && ctx.shake(o.big ? 0.045 : 0.014);
+    snd(o.big ? 'hitBig' : 'hit', { gain: o.psn ? 0.4 : o.counter ? 0.7 : 1 }); buzz(o.big ? 24 : o.gi ? 9 : 14);
     for (const q of [0.75, 0.5, 0.25]) if (was > q && now <= q) { snd('crack'); if (ctx.fx) ctx.fx.chips(headPos(foe, b), { n: 9, power: 1.2 }); }
     if (!half && now <= 0.5 && now > 0) { half = true; bubble(D.half); }
     if (fHp <= 0) dead = true;
@@ -213,11 +225,11 @@ export function makeDuel(ctx) {
     d = Math.max(1, Math.round(d * (breath ? N.breathCut : 1) * rnd(0.95, 1.05)));
     if (shd > 0) { // 강기가 먼저 닳아요
       const eat = Math.min(shd, d); shd -= eat; d = Math.round(d - eat); if (shd < 1) { shd = 0; snd('crack', { gain: 0.6 }); }
-      if (d < 1) { bars(); headPos(me, b); if (ctx.fx) { ctx.fx.num(b.setY(b.y + 0.2), `강기 ${fmtNum(eat)}`); ctx.fx.ring(b.setY(b.y - 0.6), { size: 1.5, color: '#a9dcff', secs: 0.3 }); } snd('block'); buzz(12); me.play('block', { wind: 0.04 }); return; }
+      if (d < 1) { bars(); headPos(me, b); if (ctx.fx) { ctx.fx.num(b.setY(b.y + 0.2), `강기 ${fmtNum(eat)}`); ctx.fx.ring(b.setY(b.y - 0.6), { size: 1.5, color: '#a9dcff', secs: 0.3 }); } snd('block'); buzz(12); me.shove(0.06); me.play('block', { wind: 0.04 }); return; }
     }
     mHp = Math.max(0, mHp - d); bars();
     headPos(me, b); if (ctx.fx) { ctx.fx.num(b.setY(b.y + 0.2), fmtNum(d), { cls: 'hurt' }); ctx.fx.vignette('#8c1f14', o.soft ? 0.22 : 0.5); at(clock + 0.22, () => ctx.fx.vignette('#8c1f14', 0)); }
-    if (!o.soft) { me.play('hit', { wind: 0.04 }); me.flash('#ff8a70', 0.14); snd('hurt'); buzz(30); ctx.shake && ctx.shake(0.04); } else { snd('block'); buzz(12); ctx.shake && ctx.shake(0.015); }
+    me.shove(o.soft ? 0.07 : 0.24); if (!o.soft) { bite(0.08, 0.07); me.play('hit', { wind: 0.04, hold: 0.08 }); me.flash('#ff8a70', 0.14); snd('hurt'); buzz(30); ctx.shake && ctx.shake(0.04); } else { snd('block'); buzz(12); ctx.shake && ctx.shake(0.015); }
     if (mHp <= 0) meDead = true;
   }
   function heal(h) { // 넘친 회복은 철포삼이 강기로 바꿔요
@@ -325,7 +337,7 @@ export function makeDuel(ctx) {
     await go(me, home.fx + 0.35, home.fz + 1.95 + far(), 0.22); me.loop('absorb'); foe.loop('stagger'); startLoop('absorb'); if (ctx.fx) aura = ctx.fx.aura(me.root, { color: '#a7e3c4', r: 0.55 });
     const s = clock, free = rnd(...A.free); let n = 0, got = 0, slip = false; const goal = auto() ? free - (chance(0.8) ? 0.12 : -1) : 1e9;
     ring(s + free, 0.55, 'foe'); at(s + free - A.warn, () => { snd('cue'); if (ctx.fx) ctx.fx.glint(foe.tip, { secs: 0.26 }); });
-    cue('붉어지기 전에 떼요', free);
+    cue('고리가 겹치기 전에 떼요', free);
     while (!dead && (n < 3 || (held && clock - s < goal))) {
       if (clock - s >= free) { slip = true; break; }
       const d = Math.max(1, Math.round(st.atk * A.dmg * st.gi * p * (broke > 0 ? N.breakMul : 1))); fHp = Math.max(0, fHp - d); stats.dealt += d; got += heal(d * A.heal); foe.crack(1 - fHp / fMax); bars(); if (fHp <= 0) dead = true;
@@ -458,11 +470,23 @@ export function makeDuel(ctx) {
     const got = givePrize(D.prize);
     if (typeof who === 'number') S.beaten = Math.max(S.beaten, who + 1); else S.rivals++; mHp = mMax = heroStats().hp; ctx.heroHp = mHp; save(); pf('submitScore', Math.round(S.lv * 100) / 100);
     await wait(0.4); say(masterTitle(D), D.win); await tapOr(auto() ? 2 : 7); hush(); if (ctx.dressHero) ctx.dressHero(); if (ctx.fx) ctx.fx.vignette('#0c0806', 0);
-    snd('gong'); card2(got); await new Promise((ok, no) => { ender = { ok, no }; }); dom.end.classList.remove('on'); if (who === 1 && hasPf('askReview')) pf('askReview'); leave(true);
+    snd('gong'); card2(got); await new Promise((ok, no) => { ender = { ok, no }; });
+    if (!S.way && S.beaten > 0) { // 첫 비급 고르기. 고른 대로 네 칸이 바로 채워져요
+      ways(); snd('page'); const k = await new Promise((ok, no) => { ender = { ok, no }; }); takeWay(k); save(); snd('level'); buzz(20); track('way', { way: k });
+      setTimeout(() => { if (ctx.mode === 'field' && ctx.ui) ctx.ui.toast(`이제 ${TAGS[k].name}이에요. 무공 창에서 언제든 바꿀 수 있어요`, 3.4); }, 1700);
+    }
+    dom.end.classList.remove('on'); if (who === 1 && hasPf('askReview')) pf('askReview'); leave(true);
   }
   function li(t, sub, color) { const l = document.createElement('li'); l.textContent = t; if (color) l.style.borderLeft = `4px solid ${color}`, l.style.paddingLeft = '10px'; if (sub) { const e = document.createElement('em'); e.textContent = sub; l.append(e); } return l; }
-  function btn(t, k, cls) { const q = document.createElement('button'); q.type = 'button'; q.textContent = t; if (cls) q.className = cls; q.addEventListener('pointerdown', (e) => e.stopPropagation()); q.addEventListener('click', () => { snd('tap'); if (k === 'share') { pf('share', `${masterTitle(D)}의 가면을 쪼갰어요. 제 별호는 이제 '${S.nick}'이에요.`); return; } const r = ender; if (r) { ender = null; r.ok(k); } }); return q; }
-  function paper() { dom.end.innerHTML = ''; const d = document.createElement('div'); d.className = 'd-paper'; dom.end.append(d); dom.end.classList.add('on'); return d; }
+  function btn(t, k, cls) { const q = document.createElement('button'); q.type = 'button'; q.textContent = t; if (cls) q.className = cls; q.addEventListener('pointerdown', (e) => e.stopPropagation()); q.addEventListener('click', () => { if (performance.now() < endAt) return; snd('tap'); if (k === 'share') { pf('share', `${masterTitle(D)}의 가면을 쪼갰어요. 제 별호는 이제 '${S.nick}'이에요.`); return; } const r = ender; if (r) { ender = null; r.ok(k); } }); return q; }
+  let endAt = 0; // 카드가 뜨자마자 잘못 눌리지 않게
+  function paper() { endAt = performance.now() + 320; dom.end.scrollTop = 0; dom.end.innerHTML = ''; const d = document.createElement('div'); d.className = 'd-paper'; dom.end.append(d); dom.end.classList.add('on'); return d; }
+  function ways() {
+    const d = paper(), h = document.createElement('h3'), n = document.createElement('b'), u = document.createElement('div'), p = document.createElement('p'); d.classList.add('ways'); n.className = 'd-nick sm'; u.className = 'd-ways';
+    h.textContent = '졸개 보따리에 비급이 세 권 있어요'; n.textContent = '하나를 골라요'; p.textContent = '나머지는 돌아다니면서 모을 수 있어요';
+    for (const w of WAYS) { const q = btn('', w.id, 'd-way'); q.style.setProperty('--wc', TAGS[w.id].color); q.innerHTML = `<svg viewBox="0 0 40 24">${MU[w.mu[0]].icon}</svg><span><b>${TAGS[w.id].name}</b><em>${w.text}</em><i>${w.mu.map((m) => MU[m].name).join(', ')}</i></span>`; u.append(q); }
+    d.append(h, n, u, p);
+  }
   function card2(g) {
     const d = paper(), seal = document.createElement('div'), h = document.createElement('h3'), n = document.createElement('b'), u = document.createElement('ul'), r = document.createElement('div'); seal.className = 'd-seal'; seal.textContent = '승'; n.className = 'd-nick'; u.className = 'd-got'; r.className = 'd-btns';
     h.textContent = g.nick ? '새 별호가 생겼어요' : `${masterTitle(D)}에게 이겼어요`; n.textContent = g.nick || `${round}합`; d.append(seal, h, n);
@@ -551,11 +575,12 @@ export function makeDuel(ctx) {
   function move(x, y) { if (on && phase === 'rush' && rush && rush.move) rush.move(x, y); }
   function up(x, y, ts) { if (!on) return; if (phase === 'rush' && rush && rush.up) rush.up(tauOf(ts)); held = false; }
   function key(code, isDown, ts) { // PC: 스페이스는 누르기, 1 2 3 4는 카드
-    if (!on) return false; const m = { Digit1: 'slash', Digit2: 'a', Digit3: 'b', Digit4: 'rush', KeyR: 'rush' }[code];
+    if (!on) return false; const wb = ender ? dom.end.querySelectorAll('.d-way') : []; if (wb.length) { const w = { Digit1: 0, Digit2: 1, Digit3: 2 }[code]; if (isDown && w !== undefined) wb[w].click(); return w !== undefined || code === 'Space'; }
+    const m = { Digit1: 'slash', Digit2: 'a', Digit3: 'b', Digit4: 'rush', KeyR: 'rush' }[code];
     if (m) { if (isDown && picker) { armedAt = 0; choice(m); } else if (!isDown) held = false; return true; }
     if (code === 'Space' || code === 'Enter' || code === 'KeyJ') { if (isDown) { if (ender) { const r = dom.end.querySelector('button'); if (r) r.click(); return true; } if (picker) { armedAt = 0; choice(pips >= 3 ? 'rush' : 'slash'); return true; } down(view.w / 2, view.h / 2, ts); } else up(view.w / 2, view.h / 2, ts); return true; }
     if (phase === 'rush' && isDown && rush && rush.move && code.startsWith('Arrow')) { const g = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[code]; rush.down(0, 0); rush.move(g[0] * 99, g[1] * 99); return true; }
     return false;
   }
-  return { start(w) { C.fresh = true; cs = 'intro'; if (on) cancel(); begin(w); }, update, late: () => { if (on) drawRings(); }, shot: shotNow, down, move, up, key, get on() { return on; }, get phase() { return phase; }, quit() { if (!on || phase === 'end') return false; report2(false); leave(false); return true; } };
+  return { start(w) { C.fresh = true; cs = 'intro'; if (on) cancel(); begin(w); }, update, late: () => { if (on) drawRings(); }, shot: shotNow, down, move, up, key, get on() { return on; }, get phase() { return phase; }, quit() { if (!on) return false; if (phase === 'end') { if (tapper) { const t = tapper; tapper = null; t.ok(true); } else if (ender && !dom.end.querySelector('.d-way')) { const r = ender; ender = null; r.ok('leave'); } return true; } report2(false); leave(false); return true; } };
 }

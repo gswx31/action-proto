@@ -624,7 +624,7 @@ export function makeFigure(opts = {}) {
   // 움직임 상태
   const cur = new Float32Array(NP), tgt = new Float32Array(NP), from = new Float32Array(NP);
   const st = { t: rnd(10), ph: rnd(TAU), seed: rnd(TAU), carry: CARRY[o.weapon] || 'low', heavy: o.weapon === 'maul' || o.weapon === 'club' };
-  let loop = 'idle', clip = null, flash = 0, flashT = 1, sq = 0, sqv = 0, crackK = 0, lastX = null, lastZ = 0, lastYaw = 0, vf = 0, vs = 0, dead = false, step = 0;
+  let loop = 'idle', clip = null, flash = 0, flashT = 1, sq = 0, sqv = 0, kz = 0, crackK = 0, lastX = null, lastZ = 0, lastYaw = 0, vf = 0, vs = 0, dead = false, step = 0;
   const cloth = [bone.pony, bone.pony2, bone.cape, bone.cape2].map((b, i) => ({ b, x: 0, z: 0, vx: 0, vz: 0, k: [70, 46, 60, 40][i], d: [8, 6, 9, 7][i], g: [0.16, 0.12, 0.13, 0.1][i], lo: i < 2 ? -0.25 : 0.02, hi: i < 2 ? 1.1 : 0.8 }));
   LOOPS.idle(cur, st);
 
@@ -675,6 +675,7 @@ export function makeFigure(opts = {}) {
       o = n; fig.opts = o; dress();
     },
     squash(k = 1) { sqv -= 2.4 * k; },
+    shove(d) { kz = Math.max(-0.55, kz - d); }, // 보고 있는 쪽의 반대로 밀렸다가 돌아와요. 서 있는 자리는 그대로예요
     update(dt) {
       if (dead) return;
       dt = Math.min(dt, 0.05); st.t += dt;
@@ -714,6 +715,7 @@ export function makeFigure(opts = {}) {
       }
       lastX = p.x; lastZ = p.z; lastYaw = yaw;
 
+      if (kz !== 0) { kz *= Math.exp(-7.5 * dt); if (kz > -0.002) kz = 0; inner.position.z = blob.position.z = kz; }
       // 말랑한 몸
       sqv += (-sq * 260 - sqv * 17) * Math.min(dt, 0.02); sq = clamp(sq + sqv * dt, -0.22, 0.16); inner.scale.set(o.size * (1 - sq * 0.45), o.size * (1 + sq), o.size * (1 - sq * 0.45));
       if (flash > 0) { flash -= dt; const f = clamp(flash / flashT, 0, 1); mat.emissiveIntensity = f * 0.75; if (mMat) mMat.emissiveIntensity = f * 0.75; if (flash <= 0) { mat.emissive.set(0); if (mMat) mMat.emissive.set(0); } }

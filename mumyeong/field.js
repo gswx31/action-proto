@@ -681,6 +681,7 @@ export function makeField(ctx) {
     if (dead) { defeat(f, nx, nz, hand); return; }
     f.crack = clamp(1 - f.hp / f.max, 0, 1); f.fig.crack(f.crack);
     if (was < 0.5 && f.crack >= 0.5) snd('crack', { gain: 0.45, rate: rnd(0.95, 1.08), pan });
+    if (main && (big || crit)) { time.slow(0.3, 0.05); shake(0.014); } else if (hand && main) shake(0.007);
     f.fig.play('hit', { wind: 0.05 }); f.fig.flash('#ffe6bd', 0.09);
     shove(f, nx * FOE.push, nz * FOE.push);
     f.hurt = FOE.stun; f.hit = 0; f.busy = 0; f.cd = Math.max(f.cd, 0.02); // 치려던 것도 끊겨요

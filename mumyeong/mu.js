@@ -16,7 +16,7 @@ const I = (d, w = 2.6) => `<path d="${d}" fill="none" stroke="currentColor" stro
 // zone: 낱장을 지닌 졸개가 나오는 구역. cool: 다시 쓰기까지 걸리는 합. card: 대결 카드 글. how: 무공 창 글. field: 들판에서 하는 일. fit: 잘 맞는 무공
 export const MU = {
   // ── 초식 ──
-  heup: { kind: 'cho', name: '흡기', tags: ['shield'], zone: 0, cool: 3, card: '꾹 눌러 체력을 뺏어요', how: '꾹 누르고 있는 만큼 상대 체력을 뺏어 와요. 상대 칼이 반짝이기 전에 손을 떼야 해요.', fit: ['cheolpo', 'jang'], icon: I('M36 12a16 10 0 1 1-6-7.6M28 12a8 5 0 1 1-4-4.4') + '<circle cx="20" cy="12" r="2.4" fill="currentColor"/>' },
+  heup: { kind: 'cho', name: '흡기', tags: ['shield'], zone: 0, cool: 3, card: '꾹 눌러 체력을 뺏어요', how: '꾹 누르고 있는 만큼 상대 체력을 뺏어 와요. 고리가 겹치기 전에 손을 떼야 해요.', fit: ['cheolpo', 'jang'], icon: I('M36 12a16 10 0 1 1-6-7.6M28 12a8 5 0 1 1-4-4.4') + '<circle cx="20" cy="12" r="2.4" fill="currentColor"/>' },
   ungi: { kind: 'cho', name: '운기조식', tags: ['rush'], zone: 0, cool: 2, card: '내공 둘, 덜 아파요', how: '내공 둘을 모으고 체력을 조금 되찾아요. 바로 다음 상대 공격은 절반만 아파요.', fit: ['sojucheon', 'jang'], icon: I('M4 8q8-7 16 0t16 0M4 17q8-7 16 0t16 0') },
   samyeon: { kind: 'cho', name: '삼연참', tags: ['crit', 'poison'], zone: 0, cool: 2, card: '세 번 맞춰 눌러요', how: '세 번 이어 베요. 고리가 겹칠 때마다 누르면 셋 다 급소예요.', fit: ['siman', 'mandok'], icon: I('M4 20Q16 17 20 3M13 21Q25 18 29 4M22 21Q34 18 38 5') },
   dokjang: { kind: 'cho', name: '독장', tags: ['poison'], zone: 1, cool: 3, card: '독을 남겨요', how: '손바닥으로 독을 남겨요. 독은 합이 바뀔 때마다 상대 체력을 깎아요.', fit: ['mandok', 'yeon'], icon: I('M20 2c6 7 9 10 9 14a9 7 0 0 1-18 0c0-4 3-7 9-14z') + '<circle cx="17" cy="16" r="1.7" fill="currentColor"/><circle cx="23" cy="13" r="1.4" fill="currentColor"/>' },
@@ -45,6 +45,7 @@ export const powOf = (id) => 1 + 0.12 * Math.max(0, lvOf(id) - 1); // 한 성마
 export const needOf = (id) => { const l = lvOf(id); return l < 1 ? 4 : 2 + 2 * l; }; // 다음 성까지 드는 낱장
 export const cur = () => S.sets[S.si] || S.sets[0];
 export const has = (id) => { const b = cur(); return b.sim === id || b.jeol === id || b.cho[0] === id || b.cho[1] === id; };
+export const plain = (b) => b.cho[0] === 'heup' && b.cho[1] === 'ungi' && b.sim === 'tonap' && b.jeol === 'yeon'; // 처음 그대로인 빌드 칸
 export const simPow = (id) => (cur().sim === id ? powOf(id) : 0); // 끼운 심법이면 그 세기, 아니면 0
 // 낱장을 얻어요. 돌려주는 값: { mu, n, learned, up, coin }
 export function addPages(id, n) {
@@ -82,8 +83,8 @@ export const opt = (k) => { let v = 0; for (const s of ['sword', 'robe', 'hat'])
 
 // ───────── 떨구는 것 ─────────
 export const huntZone = (max) => (S.hunt >= 0 && S.hunt <= max ? S.hunt : max);
-export function pagePick(zone) { // 그 구역에서 나오는 무공 하나. 끼운 것과 아직 못 배운 것이 조금 더 잘 나와요
-  const list = MU_IDS.filter((id) => MU[id].zone === zone && lvOf(id) < MU_MAX); if (!list.length) return pick(MU_IDS.filter((id) => MU[id].zone === zone));
+export function pagePick(zone) { // 그 구역에서 나오는 무공 하나. 끼운 것은 어디서나 나오고, 아직 못 배운 것도 조금 더 잘 나와요
+  const list = MU_IDS.filter((id) => (MU[id].zone === zone || has(id)) && lvOf(id) < MU_MAX); if (!list.length) return pick(MU_IDS.filter((id) => MU[id].zone === zone));
   let sum = 0; const w = list.map((id) => { const v = has(id) ? 1.7 : lvOf(id) < 1 ? 1.5 : 1; sum += v; return v; }); let r = rnd(sum);
   for (let i = 0; i < list.length; i++) if ((r -= w[i]) <= 0) return list[i]; return list[0];
 }

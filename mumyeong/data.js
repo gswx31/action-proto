@@ -1,6 +1,6 @@
 // 무명검객 숫자 표: 구역, 졸개, 고수, 장비, 셈식. 무공과 빌드는 mu.js에 있어요. 숫자는 전부 어림이고 해 본 말로 고쳐요.
 import { S, rint, rnd, chance, pick, clamp } from './core.js';
-import { MU, OPTS, rollOpt, opt, addPages, pagePick, huntZone, lvOf, needOf, wear, has, MU_MAX } from './mu.js';
+import { MU, OPTS, rollOpt, opt, addPages, pagePick, huntZone, lvOf, needOf, wear, has, plain, MU_MAX } from './mu.js';
 
 // ───────── 장비 ─────────
 // g: 등급(0~3), v: 세기. 검은 공격, 옷은 체력, 머리쓰개는 기 돌리는 힘(%)
@@ -57,8 +57,8 @@ export const FOES = {
   deok: { name: '덩치 졸개', hpK: 2, atkK: 1.35, fig: { robe: '#8a5a3c', robe2: '#5b3823', sash: '#352013', hat: 'none', mask: 'ox', weapon: 'club', size: 1.16, bulk: 1.5, short: true } },
   kal: { name: '칼 든 호위', hpK: 1.3, atkK: 1.3, fig: { robe: '#3a3740', robe2: '#7d2a22', sash: '#7d2a22', hat: 'topknot', mask: 'ghost', weapon: 'dao', size: 1.04, short: true } },
 };
-export const FOE_SAY = ['통행세!', '거기 서라!', '저놈이다!', '또 너냐!', '가진 것 다 내놔라!', '형님 부른다!', '갓 산 가면이다, 살살 쳐라!'];
-export const FOE_CRY = ['내 가면!', '비싼 건데!', '두고 보자!', '어이쿠!', '형님!', '이거 할부야!', '집에 갈래!'];
+export const FOE_SAY = ['거기 서라!', '통행세를 내라!', '저놈이다!', '또 네놈이냐!', '가진 것을 내놔라!', '이 길은 못 지나간다!', '덤벼라!'];
+export const FOE_CRY = ['내 가면!', '두고 보자!', '크윽!', '졌다!', '이럴 수가!', '물러가자!', '형님께 알려라!'];
 
 // ───────── 구역 ─────────
 export const ZONES = [
@@ -78,8 +78,8 @@ export const MASTERS = [
       { say: '몽둥이를 크게 내려쳐요', clip: 'overhead', winds: [1.05], dmg: [1] },
       { say: '옆으로 휘둘러요', clip: 'slashR', winds: [0.95], dmg: [0.9] },
     ],
-    intro: '거기, 칼 찬 양반. 이 길은 통행세를 내야 지나간다.', half: '어, 어? 세잖아?', win: '내 가면! 형님들한테 다 이를 거다!', lose: '돈 없으면 돌아가라.',
-    prize: { nick: '공짜손님', gear: ['sword', 1], mu: 'samyeon' },
+    intro: '거기, 칼 찬 양반. 이 길은 통행세를 내야 지나간다.', half: '이놈, 보통이 아니구나!', win: '내 가면이... 형님들이 가만두지 않을 거다!', lose: '돌아가라. 이 길은 못 지나간다.',
+    prize: { nick: '공짜손님', gear: ['sword', 1] }, // 무공은 WAYS에서 골라요
   },
   {
     name: '막도', nick: '쌍겸귀', lv: 4, hp: 560, atk: 17,
@@ -100,7 +100,7 @@ export const MASTERS = [
       { say: '한 바퀴 돌고 또 내려쳐요', clip: ['spin', 'overhead'], winds: [1.05, 0.72], dmg: [0.95, 1.1] },
       { say: '높이 들고 기다려요', clip: ['overhead'], winds: [1.85], dmg: [2.0] },
     ],
-    intro: '다리는 하나고 나도 하나다. 건너려면 나를 넘어뜨려라.', half: '허허! 발이 밀린 건 처음일세.', win: '넘어갔네, 넘어갔어. 내 손바닥 힘을 가르쳐 주지. 이리 와 앉게.', lose: '다리는 튼튼하니 언제든 다시 오게.',
+    intro: '이 다리를 건너려면 나를 넘어뜨려야 한다.', half: '허허, 내가 뒤로 밀린 건 처음일세.', win: '내가 졌네. 자네라면 내 장풍을 물려줘도 되겠어.', lose: '힘이 더 붙거든 다시 오게.',
     prize: { nick: '철벽검', mu: 'jang', gear: ['hat', 3] },
   },
   {
@@ -120,22 +120,22 @@ export const MASTERS = [
 const RIVALS = [
   { name: '만복', nick: '봇짐장수', mu: ['heup', 'tonap'], fig: { robe: '#8b6f47', robe2: '#5a4327', sash: '#3a5a4a', hat: 'dugeon', hatColor: '#6b5636', mask: 'pale', weapon: 'club', size: 1, bulk: 1.2, cape: 'straw', short: true },
     moves: [{ say: '봇짐째 내려쳐요', clip: ['overhead'], winds: [1.1], dmg: [1.3] }, { say: '왼쪽 오른쪽', clip: ['slashR', 'slashL'], winds: [0.86, 0.5], dmg: [0.7, 0.7] }],
-    intro: '짐 값이 밀려서 말이야. 미안하지만 좀 맞아 줘야겠다.', half: '아이고, 장사 밑천 다 부서지네!', win: '졌다, 졌어. 이거라도 가져가라. 안 팔리던 물건이다.', lose: '조심히 가게. 다음엔 물건도 좀 사 주고.' },
+    intro: '귀면방이 너를 잡아 오면 은자를 준다더군. 미안하게 됐네.', half: '듣던 것보다 빠르구먼!', win: '내가 졌네. 이 비급은 자네가 가져가게.', lose: '아직 이르네. 더 익히고 오게.' },
   { name: '홍랑', nick: '붉은 소매', mu: ['siman', 'geup'], fig: { robe: '#a8342c', robe2: '#2c2024', sash: '#e0c68a', hat: 'none', mask: 'fox', weapon: 'sword', size: 0.98, bulk: 0.82, wide: true },
     moves: [{ say: '빠르게 두 번', clip: ['slashL', 'slashR'], winds: [0.76, 0.36], dmg: [0.65, 0.65] }, { say: '찔러요', clip: ['thrust'], winds: [0.72], dmg: [1.05] }, { say: '돌면서 베어요', clip: ['slashR', 'spin'], winds: [0.8, 0.56], dmg: [0.6, 0.9] }],
-    intro: '귀면방이 은자를 많이 주더라. 원망은 그쪽에 해.', half: '어머, 제법이네.', win: '받은 은자 다 돌려줘야겠네. 이건 네가 써.', lose: '일어날 수 있겠어? 객잔은 저쪽이야.' },
+    intro: '귀면방이 은자를 많이 주더라. 원망은 그쪽에 해.', half: '제법이네.', win: '내 검을 다 읽었구나. 이건 네가 가져.', lose: '오늘은 여기까지 해. 객잔은 저쪽이야.' },
   { name: '돌쇠', nick: '산채 씨름꾼', mu: ['cheolpo', 'hosin'], fig: { robe: '#8c5a35', robe2: '#d8b77a', sash: '#b5402f', hat: 'topknot', mask: 'ox', weapon: 'maul', size: 1.18, bulk: 1.55, short: true },
     moves: [{ say: '크게 내려찍어요', clip: ['overhead'], winds: [1.3], dmg: [1.6] }, { say: '한 바퀴 돌아요', clip: ['spin'], winds: [1.05], dmg: [1.25] }, { say: '높이 들고 뜸을 들여요', clip: ['overhead'], winds: [1.75], dmg: [1.8] }],
-    intro: '밥 세 그릇 먹고 왔다. 덤벼라!', half: '어어, 배가 벌써 꺼지는데?', win: '배가 꺼져서 진 거다. 밥 먹고 다시 온다!', lose: '너도 밥부터 먹고 와라.' },
+    intro: '힘으로 나를 이긴 놈은 아직 없다. 덤벼라!', half: '이놈, 힘이 장사구나!', win: '내가 힘에서 밀리다니. 이 비급은 네가 가질 만하다.', lose: '힘부터 더 기르고 와라!' },
   { name: '서문 도령', nick: '책방', mu: ['myeong', 'jeom'], fig: { robe: '#d9d3c2', robe2: '#4a6076', sash: '#4a6076', hat: 'silk', hatColor: '#31435a', hatColor2: '#c9b27a', mask: 'pale', weapon: 'sword', size: 1.02, bulk: 0.84, wide: true },
     moves: [{ say: '책에서 본 한 수', clip: ['thrust'], winds: [0.95], dmg: [1.1] }, { say: '책에서 본 세 수', clip: ['slashR', 'slashL', 'thrust'], winds: [0.9, 0.5, 0.62], dmg: [0.5, 0.5, 0.8] }],
-    intro: '책에서 본 초식을 써 볼 참이오. 잠깐 그대로 서 계시오.', half: '잠깐, 책장 좀 넘기고!', win: '책에는 이런 칼이 없었는데. 이 책도 이제 소용없으니 가져가시오.', lose: '오, 책대로 되는군.' },
+    intro: '책에서 익힌 초식이 통하는지 보고 싶소. 한 수 부탁하오.', half: '책에 없는 검이로군.', win: '많이 배웠소. 이 책은 그대가 가지시오.', lose: '좋은 승부였소. 다음에 또 겨룹시다.' },
   { name: '연이', nick: '긴 창', mu: ['sarang', 'samyeon'], fig: { robe: '#3f6f6a', robe2: '#24403e', sash: '#e6b45a', hat: 'topknot', mask: 'red', weapon: 'spear', size: 1, bulk: 0.86 },
     moves: [{ say: '두 번 찔러요', clip: ['thrust', 'thrust'], winds: [0.78, 0.42], dmg: [0.7, 0.7] }, { say: '창대로 쓸어요', clip: ['spin'], winds: [0.92], dmg: [1.15] }, { say: '찌르고 내려쳐요', clip: ['thrust', 'overhead'], winds: [0.76, 0.66], dmg: [0.6, 0.95] }],
-    intro: '창이 칼보다 길다는 거, 지금 알려 줄게.', half: '어떻게 그 안으로 들어왔어?', win: '창끝 안으로 들어온 사람은 네가 처음이야. 자, 받아.', lose: '거리부터 재고 덤벼.' },
+    intro: '내 창 안쪽으로 들어온 사람은 아직 없어.', half: '그 안으로 들어왔다고?', win: '내 창을 뚫은 사람은 네가 처음이야. 자, 받아.', lose: '거리부터 재고 덤벼.' },
   { name: '막손', nick: '대장간', mu: ['sojucheon', 'dokjang', 'mandok'], fig: { robe: '#4b4650', robe2: '#a5632c', sash: '#2b2220', hat: 'dugeon', hatColor: '#2e2a30', mask: 'ghost', weapon: 'dao', size: 1.1, bulk: 1.25, short: true },
     moves: [{ say: '무겁게 두 번', clip: ['slashR', 'overhead'], winds: [0.92, 0.7], dmg: [0.75, 1] }, { say: '크게 휘둘러요', clip: ['slashL'], winds: [0.88], dmg: [1.1] }, { say: '돌아서 또 베어요', clip: ['spin', 'slashR'], winds: [0.98, 0.5], dmg: [0.8, 0.8] }],
-    intro: '내가 벼린 칼이다. 네 칼과 어느 쪽이 먼저 부러지나 보자.', half: '날이 나갔잖아!', win: '네 칼이 더 낫구나. 이건 내가 두 번째로 잘 만든 거다, 가져가라.', lose: '칼을 더 벼려서 오너라.' },
+    intro: '내가 벼린 칼이다. 네 칼이 버티는지 보자.', half: '내 칼에 이가 나가다니!', win: '네 솜씨가 더 낫구나. 내가 벼린 것을 가져가라.', lose: '칼을 더 벼려서 오너라.' },
 ];
 let lastRival = -1;
 // 지금 내공에 맞는 떠돌이 하나. MASTERS와 똑같은 모양이고 rival이 참이에요. prize.pages: [무공, 낱장 수]
@@ -199,6 +199,18 @@ export function rollDrop(zone, p = 0.15) {
   if (!chance(p)) return null;
   const [a, b] = ZONES[zone].gear;
   return giveGear(pick(['sword', 'robe', 'hat']), rint(a, b));
+}
+// ───────── 첫 비급: 처음 이긴 뒤 셋 가운데 하나를 골라요. id는 mu.js의 TAGS와 같아요 ─────────
+export const WAYS = [
+  { id: 'poison', mu: ['dokjang', 'mandok'], cho: ['dokjang', 'ungi'], text: '벨 때마다 독이 쌓이고, 합이 바뀔 때마다 상대 체력이 깎여요' },
+  { id: 'counter', mu: ['sarang', 'myeong'], cho: ['sarang', 'ungi'], text: '상대 칼을 받아치면 그 힘을 몇 배로 돌려줘요' },
+  { id: 'shield', mu: ['hosin', 'cheolpo'], cho: ['hosin', 'heup'], text: '기운을 둘러 버티고, 두른 동안에는 더 세게 베요' },
+];
+export function takeWay(id) { // 두 무공을 배우고, 손대지 않은 빌드 칸(갑부터)에 끼워서 바로 써요
+  const w = WAYS.find((q) => q.id === id); if (!w) return false;
+  for (const m of w.mu) if (lvOf(m) < 1) addPages(m, needOf(m));
+  const k = S.sets.findIndex(plain); if (k >= 0) S.si = k;
+  S.sets[S.si] = { cho: w.cho.slice(), sim: w.mu[1], jeol: 'yeon' }; S.way = id; return true;
 }
 // 대결에서 이긴 상. prize의 것을 다 주고 무엇을 받았는지 돌려줘요
 export function givePrize(p) {

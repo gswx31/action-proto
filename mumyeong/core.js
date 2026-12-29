@@ -81,6 +81,7 @@ const fresh = () => ({
   bag: [], // 주웠지만 안 찬 장비 [{ slot, i, op }]
   mu: { heup: { l: 1, p: 0 }, ungi: { l: 1, p: 0 }, tonap: { l: 1, p: 0 }, yeon: { l: 1, p: 0 } }, // 무공마다 성(l)과 모은 낱장(p). 표는 mu.js
   sets: [0, 1, 2].map(() => ({ cho: ['heup', 'ungi'], sim: 'tonap', jeol: 'yeon' })), si: 0, // 빌드 셋과 지금 쓰는 것
+  way: '', // 처음에 고른 비급(data.js의 WAYS). 비어 있으면 다음에 이긴 뒤 골라요
   hunt: -1, // 사냥할 구역. -1이면 알아서 골라요
   news: { mu: 0, bag: 0 }, // 새로 얻은 것이 있다는 점
   beaten: 0, // 이긴 고수 수(0~4). 다음 상대는 MASTERS[beaten]
