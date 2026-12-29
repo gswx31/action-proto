@@ -16,7 +16,7 @@ export const MINI_CSS = `
 @media (min-height:481px){.h-root .h-stk,.h-root.boss .h-stk{top:calc(var(--st) + var(--mt) + var(--mm) + 30px)}}
 @media (orientation:landscape),(min-width:901px){.h-root.boss{--mt:114px}}
 @media (min-width:901px) and (min-height:621px){.h-root{--mm:120px}.h-kn{font-size:14px;line-height:19px}}
-@media (orientation:landscape) and (max-height:480px){.h-root,.h-root.boss{--mm:66px;--mt:58px}.h-root .h-mini{right:calc(var(--sr) + 190px);padding:3px 3px 4px}.h-kn{margin-top:1px;font-size:11px;line-height:14px}}
+@media (orientation:landscape) and (max-height:480px){.h-root,.h-root.boss{--mm:66px;--mt:8px}.h-root .h-mini{right:calc(var(--sr) + 200px);padding:3px 3px 4px}.h-kn{margin-top:1px;font-size:11px;line-height:14px}.h-boss{left:calc(var(--sl) + 166px);right:calc(var(--sr) + 276px)}.h-boss b{min-width:0;overflow:hidden;text-overflow:ellipsis}} /* 전직 줄과 보스 체력 줄에 겹치지 않게 맨 위에 붙이고, 보스 줄은 그 왼쪽에서 끝나요 */
 @media (orientation:landscape) and (max-height:480px){.h-root[data-m=field]:has(.h-vo.on) .h-mini:not(.off){opacity:0;visibility:hidden}} /* 누운 폰에서는 말 상자가 미니맵 자리까지 올라와요 */
 `;
 

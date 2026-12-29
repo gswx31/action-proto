@@ -441,7 +441,7 @@ function pace(raw) {
   if (raw > 0.25) return; if (warmUp > 0) { warmUp -= raw; return; }
   slowT += raw; slowN++; if (slowT < 2.5) return;
   const avg = slowT / slowN; slowT = slowN = 0; if (avg < 0.027) return;
-  if (dprCap > 1.05) { dprCap = Math.max(1, dprCap - 0.35); fit(); } else if (gl.shadowMap.enabled) { gl.shadowMap.enabled = false; scene.traverse((o) => { if (o.isLight) o.castShadow = false; if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); } else view.few = true;
+  if (dprCap > 1.05) { dprCap = Math.max(1, dprCap - 0.35); fit(); } else if (gl.shadowMap.enabled) { gl.shadowMap.enabled = false; scene.traverse((o) => { if (o.isLight) o.castShadow = false; if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); } else if (avg > 0.036) view.few = true; // 30프레임으로 묶인 폰(저전력 모드)은 버거운 것이 아니라서 적을 줄이지 않아요
   warmUp = 1.5;
 }
 

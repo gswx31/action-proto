@@ -455,7 +455,7 @@ export function makeField(ctx) {
   }
   // 포탈 자리. 막힌 곳이면 둘레에서 빈 데를 찾아요. z는 -1이 마당, 0부터 5까지가 지역. 다른 땅의 지역은 main.js의 settle로 땅을 바꾼 뒤에 물어야 해요
   function padOf(z) {
-    const id = z < 0 ? -1 - land.realm : z; if (pads[id]) return pads[id];
+    const id = z < 0 ? -1 - homeZone() / 3 : z; if (pads[id]) return pads[id]; // 앞 땅의 마당은 -1, 뒤 땅의 마당은 -2
     const at = z < 0 ? PADS.yard : PADS.zone[z % 3], x0 = at[0] * (world.flip || 1), z0 = at[1], free = (x, y) => !world.blocked(x, y) && !world.blocked(x + 0.8, y) && !world.blocked(x - 0.8, y) && !world.blocked(x, y + 0.8) && !world.blocked(x, y - 0.8);
     for (let r = 0; r < 7; r += 0.6) for (let k = 0; k < 12; k++) { const a = (k * TAU) / 12, x = x0 + Math.sin(a) * r, y = z0 + Math.cos(a) * r; if (zoneAt(y) === z && free(x, y)) return (pads[id] = { x, z: y }); }
     return (pads[id] = { x: x0, z: z0 });
@@ -850,8 +850,8 @@ export function makeField(ctx) {
     if (step > 0.02) shove(me, (dx / d) * step, (dz / d) * step);
     snd(last ? 'swingBig' : 'swing', { gain: last ? 0.8 : 0.6, rate: rnd(0.95, 1.1) }); if (last) cd += 0.08;
   }
-  function runSwings(dt) { for (let i = 0; i < swings.length; i++) { const s = swings[i]; if (s.on && (s.t -= dt) <= 0) land(s); } }
-  function land(s) {
+  function runSwings(dt) { for (let i = 0; i < swings.length; i++) { const s = swings[i]; if (s.on && (s.t -= dt) <= 0) landHit(s); } }
+  function landHit(s) {
     let f = s.foe; const q = s.q, spin = s.clip === 'spin'; s.on = false; s.foe = null; f.due = Math.max(0, f.due - q.dmg);
     if (!f.alive || f.d > 2.8) f = closest(2.2);
     if (!f) return;
@@ -1293,7 +1293,7 @@ export function makeField(ctx) {
   }
   function syncBoss() { // 고른 스테이지의 보스를 세워요. 이긴 지 얼마 안 됐으면 비워 둬요
     if (boss && boss.state !== 'stand') return;
-    const toll = S.beaten === 0, st = stageNow(), key = toll ? -1 : st.i, p = world.masters[toll ? 0 : (st.zone % 3) + 1], need = p && !((gone.get(key) || 0) > clock);
+    const toll = S.beaten === 0, st = stageNow(), key = toll ? -1 : st.i, p = world.masters[toll ? 0 : (st.zone % 3) + 1], need = p && (toll || st.zone - (st.zone % 3) === homeZone()) && !((gone.get(key) || 0) > clock); // 다른 땅의 보스는 그 땅에 가서 세워요
     if (boss && (boss.key !== key || !need)) dropBoss();
     if (!boss && need) boss = stand(toll ? TOLLER : st.boss, key, p.x, p.z);
   }
