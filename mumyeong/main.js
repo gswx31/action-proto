@@ -1,7 +1,8 @@
 // 무명검객 본체: 그림판과 카메라, 캐릭터 고르기와 전직, 지역 이동, 보스전 앞뒤, 저장, 누르기, 토스 틀과 말 주고받기
 import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, toScreen, report, load, save, level, capped, pf, track, Q, ALL, TRY, JOB_LV, PER, SLOT_IDS, land, zoneAt } from './core.js';
 import { STAGES, UP_MAX, GRADE, BOOK_ALL, lookOf, classLook, heroStats, offline, stageNow, stageLock, givePrize, masterTitle } from './data.js';
-import { LINES, LINE_IDS, jobName, takeWay, takeJob } from './mu.js';
+import { LINES, LINE_IDS, jobName, takeWay, takeJob, skillOf, tint } from './mu.js';
+import { skPic } from './pics.js';
 import { makeFigure, setRim } from './figure.js';
 import { makeFx } from './fx.js';
 import { makeSnd } from './audio.js';
@@ -17,7 +18,7 @@ function seatRate() { // 평가 단추가 아래 스킬 단추를 가리지 않�
   const host = document.querySelector('playtest-kit'); rate = host && host.shadowRoot ? host.shadowRoot.querySelector('.open') : null;
   if (rate) rate.style.cssText = 'left:10px;right:auto;margin:0;bottom:auto;top:36%;height:34px;padding:0 14px;font-size:13px';
 }
-function showRate() { const h = ctx.mode === 'pick' || !!(ctx.ui && ctx.ui.anyOpen); if (rate && h !== rateHid) { rateHid = h; rate.style.visibility = h ? 'hidden' : ''; } }
+function showRate() { const h = ctx.mode === 'pick' || ctx.mode === 'rite' || !!(ctx.ui && ctx.ui.anyOpen); if (rate && h !== rateHid) { rateHid = h; rate.style.visibility = h ? 'hidden' : ''; } }
 function kitEnd(result, D, secs, summary) { if (!bout) return; bout = null; kit('fightEnd', { result, seconds: Math.round(secs), cause: masterTitle(D), summary: { 직업: jobName(), 레벨: level(), ...summary } }); }
 
 // ───────── 그림판 ─────────
@@ -44,7 +45,7 @@ cv.addEventListener('webglcontextlost', (e) => { // 그림판을 빼앗기면 �
 
 // ───────── 나눠 쓰는 묶음 ─────────
 const ctx = {
-  scene, cam, renderer: gl, canvas: cv, root: $('ui'), mode: 'title', // mode: title 제목, pick 캐릭터 고르기, field 들판(보스전도 여기서), end 끝
+  scene, cam, renderer: gl, canvas: cv, root: $('ui'), mode: 'title', // mode: title 제목, pick 캐릭터 고르기, rite 전직 연출, field 들판(보스전도 여기서), end 끝
   hero: null, world: null, field: null, ui: null, fx: null, snd: null, heroHp: 0,
   travel, openPick, choose, confirmPick, cancelPick, bossBegin, bossOver, bossOff, heroDown, winDone,
   shake: (k) => { shakeK = Math.max(shakeK, k); },
@@ -93,10 +94,14 @@ function pickPose(o) { // 나란히 선 셋. 세로 화면은 창 바로 위에,
   const h = ctx.world.start, y = ctx.world.groundY(h.x, h.z);
   if (view.portrait) { const tall = clamp(2.15 / Math.max(0.16, 0.92 - pickCover), 5.2, 10); o.p.set(h.x + 5.3, y + 1.55, h.z + 4.7); o.t.set(h.x, y + (0.51 - pickCover) * tall, h.z); o.fov = 2 * Math.atan(tall / 14.54) * 57.3; } else { o.p.set(h.x + 4.6, y + 1.5, h.z + 4.6); o.t.set(h.x - 0.95, y + 0.95, h.z + 0.95); o.fov = 34; }
 }
+function ritePose(o, dt) { // 들판과 같은 쪽에서 내려다보되 더 낮고 가까이. 빛이 터지면 물러나며 넓게 보여 줘요
+  const h = ctx.hero.root.position, big = rite.t > RITE_AT; rite.wide = damp(rite.wide, big ? 5 + rite.job * 0.22 : 3.5, big ? 5 : 1.6, dt);
+  const d = fitDist(FOV, view.aspect, rite.wide, rite.wide * 1.45), a = 0.6; o.t.set(h.x, rite.y + 0.95, h.z + (view.portrait ? 0.35 : 0)); o.p.set(o.t.x, o.t.y + Math.sin(a) * d, o.t.z + Math.cos(a) * d); o.fov = FOV;
+}
 function camera(dt, raw) {
   sway += raw;
   const near = ctx.mode === 'title' || ctx.mode === 'pick';
-  if (ctx.mode === 'title') titlePose(pose); else if (ctx.mode === 'pick') pickPose(pose); else fieldPose(pose, dt);
+  if (ctx.mode === 'title') titlePose(pose); else if (ctx.mode === 'pick') pickPose(pose); else if (rite) ritePose(pose, dt); else fieldPose(pose, dt);
   if (blend > 0) {
     blend -= raw; const k = clamp(1 - blend / blendT, 0, 1), e = k * k * (3 - 2 * k);
     now.p.lerpVectors(from.p, pose.p, e); now.t.lerpVectors(from.t, pose.t, e); now.fov = lerp(from.fov, pose.fov, e);
@@ -111,7 +116,7 @@ function camera(dt, raw) {
 }
 
 // ───────── 때: 앞길은 낮, 대숲은 해 질 녘, 산채는 밤. 설산은 흐린 낮, 혈림은 해 질 녘, 마교는 밤이에요 ─────────
-const MOODS = [0.1, 0.55, 0.95, 0.15, 0.6, 0.95], AIR = ['birds', 'wind', 'night', 'wind', 'wind', 'night'], FALL = ['leaf', 'leaf', 'leaf', 'snow', 'maple', 'ember'], // FALL: 흩날리는 것(fx.leaves)
+const MOODS = [0.1, 0.55, 0.95, 0.15, 0.6, 0.95], AIR = ['birds', 'wind', 'night', 'snow', 'maple', 'demon'], FALL = ['leaf', 'leaf', 'leaf', 'snow', 'maple', 'ember'], // FALL: 흩날리는 것(fx.leaves)
   warm = new THREE.Color('#ffd9a6'), cold = new THREE.Color('#93b4e6'), rim = new THREE.Color();
 let landed = -1, tone = -1; // 지금 보이는 지역(0~5)과 그 안의 스테이지(0~4)
 function settle(zone, n = 0) { // 지역을 바꿔요: 철과 빛, 좌우, 흩날리는 것. n은 지역 안의 몇째 스테이지인지(빛만 조금 달라요). 주인공을 옮기기 전에 불러야 포탈과 보스 자리가 맞아요
@@ -140,14 +145,14 @@ function veil(fn, light) { // 먹빛으로 덮고, 그 사이에 자리를 바�
   }, 240);
   return true;
 }
-function setMode(m) { ctx.mode = m; if (ctx.ui) ctx.ui.mode(m); kit('setIdle', m === 'title' || m === 'end' || m === 'pick'); }
+function setMode(m) { ctx.mode = m; if (ctx.ui) ctx.ui.mode(m); kit('setIdle', m === 'title' || m === 'end' || m === 'pick' || m === 'rite'); }
 function snapStart() { focus.copy(ctx.hero.root.position); ahead.set(0, 0, 0); }
 function place3(x, z, yaw) { const r = ctx.hero.root; r.position.set(x, ctx.world.groundY(x, z), z); r.rotation.y = yaw; ctx.hero.loop('idle'); }
 const fullHp = () => { ctx.heroHp = heroStats().hp; };
 const tollFight = (ms) => { if (!S.beaten) setTimeout(() => { if (ctx.mode === 'field' && !S.beaten) ctx.field.challenge(); }, ms); }; // 처음에는 길을 막은 졸개부터
 
 // 지역 이동: 포탈에서 고른 스테이지로. toBoss면 그 스테이지의 보스 앞에 내려서 바로 싸워요
-function travel(i, toBoss = false) {
+function travel(i, toBoss = false) { // 막는 것은 앞 보스뿐이에요. 레벨은 보지 않아요
   if (ctx.mode !== 'field' || !S.beaten || !STAGES[i]) return false;
   const why = stageLock(i); if (why) { ctx.ui.toast(why); return false; }
   if (!veiling) { ctx.field.warp(); if (ctx.snd) ctx.snd.play('portal', { gain: 0.7 }); }
@@ -161,6 +166,7 @@ function travel(i, toBoss = false) {
 }
 
 // ───────── 보스전 앞뒤 ─────────
+const opened = (i) => { if (STAGES[i] && ctx.ui && ctx.ui.log) ctx.ui.log('스테이지 개방', STAGES[i].name, '#ffe08a'); };
 const full30 = () => S.job * JOB_LV + level(); // 순위에 올리는 수: 전직까지 더한 레벨
 let won = null; // 이기고 아직 닫지 않은 결과: { D, first, secs }
 function bossBegin(D) { if (D.stage === undefined) return; bout = D; kit('fightStart'); track('boss_start', { who: masterTitle(D) }); }
@@ -168,7 +174,7 @@ function bossOff() { if (bout) kitEnd('quit', bout, 0, {}); } // 싸우다 말�
 function bossOver(D, ok, secs = 0) { // 진 것은 heroDown으로 와요
   if (D.stage === undefined) { // 객잔 앞을 막은 첫 상대. 문이 열리고 창 없이 이어 가요
     S.beaten = 1; if (ctx.world.openGate) ctx.world.openGate(0);
-    const r = givePrize(D, true); ctx.dressHero(); fullHp(); save(); for (const g of r.gears) ctx.ui.gear(g); ctx.ui.refresh(); track('toll_win'); return;
+    const r = givePrize(D, true); ctx.dressHero(); fullHp(); save(); for (const g of r.gears) ctx.ui.gear(g); ctx.ui.refresh(); opened(0); track('toll_win'); return;
   }
   const first = D.stage >= S.top; if (first) S.top = Math.min(STAGES.length, D.stage + 1);
   const r = givePrize(D, first); S.duels++; won = { D, first, secs }; ctx.dressHero(); fullHp(); save();
@@ -180,12 +186,11 @@ function winDone(next) { // 이긴 창을 닫았어요. next면 다음 스테이
   kitEnd('win', w.D, w.secs, { 스테이지: STAGES[w.D.stage].name });
   if (w.first && w.D.stage === PER - 1) pf('askReview');
   if (w.first && w.D.stage === STAGES.length - 1) { setMode('end'); ctx.ui.end({ secs: S.secs, masks: S.masks, duels: S.duels, lost: S.lost }); return; }
-  const i = w.D.stage + 1; if (!next || !STAGES[i]) return;
-  travel(i);
+  const i = w.D.stage + 1, go = next && !!STAGES[i] && travel(i); if (w.first) setTimeout(() => opened(i), go ? 900 : 150); // 옮겨 가면 도착한 뒤에 알려요
 }
 function heroDown(D, left = 0, secs = 0, drop = false) { // 잃는 것 없이 그 지역 포탈 앞에서 체력을 채우고 다시 서요
   const go = () => {
-    if (ctx.mode === 'pick') return; // 쓰러지자마자 전직 화면을 열었어요. 돌아올 때 체력을 채워요
+    if (ctx.mode === 'pick' || rite) return; // 쓰러지자마자 전직 화면을 열었어요. 돌아올 때 체력을 채워요
     const toll = !S.beaten; if (D) S.lost++;
     ctx.ui.closeAll(); ctx.field.leave(); settle(toll ? 0 : stageNow().zone, toll ? 0 : stageNow().n);
     const at = toll ? ctx.world.start : ctx.field.padOf(stageNow().zone);
@@ -207,11 +212,12 @@ function clearCrew() { for (const c of crew.splice(0, crew.length)) { scene.remo
 function openPick(job = S.job + 1) {
   if (pickJob >= 0 || veiling || ctx.mode === 'end') return false;
   if (job > 0 ? !capped() || job !== S.job + 1 : !!S.way) return false;
+  if (ctx.mode === 'rite') return false;
   if (ctx.field.fighting) { ctx.ui.toast('보스전 중에는 전직할 수 없습니다'); return false; }
   return veil(() => {
     ctx.ui.closeAll(); ctx.field.leave(); wasAt = Math.max(0, landed); wasTone = Math.max(0, tone); settle(0); pickJob = job; chosen = LINES[S.way] ? S.way : LINE_IDS[0]; showT = 0.7; showN = 0; ctx.hero.root.visible = false;
     LINE_IDS.forEach((id, i) => {
-      const fig = makeFigure({ hero: true, mask: null, weapon: 'sword', hat: 'band' }), at = spotOf(i, {}); fig.setGear(classLook(id, job));
+      const fig = makeFigure({ hero: true, mask: null, weapon: 'sword', hat: 'band' }), at = spotOf(i, {}); fig.setGear(classLook(id, job)); if (fig.halo) fig.halo(id, job);
       fig.root.position.set(at.x, ctx.world.groundY(at.x, at.z), at.z); fig.root.rotation.y = 0.845; fig.loop('idle'); scene.add(fig.root); crew.push({ id, fig });
     });
     setMode('pick'); blend = 0; mood = -1; pickCover = coverTo = ctx.ui.pick(job, chosen) || 0.55;
@@ -238,7 +244,7 @@ function showOff(c) { // 고른 캐릭터가 그 직업의 무공을 되풀이�
   const job = Math.max(0, pickJob);
   const list = SHOW[c.id], clip = list[showN++ % list.length], r = c.fig.root, x = Math.sin(r.rotation.y), z = Math.cos(r.rotation.y), p = r.position; c.fig.play(clip, { wind: 0.2 });
   setTimeout(() => {
-    if (ctx.mode !== 'pick' || !crew.includes(c) || !ctx.fx) return; const fx = ctx.fx, s = ctx.snd, color = LINES[c.id].color, front = V(p.x + x * 0.55, p.y + 1.05, p.z + z * 0.55), out = (d, k, h) => V(p.x + x * d + z * k, p.y + h, p.z + z * d - x * k); // out: 앞으로 d, 옆으로 k, 높이 h
+    if (ctx.mode !== 'pick' || !crew.includes(c) || !ctx.fx) return; const fx = ctx.fx, s = ctx.snd, color = job > 2 ? tint(c.id, job) : LINES[c.id].color, front = V(p.x + x * 0.55, p.y + 1.05, p.z + z * 0.55), out = (d, k, h) => V(p.x + x * d + z * k, p.y + h, p.z + z * d - x * k); // out: 앞으로 d, 옆으로 k, 높이 h
     if (c.id === 'sword') {
       fx.slash(front, { angle: clip === 'slashL' ? 2.7 : 0.4, size: (clip === 'spin' ? 2.2 : 1.6) + job * 0.4, color, secs: 0.25 }); if (s) s.play('swing', { gain: 0.35 });
       if (job === 1 && clip === 'spin') fx.petals(front, { n: 18, r: 1.6, secs: 1.1 }); // 매화
@@ -249,7 +255,15 @@ function showOff(c) { // 고른 캐릭터가 그 직업의 무공을 되풀이�
       if (job) fx.cloud(out(0, 0, 0.06), { r: 0.9 + job * 0.5, secs: 1.5, color: '#8fd05a' }); if (job > 1) fx.splash(out(0.9, 0, 0.1), { color, size: 1.6 });
     }
     else { for (let k = -1 - job; k <= 1 + job; k++) fx.dart(c.fig.palm, out(3.2, k * 0.5, 1.1), { secs: 0.22, color }); if (s) s.play('throw', { gain: 0.35 }); }
+    if (job > 2) flair(c, job, out, color);
   }, 200);
+}
+const has = (n) => !!ctx.fx && typeof ctx.fx[n] === 'function', can = (n, ...a) => { if (has(n)) return ctx.fx[n](...a); return null; }; // fx에 그 효과가 없으면 건너뛰어요
+function flair(c, job, out, color) { // 3차부터는 고르는 화면에서도 그 단계의 큰 것을 작게 보여요
+  const r = c.fig.root;
+  if (job === 3) { if (c.id === 'poison') can('snake', out(0.2, 0, 1), out(2.6, 0.3, 0.7), { secs: 0.5, color }); else can('orbit', r, { kind: c.id === 'sword' ? 'sword' : 'knife', n: 4, r: 0.95, y: 0.9, secs: 1.3, color, size: 0.7 }); }
+  else if (job === 4) { if (c.id === 'dart') for (const k of [-0.8, 0.8]) can('shade', out(-0.2, k, 0), r.rotation.y, { secs: 0.8, color }); else can('dragon', out(-0.6, 0.4, 0.4), r.rotation.y, { kind: 'dragon', long: 5, secs: 0.9, size: 0.45, color }); }
+  else can('giant', out(-1.3, 0, 0), { kind: c.id === 'sword' ? 'sword' : c.id === 'poison' ? 'orb' : 'wheel', size: c.id === 'sword' ? 3.2 : 1.8, secs: 0.35, stay: 0.6, color });
 }
 function closePick() { clearCrew(); pickJob = -1; ctx.ui.closePick(); ctx.hero.root.visible = true; }
 function confirmPick() { // 고른 캐릭터로 다시 태어나요. 레벨 1과 새 스킬 넷으로 마당에서 시작하고, 장비와 은자는 그대로예요
@@ -258,13 +272,128 @@ function confirmPick() { // 고른 캐릭터로 다시 태어나요. 레벨 1과
   veil(() => {
     if (!(first ? takeWay(id) : takeJob(id))) { closePick(); backToField(); return; }
     if (ALL && !first) outfit(S.job, JOB_LV);
-    const i = S.job * PER, why = first ? '' : stageLock(i); if (!first && !why) S.stage = i; // 앞 지역의 보스가 남았으면 거기부터 마저 이겨야 해요
-    if (why) setTimeout(() => ctx.ui.toast(why), 2400);
-    closePick(); ctx.dressHero(); fullHp(); if (!first) settle(STAGES[S.stage].zone < 3 ? 0 : 3, 0); const st = ctx.world.start; place3(st.x, st.z, 0.845);
-    glide(1.7); snapStart(); setMode('field'); ctx.field.enter(); ctx.field.ascend(jobName(), LINES[id].color); ctx.ui.zone(jobName()); // 새 직업 이름이 크게 떠요
-    mood = -1; save(); airNow(); ctx.ui.refresh(); track(first ? 'way_pick' : 'job_up', { way: id, job: S.job });
-    if (first) { if (away) welcome(away); away = 0; tollFight(1200); } else pf('submitScore', full30());
+    const i = S.job * PER, why = first ? '' : stageLock(i); if (!first && !why && S.stage < i) S.stage = i; // 더 높은 데를 골라 두었으면 지켜요. 앞 지역의 보스가 남았으면 거기부터 마저 이겨야 해요
+    closePick(); if (first) ctx.dressHero(); fullHp(); if (!first) settle(STAGES[S.stage].zone < 3 ? 0 : 3, 0); const st = ctx.world.start; place3(st.x, st.z, 0.845);
+    mood = -1; save(); airNow(); track(first ? 'way_pick' : 'job_up', { way: id, job: S.job });
+    if (!first) { pf('submitScore', full30()); beginRite(why); return; }
+    glide(1.7); snapStart(); setMode('field'); ctx.field.enter(); ctx.field.ascend(jobName(), LINES[id].color); ctx.ui.zone(jobName()); ctx.ui.refresh(); // 새 직업 이름이 크게 떠요
+    if (away) welcome(away); away = 0; tollFight(1200);
   }, true);
+}
+
+// ───────── 전직 연출 ─────────
+// 빛기둥 속에서 떠오르고, 빛이 터지며 새 모습이 되고, 내려오면 새 스킬 넷을 하나씩 보여요. 들판은 끝난 뒤에 열려요(field.enter). 5초 안에 끝나고, 누르면 바로 넘어가요
+const RITE_AT = 0.95, SHOWS = 1.75; // 겉모습이 바뀌는 때, 첫 스킬을 보여 주는 때(초)
+let rite = null, pillar = null, riteEl = null; // rite: { t, job, id, color, y: 땅 높이, wide: 보이는 폭, n: 모인 물결 수, shown: 보여 준 스킬 수, half: 겉모습을 바꿨는지, land: 내려섰는지, why, skip }
+const rp = V(); // 발밑
+function makePillar() { // 겹친 빛기둥 둘. 한 번만 만들어요
+  const g = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true); g.translate(0, 0.5, 0); const n = g.attributes.position.count, c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.fill(g.attributes.position.getY(i) > 0.5 ? 0 : 1, i * 3, i * 3 + 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); // 위로 갈수록 사라져요
+  const one = () => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.frustumCulled = false; m.visible = false; m.renderOrder = 6; scene.add(m); return m; };
+  pillar = [one(), one()];
+}
+function makeRiteEl() {
+  const st = document.createElement('style'); st.textContent = `
+#rite{position:fixed;inset:0;z-index:4;display:none;touch-action:none;color:#fff;text-align:center}
+#rite.on{display:block}
+#rite .fl{position:absolute;inset:0;background:radial-gradient(circle at 50% 48%,#fff 0,#fff3cf 45%,var(--rc) 100%);opacity:0}
+#rite .nm{position:absolute;left:0;right:0;top:calc(var(--st,0px) + 13%);opacity:0;text-shadow:0 2px 0 #1a0f06,0 0 14px rgba(0,0,0,.75)}
+#rite .nm em{display:block;font-style:normal;font-size:18px;letter-spacing:.12em;color:#fff}
+#rite .nm b{display:block;font-family:var(--fh);font-weight:700;font-size:min(calc(58px + var(--rj)*7px),24vw);line-height:1.15;letter-spacing:.06em;color:#ffe08a;text-shadow:0 2px 0 #4a2a08,0 4px 10px rgba(0,0,0,.7),0 0 26px var(--rc)}
+#rite .sk{position:absolute;left:0;right:0;bottom:calc(var(--sb,0px) + 9%);display:flex;justify-content:center;gap:10px;opacity:0}
+#rite .sk div{width:76px}
+#rite .sk i{display:grid;place-items:center;height:60px;border:3px solid #6d4c1c;border-radius:4px;background:linear-gradient(#2b2119,#15100c);box-shadow:inset 0 0 12px #000,0 2px 6px rgba(0,0,0,.6);color:#6f6251}
+#rite .sk svg{width:58px;height:36px;overflow:visible}
+#rite .sk b{display:block;margin-top:5px;font-family:var(--fh);font-weight:700;font-size:16px;color:#ffe08a;white-space:nowrap;opacity:0;text-shadow:0 1px 3px #000,0 0 6px #000}
+#rite .sk .on i{border-color:#ffd566;color:var(--rc);box-shadow:inset 0 0 14px #000,0 0 16px var(--rc)}
+#rite .sk .on b{opacity:1}
+@media (max-height:480px){#rite .nm{top:4%}#rite .nm b{font-size:44px}#rite .sk{bottom:4%}}`;
+  document.head.appendChild(st); riteEl = document.createElement('div'); riteEl.id = 'rite';
+  riteEl.innerHTML = '<div class="fl"></div><div class="nm"><em></em><b></b></div><div class="sk">' + '<div><i></i><b></b></div>'.repeat(4) + '</div>'; document.body.appendChild(riteEl);
+  riteEl.addEventListener('pointerdown', (e) => { e.preventDefault(); if (rite && rite.t > 0.35) rite.skip = true; });
+}
+const moveEl = (q, frames, ms, o) => { const e = riteEl.querySelector(q); if (e && e.animate) e.animate(frames, { duration: ms, fill: 'both', ...o }); };
+function beginRite(why) {
+  if (!pillar) makePillar(); if (!riteEl) makeRiteEl();
+  const r = ctx.hero.root; rite = { t: 0, job: S.job, id: S.way, color: tint(), y: r.position.y, wide: 3.9, n: 0, shown: 0, why, skip: false, half: false, land: false };
+  rp.copy(r.position); blend = 0; snapStart(); setMode('rite');
+  const s = riteEl.style; s.setProperty('--rc', rite.color); s.setProperty('--rj', rite.job);
+  for (const e of riteEl.querySelectorAll('.fl,.nm,.sk')) for (const a of e.getAnimations ? e.getAnimations() : []) a.cancel();
+  riteEl.querySelector('.nm em').textContent = `${rite.job}차 전직`; riteEl.querySelector('.nm b').textContent = jobName();
+  [...riteEl.querySelectorAll('.sk>div')].forEach((e, i) => { const m = skillOf(i); e.className = ''; e.firstChild.innerHTML = skPic(m); e.lastChild.textContent = m.name; });
+  riteEl.classList.add('on'); for (const m of pillar) { m.material.color.set(rite.color); m.position.copy(rp); m.visible = true; }
+  if (ctx.snd) { ctx.snd.play('ascend', { gain: 0.9 }); ctx.snd.play('portal', { gain: 0.5, rate: 0.8 }); }
+}
+const SCALE_AT = [0, 0.14, 0.3, 0.46, 0.62, 0.76]; // 모여드는 물결의 때
+function riteStep(dt) {
+  const R = rite, r = ctx.hero.root, t = (R.t += dt), j = R.job; if (R.skip || t > 4.85) { endRite(); return; }
+  const up = 0.55 + j * 0.16, k = t < RITE_AT ? t / RITE_AT : t < 1.25 ? 1 : clamp(1 - (t - 1.25) / 0.32, 0, 1), lift = t < RITE_AT ? k * k * (3 - 2 * k) : k * k; // 떠올랐다가 툭 내려서요
+  r.position.y = R.y + up * lift; if (t < RITE_AT) r.rotation.y = 0.845 + 6.2832 * lift; else r.rotation.y = 0.845; ctx.hero.speed = 0;
+  const glow = t < RITE_AT ? 0.25 + 0.6 * k : Math.max(0, 1 - (t - RITE_AT) / 1.3), w = (0.42 + j * 0.09) * (t < RITE_AT ? 1.15 - 0.35 * k : 1 + (t - RITE_AT) * 0.9), high = (3 + j * 1.6) * Math.min(1, t / 0.4);
+  pillar[0].scale.set(w, high, w); pillar[1].scale.set(w * 1.8, high * 0.7, w * 1.8); pillar[0].material.opacity = glow * 0.75; pillar[1].material.opacity = glow * 0.3; for (const m of pillar) m.visible = glow > 0.01;
+  while (t < RITE_AT && R.n < SCALE_AT.length && t >= SCALE_AT[R.n]) { // 둘레의 빛이 몸으로 모여들어요. 전직할수록 멀리서 많이
+    const a = R.n * 2.4, d = 1.6 + j * 0.25; can('ring', rp, { color: R.color, size: 3.6 + j * 0.5 - R.n * 0.45, secs: 0.35, flat: true });
+    for (let q = 0; q < 2 + (j > 2 ? 1 : 0); q++) { const b = a + (q * 6.2832) / 3; can('flow', V(rp.x + Math.sin(b) * d, rp.y + 0.2, rp.z + Math.cos(b) * d), ctx.hero.chest, { n: 6 + j * 2, color: q ? '#ffe9b0' : R.color, secs: 0.4 }); }
+    R.n++;
+  }
+  if (!R.half && t >= RITE_AT) { R.half = true; turnRite(R); }
+  if (R.half && !R.land && t >= 1.57) { R.land = true; can('dust', rp, { n: 10, size: 1.1 }); can('ring', rp, { color: '#ffe9b0', size: 2.6 + j * 0.5, secs: 0.4, flat: true }); if (ctx.hero.squash) ctx.hero.squash(0.8); if (ctx.snd) ctx.snd.play('hitBig', { gain: 0.35, rate: 0.8 }); }
+  if (R.shown < 4 && t >= SHOWS + R.shown * 0.68) { const i = R.shown++; riteEl.querySelectorAll('.sk>div')[i].className = 'on'; showSkill(i, R); }
+}
+function turnRite(R) { // 빛이 터지는 순간
+  const j = R.job, c = R.color, y = rp.y; ctx.dressHero(); ctx.hero.play('cheer', { wind: 0.16, hold: 0.6 });
+  moveEl('.fl', [{ opacity: 0.55 + j * 0.08 }, { opacity: 0 }], 420 + j * 60, { easing: 'ease-out' });
+  moveEl('.nm', [{ opacity: 0, transform: 'scale(2.1)' }, { opacity: 1, transform: 'scale(.95)', offset: 0.7 }, { opacity: 1, transform: 'none' }], 300, { easing: 'cubic-bezier(.3,0,.5,1)' });
+  moveEl('.sk', [{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], 300, { delay: 380, easing: 'ease-out' });
+  can('burst', rp, { color: c, size: 3 + j * 0.7, secs: 1 }); can('spark', V(rp.x, y + 1.2, rp.z), { n: 14 + j * 5, color: '#ffe9b0', power: 1 + j * 0.15 });
+  for (let i = 0; i < 1 + Math.min(2, j); i++) can('ring', rp, { color: i ? '#ffe9b0' : c, size: 3.2 + i * 1.5 + j * 0.4, secs: 0.5 + i * 0.15, flat: true });
+  ctx.shake(0.016 + j * 0.007); if (ctx.snd) ctx.snd.play('ult', { gain: 0.5 + j * 0.07 });
+  if (j === 1) { if (R.id === 'sword') can('petals', V(rp.x, y + 1, rp.z), { n: 26, r: 2, secs: 1.3 }); else can('vortex', rp, { r: 1.8, secs: 0.7, color: c }); }
+  if (j === 2) { can('vortex', rp, { r: 2.4, secs: 0.8, color: c, turns: 2 }); can('impact', V(rp.x, y + 1.1, rp.z), { color: c, size: 2.6, secs: 0.3 }); }
+  if (j === 3) { // 떠다니는 검과 비도, 몸을 감도는 뱀
+    if (R.id !== 'poison') can('orbit', ctx.hero.root, { kind: R.id === 'sword' ? 'sword' : 'knife', n: 8, r: 1.7, y: 0.9, secs: 1.1, color: c });
+    else for (let i = 0; i < 3; i++) { const a = i * 2.094; can('snake', V(rp.x + Math.sin(a) * 2.4, y + 0.2, rp.z + Math.cos(a) * 2.4), V(rp.x + Math.sin(a + 2.4) * 2.2, y + 2, rp.z + Math.cos(a + 2.4) * 2.2), { secs: 0.7, color: c, size: 1.1 }); }
+    if (ctx.snd) ctx.snd.play('whirl', { gain: 0.6 });
+  }
+  if (j === 4) { can('dragon', V(rp.x - 4.5, y + 0.6, rp.z - 1.3), 1.45, { kind: 'dragon', long: 10, secs: 1.1, size: 1, color: c }); if (R.id === 'dart') for (const k of [-1.1, 1.1]) can('shade', V(rp.x + k, y, rp.z - 0.3), 0.845, { secs: 1.2, color: c }); if (ctx.snd) ctx.snd.play('roar', { gain: 0.8 }); }
+  if (j === 5) { // 하늘에서 거대한 것이 등 뒤에 떨어져요
+    can('giant', V(rp.x - 0.3, y, rp.z - 2.1), { kind: R.id === 'sword' ? 'sword' : R.id === 'poison' ? 'orb' : 'wheel', size: R.id === 'sword' ? 7 : 3.6, secs: 0.55, stay: 1.2, color: c });
+    setTimeout(() => { if (rite !== R) return; ctx.shake(0.07); if (ctx.snd) { ctx.snd.play('boom', { gain: 1 }); ctx.snd.play('quake', { gain: 0.6 }); } }, 550);
+  }
+}
+function showSkill(i, R) { // 새 스킬 하나를 허공에 써 보여요. 그림은 동작 이름(act)마다 하나씩이고, 화면 폭에 맞게 줄여요
+  const m = skillOf(i), n = m.n, act = m.act || '', c = n.c || R.color, h = ctx.hero, r = h.root, yaw = r.rotation.y, sx = Math.sin(yaw), sz = Math.cos(yaw), j = R.job, y = rp.y, S1 = i === 3 ? 1.25 : 1;
+  const out = (d, k, up) => V(rp.x + sx * d + sz * k, y + up, rp.z + sz * d - sx * k), arc = (a, d, up) => V(rp.x + Math.sin(a) * d, y + up, rp.z + Math.cos(a) * d), wait = (s, f) => (s > 0 ? setTimeout(() => { if (rite === R) f(); }, s * 1000) : f());
+  const say = (name, gain = 0.45, rate = 1) => { if (ctx.snd) ctx.snd.play(name, { gain, rate }); }, body = out(0, 0, 0.9), venom = R.id === 'poison', kind = n.skin || '';
+  can('ring', rp, { color: c, size: 2 * S1, secs: 0.35, flat: true }); if (i === 3) ctx.shake(0.016 + j * 0.004);
+  const cut = (k, big) => { h.play(k % 2 ? 'slashL' : 'slashR', { wind: 0.06 }); can('slash', out(0.6, 0, 1), { angle: k % 2 ? 2.7 : 0.4, size: big ? 2.8 : 2, color: c, secs: 0.24, width: big ? 1.4 : 1 }); say('swing', 0.4, 1 + k * 0.06); };
+  if (i === 2) { h.play('taunt', { wind: 0.12, hold: 0.25 }); can('burst', rp, { color: c, size: 2.4 + j * 0.2, secs: 0.6 }); can('glint', h.chest, { secs: 0.5, size: 1 + j * 0.1 }); say('skill', 0.6); return; } // 패시브는 몸이 빛나요
+  switch (act) {
+    case 'cuts': case 'flurry': for (let k = 0; k < 3; k++) wait(k * 0.11, () => cut(k, k === 2)); break;
+    case 'bloom': h.play('spin', { wind: 0.16 }); can('petals', body, { n: 26, r: 2, secs: 0.9 }); for (let k = 0; k < 3; k++) wait(k * 0.1, () => cut(k)); break;
+    case 'wave': h.play('slashR', { wind: 0.08 }); can('crescent', out(0.4, 0, 0.9), yaw, { long: 4, secs: 0.35, color: c, size: 2.2 }); say('swingBig', 0.6); break;
+    case 'nova': h.play('spin', { wind: 0.12 }); for (let q = 0; q < 2; q++) wait(q * 0.2, () => { const N = Math.min(kind === 'moon' ? 8 : 12, n.count || 8); for (let k = 0; k < N; k++) { const a = (k / N) * 6.2832 + q * 0.3; if (kind === 'moon') can('crescent', arc(a, 0.4, 0.9), a, { long: 2.8, secs: 0.32, color: c, size: 1.3 }); else if (kind === 'needle') can('dart', arc(a, 0.3, 1), arc(a, 3, 0.8), { secs: 0.2, color: c }); } if (kind === 'venom') { can('ring', rp, { color: c, size: 6, secs: 0.45, flat: true }); can('splash', rp, { color: c, size: 3.6, secs: 0.45 }); } say(kind === 'needle' ? 'throw' : 'swingBig', 0.5); }); if (kind === 'venom') { can('cloud', rp, { r: 2.4, secs: 0.8, color: c }); say('poison', 0.6); } break;
+    case 'fly': h.play('cheer', { wind: 0.1, hold: 0.2 }); for (let k = 0; k < Math.min(6, n.hits); k++) wait(k * 0.05, () => { can('sword', out(-0.5, (k - 2) * 0.4, 2.2), out(2.6, (k - 2) * 0.35, 0.4), { secs: 0.2, color: c }); if (k % 2 === 0) say('swing', 0.35, 1.4); }); break;
+    case 'orbit': h.play('spin', { wind: 0.14 }); can('orbit', r, { kind: kind || 'sword', n: Math.min(12, n.count || 4), r: 1.9, y: 0.95, secs: 0.95 * S1, color: c, size: 1.1, spin: 6 }); say('whirl', 0.6); break;
+    case 'ground': h.play('palm', { wind: 0.1 }); can('pool', rp, { kind: kind || 'spikes', r: 2.1, n: Math.min(18, n.count || 7), secs: 1.1, color: c }); if (venom) say('poison', 0.6); else say('quake', 0.5, 1.3); break;
+    case 'giant': h.play('cheer', { wind: 0.1, hold: 0.3 }); { const T = n.count > 1 ? 3 : 1; for (let k = 0; k < T; k++) wait(k * 0.13, () => { can('giant', T > 1 ? arc(1.2 + k * 2.1, 1.8, 0) : out(1.7, 0, 0), { kind: kind || 'sword', size: Math.min(kind === 'orb' ? 3.4 : 6, n.tall || 5), secs: 0.24, stay: 0.5, color: c }); wait(0.24, () => { ctx.shake(0.045); if (!k) say('boom', 0.8); }); }); } break;
+    case 'blink': for (let k = 0; k < 4; k++) wait(k * 0.1, () => { const a = yaw + k * 2.4, A = arc(a, 1.7, 0), B = arc(a + 2.4, 1.7, 0.8); can('shade', A, a + 3.14, { secs: 0.4, color: c }); A.y += 0.8; can('bolt', A, B, { secs: 0.2, color: c, width: 1.2 }); can('slash', B, { angle: k * 1.3, size: 1.8, color: c, secs: 0.2 }); if (k % 2 === 0) say('zap', 0.6); }); h.play('spin', { wind: 0.14 }); break;
+    case 'burst': h.play('spin', { wind: 0.14 }); can('vortex', rp, { r: 2.3, secs: 0.6, color: c, turns: 2 }); say('whirl', 0.6); say('swingBig', 0.5); break;
+    case 'rain': h.play('cheer', { wind: 0.1, hold: 0.4 }); say(venom ? 'poison' : 'throw', 0.6); for (let k = 0; k < 14 + j * 2; k++) wait(k * 0.03, () => { const a = k * 2.4, d = 0.5 + ((k * 7) % 10) * 0.2, B = arc(a, d, 0.05), A = V(B.x + 0.6, y + 4.5, B.z - 0.4); can(kind === 'sword' ? 'sword' : 'dart', A, B, { secs: 0.18, color: c, size: 1.1 }); if (venom && k % 3 === 0) can('splash', B, { color: c, size: 1.2 }); if (k % 5 === 4) say('hit', 0.25, 1.2); }); break;
+    case 'dragon': h.play(venom ? 'palm' : 'slashR', { wind: 0.1 }); can('dragon', V(rp.x - 3.8, y + 0.5, rp.z + 0.9), 1.5, { kind: kind || 'dragon', long: 9, secs: 0.75, size: kind === 'wheel' ? 0.9 : 1, color: c }); say(kind === 'wheel' ? 'whirl' : 'roar', 0.8); break;
+    case 'needles': case 'knives': case 'point': case 'clone': case 'lance': h.play('throw', { wind: 0.07 });
+      if (act === 'clone') for (const k of [-1, 1]) can('shade', out(-0.1, k, 0), yaw, { secs: 0.6, color: c });
+      if (act === 'lance') { for (let k = 0; k < 3; k++) wait(k * 0.1, () => { can('lance', out(0.3, (k - 1) * 0.5, 1), out(4.5, (k - 1) * 0.8, 0.7), { secs: 0.22, color: c, size: 1.2 }); say('throw', 0.5, 0.8); }); break; }
+      for (let k = 0; k < Math.min(10, n.hits); k++) wait(k * 0.035, () => { const q = act === 'clone' ? (k % 3) - 1 : 0; can('dart', out(0.3, q, 1.1), out(3, q * 1.2 + ((k * 5) % 7 - 3) * 0.22, 0.6), { secs: 0.18, color: c }); if (k % 3 === 0) say('throw', 0.4, 1 + k * 0.03); if (act === 'point') can('impact', out(3, ((k * 5) % 7 - 3) * 0.22, 0.6), { color: c, size: 1.2 }); }); break;
+    case 'bounce': h.play(venom ? 'palm' : 'throw', { wind: 0.08 }); { let A = out(0.3, 0, 1); for (let k = 0; k < 4; k++) { const from1 = A, B = arc(yaw + (k % 2 ? 1.1 : -0.7) * (k + 1) * 0.6, 2, 0.8); A = B; wait(k * 0.12, () => { if (kind === 'snake') can('snake', from1, B, { secs: 0.2, color: c }); else can('dart', from1, B, { secs: 0.12, color: c, size: 1.4, off: 0 }); can('impact', B, { color: c, size: 1.3 }); if (k % 2 === 0) say(venom ? 'poison' : 'throw', 0.4, 1 + k * 0.08); }); } } break;
+    case 'palm': case 'blast': h.play('palm', { wind: 0.08 }); can('smoke', out(0.8, 0, 0.9), { n: 12, color: c }); can('splash', out(1.1, 0, 0.1), { color: c, size: act === 'blast' ? 3.4 : 2.2 }); can('ring', out(0.8, 0, 0.05), { color: c, size: act === 'blast' ? 5 : 3, secs: 0.4, flat: true }); if (act === 'blast') can('burst', out(1.2, 0, 0), { color: c, size: 3, secs: 0.5 }); say('palm', 0.7); break;
+    case 'mist': h.play('spin', { wind: 0.14 }); can('cloud', rp, { r: Math.min(2.6, n.wide), secs: 1, color: c }); can('smoke', body, { n: 12, color: c }); say('poison', 0.7); break;
+    default: cut(0, true);
+  }
+}
+function endRite() { // 끝났거나 눌러서 건너뛰었어요. 새 모습으로 땅에 내려 세우고 들판을 열어요
+  const R = rite; if (!R) return; rite = null; const r = ctx.hero.root; r.position.y = R.y; r.rotation.y = 0.845; if (pillar) for (const m of pillar) m.visible = false; riteEl.classList.remove('on');
+  if (!R.half) ctx.dressHero(); glide(0.9); snapStart(); setMode('field'); ctx.field.enter(); ctx.ui.refresh(); if (R.why) setTimeout(() => ctx.ui.toast(R.why), 500);
 }
 function backToField() { settle(wasAt, wasTone); setMode('field'); ctx.field.enter(); snapFocus(); mood = -1; airNow(); ctx.ui.refresh(); }
 function cancelPick() { if (ctx.mode !== 'pick' || pickJob < 1) return false; return veil(() => { closePick(); backToField(); }); } // 맨 처음에는 꼭 골라야 해요
@@ -293,7 +422,7 @@ function frame(t) {
   const raw0 = (t - last) / 1000; last = t; if (!(raw0 > 0) || document.hidden) return;
   const raw = Math.min(raw0, 0.1); time.raw = raw; time.scale = performance.now() < time._to ? time._k : 1; time.dt = raw * time.scale; time.t += time.dt;
   const dt = time.dt, hero = ctx.hero;
-  if (ctx.mode === 'pick') run('고르기', () => pickStep(dt)); else { run('들판', () => ctx.field.update(dt)); run('주인공', () => hero.update(dt)); }
+  if (ctx.mode === 'pick') run('고르기', () => pickStep(dt)); else if (rite) { run('전직', () => { try { riteStep(raw); } catch (e) { report(e, '전직 연출'); endRite(); } }); run('주인공', () => hero.update(dt)); } else { run('들판', () => ctx.field.update(dt)); run('주인공', () => hero.update(dt)); }
   run('카메라', () => camera(dt, raw));
   run('때', () => dusk(raw));
   run('세상', () => ctx.world.update(dt, ctx.mode === 'pick' && crew.length ? crew[LINE_IDS.indexOf(chosen)].fig.root.position : hero.root.position));
@@ -346,6 +475,7 @@ addEventListener('keydown', (e) => { // 스킬과 창 글쇠는 screen.js가 맡
     if (by) { e.preventDefault(); choose(LINE_IDS[(LINE_IDS.indexOf(chosen) + by + LINE_IDS.length) % LINE_IDS.length]); } else if (enter && !e.repeat) { e.preventDefault(); confirmPick(); } else if (e.code === 'Escape') cancelPick();
     return;
   }
+  if (rite) { if ((enter || e.code === 'Escape') && !e.repeat && rite.t > 0.35) { e.preventDefault(); rite.skip = true; } return; }
   if (ctx.mode !== 'field' || (ctx.ui && ctx.ui.anyOpen)) return;
   if (WAY[e.code]) { e.preventDefault(); if (!held.has(e.code)) { held.add(e.code); walkKeys(); } }
 });
@@ -366,6 +496,7 @@ addEventListener('pagehide', () => { if (started) save(); });
 window.MM_GAME = {
   setInsets(i) { const s = document.documentElement.style; for (const [k, n] of [['--st', 'top'], ['--sr', 'right'], ['--sb', 'bottom'], ['--sl', 'left']]) s.setProperty(k, `${Math.max(0, (i && i[n]) || 0)}px`); dispatchEvent(new Event('resize')); },
   back() { // 안드로이드 뒤로 가기. 닫을 것이 있으면 닫고 참을 돌려줘요
+    if (rite) { rite.skip = true; return true; }
     if (ctx.mode === 'pick') return !!cancelPick();
     if (ctx.ui && ctx.ui.anyOpen) { ctx.ui.closeAll(); if (won) winDone(false); return true; }
     return false;
@@ -392,7 +523,7 @@ async function boot() {
   build('field', () => makeField(ctx));
   const st = ctx.world.start; ctx.hero.root.position.set(st.x, ctx.world.groundY(st.x, st.z), st.z); ctx.hero.root.rotation.y = 0.35; ctx.hero.loop('idle');
   if (ctx.world.openGate && S.beaten > 0) ctx.world.openGate(0); // 다른 지역에는 포탈로 가요
-  settle(0); snapFocus(); setMode('title'); ctx.field.enter();
+  settle(0); snapFocus(); setMode('title'); ctx.field.enter(); run('빛기둥', makePillar); // 빛기둥은 미리 만들어 두어야 전직할 때 안 멈칫해요
   dusk(0.016); camera(0.016, 0.016); ctx.world.update(0.016, ctx.hero.root.position);
   try { await Promise.race([gl.compileAsync(scene, cam), new Promise((ok) => setTimeout(ok, 2500))]); } catch (e) { /* 못 미리 만들면 그릴 때 만들어요 */ }
   last = performance.now(); requestAnimationFrame(frame);

@@ -1,5 +1,5 @@
 // 무명검객 임시 배경. 자리와 길과 문은 약속대로 두고, 나무와 집은 단순한 모양으로만 세워요.
-import { THREE, V, view, TAU, clamp, lerp, rnd, dotTex, canvasTex } from './core.js';
+import { THREE, V, view, TAU, clamp, lerp, rnd, dotTex, canvasTex, report } from './core.js';
 
 const col = (h) => new THREE.Color(h);
 const SIZE = { x0: -24, x1: 24, z0: -98, z1: 14 };
@@ -21,13 +21,15 @@ const RIVER = [-67, -64];
 
 export function makeWorld(ctx) {
   const scene = ctx.scene, open = [false, false, false], inHouse = (x, z) => x > -13.5 && x < -4.6 && z > -3 && z < 4.2;
-  let rev = 0;
+  let rev = 0, flip = 1, theme = 0, act = 0, moodAt = 0, thick = -1;
+  const root = new THREE.Group(); scene.add(root); // 땅에 붙은 것. 뒤의 세 지역에서는 통째로 좌우를 뒤집어요
   const segD = (x, z, a) => { const dx = a[2] - a[0], dz = a[3] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); };
   // 0보다 크면 길 안쪽으로 그만큼 들어와 있어요
   function inside(x, z) {
     let v = -9; for (const r of ROOMS) v = Math.max(v, r[2] - Math.hypot(x - r[0], z - r[1])); for (const s of ROADS) v = Math.max(v, s[4] - segD(x, z, s)); return v;
   }
-  function blocked(x, z) {
+  function blocked(x, z) { // 뒤집힌 뒤의 자리로 물어요
+    x *= flip;
     if (x < SIZE.x0 || x > SIZE.x1 || z < SIZE.z0 || z > SIZE.z1 || inHouse(x, z)) return true;
     for (let i = 0; i < 3; i++) if (!open[i] && Math.abs(z - GATES[i].z) < 0.8) return true;
     if (Math.abs(z + 6) < 0.8 && Math.abs(x) > 1.7) return true;
@@ -73,7 +75,7 @@ export function makeWorld(ctx) {
     for (let i = 0; i < 2200; i++) { const x = rnd(SIZE.x0, SIZE.x1), z = rnd(SIZE.z0, SIZE.z1); if (inside(x, z) < 0.4) continue; g.fillStyle = i % 2 ? 'rgba(70,58,34,.2)' : 'rgba(210,196,150,.16)'; g.fillRect(px(x), pz(z), rnd(1, 4), rnd(1, 3)); }
     g.fillStyle = '#3f6470'; g.fillRect(0, pz(RIVER[0]), tw, pz(RIVER[1]) - pz(RIVER[0])); g.fillStyle = 'rgba(220,240,240,.35)'; for (let i = 0; i < 90; i++) g.fillRect(rnd(tw), rnd(pz(RIVER[0]), pz(RIVER[1])), rnd(6, 26), 1);
   });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: land })); ground.position.set(X0 + W / 2, 0, Z0 + H / 2); ground.receiveShadow = true; scene.add(ground);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: land })); ground.position.set(X0 + W / 2, 0, Z0 + H / 2); ground.receiveShadow = true; root.add(ground);
 
   // ───────── 주인공을 가리는 나무에 구멍 ─────────
   const hole = { uHero: { value: new THREE.Vector2(-999, -999) }, uHoleR: { value: 80 }, uHeroZ: { value: 0 } };
@@ -104,14 +106,14 @@ export function makeWorld(ctx) {
     const top = V(0, 1, 0).applyQuaternion(Q4);
     for (let k = 0; k < 4; k++) { const h = s.h * (0.58 + k * 0.14), q = rnd(1.5, 2.4); PO.set(s.x + top.x * h + rnd(-0.4, 0.4), h, s.z + top.z * h + rnd(-0.4, 0.4)); E.set(rnd(-0.5, 0.5), rnd(TAU), rnd(-0.4, 0.4)); Q4.setFromEuler(E); M4.compose(PO, Q4, SC.set(q, q * 0.8, q)); leaves.setMatrixAt(n, M4); leaves.setColorAt(n++, C.set('#8fb35f').lerp(col('#5d8a45'), rnd())); }
   });
-  bamboo.castShadow = !view.low; scene.add(bamboo, leaves);
+  bamboo.castShadow = !view.low; root.add(bamboo, leaves);
   const bladeT = canvasTex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.lineCap = 'round'; for (let i = 0; i < 15; i++) { g.strokeStyle = ['#8a9a55', '#6f8344', '#a3ab68'][i % 3]; g.lineWidth = rnd(1.6, 3); const x = rnd(16, 48); g.beginPath(); g.moveTo(x, 64); g.quadraticCurveTo(x + rnd(-4, 4), 40, x + rnd(-16, 16), rnd(6, 30)); g.stroke(); } });
   const grass = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ map: bladeT, alphaTest: 0.4, side: THREE.DoubleSide }), 1300); n = 0;
   for (let i = 0; i < 20000 && n < 1300; i++) { const x = rnd(SIZE.x0 - 2, SIZE.x1 + 2), z = rnd(SIZE.z0, SIZE.z1), v = inside(x, z); if (v > 0.9 || (v > 0 && Math.random() < 0.8) || v < -3.4 || inHouse(x, z) || (z > RIVER[0] && z < RIVER[1])) continue; const q = rnd(0.35, 0.75); E.set(0, rnd(TAU), 0); Q4.setFromEuler(E); M4.compose(PO.set(x, -0.02, z), Q4, SC.set(q * 1.3, q, q)); grass.setMatrixAt(n, M4); grass.setColorAt(n++, C.set('#ffffff').lerp(col('#c8b878'), rnd(0.7))); }
-  grass.count = n; scene.add(grass);
+  grass.count = n; root.add(grass);
   const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }), 120); n = 0;
   for (let i = 0; i < 6000 && n < 120; i++) { const x = rnd(SIZE.x0, SIZE.x1), z = rnd(SIZE.z0, SIZE.z1), v = inside(x, z); if (v > -0.6 || v < -3.5 || inHouse(x, z)) continue; const q = rnd(0.25, 0.8); E.set(rnd(TAU), rnd(TAU), 0); Q4.setFromEuler(E); M4.compose(PO.set(x, q * 0.2, z), Q4, SC.set(q * 1.2, q * 0.8, q)); rocks.setMatrixAt(n, M4); rocks.setColorAt(n++, C.set('#8b8778').lerp(col('#5f6156'), rnd())); }
-  rocks.count = n; rocks.castShadow = !view.low; scene.add(rocks);
+  rocks.count = n; rocks.castShadow = !view.low; root.add(rocks);
 
   // ───────── 집, 담, 문, 등불 ─────────
   const mat = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o }), wood = mat('#6d4a2d'), wood2 = mat('#8a6440'), dark = mat('#3a2a1d'), tile = mat('#3d4550'), plaster = mat('#d9cba8'), lit = new THREE.MeshBasicMaterial({ color: '#ffc874' }), cloth = mat('#a8372b', { side: THREE.DoubleSide });
@@ -120,7 +122,7 @@ export function makeWorld(ctx) {
     if (!p) { if (!piles.has(m)) piles.set(m, []); piles.get(m).push(new THREE.Matrix4().makeScale(w, h, d).setPosition(x, y, z)); return null; }
     const b = new THREE.Mesh(unit, m); b.scale.set(w, h, d); b.position.set(x, y, z); b.castShadow = !view.low; b.receiveShadow = true; p.add(b); return b;
   };
-  function roof(w, d, h, x, y, z) { const g = new THREE.CylinderGeometry(0.62, 1, 1, 4, 1).rotateY(Math.PI / 4), m = new THREE.Mesh(g, tile); m.scale.set(w / 1.414, h, d / 1.414); m.position.set(x, y + h / 2, z); m.castShadow = !view.low; scene.add(m); box(w * 0.64, 0.22, 0.3, dark, x, y + h + 0.06, z); }
+  function roof(w, d, h, x, y, z) { const g = new THREE.CylinderGeometry(0.62, 1, 1, 4, 1).rotateY(Math.PI / 4), m = new THREE.Mesh(g, tile); m.scale.set(w / 1.414, h, d / 1.414); m.position.set(x, y + h / 2, z); m.castShadow = !view.low; root.add(m); box(w * 0.64, 0.22, 0.3, dark, x, y + h + 0.06, z); }
   // 객잔
   box(7.4, 2.7, 5.4, plaster, -9, 1.35, 0.4); for (const x of [-12.6, -10.2, -7.8, -5.4]) box(0.26, 2.8, 0.26, wood, x, 1.4, 3.15); roof(9.4, 7.4, 1.2, -9, 2.7, 0.4); box(5.2, 1.9, 3.6, plaster, -9, 4.7, 0); roof(7, 5.4, 1.4, -9, 5.6, 0);
   for (const x of [-11.4, -9, -6.6]) box(1.3, 1.1, 0.06, lit, x, 1.65, 3.14); for (const x of [-10.4, -7.8]) box(1.1, 0.8, 0.06, lit, x, 4.75, 1.84); for (const z of [-0.8, 1.4]) box(0.06, 1.1, 1.3, lit, -5.27, 1.65, z); box(0.06, 0.8, 1.2, lit, -6.37, 4.75, 0);
@@ -137,16 +139,16 @@ export function makeWorld(ctx) {
   const fence = (x0, x1, z, h, m) => { for (let x = x0; x <= x1; x += 0.42) box(0.3, h * rnd(0.92, 1.08), 0.2, m, x, h / 2, z); box(x1 - x0, 0.14, 0.12, dark, (x0 + x1) / 2, h * 0.7, z + 0.14); };
   fence(-24, -2.4, -6, 1.3, wood2); fence(2.4, 24, -6, 1.3, wood2); fence(-24, -2.9, -35, 2.7, wood); fence(2.9, 24, -35, 2.7, wood); fence(-24, 3.9, -68.2, 2.9, wood); fence(8.1, 24, -68.2, 2.9, wood);
   for (const [x, z, h] of [[-2.2, -6, 2.4], [2.2, -6, 2.4], [-2.7, -35, 3.6], [2.7, -35, 3.6], [4.1, -68.2, 3.4], [7.9, -68.2, 3.4]]) box(0.34, h, 0.34, dark, x, h / 2, z);
-  for (const [x, z, w, h] of [[0, -35, 6.2, 3.7], [6, -68.2, 4.6, 3.5]]) { box(w, 0.26, 0.4, dark, x, h, z); const f = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.5), cloth); f.position.set(x, h - 0.9, z + 0.24); scene.add(f); }
+  for (const [x, z, w, h] of [[0, -35, 6.2, 3.7], [6, -68.2, 4.6, 3.5]]) { box(w, 0.26, 0.4, dark, x, h, z); const f = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.5), cloth); f.position.set(x, h - 0.9, z + 0.24); root.add(f); }
   // 다리
   for (let z = -67.6; z <= -63.4; z += 0.34) box(3.3, 0.12, 0.3, wood2, 6, 0.02, z); for (const x of [4.3, 7.7]) box(0.12, 0.12, 4.6, dark, x, 0.75, -65.5), box(0.14, 0.9, 0.14, dark, x, 0.4, -63.5), box(0.14, 0.9, 0.14, dark, x, 0.4, -67.4);
-  for (const [m, list] of piles) { const im = new THREE.InstancedMesh(unit, m, list.length); list.forEach((q, i) => im.setMatrixAt(i, q)); im.castShadow = !view.low && m !== lit; im.receiveShadow = m !== lit; scene.add(im); }
-  { const im = new THREE.InstancedMesh(lampG, lampM, lampAt.length / 3); for (let i = 0; i < lampAt.length; i += 3) im.setMatrixAt(i / 3, M4.makeTranslation(lampAt[i], lampAt[i + 1], lampAt[i + 2])); scene.add(im); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lampAt, 3)); scene.add(new THREE.Points(g, glowM)); }
+  for (const [m, list] of piles) { const im = new THREE.InstancedMesh(unit, m, list.length); list.forEach((q, i) => im.setMatrixAt(i, q)); im.castShadow = !view.low && m !== lit; im.receiveShadow = m !== lit; root.add(im); }
+  { const im = new THREE.InstancedMesh(lampG, lampM, lampAt.length / 3); for (let i = 0; i < lampAt.length; i += 3) im.setMatrixAt(i / 3, M4.makeTranslation(lampAt[i], lampAt[i + 1], lampAt[i + 2])); root.add(im); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lampAt, 3)); root.add(new THREE.Points(g, glowM)); }
   // 문: 차단봉, 두 짝 나무문
   const doors = [];
-  { const g = new THREE.Group(); g.position.set(-2.1, 1.05, -6); box(4.4, 0.16, 0.16, cloth, 2.2, 0, 0, g); scene.add(g); doors.push([[g, 'z', 1.35]]); }
-  { const L = new THREE.Group(), R = new THREE.Group(); L.position.set(-2.5, 0, -35); R.position.set(2.5, 0, -35); box(2.45, 2.6, 0.16, wood2, 1.23, 1.35, 0, L); box(2.45, 2.6, 0.16, wood2, -1.23, 1.35, 0, R); scene.add(L, R); doors.push([[L, 'y', 1.75], [R, 'y', -1.75]]); }
-  { const L = new THREE.Group(), R = new THREE.Group(); L.position.set(4.3, 0, -68.2); R.position.set(7.7, 0, -68.2); box(1.66, 2.5, 0.16, wood2, 0.84, 1.3, 0, L); box(1.66, 2.5, 0.16, wood2, -0.84, 1.3, 0, R); scene.add(L, R); doors.push([[L, 'y', 1.75], [R, 'y', -1.75]]); }
+  { const g = new THREE.Group(); g.position.set(-2.1, 1.05, -6); box(4.4, 0.16, 0.16, cloth, 2.2, 0, 0, g); root.add(g); doors.push([[g, 'z', 1.35]]); }
+  { const L = new THREE.Group(), R = new THREE.Group(); L.position.set(-2.5, 0, -35); R.position.set(2.5, 0, -35); box(2.45, 2.6, 0.16, wood2, 1.23, 1.35, 0, L); box(2.45, 2.6, 0.16, wood2, -1.23, 1.35, 0, R); root.add(L, R); doors.push([[L, 'y', 1.75], [R, 'y', -1.75]]); }
+  { const L = new THREE.Group(), R = new THREE.Group(); L.position.set(4.3, 0, -68.2); R.position.set(7.7, 0, -68.2); box(1.66, 2.5, 0.16, wood2, 0.84, 1.3, 0, L); box(1.66, 2.5, 0.16, wood2, -0.84, 1.3, 0, R); root.add(L, R); doors.push([[L, 'y', 1.75], [R, 'y', -1.75]]); }
   const swing = [0, 0, 0];
   function openGate(i) { if (i > 2 || open[i]) return; open[i] = true; rev++; }
 
@@ -155,7 +157,7 @@ export function makeWorld(ctx) {
   const addProp = (x, z, kind) => {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rnd(TAU);
     if (kind === 'jar') { const j = new THREE.Mesh(jarG, jarM); j.castShadow = !view.low; g.add(j); } else { g.rotation.y = 0; box(0.72, 0.4, 0.46, wood2, 0, 0.2, 0, g); const lid = box(0.76, 0.16, 0.5, wood, 0, 0.47, 0, g); g.userData.lid = lid; box(0.14, 0.16, 0.04, lit, 0, 0.38, 0.25, g); }
-    scene.add(g); props.push({ x, z, kind, broken: false, y: 0 }); pm.push(g);
+    root.add(g); props.push({ x, z, kind, broken: false, y: 0 }); pm.push(g);
   };
   for (const [x, z] of [[-3.7, 4.4], [-3.3, 5.3], [5.2, 6.6], [4.2, 11.4], [-13.4, -12.2], [-13.6, -16], [13.4, -10.6], [3.9, -17], [-14.6, -26.4], [14.6, -27], [-3.6, -31.4], [-14.2, -44], [14.4, -47], [-6.4, -52.6], [9.6, -59], [-12.8, -76], [4.3, -76.4], [16, -84]]) addProp(x, z, 'jar');
   for (const [x, z] of [[-14.8, -23], [-16.2, -55.6], [16.4, -80]]) addProp(x, z, 'chest');
@@ -172,22 +174,44 @@ export function makeWorld(ctx) {
   });
 
   // ───────── 때와 대결 ─────────
-  const tmp = new THREE.Color();
+  // 뒤의 세 지역: 3 눈 덮인 고개, 4 붉은 숲, 5 마교 총단. dye는 재질의 색에 곱해서 푸른 빛을 희거나 붉게 돌려요
+  const LOOK = {
+    3: { sky0: '#4585c6', sky1: '#e9f1f6', fog: '#cddfec', hemi: '#d6e6fa', low: '#aebfd2', sun: '#fff0d6', hill: '#8ba6c0', moon: 0.6, hemiK: 1.7, sunK: 2.4, glow: 0.4, lamp: 8, land: [2.4, 2.6, 6.6], pole: [3, 1.9, 5], leaf: [2.4, 1.6, 5], grass: [2.6, 2.2, 5.4], rock: [2, 2.3, 3.2], tile: [5, 4.6, 4] },
+    4: { sky0: '#6b3c68', sky1: '#ffb26c', fog: '#c98468', hemi: '#e6c0b6', low: '#86452e', sun: '#ffc083', hill: '#8a4448', moon: 0.7, hemiK: 1.6, sunK: 2.6, glow: 0.55, lamp: 14, land: [2.1, 0.66, 0.6], pole: [0.9, 0.24, 0.5], leaf: [4.2, 0.36, 0.5], grass: [2.6, 0.7, 0.5], rock: [1.3, 0.8, 0.7], tile: [1.5, 0.8, 0.7] },
+    5: { sky0: '#130a19', sky1: '#73282a', fog: '#381923', hemi: '#b48ea8', low: '#5a2c30', sun: '#f0a898', hill: '#2c1420', moon: 1, hemiK: 1.5, sunK: 1.9, glow: 0.85, lamp: 26, land: [1.25, 0.55, 1.25], pole: [0.7, 0.22, 0.6], leaf: [1.7, 0.16, 0.4], grass: [1.4, 0.4, 0.7], rock: [0.8, 0.5, 0.6], tile: [1.2, 0.6, 0.6] },
+  };
+  for (const k in LOOK) for (const n in LOOK[k]) if (typeof LOOK[k][n] === 'string') LOOK[k][n] = col(LOOK[k][n]);
+  const ACT = [{ sun: 1, sky: 1, lamp: 1, dim: 1, air: 1 }, { sun: 0.82, sky: 0.88, lamp: 1.25, dim: 0.84, air: 0.56 }, { sun: 1, sky: 1, lamp: 1, dim: 1, air: 1 }, { sun: 0.88, sky: 0.9, lamp: 1.6, dim: 0.92, air: 0.85 }, { sun: 1.14, sky: 0.8, lamp: 1.35, dim: 0.82, air: 0.74 }]; // 스테이지의 성격: 사냥터, 소굴, 사냥터, 정예, 보스 앞마당
+  const DYED = { land: ground.material, pole: poleM, leaf: leafM, grass: grass.material, rock: rocks.material, tile }, OWN = {}; for (const n in DYED) OWN[n] = DYED[n].color.clone();
+  const tmp = new THREE.Color(), masters = MASTERS.map((m) => ({ ...m })), inn = { x: -3, z: 5.5 };
   function setMood(k) {
-    skyU.a.value.copy(DAY.sky0).lerp(NIGHT.sky0, k); skyU.b.value.copy(DAY.sky1).lerp(NIGHT.sky1, k); scene.fog.color.copy(DAY.fog).lerp(NIGHT.fog, k);
-    hemi.color.copy(DAY.hemi).lerp(NIGHT.hemi, k); hemi.groundColor.copy(DAY.low).lerp(NIGHT.low, k); hemi.intensity = lerp(1.7, 1.15, k); sun.color.copy(DAY.sun).lerp(NIGHT.sun, k); sun.intensity = lerp(2.5, 1.7, k);
-    glowM.opacity = lerp(0.36, 0.75, k); lampM.color.set('#ffb468'); for (const l of lights) l.intensity = lerp(6, 22, k); moon.material.opacity = lerp(0.55, 1, k); halo.material.opacity = lerp(0.22, 0.5, k);
-    hills.forEach((h, i) => h.material.color.copy(tmp.set('#7d9096').lerp(DAY.sky1, 0.12 + i * 0.2)).lerp(col('#1d2937').lerp(NIGHT.sky1, i * 0.22), k));
+    moodAt = k; const q = LOOK[theme], A = ACT[act], set = (c, n, a, b) => (q ? c.copy(q[n]) : c.copy(a).lerp(b, k));
+    set(skyU.a.value, 'sky0', DAY.sky0, NIGHT.sky0).multiplyScalar(A.dim); set(skyU.b.value, 'sky1', DAY.sky1, NIGHT.sky1).multiplyScalar(A.dim); set(scene.fog.color, 'fog', DAY.fog, NIGHT.fog).multiplyScalar(A.dim);
+    set(hemi.color, 'hemi', DAY.hemi, NIGHT.hemi); set(hemi.groundColor, 'low', DAY.low, NIGHT.low); hemi.intensity = (q ? q.hemiK : lerp(1.7, 1.15, k)) * A.sky; set(sun.color, 'sun', DAY.sun, NIGHT.sun); sun.intensity = (q ? q.sunK : lerp(2.5, 1.7, k)) * A.sun;
+    glowM.opacity = Math.min(1, (q ? q.glow : lerp(0.36, 0.75, k)) * A.lamp); lampM.color.set('#ffb468'); for (const l of lights) l.intensity = (q ? q.lamp : lerp(6, 22, k)) * A.lamp; moon.material.opacity = q ? q.moon : lerp(0.55, 1, k); halo.material.opacity = lerp(0.22, 0.5, q ? q.glow : k);
+    hills.forEach((h, i) => { if (q) h.material.color.copy(q.hill).lerp(q.sky1, 0.1 + i * 0.2); else h.material.color.copy(tmp.set('#7d9096').lerp(DAY.sky1, 0.12 + i * 0.2)).lerp(col('#1d2937').lerp(NIGHT.sky1, i * 0.22), k); });
+  }
+  function setTheme(zone, n) { // zone 지역 0~5, n 지역 안의 몇째 스테이지 0~4. 몇 번을 불러도 같은 모습이에요
+    try {
+      theme = clamp(Math.round(+zone || 0), 0, 5); act = clamp(Math.round(+n || 0), 0, 4); thick = -1; const f = theme > 2 ? -1 : 1, q = LOOK[theme];
+      if (f !== flip) {
+        flip = f; root.scale.x = f; root.updateMatrix(); root.updateMatrixWorld(true); rev++;
+        const over = (p) => { p.x = p.x ? -p.x : 0; }; masters.forEach(over); props.forEach(over); over(inn); for (const z of zones) z.spots.forEach(over); lights[0].position.x *= -1;
+      }
+      for (const m in DYED) { const c = DYED[m].color.copy(OWN[m]); if (q) { c.r *= q[m][0]; c.g *= q[m][1]; c.b *= q[m][2]; } }
+      setMood(moodAt);
+    } catch (e) { report(e, '지역 빛깔'); }
   }
   const ZERO = new THREE.Matrix4().makeScale(0, 0, 0); let hidden = null;
   function duelMode(on, p) { // 대결 카메라를 가리는 대나무만 잠깐 치워요
     if (hidden) { for (const [i, a, L] of hidden) { bamboo.setMatrixAt(i, a); L.forEach((m, k) => leaves.setMatrixAt(i * 4 + k, m)); } hidden = null; }
-    if (on && p) { hidden = []; stalks.forEach((s, i) => { const dx = Math.abs(s.x - p.x), dz = s.z - p.z; if (!(dx < 4.2 && dz > -4 && dz < 9.5)) return; const a = new THREE.Matrix4(), L = []; bamboo.getMatrixAt(i, a); bamboo.setMatrixAt(i, ZERO); for (let k = 0; k < 4; k++) { const m = new THREE.Matrix4(); leaves.getMatrixAt(i * 4 + k, m); L.push(m); leaves.setMatrixAt(i * 4 + k, ZERO); } hidden.push([i, a, L]); }); }
+    if (on && p) { hidden = []; stalks.forEach((s, i) => { const dx = Math.abs(s.x * flip - p.x), dz = s.z - p.z; if (!(dx < 4.2 && dz > -4 && dz < 9.5)) return; const a = new THREE.Matrix4(), L = []; bamboo.getMatrixAt(i, a); bamboo.setMatrixAt(i, ZERO); for (let k = 0; k < 4; k++) { const m = new THREE.Matrix4(); leaves.getMatrixAt(i * 4 + k, m); L.push(m); leaves.setMatrixAt(i * 4 + k, ZERO); } hidden.push([i, a, L]); }); }
     bamboo.instanceMatrix.needsUpdate = leaves.instanceMatrix.needsUpdate = true;
   }
   const h3 = V();
   function update(dt, hero) {
-    const c = ctx.cam; sky.position.copy(c.position);
+    const c = ctx.cam, fog = scene.fog; sky.position.copy(c.position);
+    if (fog.far !== thick) { const k = ctx.mode === 'title' || ctx.mode === 'pick' ? 1 : ACT[act].air; fog.far = thick = fog.near + (fog.far - fog.near) * k; }
     const mz = c.position.z - 128; moon.position.set(c.position.x + 17, c.position.y + 34, mz); moon.lookAt(c.position); halo.position.copy(moon.position); halo.position.z -= 1; halo.lookAt(c.position); hills.forEach((h, i) => h.position.set(c.position.x * 0.9, -3, c.position.z - 112 - i * 6));
     if (hero) {
       sun.position.set(hero.x + 9, 17, hero.z + 8); sun.target.position.set(hero.x, 0, hero.z - 1);
@@ -196,6 +220,6 @@ export function makeWorld(ctx) {
     }
     for (let i = 0; i < 3; i++) if (open[i] && swing[i] < 1) { swing[i] = Math.min(1, swing[i] + dt / 0.8); const e = 1 - (1 - swing[i]) ** 3; for (const [g, ax, a] of doors[i]) g.rotation[ax] = a * e; }
   }
-  setMood(0);
-  return { size: SIZE, zones, start: { x: 0, z: 4 }, inn: { x: -3, z: 5.5 }, masters: MASTERS, blocked, groundY, openGate, get gateRev() { return rev; }, props, breakProp, setMood, duelMode, update };
+  setTheme(0, 0);
+  return { size: SIZE, zones, start: { x: 0, z: 4 }, inn, masters, get flip() { return flip; }, setTheme, blocked, groundY, openGate, get gateRev() { return rev; }, props, breakProp, setMood, duelMode, update };
 }

@@ -1,8 +1,9 @@
 // 무명검객 효과: 쇠 불티, 나무 부스러기, 먼지와 연기, 붓 자국, 기운, 엽전, 쪼개진 가면, 떠오르는 글자, 댓잎.
-// 스킬 그림도 여기 있어요: 꽃잎, 독 안개, 초승달 검기, 나는 검, 맞은 번쩍임, 검풍, 독 물보라, 솟는 빛.
+// 스킬 그림도 여기 있어요: 꽃잎, 독 안개, 초승달 검기, 나는 검, 맞은 번쩍임, 검풍, 독 물보라, 솟는 빛, 뱀, 잔상, 번개, 굵은 비도. 더 큰 것(도는 검, 바닥 진, 거대한 검, 용)은 fx_big.js에 있어요.
 // 알갱이는 만들 때 잡아 둔 자리를 돌려 쓰고, 종류마다 한 번에 그려요(빛, 연기, 고리, 베기, 부스러기, 엽전, 댓잎, 스킬 그림).
 // 움직임은 time.dt(느려짐 포함)를, 글자는 time.raw를 따라가요.
 import { THREE, TAU, clamp, lerp, smooth, damp, rnd, rint, chance, ease, V, view, time, toScreen, canvasTex, fmtNum, report } from './core.js';
+import { makeBig } from './fx_big.js';
 
 // ───────── 무늬 ─────────
 // 이어 붙여도 티가 안 나는 잡음. 가로 px칸, 세로 py칸마다 되풀이돼요(u, v는 0~1)
@@ -129,6 +130,15 @@ function leafGeo() { // 가운데가 접힌 댓잎. 길이 1(z 방향)
   }
   return solid(P);
 }
+function mapleGeo() { // 다섯 갈래 단풍잎. 끝이 +z, 가운데가 살짝 패였어요
+  const P = [], C = [0, -0.05, -0.04], R = [[0, 0.52], [26, 0.21], [52, 0.48], [82, 0.19], [112, 0.36], [150, 0.13], [180, 0.12]], o = [];
+  for (let i = 0; i < R.length; i++) o.push(R[i]);
+  for (let i = R.length - 2; i > 0; i--) o.push([360 - R[i][0], R[i][1]]);
+  const at = (q) => { const a = (q[0] * Math.PI) / 180; return [Math.sin(a) * q[1], q[1] > 0.3 ? 0.05 : 0, Math.cos(a) * q[1]]; };
+  for (let i = 0; i < o.length; i++) tri(P, C, at(o[i]), at(o[(i + 1) % o.length]), 0, 1, 0);
+  tri(P, [0.02, 0, -0.1], [-0.02, 0, -0.1], [0, 0.04, -0.46], 0, 1, 0); // 꼭지
+  return solid(P);
+}
 function quadGeo() { // x -1~1, y 0~1
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -199,6 +209,52 @@ function swordGeo() { // 날아가는 검. 길이 1쯤, 칼끝이 앞(+z)
   for (const y of [0.024, -0.024]) s.four([-0.14, y, -0.19], [0.14, y, -0.19], [0.1, y, -0.24], [-0.1, y, -0.24], 0.5, 0.5, 0.4, 0.4); // 날밑
   for (const t of [0, 1]) s.four(t ? [0, -0.02, -0.24] : [-0.02, 0, -0.24], t ? [0, 0.02, -0.24] : [0.02, 0, -0.24], t ? [0, 0.02, -0.42] : [0.02, 0, -0.42], t ? [0, -0.02, -0.42] : [-0.02, 0, -0.42], 0.3, 0.3, 0.22, 0.22); // 자루
   return s.done();
+}
+// 앞뒤로 이은 통. R은 [z, 가로, 세로, 높이, 밝기]의 줄이고 등이 밝고 배가 어두워요
+function tube(s, R, N = 8) {
+  const p = (q, i) => { const a = (i / N) * TAU; return [Math.cos(a) * q[1], q[3] + Math.sin(a) * q[2], q[0]]; }, l = (q, i) => q[4] * (0.62 + 0.38 * Math.sin((i / N) * TAU));
+  for (let j = 0; j < R.length - 1; j++) for (let i = 0; i < N; i++) { const a = R[j], b = R[j + 1], k = i + 1; s.four(p(a, i), p(a, k), p(b, k), p(b, i), l(a, i), l(a, k), l(b, k), l(b, i)); }
+}
+function beadGeo() { // 뱀의 마디. 길이 1, 굵기 1. 등에 비늘 줄이 하나 있어요
+  const s = sheet(); tube(s, [[-0.62, 0.2, 0.18, 0, 0.6], [-0.3, 0.46, 0.42, 0, 0.82], [0.05, 0.5, 0.46, 0, 1], [0.36, 0.44, 0.4, 0, 0.66], [0.62, 0.2, 0.18, 0, 0.45]]);
+  s.four([-0.16, 0.47, -0.2], [0, 0.5, -0.42], [0.16, 0.47, -0.2], [0, 0.5, 0.3], 0.3, 0.3, 0.3, 0.3); return s.done();
+}
+function snakeGeo() { // 세모난 뱀 대가리. 코끝이 앞(+z), 길이 1쯤. 아래턱이 벌어졌어요
+  const s = sheet();
+  tube(s, [[-0.5, 0.2, 0.16, 0, 0.7], [-0.24, 0.42, 0.22, 0.03, 0.95], [0.02, 0.4, 0.22, 0.05, 1], [0.34, 0.2, 0.13, 0.06, 1], [0.54, 0.05, 0.05, 0.05, 0.9]]);
+  tube(s, [[-0.2, 0.3, 0.06, -0.12, 0.55], [0.12, 0.26, 0.05, -0.2, 0.5], [0.42, 0.1, 0.03, -0.27, 0.45]], 6);
+  for (const d of [-1, 1]) s.tri([0.1 * d, 0, 0.36], [0.15 * d, 0, 0.3], [0.12 * d, -0.19, 0.38], 1, 1, 1); // 독니
+  return s.done();
+}
+function daggerGeo() { // 굵은 비도. 날이 앞(+z), 길이 1쯤
+  const s = sheet();
+  tube(s, [[-0.06, 0.05, 0.03, 0, 0.8], [0.04, 0.15, 0.04, 0, 1], [0.24, 0.1, 0.035, 0, 0.9], [0.66, 0, 0, 0, 1.3]], 4);
+  tube(s, [[-0.36, 0.034, 0.034, 0, 0.4], [-0.06, 0.04, 0.04, 0, 0.55]], 6);
+  for (let i = 0; i < 8; i++) { const p = (k, r) => { const a = (k / 8) * TAU; return [Math.cos(a) * r, 0, -0.44 + Math.sin(a) * r]; }; s.four(p(i, 0.05), p(i + 1, 0.05), p(i + 1, 0.09), p(i, 0.09), 0.6, 0.6, 0.9, 0.9); } // 고리
+  return s.done();
+}
+function beamGeo(tail) { // 열십자로 겹친 빛 띠. z 0~1, 가운데가 밝아요. tail이면 0 쪽이 옅어져요
+  const s = sheet(), a = tail ? 0 : 1, N = tail ? 4 : 1;
+  for (let i = 0; i < N; i++) { const z0 = i / N, z1 = (i + 1) / N, l0 = lerp(a, 1, z0 * z0), l1 = lerp(a, 1, z1), w0 = tail ? lerp(0.25, 0.5, z0) : 0.5, w1 = tail ? lerp(0.25, 0.5, z1) : 0.5;
+    for (const d of [-1, 1]) { s.four([0, 0, z0], [w0 * d, 0, z0], [w1 * d, 0, z1], [0, 0, z1], l0, 0, 0, l1); s.four([0, 0, z0], [0, w0 * d, z0], [0, w1 * d, z1], [0, 0, z1], l0, 0, 0, l1); } }
+  return s.done();
+}
+function shadeGeo() { // 칼을 내지르는 사람. 키 1.7, 앞은 +z. 삿갓, 몸, 도포, 팔다리, 날리는 띠
+  const s = sheet(), N = 6;
+  const limb = (a, b, r0, r1, l0, l1) => {
+    const d = V(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), u = V(0, 1, 0); if (Math.abs(d.y) > 0.9) u.set(1, 0, 0);
+    const x = V().crossVectors(d, u).normalize(), y = V().crossVectors(x, d);
+    const p = (o, r, i) => { const t = (i / N) * TAU, c = Math.cos(t) * r, n = Math.sin(t) * r; return [o[0] + x.x * c + y.x * n, o[1] + x.y * c + y.y * n, o[2] + x.z * c + y.z * n]; };
+    for (let i = 0; i < N; i++) s.four(p(a, r0, i), p(a, r0, i + 1), p(b, r1, i + 1), p(b, r1, i), l0, l0, l1, l1);
+  };
+  limb([0, 1.66, 0.2], [0, 1.52, 0.17], 0.02, 0.4, 0.95, 0.6); limb([0, 1.54, 0.18], [0, 1.36, 0.14], 0.12, 0.09, 0.7, 0.7); // 갓과 머리
+  limb([0, 1.36, 0.13], [0, 0.9, 0], 0.2, 0.14, 0.75, 0.6); limb([0, 0.9, 0], [0, 0.42, -0.14], 0.15, 0.33, 0.65, 0.12); // 몸과 도포 자락
+  limb([0.08, 0.86, 0.02], [0.13, 0.5, 0.36], 0.09, 0.07, 0.6, 0.6); limb([0.13, 0.5, 0.36], [0.13, 0.03, 0.42], 0.07, 0.05, 0.6, 0.5); // 앞다리
+  limb([-0.08, 0.86, -0.02], [-0.13, 0.47, -0.28], 0.09, 0.07, 0.6, 0.55); limb([-0.13, 0.47, -0.28], [-0.15, 0.05, -0.7], 0.07, 0.04, 0.55, 0.35); // 뒷다리
+  limb([0.2, 1.3, 0.13], [0.32, 1.14, 0.4], 0.07, 0.055, 0.7, 0.75); limb([0.32, 1.14, 0.4], [0.24, 1.2, 0.72], 0.055, 0.04, 0.75, 0.85); // 내민 팔
+  limb([-0.2, 1.3, 0.12], [-0.43, 1.12, -0.08], 0.07, 0.055, 0.65, 0.6); limb([-0.43, 1.12, -0.08], [-0.48, 1.28, -0.34], 0.055, 0.035, 0.6, 0.5);
+  limb([0.24, 1.2, 0.68], [0.2, 1.27, 1.45], 0.03, 0.004, 1, 1); // 칼
+  s.four([0.03, 1.42, 0.04], [0.03, 1.34, 0.04], [0.16, 1.36, -0.75], [0.16, 1.5, -0.75], 0.8, 0.8, 0, 0); return s.done(); // 띠
 }
 function petalGeo() { // 끝이 갈라진 꽃잎. 길이 1, 가운데가 살짝 접혔어요
   const P = [], A = [0, 0, -0.5], M = [0, -0.05, 0.05], N = [0, 0, 0.36];
@@ -458,14 +514,15 @@ void main() {
 `;
 
 // ───────── 화면 글자 모양 ─────────
-const EDGE = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].map((d) => `${(d[0] * 0.075).toFixed(3)}em ${(d[1] * 0.075).toFixed(3)}em 0 #17120d`).join(',');
+const EDGE = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].map((d) => `${(d[0] * 0.075).toFixed(3)}em ${(d[1] * 0.075).toFixed(3)}em 0 INK`).join(','), edge = (c) => EDGE.replace(/INK/g, c);
 const CSS = `
 .f-layer{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;-webkit-user-select:none;user-select:none}
 .f-vig{position:absolute;inset:0;opacity:0;--f-vc:#17120d;background:radial-gradient(ellipse 62% 58% at 50% 48%,transparent 45%,var(--f-vc) 116%);will-change:opacity}
 .f-num,.f-word{position:absolute;left:0;top:0;white-space:nowrap;opacity:0;visibility:hidden;isolation:isolate;will-change:transform,opacity;font-family:var(--fh,serif);line-height:1;color:#fff3d6}
-.f-num{font-size:28px;text-shadow:${EDGE},0 .12em .16em rgba(0,0,0,.55)}
+.f-num{font-size:28px;text-shadow:${edge('#17120d')},0 .12em .16em rgba(0,0,0,.55)}
 .f-n-gold{color:#f5c964}.f-n-heal{color:#bdf08d}.f-n-hurt{color:#ff7d55}.f-n-big{color:#ffd65c}.f-n-big.f-n-heal{color:#bdf08d}.f-n-big.f-n-hurt{color:#ff7d55}
-.f-word{font-size:58px;text-shadow:0 .035em 0 rgba(0,0,0,.6),0 0 .14em rgba(0,0,0,.45)}
+.f-n-exp{color:#d9b8ff}.f-n-gold,.f-n-big{z-index:1}.f-n-crit{z-index:2;color:#ffb02e;letter-spacing:-.02em;text-shadow:${edge('#7a1408')},0 .1em 0 #3a0703,0 0 .5em rgba(255,70,20,.75)}
+.f-word{z-index:3;font-size:58px;text-shadow:0 .035em 0 rgba(0,0,0,.6),0 0 .14em rgba(0,0,0,.45)}
 .f-word b{display:block;font-weight:inherit;letter-spacing:.02em}
 .f-word i{position:absolute;z-index:-1;left:-1.15em;right:-1.15em;top:50%;height:2.5em;margin-top:-1.25em;background:var(--f-ink) center/100% 100% no-repeat}
 .f-w-gold,.f-w-big{color:#ffd65c}.f-w-heal{color:#c6f29b}.f-w-hurt{color:#ff8d66}
@@ -521,6 +578,8 @@ export function makeFx(ctx) {
   // 들판 카메라는 20미터 넘게 떨어져 있어서, 먼 알갱이는 조금 키워야 눈에 보여요. 대결 거리에서는 1
   function reach(p) { const d = cam.position.distanceTo(p); return Number.isFinite(d) ? Math.pow(clamp(d / 8, 1, 3.2), 0.7) : 1; }
   const count = (n) => (n > 0 ? Math.min(60, Math.max(1, Math.round(view.low ? n / 2 : n))) : 0);
+  // 한꺼번에 스무 명이 맞아도 폰이 버티게, 통이 차오를수록 한 번에 꺼내는 수를 줄여요
+  const thin = (m, p) => { const k = p.n / p.cap; return m < 2 || k < 0.35 ? m : Math.max(1, Math.round(m * lerp(1, 0.3, clamp((k - 0.35) / 0.65, 0, 1)))); };
   const doneQ = []; // 도착을 알릴 함수들. update 끝에 한꺼번에 불러요
   function fire(cb) { if (typeof cb === 'function') doneQ.push(cb); }
 
@@ -561,10 +620,10 @@ export function makeFx(ctx) {
     return b;
   }
   const quad = quadGeo();
-  const PF = batch(quad, 120, [['aP', 4], ['aC', 4], ['aX', 4]], paint(PUFF_V, PUFF_F, { uTex: uPuff, uAmb }), 10);
-  const RB = batch(quad, 64, [['aP', 4], ['aC', 4], ['aX', 4], ['aY', 4]], paint(RING_V, RING_F, { uTex: uBrush }), 11);
-  const CB = batch(stripGeo(40), 14, [['aP', 4], ['aA', 4], ['aC', 4], ['aX', 4]], paint(CUT_V, CUT_F, { uTex: uBrush }), 12);
-  const GB = batch(quad, 832, [['aP', 4], ['aV', 4], ['aC', 4], ['aX', 4]], paint(GLOW_V, GLOW_F, { uH }), 13);
+  const PF = batch(quad, 170, [['aP', 4], ['aC', 4], ['aX', 4]], paint(PUFF_V, PUFF_F, { uTex: uPuff, uAmb }), 10);
+  const RB = batch(quad, 110, [['aP', 4], ['aC', 4], ['aX', 4], ['aY', 4]], paint(RING_V, RING_F, { uTex: uBrush }), 11);
+  const CB = batch(stripGeo(40), 18, [['aP', 4], ['aA', 4], ['aC', 4], ['aX', 4]], paint(CUT_V, CUT_F, { uTex: uBrush }), 12);
+  const GB = batch(quad, 1500, [['aP', 4], ['aV', 4], ['aC', 4], ['aX', 4]], paint(GLOW_V, GLOW_F, { uH }), 13);
 
   // 메시를 여러 번 찍는 묶음(부스러기, 엽전, 댓잎)
   function swarm(geo, mat, cap) {
@@ -604,7 +663,7 @@ export function makeFx(ctx) {
   }
 
   // ───────── 쇠 불티 ─────────
-  const SP = pool(150, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s: 0, fl: 0, add: 0, hot: 0, c: GOLD }));
+  const SP = pool(view.low ? 130 : 220, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s: 0, fl: 0, add: 0, hot: 0, c: GOLD }));
   function fleck(x, y, z, vx, vy, vz, s, life, fl, c, add, hot, wait) {
     const p = SP.take();
     p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.t = -wait; p.life = life; p.s = s; p.fl = fl; p.c = c; p.add = add; p.hot = hot;
@@ -613,7 +672,7 @@ export function makeFx(ctx) {
     const { n = 14, color = '#ffd9a0', power = 1 } = o || {};
     if (!at(p, _a)) return;
     const x = _a.x, y = _a.y, z = _a.z, k = reach(_a), c = colorOf(color), pw = Math.pow(clamp(power, 0.2, 4), 0.6), fl = floorAt(x, z);
-    for (let i = count(n); i > 0; i--) {
+    for (let i = thin(count(n), SP); i > 0; i--) {
       const a = rnd(TAU), u = rnd(-0.35, 1), h = Math.sqrt(1 - u * u), v = rnd(2.4, 7) * pw;
       fleck(x, y, z, Math.cos(a) * h * v, u * v * 0.8 + 1.1, Math.sin(a) * h * v, rnd(0.008, 0.017) * k, rnd(0.25, 0.45), fl, c, 0.65, 1, 0);
     }
@@ -635,7 +694,7 @@ export function makeFx(ctx) {
   }
 
   // ───────── 작은 빛 점: 기운이 닿은 자리, 가면 조각 뒤에 흩날리는 금빛 ─────────
-  const MO = pool(90, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s: 0, a: 1, grow: 0, c: GOLD }));
+  const MO = pool(130, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s: 0, a: 1, grow: 0, c: GOLD }));
   function mote(x, y, z, vx, vy, vz, s, life, c, a, grow) {
     const m = MO.take();
     m.x = x; m.y = y; m.z = z; m.vx = vx; m.vy = vy; m.vz = vz; m.t = 0; m.life = life; m.s = s; m.c = c; m.a = a; m.grow = grow;
@@ -653,7 +712,7 @@ export function makeFx(ctx) {
   }
 
   // ───────── 반짝 ─────────
-  const ST = pool(12, () => ({ o: null, p: V(), t: 0, life: 1, s: 0, rot: 0, near: 0, c: GOLD }));
+  const ST = pool(20, () => ({ o: null, p: V(), t: 0, life: 1, s: 0, rot: 0, near: 0, c: GOLD }));
   function star(o, x, y, z, s, secs, c, near) {
     const g = ST.take();
     g.o = o; g.p.set(x, y, z); g.t = 0; g.life = Math.max(0.03, secs); g.s = s; g.c = c; g.near = near; g.rot = rnd(-0.35, 0.35);
@@ -677,7 +736,7 @@ export function makeFx(ctx) {
   }
 
   // ───────── 먼지와 연기 ─────────
-  const PU = pool(80, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 0, s1: 0, rot: 0, w: 0, cell: 0, a: 1, drag: 3, c: WHITE }));
+  const PU = pool(view.low ? 60 : 96, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 0, s1: 0, rot: 0, w: 0, cell: 0, a: 1, drag: 3, c: WHITE }));
   function puff(x, y, z, vx, vy, vz, s0, s1, life, c, a, drag) {
     const p = PU.take();
     p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.t = 0; p.life = life; p.s0 = s0; p.s1 = s1; p.c = c; p.a = a; p.drag = drag;
@@ -686,7 +745,7 @@ export function makeFx(ctx) {
   function dust(p, o) {
     const { n = 8, size = 1, color = '#b9a98a' } = o || {};
     if (!at(p, _a)) return;
-    const x = _a.x, z = _a.z, y = Math.max(_a.y, floorAt(x, z)), k = size * reach(_a), c = colorOf(color), off = rnd(TAU), m = count(n);
+    const x = _a.x, z = _a.z, y = Math.max(_a.y, floorAt(x, z)), k = size * reach(_a), c = colorOf(color), off = rnd(TAU), m = thin(count(n), PU);
     for (let i = 0; i < m; i++) {
       const a = off + ((i + rnd(0.7)) / m) * TAU, v = rnd(0.7, 1.8) * size, s = rnd(0.75, 1.2) * k;
       puff(x + Math.cos(a) * 0.1 * size, y + 0.08 * k, z + Math.sin(a) * 0.1 * size, Math.cos(a) * v, rnd(0.2, 0.75) * size, Math.sin(a) * v, 0.1 * s, 0.3 * s, rnd(0.42, 0.75), c, 0.62, 3.4);
@@ -697,7 +756,7 @@ export function makeFx(ctx) {
     if (!at(p, _a)) return;
     const x = _a.x, z = _a.z, fl = floorAt(x, z), y = _a.y - fl < 0.45 ? fl + 0.8 : _a.y; // 발밑을 받으면 몸 가운데로 올려요
     const k = 1 + (reach(_a) - 1) * 0.25, c = colorOf(color);
-    for (let i = count(n); i > 0; i--) {
+    for (let i = thin(count(n), PU); i > 0; i--) {
       const a = rnd(TAU), u = rnd(-0.6, 0.8), h = Math.sqrt(1 - u * u), v = rnd(1.1, 2.6), cx = Math.cos(a) * h, cz = Math.sin(a) * h;
       puff(x + cx * 0.16, Math.max(fl + 0.14, y + u * 0.55), z + cz * 0.16, cx * v, u * v * 0.7 + 0.4, cz * v, rnd(0.2, 0.3) * k, rnd(0.44, 0.7) * k, rnd(0.5, 0.88), c, 0.9, 4.6);
     }
@@ -721,7 +780,7 @@ export function makeFx(ctx) {
   }
 
   // ───────── 고리 ─────────
-  const RG = pool(18, () => ({ x: 0, y: 0, z: 0, r: 1, t: 0, life: 1, seed: 0, flat: 0, c: GOLD }));
+  const RG = pool(28, () => ({ x: 0, y: 0, z: 0, r: 1, t: 0, life: 1, seed: 0, flat: 0, c: GOLD }));
   function ring(p, o) {
     const { color = '#fff2cc', size = 1.6, secs = 0.35, flat = false } = o || {};
     if (!at(p, _a)) return;
@@ -741,9 +800,10 @@ export function makeFx(ctx) {
   }
 
   // ───────── 베기 자국 ─────────
-  const CT = pool(14, () => ({ x: 0, y: 0, z: 0, ang: 0, size: 1, w: 1, flip: 1, t: 0, life: 1, seed: 0, c: WHITE }));
+  const CT = pool(18, () => ({ x: 0, y: 0, z: 0, ang: 0, size: 1, w: 1, flip: 1, t: 0, life: 1, seed: 0, c: WHITE }));
   function slash(p, o) {
     const { angle = 0, size = 1.7, color = '#fff6dd', secs = 0.22, width = 1 } = o || {};
+    if (CT.n >= (view.low ? 6 : 10) && size < 2) return; // 붐빌 때는 작은 획부터 쉬어요
     if (!at(p, _a)) return;
     const c = CT.take(), x = _a.x, y = _a.y, z = _a.z, k = reach(_a), cs = Math.cos(angle), sn = Math.sin(angle);
     c.x = x; c.y = y; c.z = z; c.ang = angle; c.size = size; c.w = width; c.t = 0; c.life = Math.max(0.05, secs); c.seed = Math.random(); c.c = colorOf(color);
@@ -774,9 +834,9 @@ export function makeFx(ctx) {
 
   // ───────── 기운과 엽전이 따라가는 곳 ─────────
   // 한 번 부를 때마다 하나. 출발지와 도착지를 프레임마다 한 번만 재고, 다 닿으면 onEnd를 불러요
-  const JB = pool(48, () => ({ from: null, to: null, fp: V(), tp: V(), t: 0, end: 0, cb: null }));
-  const FL = pool(200, () => ({ j: null, dx: 0, dy: 0, dz: 0, r: 0, d: 0, u: 1, s: 0, qx: 0, qy: 0, qz: 0, fresh: true, c: GOLD }));
-  const CN = pool(48, () => ({ j: null, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sx: 0, sy: 0, sz: 0, ax: V(1, 0, 0), ang: 0, w: 0, t: 0, tb: 0, tf: 1, s: 0, fl: 0 }));
+  const JB = pool(72, () => ({ from: null, to: null, fp: V(), tp: V(), t: 0, end: 0, cb: null }));
+  const FL = pool(view.low ? 160 : 260, () => ({ j: null, dx: 0, dy: 0, dz: 0, r: 0, d: 0, u: 1, s: 0, qx: 0, qy: 0, qz: 0, fresh: true, c: GOLD }));
+  const COIN = view.low ? 48 : 80, CN = pool(COIN, () => ({ j: null, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sx: 0, sy: 0, sz: 0, ax: V(1, 0, 0), ang: 0, w: 0, t: 0, tb: 0, tf: 1, s: 0, fl: 0 }));
   function job(from, to, end, cb) {
     if (JB.n >= JB.cap) endJob(0);
     const j = JB.take();
@@ -796,7 +856,7 @@ export function makeFx(ctx) {
   function flow(from, to, o) {
     const { n = 10, color = '#ffe08a', secs = 0.7, onEnd = null } = o || {};
     if (!at(from, _a) || !at(to, _b)) { fire(onEnd); return; }
-    const len = Math.max(0.12, secs), j = job(from, to, len, onEnd), k = reach(_a), c = colorOf(color), m = count(n), off = rnd(TAU);
+    const len = Math.max(0.12, secs), j = job(from, to, len, onEnd), k = reach(_a), c = colorOf(color), m = thin(count(n), FL), off = rnd(TAU);
     for (let i = 0; i < m; i++) {
       const f = FL.take(), u = 1 - (2 * (i + 0.5)) / m, a = off + i * 2.39996, h = Math.sqrt(1 - u * u), last = i === m - 1;
       f.j = j; f.c = c; f.fresh = true;
@@ -825,9 +885,9 @@ export function makeFx(ctx) {
   }
 
   // ───────── 날아가는 암기(단검, 침) ─────────
-  const blade = new THREE.ConeGeometry(0.03, 0.34, 4); blade.rotateX(Math.PI / 2); blade.scale(1, 0.4, 1); // 뾰족한 쪽이 앞(+z)
-  const dartMesh = swarm(blade, new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), 40), AHEAD = V(0, 0, 1), STEEL = new THREE.Color('#dfe8ee');
-  const DT = pool(40, () => ({ a: V(), b: V(), t: 0, secs: 1, s: 1, c: GOLD }));
+  const DART = view.low ? 60 : 110, blade = new THREE.ConeGeometry(0.03, 0.34, 4); blade.rotateX(Math.PI / 2); blade.scale(1, 0.4, 1); // 뾰족한 쪽이 앞(+z)
+  const dartMesh = swarm(blade, new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), DART), AHEAD = V(0, 0, 1), STEEL = new THREE.Color('#dfe8ee');
+  const DT = pool(DART, () => ({ a: V(), b: V(), t: 0, secs: 1, s: 1, c: GOLD }));
   function dart(from, to, o) { // secs초 뒤에 to에 닿아요. off: 맞는 자리가 흩어지는 폭
     const { secs = 0.16, color = '#e8f1ff', size = 1, off = 0.1 } = o || {}; if (!at(from, _a) || !at(to, _b)) return;
     const d = DT.take(); d.a.copy(_a); d.b.set(_b.x + rnd(-off, off), _b.y + rnd(-off, off), _b.z); d.t = 0; d.secs = Math.max(0.03, secs); d.s = size * reach(_a); d.c = colorOf(color);
@@ -842,11 +902,11 @@ export function makeFx(ctx) {
     show(dartMesh, DT.n);
   }
 
-  const coinMesh = swarm(coinGeo(), new THREE.MeshMatcapMaterial({ matcap: coinCap(), toneMapped: false, fog: false }), 48);
+  const coinMesh = swarm(coinGeo(), new THREE.MeshMatcapMaterial({ matcap: coinCap(), toneMapped: false, fog: false }), COIN);
   function coins(p, to, o) {
     const { n = 5, onEnd = null } = o || {}, goal = to || p;
     if (!at(p, _a) || !at(goal, _b)) { fire(onEnd); return; }
-    const j = job(p, goal, 0, onEnd), x = _a.x, y = _a.y, z = _a.z, k = reach(_a), fl = floorAt(x, z), m = Math.min(24, count(n));
+    const j = job(p, goal, 0, onEnd), x = _a.x, y = _a.y, z = _a.z, k = reach(_a), fl = floorAt(x, z), m = thin(Math.min(24, count(n)), CN);
     for (let i = 0; i < m; i++) {
       const c = CN.take(), a = rnd(TAU), v = rnd(0.5, 1.4) * (0.6 + 0.4 * k), b = rnd(TAU);
       c.j = j; c.x = c.sx = x; c.y = c.sy = y; c.z = c.sz = z;
@@ -880,13 +940,13 @@ export function makeFx(ctx) {
   }
 
   // ───────── 나무 부스러기 ─────────
-  const CH = pool(90, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ax: V(1, 0, 0), ang: 0, w: 0, t: 0, life: 1, s: 0, fl: 0, hit: 0, l: 1, c: GOLD }));
-  const chipMesh = swarm(chipGeo(), new THREE.MeshLambertMaterial({ emissive: '#2a1a0c', emissiveIntensity: 0.7, fog: false }), 90);
+  const CHIP = view.low ? 90 : 160, CH = pool(CHIP, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ax: V(1, 0, 0), ang: 0, w: 0, t: 0, life: 1, s: 0, fl: 0, hit: 0, l: 1, c: GOLD }));
+  const chipMesh = swarm(chipGeo(), new THREE.MeshLambertMaterial({ emissive: '#2a1a0c', emissiveIntensity: 0.7, fog: false }), CHIP);
   function chips(p, o) {
     const { n = 8, color = '#a8814f', power = 1 } = o || {};
     if (!at(p, _a)) return;
     const x = _a.x, y = _a.y, z = _a.z, k = reach(_a), c = colorOf(color), pw = Math.pow(clamp(power, 0.2, 4), 0.6), fl = floorAt(x, z);
-    for (let i = count(n); i > 0; i--) {
+    for (let i = thin(count(n), CH); i > 0; i--) {
       const h = CH.take(), a = rnd(TAU), v = rnd(0.8, 2.9) * pw;
       h.x = x + rnd(-0.05, 0.05); h.y = y + rnd(-0.05, 0.05); h.z = z + rnd(-0.05, 0.05);
       h.vx = Math.cos(a) * v; h.vz = Math.sin(a) * v; h.vy = rnd(1.2, 3.6) * pw;
@@ -1013,7 +1073,7 @@ export function makeFx(ctx) {
   }
 
   // ───────── 발밑에서 피어오르는 기운 ─────────
-  const AU = []; for (let i = 0; i < 6; i++) AU.push({ o: null, off: false, id: 0, c: GOLD, r: 0.5, k: 0, t: 0, p: V() });
+  const AU = []; for (let i = 0; i < 10; i++) AU.push({ o: null, off: false, id: 0, c: GOLD, r: 0.5, k: 0, t: 0, p: V() });
   let auTurn = 0;
   function aura(obj, o) {
     const { color = '#9fd8ff', r = 0.5 } = o || {}, target = obj && !obj.isObject3D ? obj.root : obj;
@@ -1025,7 +1085,8 @@ export function makeFx(ctx) {
     return { stop() { if (a.id === id) a.off = true; } };
   }
   function moveAura(dt) {
-    const n = view.low ? 8 : 16;
+    let live = 0; for (let i = 0; i < AU.length; i++) if (AU[i].o) live++;
+    const n = view.low || live > 4 ? 8 : 16; // 정예가 여럿이면 하나씩은 성기게
     for (let i = 0; i < AU.length; i++) {
       const a = AU[i]; if (!a.o) continue;
       let q = a.o, seen = true; while (q && q !== scene) { if (!q.visible) seen = false; q = q.parent; }
@@ -1045,12 +1106,22 @@ export function makeFx(ctx) {
     }
   }
 
-  // ───────── 바람에 날리는 댓잎 ─────────
-  const LEAF = 40, LV = [], TINT = ['#86a95a', '#6f9a4e', '#5f8a4c', '#a3b465', '#c2b063', '#a57d42'];
-  for (let i = 0; i < LEAF; i++) LV.push({ x: rnd(-30, 30), y: rnd(-30, 30), z: rnd(-30, 30), vx: 0, vy: 0, vz: 0, s: rnd(0.2, 0.31), k: rnd(0.7, 1.35), f: rnd(1.1, 2.4), h: rnd(TAU), w: rnd(1.6, 4.2) * (chance(0.5) ? 1 : -1), c: colorOf(TINT[i % TINT.length]) });
-  const leafMesh = swarm(leafGeo(), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, emissive: '#1c2410', emissiveIntensity: 0.6, fog: false }), LEAF);
-  let leafOn = false, leafK = 0;
-  function leaves(on) { leafOn = !!on; }
+  // ───────── 바람에 날리는 것: 댓잎, 눈, 단풍, 불티 ─────────
+  // n 개수, fall 내려가는 빠르기(불티는 위로), wind 바람을 타는 몫, wob 흔들림, s 크기
+  const AIR = {
+    leaf: { n: 40, fall: -0.42, wind: 1, wob: 1, s: 1, tint: ['#86a95a', '#6f9a4e', '#5f8a4c', '#a3b465', '#c2b063', '#a57d42'] },
+    snow: { n: 72, fall: -0.5, wind: 0.42, wob: 0.8, s: 0.62, tint: ['#ffffff', '#f2f8ff', '#e2ecf8'] },
+    maple: { n: 36, fall: -0.58, wind: 0.85, wob: 1.35, s: 1.5, tint: ['#d8402a', '#c22f22', '#e8622c', '#b0241c', '#e88a34'] },
+    ember: { n: 48, fall: 0.85, wind: 0.5, wob: 1.2, s: 0.14, tint: ['#ff8a2e', '#ffb347', '#ff5e1f'] },
+  };
+  const LEAF = 72, LV = [];
+  for (let i = 0; i < LEAF; i++) LV.push({ x: rnd(-30, 30), y: rnd(-30, 30), z: rnd(-30, 30), vx: 0, vy: 0, vz: 0, s: rnd(0.2, 0.31), k: rnd(0.7, 1.35), f: rnd(1.1, 2.4), h: rnd(TAU), w: rnd(1.6, 4.2) * (chance(0.5) ? 1 : -1), c: WHITE });
+  const leafMesh = swarm(leafGeo(), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, emissive: '#1c2410', emissiveIntensity: 0.6, fog: false }), AIR.leaf.n);
+  const mapleMesh = swarm(mapleGeo(), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, emissive: '#4a1208', emissiveIntensity: 0.6, fog: false }), AIR.maple.n);
+  let leafTo = '', leafKind = 'leaf', leafK = 0;
+  function dress(kind) { leafKind = kind; const c = AIR[kind].tint; for (let i = 0; i < LEAF; i++) LV[i].c = colorOf(c[i % c.length]); }
+  dress('leaf');
+  function leaves(kind) { leafTo = !kind ? '' : AIR[kind] ? kind : 'leaf'; } // 종류가 바뀌면 있던 것이 옅어진 뒤에 새것이 나와요
   // 칼바람. 가까운 잎을 바깥으로 밀어요
   function gust(x, y, z, r, pow) {
     if (leafK < 0.05) return;
@@ -1062,9 +1133,11 @@ export function makeFx(ctx) {
     }
   }
   function moveLeaves(dt) {
-    leafK = damp(leafK, leafOn ? 1 : 0, 2.4, dt);
-    const duel = ctx.mode === 'duel', n = leafK < 0.02 ? 0 : Math.round((view.low ? LEAF / 2 : LEAF) * (duel ? 0.6 : 1));
-    if (!n) { show(leafMesh, 0); return; }
+    const swap = leafTo && leafTo !== leafKind; if (swap && leafK < 0.05) dress(leafTo);
+    leafK = damp(leafK, leafTo === leafKind ? 1 : 0, swap ? 5 : 2.4, dt);
+    const K = AIR[leafKind], leafy = leafKind === 'leaf', maple = leafKind === 'maple', snow = leafKind === 'snow';
+    const duel = ctx.mode === 'duel', n = leafK < 0.02 ? 0 : Math.round((view.low ? K.n / 2 : K.n) * (duel ? 0.6 : 1));
+    if (!n) { show(leafMesh, 0); show(mapleMesh, 0); return; }
     // 카메라 앞에 상자를 하나 두고, 벗어난 잎은 반대쪽에서 다시 들어와요. 상자 크기는 보이는 넓이에 맞춰요
     const hero = ctx.hero && ctx.hero.root, far = clamp(hero ? cam.position.distanceTo(hero.position) : 12, 3, 28), e = cam.matrixWorld.elements;
     const lo = Math.max(2, far * 0.4), hi = far * 1.15 + 3, mid = (lo + hi) / 2, Hf = (hi - lo) / 2;
@@ -1073,22 +1146,29 @@ export function makeFx(ctx) {
     const g = 0.8 + 0.35 * Math.sin(T * 0.31) + 0.25 * Math.sin(T * 0.83), dr = Math.exp(-2.4 * dt), len = clamp(far / 16, 0.5, 1.3);
     for (let i = 0; i < n; i++) {
       const l = LV[i]; l.vx *= dr; l.vy *= dr; l.vz *= dr;
-      const rx = l.x + (1.05 * g * l.k + Math.sin(T * l.f + l.h) * 0.45 + l.vx) * dt - cx;
-      const ry = l.y + (-0.42 * l.k + Math.sin(T * l.f * 1.7 + l.h) * 0.22 + l.vy) * dt - cy;
-      const rz = l.z + (0.4 * g * l.k + Math.cos(T * l.f * 0.8 + l.h) * 0.35 + l.vz) * dt - cz;
+      const rx = l.x + (1.05 * g * l.k * K.wind + Math.sin(T * l.f + l.h) * 0.45 * K.wob + l.vx) * dt - cx;
+      const ry = l.y + (K.fall * l.k + Math.sin(T * l.f * 1.7 + l.h) * 0.22 * K.wob + l.vy) * dt - cy;
+      const rz = l.z + (0.4 * g * l.k * K.wind + Math.cos(T * l.f * 0.8 + l.h) * 0.35 * K.wob + l.vz) * dt - cz;
       let a = rx * e[0] + ry * e[1] + rz * e[2], b = rx * e[4] + ry * e[5] + rz * e[6], c = -(rx * e[8] + ry * e[9] + rz * e[10]);
       a -= 2 * Hr * Math.round(a / (2 * Hr)); b -= 2 * Hu * Math.round(b / (2 * Hu)); c -= 2 * Hf * Math.round(c / (2 * Hf));
       l.x = cx + e[0] * a + e[4] * b - e[8] * c; l.y = cy + e[1] * a + e[5] * b - e[9] * c; l.z = cz + e[2] * a + e[6] * b - e[10] * c;
       const edge = clamp(Math.min((1 - Math.abs(a) / Hr) * 7, (1 - Math.abs(b) / Hu) * 7, (1 - Math.abs(c) / Hf) * 5, (l.y + 0.05) * 3), 0, 1);
+      const e1 = edge * leafK, size = l.s * len * K.s;
+      if (snow) { glow(l.x, l.y, l.z, size, 0, 0, 0, 1, l.c, 0.9 * e1, 0, 0, 0, 0); continue; }
+      if (!leafy && !maple) { // 불티: 깜빡이며 위로 떠올라요
+        const a1 = (0.62 + 0.38 * Math.sin(T * (5 + l.f * 3) + l.h * 7)) * e1;
+        glow(l.x, l.y, l.z, size, 0.05, 0.11 * l.k, 0.02, 0, l.c, a1, 0, 0.7, 0.8, 0); if (i % 3 === 0) glow(l.x, l.y, l.z, size * 4, 0, 0, 0, 1, l.c, 0.3 * a1, 0, 0.9, 0, 0);
+        continue;
+      }
       _e.set(Math.sin(T * l.f + l.h) * 0.7, l.h * 3 + T * 0.35 * l.k, T * l.w + l.h, 'YXZ'); _q.setFromEuler(_e);
-      put(leafMesh, i, l.x, l.y, l.z, l.s * len * edge * leafK, l.c, 1);
+      put(maple ? mapleMesh : leafMesh, i, l.x, l.y, l.z, size * e1, l.c, 1);
     }
-    show(leafMesh, n);
+    show(leafMesh, leafy ? n : 0); show(mapleMesh, maple ? n : 0);
   }
 
   // ───────── 스킬 그림: 꽃잎, 독 안개, 초승달, 나는 검, 맞은 번쩍임, 검풍, 독 물보라, 솟는 빛 ─────────
   // 몇 개씩만 만들어 두고 돌려 써요. 모자라면 가장 오래된 것을 다시 써요. 자리는 받을 때 베껴 둬요
-  const UP = V(0, 1, 0);
+  const UP = V(0, 1, 0), SIDE = [-1, 1];
   const shine = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }); // 빛으로만 그려요. 어두워지면 사라져요
   const few = (n, more) => Array.from({ length: n }, () => ({ on: false, t: 0, life: 1, x: 0, y: 0, z: 0, r: 1, seed: 0, c: WHITE, ...(more ? more() : null) }));
   function again(list, p, secs, color) { // 하나 꺼내 p에 놓아요. 자리를 못 읽으면 null
@@ -1157,7 +1237,7 @@ export function makeFx(ctx) {
   }
 
   // 초승달 검기: yaw 쪽으로 날아가요. 뒤에 옅은 달이 하나 더 따라와요
-  const MN = few(4, () => ({ yaw: 0, long: 6, fl: 0 })), moonMesh = lit(moonGeo(), MN.length * 2);
+  const MN = few(view.low ? 12 : 24, () => ({ yaw: 0, long: 6, fl: 0 })), moonMesh = lit(moonGeo(), MN.length * 2);
   function crescent(p, yaw, o) {
     const { long = 6, secs = 0.32, color = '#bfe4ff', size = 2.4 } = o || {}, e = again(MN, p, secs, color); if (!e) return;
     e.yaw = yaw || 0; e.long = long; e.r = size; e.fl = floorAt(e.x, e.z); e.y = Math.max(e.y, e.fl + 0.45);
@@ -1182,7 +1262,7 @@ export function makeFx(ctx) {
   }
 
   // 나는 검: 날아가 박히고, 부르르 떨다가 얇아지며 사라져요
-  const SW = few(view.low ? 10 : 16, () => ({ b: V(), d: V(), secs: 0.16 })), STAY = 0.3;
+  const SW = few(view.low ? 16 : 30, () => ({ b: V(), d: V(), secs: 0.16 })), STAY = 0.3;
   const swordMesh = swarm(swordGeo(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false, fog: false }), SW.length);
   function sword(from, to, o) {
     const { secs = 0.16, color = '#d8efff', size = 1 } = o || {}; if (!at(to, _b)) return;
@@ -1206,7 +1286,7 @@ export function makeFx(ctx) {
   }
 
   // 맞은 자리: 별 모양으로 터지고 빛살이 바깥으로 뻗어요
-  const IM = few(view.low ? 10 : 16), RAY = view.low ? 3 : 6;
+  const IM = few(view.low ? 10 : 20), RAY = view.low ? 3 : 6;
   function impact(p, o) {
     const { color = '#fff', size = 1.4, secs = 0.22 } = o || {}, e = again(IM, p, secs, color); if (!e) return;
     e.r = size * 0.5 * (1 + (reach(_a) - 1) * 0.35);
@@ -1229,7 +1309,7 @@ export function makeFx(ctx) {
   }
 
   // 검풍: 바닥과 허리 높이에서 두 겹으로 돌아요
-  const VX = few(view.low ? 2 : 3, () => ({ turns: 1.5 })), windMesh = lit(windGeo(), VX.length * 4);
+  const VX = few(view.low ? 3 : 4, () => ({ turns: 1.5 })), windMesh = lit(windGeo(), VX.length * 4);
   function vortex(p, o) {
     const { r = 3.4, secs = 0.6, color = '#dff1ff', turns = 1.5 } = o || {}, e = again(VX, p, secs, color); if (!e) return;
     e.r = r; e.turns = turns; e.y = floorAt(e.x, e.z); gust(e.x, e.y + 0.7, e.z, r * 1.15, 4.2);
@@ -1252,7 +1332,7 @@ export function makeFx(ctx) {
   }
 
   // 독 물보라: 왕관처럼 튀어 오르고 방울이 흩어져요
-  const SL = few(view.low ? 5 : 8), crownMesh = lit(crownGeo(), SL.length), DROP = view.low ? 5 : 9;
+  const SL = few(view.low ? 6 : 12), crownMesh = lit(crownGeo(), SL.length), DROP = view.low ? 5 : 9;
   function splash(p, o) {
     const { color = '#9ad05f', size = 1.6, secs = 0.4 } = o || {}, e = again(SL, p, secs, color); if (!e) return;
     const fl = floorAt(e.x, e.z); if (e.y - fl < 1.4) e.y = fl + 0.04; // 몸에 맞은 것은 발밑에서 튀어요
@@ -1275,7 +1355,7 @@ export function makeFx(ctx) {
   }
 
   // 솟는 빛: 전직과 필살기. 바닥에서 갈래갈래 올라와요
-  const BU = few(2), rayMesh = lit(raysGeo(), BU.length * 2);
+  const BU = few(3), rayMesh = lit(raysGeo(), BU.length * 2);
   function burst(p, o) {
     const { color = '#ffe08a', size = 3, secs = 0.8 } = o || {}, e = again(BU, p, secs, color); if (!e) return;
     e.r = size * 0.5; e.y = floorAt(e.x, e.z); gust(e.x, e.y + 0.5, e.z, size, 3.6); const s = reach(_a);
@@ -1295,6 +1375,128 @@ export function makeFx(ctx) {
     show(rayMesh, m);
   }
 
+  // (dx, dy, dz) 쪽을 보게 _q를 맞춰요. 위아래가 뒤집히지 않아요
+  function aim(dx, dy, dz) { _q.setFromEuler(_e.set(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)), Math.atan2(dx, dz), 0, 'YXZ')); }
+
+  // 뱀: 마디가 구불거리며 날아가 문 자리로 스르르 빨려 들어가요
+  const SK = few(view.low ? 5 : 9, () => ({ b: V(), secs: 0.3, len: 1, arc: 0 })), BEAD = view.low ? 9 : 14, DIVE = 0.2, EYE = new THREE.Color('#ffe14a'), TONGUE = new THREE.Color('#ff3b30');
+  const scaly = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false, fog: false });
+  const beadMesh = swarm(beadGeo(), scaly, SK.length * BEAD), headMesh = swarm(snakeGeo(), scaly, SK.length);
+  function snake(from, to, o) {
+    const { secs = 0.35, color = '#9ad05f', size = 1 } = o || {}; if (!at(to, _b)) return;
+    const fly = Math.max(0.05, secs), e = again(SK, from, fly + DIVE, color); if (!e) return;
+    e.secs = fly; e.b.copy(_b); e.len = Math.max(0.3, _a.distanceTo(_b)); e.arc = Math.min(1, e.len * 0.16) * rnd(0.5, 1.1); e.r = size * (1 + (reach(_a) - 1) * 0.35);
+  }
+  function wriggle(e, d, out) { // 길에서 d미터 간 자리. 양 끝에서는 덜 휘어요
+    const u = d / e.len, dx = e.b.x - e.x, dz = e.b.z - e.z, h = Math.sqrt(dx * dx + dz * dz) || 1, w = Math.sin((d * 5.2) / e.r - e.t * 9 + e.seed) * 0.24 * e.r * Math.min(1, 0.25 + u * 4) * clamp((1 - u) * 4, 0.12, 1);
+    return out.set(e.x + dx * u + (dz / h) * w, lerp(e.y, e.b.y, u) + Math.sin(Math.PI * clamp(u, 0, 1)) * e.arc, e.z + dz * u - (dx / h) * w);
+  }
+  function moveSnakes(dt) {
+    let m = 0, h = 0;
+    for (let q = 0; q < SK.length; q++) {
+      const e = SK[q]; if (!e.on) continue;
+      if (flowOf(e, dt) < 0) { star(null, e.b.x, e.b.y, e.b.z, 0.4 * e.r, 0.16, e.c, 0.8); continue; }
+      const body = 2.1 * e.r, step = body / BEAD, late = e.t - e.secs, go = late < 0 ? e.len * (e.t / e.secs) : e.len + body * (late / DIVE);
+      for (let i = 0; i <= BEAD; i++) {
+        const d = go - i * step; if (d < 0 || d > e.len) continue;
+        wriggle(e, d, _c); wriggle(e, d + 0.04, _b); const dx = _b.x - _c.x, dy = _b.y - _c.y, dz = _b.z - _c.z, n = 1 / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1); aim(dx, dy, dz);
+        if (i) { const k = i / BEAD, w = e.r * 0.23 * (i < 2 ? 0.8 : 1 - k * k * 0.86); put3(beadMesh, m++, _c.x, _c.y, _c.z, w, w, step * 1.5, e.c, i % 3 ? 1 : 0.72); continue; }
+        const s = e.r * 0.5, tx = dx * n, ty = dy * n, tz = dz * n, lick = 0.16 + 0.14 * Math.sin(e.t * 46), sx = tz, sz = -tx;
+        put3(headMesh, h++, _c.x, _c.y, _c.z, s, s, s, e.c, 1);
+        for (const j of SIDE) { glow(_c.x + tx * s * 0.2 + sx * j * s * 0.26, _c.y + s * 0.24, _c.z + tz * s * 0.2 + sz * j * s * 0.26, 0.09 * s + 0.01, 0, 0, 0, 1, EYE, 1, 0, 0.4, 0.4, 0.12); const L = s * (0.5 + lick); glow(_c.x + tx * L + sx * j * 0.07 * s, _c.y + ty * L, _c.z + tz * L + sz * j * 0.07 * s, 0.03 * s + 0.006, tx * s * lick * 1.6, 0, tz * s * lick * 1.6, 0, TONGUE, 0.9, 0, 0.2, 0.1, 0.1); }
+        glow(_c.x, _c.y, _c.z, e.r * 0.6, 0, 0, 0, 1, e.c, 0.3, 0, 0.85, 0, -0.1);
+      }
+    }
+    show(beadMesh, m); show(headMesh, h);
+  }
+
+  // 잔상: 칼을 내지르는 사람 모양이 빛깔로 남았다가 옅어져요
+  const SA = few(view.low ? 6 : 12, () => ({ yaw: 0 })), shadeMesh = lit(shadeGeo(), SA.length);
+  function shade(p, yaw, o) {
+    const { secs = 0.4, color = '#b89cff', size = 1 } = o || {}, e = again(SA, p, secs, color); if (!e) return;
+    e.yaw = yaw || 0; e.r = size;
+  }
+  function moveShades(dt) {
+    let m = 0;
+    for (let q = 0; q < SA.length; q++) {
+      const e = SA[q]; if (!e.on) continue;
+      const k = flowOf(e, dt); if (k < 0) continue;
+      const f = Math.min(1, k * 12) * (1 - smooth(0.3, 1, k)), sx = Math.sin(e.yaw), cz = Math.cos(e.yaw), go = 0.22 * ease.out3(k) * e.r, s = e.r * (1 + 0.05 * k);
+      _q.setFromAxisAngle(UP, e.yaw); put3(shadeMesh, m++, e.x + sx * go, e.y, e.z + cz * go, s * (1 - 0.25 * k), s * (1 + 0.08 * k), s, e.c, 0.95 * f);
+      halo(e.x, e.y + 0.04, e.z, 0.75 * e.r, 0, 0, 1, e.c, 0.45 * f, 0.1, 0.7, 1, 0.1);
+      for (let i = 0; i < 3; i++) { const y = e.y + (0.5 + 0.42 * i) * e.r, x = (hue(i * 3 + q) - 0.5) * 0.5 * e.r; glow(e.x + cz * x, y, e.z - sx * x, 0.03 * e.r, sx * 0.9 * e.r, 0, cz * 0.9 * e.r, 0, e.c, 0.5 * f, 0, 0.7, 0.3, 0.1); } // 등 뒤로 끌리는 빛줄기
+    }
+    show(shadeMesh, m);
+  }
+
+  // 번개: 꺾이는 줄기와 곁가지. 0.18초 사이에 세 번 모양이 바뀌어요
+  const ZIG = view.low ? 6 : 9, BRANCH = view.low ? 1 : 2, BO = few(view.low ? 6 : 14, () => ({ b: V() })), boltMesh = lit(beamGeo(false), BO.length * (ZIG + BRANCH * 3) * 2);
+  function bolt(from, to, o) {
+    const { secs = 0.18, color = '#fff0b0', width = 1 } = o || {}; if (!at(to, _b)) return;
+    const e = again(BO, from, secs, color); if (!e) return;
+    e.b.copy(_b); e.r = width * 0.3 * (1 + (reach(_a) - 1) * 0.5);
+  }
+  function link(m, a, b, w, c, l) { // a에서 b까지 빛 띠 두 겹(빛깔과 하얀 심)
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, n = Math.sqrt(dx * dx + dy * dy + dz * dz) * 1.04; aim(dx, dy, dz);
+    put3(boltMesh, m++, a.x, a.y, a.z, w, w, n, c, l); put3(boltMesh, m++, a.x, a.y, a.z, w * 0.34, w * 0.34, n, WHITE, l); return m;
+  }
+  const _u = V(), _v = V(), _d = V(), _g = V(), _h = V();
+  function moveBolts(dt) {
+    let m = 0;
+    for (let q = 0; q < BO.length; q++) {
+      const e = BO[q]; if (!e.on) continue;
+      const k = flowOf(e, dt); if (k < 0) continue;
+      const turn = Math.floor(k * 3) * 17 + q * 13 + Math.floor(e.seed * 10), l = 1 - k * k * 0.85, w = e.r * (1 - 0.45 * k);
+      _d.set(e.b.x - e.x, e.b.y - e.y, e.b.z - e.z); const len = _d.length() || 0.01, amp = clamp(len * 0.1, 0.08, 0.6); _d.multiplyScalar(1 / len);
+      if (Math.abs(_d.y) > 0.9) _u.set(1, 0, 0); else _u.set(_d.z, 0, -_d.x).normalize(); _v.crossVectors(_d, _u);
+      _c.set(e.x, e.y, e.z);
+      for (let i = 1; i <= ZIG; i++) {
+        const u = i / ZIG; _g.set(e.x, e.y, e.z).addScaledVector(_d, len * u);
+        if (i < ZIG) _g.addScaledVector(_u, (hue(turn + i * 7) - 0.5) * 2 * amp).addScaledVector(_v, (hue(turn + i * 5 + 31) - 0.5) * 1.6 * amp);
+        m = link(m, _c, _g, w, e.c, l);
+        for (let j = 0; j < BRANCH; j++) if (i === 2 + j * Math.floor(ZIG / 2)) { // 곁가지는 옆으로 새며 가늘어져요
+          _h.copy(_g); const s = hue(turn + j * 11) < 0.5 ? -1 : 1, one = Math.min(0.5, len / ZIG);
+          for (let z = 0; z < 3; z++) { _b.copy(_h).addScaledVector(_d, one * 0.7).addScaledVector(_u, s * one * (0.4 + hue(turn + z * 3 + j))).addScaledVector(_v, (hue(turn + z + j * 9) - 0.5) * one * 1.6); m = link(m, _h, _b, w * (0.55 - 0.14 * z), e.c, l * 0.8); _h.copy(_b); }
+        }
+        _c.copy(_g);
+      }
+      glow(e.b.x, e.b.y, e.b.z, 1.9 * e.r, 0, 0, 0, 1, e.c, 0.6 * l, 0, 0.8, 0.4, 0.8); glow(e.b.x, e.b.y, e.b.z, 2.4 * e.r, 0, 0, 0, 2, e.c, l, e.seed, 0.45, 1, 0.9); glow(e.x, e.y, e.z, 1.2 * e.r, 0, 0, 0, 1, e.c, 0.5 * l, 0, 0.8, 0.4, 0.4);
+    }
+    show(boltMesh, m);
+  }
+
+  // 굵은 비도: 긴 빛줄기를 끌고 날아가 터지고, 지나간 줄은 잠깐 남아요
+  const LC = few(view.low ? 5 : 10, () => ({ b: V(), d: V(), secs: 0.2, len: 1, hit: false })), LINGER = 0.3;
+  const lanceMesh = swarm(daggerGeo(), scaly, LC.length), trailMesh = lit(beamGeo(true), LC.length * 2);
+  function lance(from, to, o) {
+    const { secs = 0.22, color = '#ffd35a', size = 1 } = o || {}; if (!at(to, _b)) return;
+    const fly = Math.max(0.04, secs), e = again(LC, from, fly + LINGER, color); if (!e) return;
+    e.secs = fly; e.hit = false; e.b.copy(_b); e.d.copy(_b).sub(_a); e.len = e.d.length(); if (e.len < 1e-3) { e.len = 1e-3; e.d.copy(AHEAD); } else e.d.multiplyScalar(1 / e.len); e.r = size * 1.1 * (1 + (reach(_a) - 1) * 0.35);
+    gust((_a.x + _b.x) / 2, (_a.y + _b.y) / 2, (_a.z + _b.z) / 2, e.len * 0.55, 3.2);
+  }
+  function moveLances(dt) {
+    let m = 0, t = 0;
+    for (let q = 0; q < LC.length; q++) {
+      const e = LC[q]; if (!e.on || flowOf(e, dt) < 0) continue;
+      const d = e.d, S = e.r, u = Math.min(1, e.t / e.secs), rest = Math.max(0, e.t - e.secs) / LINGER, go = e.len * u, x = e.x + d.x * go, y = e.y + d.y * go, z = e.z + d.z * go, f = (1 - rest) * (1 - rest);
+      aim(d.x, d.y, d.z);
+      if (rest < 0.5) { const s = S * Math.min(1, u * 6) * (1 - smooth(0.2, 0.5, rest)); put3(lanceMesh, m++, x - d.x * 0.5 * S, y - d.y * 0.5 * S, z - d.z * 0.5 * S, s, s, S, STEEL, 1); }
+      const w = S * 0.5 * (rest > 0 ? 1 + rest * 0.6 : 1); put3(trailMesh, t++, e.x, e.y, e.z, w, w, Math.max(0.01, go), e.c, 0.9 * f); put3(trailMesh, t++, e.x, e.y, e.z, w * 0.3, w * 0.3, Math.max(0.01, go), WHITE, 0.85 * f);
+      if (!rest) {
+        const n = Math.min(go, 1.8 * S); glow(x, y, z, 0.2 * S, d.x * n, d.y * n, d.z * n, 0, e.c, 0.8, 0, 0.75, 0.5, 0.3); glow(x, y, z, 0.5 * S, 0, 0, 0, 2, e.c, 0.8, e.t * 9, 0.5, 0.9, 0.5);
+        for (const j of SIDE) { const a = e.t * 38, c = Math.cos(a) * 0.2 * S * j, v = Math.sin(a) * 0.2 * S * j, b = go - 0.35 * S; if (b > 0) glow(e.x + d.x * b + d.z * c, e.y + d.y * b + v, e.z + d.z * b - d.x * c, 0.04 * S, d.x * n * 0.6, d.y * n * 0.6, d.z * n * 0.6, 0, e.c, 0.8, 0, 0.6, 0.6, 0.3); } // 둘레를 감아 도는 빛
+      } else if (!e.hit) { e.hit = true; star(null, e.b.x, e.b.y, e.b.z, 0.85 * S, 0.24, e.c, 0.9); ring(e.b, { color: e.c, size: 1.3 * S, secs: 0.3 }); spark(e.b, { n: 8, color: e.c, power: 1.2 }); }
+    }
+    show(lanceMesh, m); show(trailMesh, t);
+  }
+
+  // ───────── 큰 것: fx_big.js ─────────
+  const idle = () => {};
+  let big = { api: { orbit: () => ({ stop() {} }), pool: idle, giant: idle, dragon: idle }, update: idle }; // 못 만들면 큰 그림만 빠져요
+  try {
+    big = makeBig({ ctx, scene, cam, at, colorOf, floorAt, reach, count, glow, halo, puff, mote, gust, swarm, put, put3, show, lit, few, again, flowOf, shine, hue, still, upload, ring, impact, splash, dust, spark, star, chips, bolt, V, warm: () => warm, T: () => T });
+  } catch (e) { report(e, 'fx_big'); }
+
   // ───────── 화면 글자 ─────────
   const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);
   const root = ctx.root || document.body, layer = document.createElement('div');
@@ -1302,25 +1504,31 @@ export function makeFx(ctx) {
   root.insertBefore(layer, root.firstChild); // 맨 앞에 넣어서 창과 단추보다 아래에 깔려요
   const vig = document.createElement('div'); vig.className = 'f-vig'; layer.appendChild(vig);
   const NM = [], WD = [], NX = [0, -1, 1, -0.5, 0.55, -1.3, 1.25];
-  for (let i = 0; i < 24; i++) { const el = document.createElement('div'); el.className = 'f-num'; layer.appendChild(el); NM.push({ el, on: false, t: 0, life: 1, p: V(), dx: 0, dy: 0, fs: 28, half: 28 }); }
+  for (let i = 0; i < (view.low ? 28 : 40); i++) { const el = document.createElement('div'); el.className = 'f-num'; layer.appendChild(el); NM.push({ el, on: false, t: 0, life: 1, p: V(), dx: 0, dy: 0, fs: 28, half: 28, rank: 0, pop: 1.3 }); }
   for (let i = 0; i < 4; i++) {
     const el = document.createElement('div'), ink = document.createElement('i'), tx = document.createElement('b');
     el.className = 'f-word'; el.append(ink, tx); layer.appendChild(el);
     WD.push({ el, ink, tx, on: false, t: 0, hold: 1, o: null, held: false, p: V(), fs: 58, rot: 0, flip: 1, half: 100 });
   }
-  let nmAt = 0, nmSeq = 0, nmLast = -9, wdAt = 0;
+  let nmRush = 0, nmSeq = 0, nmLast = -9, wdAt = 0;
   function wideOf(s) { let w = 0; for (let i = 0; i < s.length; i++) w += s.charCodeAt(i) > 255 ? 1 : 0.58; return w; } // 글자 폭 어림(em)
 
+  // cls: gold 은자, exp 경험치, crit 치명타, big, heal, hurt. 한꺼번에 몰리면 작은 것부터 건너뛰고, 큰 것과 금색은 지켜요
   function num(p, text, o) {
-    const { cls = '' } = o || {}, s = typeof text === 'number' ? fmtNum(text) : String(text == null ? '' : text);
+    const { cls = '' } = o || {}, c = String(cls), crit = c.includes('crit'), big = crit || c.includes('big'), rank = big || c.includes('gold') ? 2 : c.includes('exp') || c.includes('hurt') ? 1 : 0;
+    if (rank < 2 && nmRush > (rank ? 20 : 9)) return;
+    let s = typeof text === 'number' ? fmtNum(text) : String(text == null ? '' : text);
     if (!s || !at(p, _a)) return;
-    const n = NM[nmAt]; nmAt = (nmAt + 1) % NM.length;
-    const big = String(cls).includes('big');
+    if (crit && !s.endsWith('!')) s += '!';
+    let n = null; // 빈 자리, 없으면 덜 중한 것 가운데 가장 오래된 것
+    for (let i = 0; i < NM.length; i++) { const q = NM[i]; if (!q.on) { n = q; break; } if (!n || q.rank < n.rank || (q.rank === n.rank && q.t > n.t)) n = q; }
+    if (n.on && n.rank > rank) return;
+    const packed = nmRush > 5; nmRush = Math.min(40, nmRush + 1);
     if (clock - nmLast > 0.55) nmSeq = 0; // 한참 만이면 다시 가운데부터
     nmLast = clock;
     const k = nmSeq++ % NX.length;
-    n.on = true; n.t = 0; n.life = big ? 1.05 : 0.85; n.p.copy(_a);
-    n.fs = clamp(view.w * 0.07, 26, 34) * (ctx.mode === 'duel' ? 1.15 : 1) * (big ? 1.5 : 1);
+    n.on = true; n.t = 0; n.life = big ? 1.05 : packed ? 0.65 : 0.85; n.p.copy(_a); n.rank = rank; n.pop = crit ? 1.75 : 1.3;
+    n.fs = clamp(view.w * 0.07, 26, 34) * (ctx.mode === 'duel' ? 1.15 : 1) * (crit ? 1.7 : big ? 1.5 : packed && !rank ? 0.84 : 1);
     n.dx = NX[k] * n.fs * 1.05; n.dy = -(k % 3) * n.fs * 0.3; n.half = Math.min(view.w / 2, (wideOf(s) * n.fs) / 2 + 6);
     n.el.className = 'f-num' + tags(cls, 'f-n-');
     n.el.textContent = s;
@@ -1330,7 +1538,7 @@ export function makeFx(ctx) {
   function drawNum(n) {
     toScreen(n.p, cam, _o);
     const t = n.t, left = n.life - t, r = ease.out3(clamp(t / 0.36, 0, 1));
-    const sc = t < 0.08 ? lerp(0.55, 1.3, t / 0.08) : t < 0.2 ? lerp(1.3, 1, ease.out2((t - 0.08) / 0.12)) : 1;
+    const sc = t < 0.08 ? lerp(0.55, n.pop, t / 0.08) : t < 0.2 ? lerp(n.pop, 1, ease.out2((t - 0.08) / 0.12)) : 1;
     const x = clamp(_o.x + n.dx * r, n.half, view.w - n.half), y = Math.max(n.fs * 1.6, _o.y + n.dy - n.fs * (0.2 + 1.35 * r) - t * 14);
     n.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%) scale(${sc.toFixed(3)})`;
     n.el.style.opacity = _o.behind ? '0' : left < 0.26 ? Math.max(0, left / 0.26).toFixed(2) : '1';
@@ -1377,7 +1585,7 @@ export function makeFx(ctx) {
     if (color !== vigColor) { vigColor = color; vig.style.setProperty('--f-vc', color.isColor ? color.getStyle() : color); }
   }
   function moveText(raw) {
-    clock += raw;
+    clock += raw; nmRush = Math.max(0, nmRush - raw * 45);
     for (let i = 0; i < NM.length; i++) {
       const n = NM[i]; if (!n.on) continue;
       n.t += raw;
@@ -1397,6 +1605,7 @@ export function makeFx(ctx) {
   function part(name, f, dt) { // 한 군데가 터져도 나머지 효과와 게임은 계속 돌아요
     try { f(dt); } catch (e) { if (!bad[name]) { bad[name] = true; report(e, 'fx ' + name); } }
   }
+  const bigStep = (dt) => big.update(dt);
   function update(dt) {
     dt = clamp(dt || 0, 0, 0.1); T += dt;
     cam.updateMatrixWorld(); // 카메라가 막 움직였어도 글자가 한 프레임 늦지 않게
@@ -1409,6 +1618,7 @@ export function makeFx(ctx) {
     part('연기', movePuffs, dt); part('고리', moveRings, dt); part('베기', moveCuts, dt); part('댓잎', moveLeaves, dt);
     part('꽃잎', movePetals, dt); part('안개', moveClouds, dt); part('검기', moveMoons, dt); part('나는 검', moveSwords, dt);
     part('맞은 자리', moveImpacts, dt); part('검풍', moveWinds, dt); part('물보라', moveSplash, dt); part('솟는 빛', moveBursts, dt);
+    part('뱀', moveSnakes, dt); part('잔상', moveShades, dt); part('번개', moveBolts, dt); part('비도', moveLances, dt); part('큰 그림', bigStep, dt);
     PF.end(); RB.end(); CB.end(); GB.end();
     part('글자', moveText, clamp(time.raw > 0 ? time.raw : dt, 0, 0.1));
     if (doneQ.length) { // 여기서 다시 효과를 불러도 엉키지 않아요
@@ -1422,5 +1632,6 @@ export function makeFx(ctx) {
   return {
     spark, chips, dust, smoke, ring, slash, flow, dart, coins, shards, glint, aura, num, word, vignette, leaves, update,
     petals, cloud, crescent, sword, impact, vortex, splash, burst, // 스킬마다 다른 그림
+    snake, shade, bolt, lance, ...big.api,
   };
 }
