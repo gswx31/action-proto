@@ -529,8 +529,8 @@ const CSS = `
 .h-ebox{flex-direction:row;gap:52px;padding-top:calc(var(--st) + 20px)}
 .h-roll{font-size:min(13.4vh,84px)}
 }
-/* 세로가 짧은 폰(높이 740px 아래): 스킬 창이 화면에 다 안 들어가 '레벨 업' 단추가 아래로 밀려 안 보였어요. 창을 토스 단추 자리(맨 위 54px) 바로 아래까지 올리고 칸 높이를 줄여요 */
-@media (orientation:portrait) and (max-width:900px) and (max-height:740px){.h-sheet{max-height:calc(100% - var(--st) - 54px)}.h-slot{height:64px}.h-slot .h-mi{display:none}.h-sks{padding:8px 0}.h-sk{height:86px}.h-dx{min-height:54px}.h-db .h-big,.h-ft .h-big{height:46px}}
+/* 세로가 짧은 폰(높이 780px 아래): 스킬 창은 다 펴면 657px쯤인데 화면의 86%에 안 들어가 '레벨 업' 단추가 아래로 밀려 안 보였어요. 창을 토스 단추 자리(맨 위 54px) 바로 아래까지 올리고 칸 높이를 줄여요(줄인 높이는 567px쯤) */
+@media (orientation:portrait) and (max-width:900px) and (max-height:780px){.h-sheet{max-height:calc(100% - var(--st) - 54px);padding-top:10px}.h-hd{min-height:44px}.h-tabs{padding:0 0 6px}.h-slot{height:64px}.h-slot .h-mi{display:none}.h-sks{padding:8px 0}.h-sk{height:86px}.h-dx{min-height:54px}.h-db{margin-top:6px}.h-db .h-big,.h-ft .h-big{height:46px}.h-ft{padding-top:8px}}
 @media (max-height:480px){.h-ab{height:50px}.h-row{min-height:48px}.h-bot{gap:5px}.h-slot{height:50px}.h-slot em,.h-slot .h-mi{display:none}.h-sks{min-height:0}.h-logo{top:calc(var(--st) + 5vh)}.h-start{bottom:calc(var(--sb) + 6vh)}}
 @media (hover:hover) and (pointer:fine){.h-ab kbd{display:block}.h-b:hover:not(.h-plate):not(.no){filter:brightness(1.1)}}
 @media (prefers-reduced-motion:reduce){.h-root *,.h-root *::after{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important}}
