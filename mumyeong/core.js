@@ -72,29 +72,33 @@ export function pf(name, ...a) {
 export const track = (name, params = {}) => { pf('log', name, params); }; // 콘솔 분석에 보이는 행동 이름
 
 // ───────── 저장 ─────────
-export const ALL = Q.has('all'); // 스킬을 다 배운 채로 빌드 셋을 견줘 보는 판
-const KEY = ALL ? 'mumyeong:all' : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1'; // ?all은 스킬을 다 배운 채로, ?new는 열 때마다 처음부터 보는 판이라 기록을 따로 둬요
+export const ALL = Q.has('all'); // Lv.30에서 시작해 전직을 바로 해 보는 판
+const KEY = ALL ? 'mumyeong:all' : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1'; // ?all은 Lv.30에서, ?new는 열 때마다 처음부터 보는 판이라 기록을 따로 둬요
 const fresh = () => ({
   v: 1,
-  lv: 1, // 레벨. 소수점은 다음 레벨까지 찬 경험치
+  lv: 1, // 레벨(1~30). 소수점은 다음 레벨까지 찬 경험치
+  job: 0, // 전직 단계(0~2). 전직하면 캐릭터를 다시 고르고 lv는 1로 돌아가요
+  way: '', // 지금 캐릭터(mu.js의 LINES): sword, poison, dart. 비어 있으면 맨 처음에 골라요
+  sk: [1, 1, 1, 1], bonus: 0, // 스킬 넷의 레벨, 보스가 준 스킬 포인트. 전직하면 처음부터예요
+  top: 0, stage: 0, // 보스를 이긴 스테이지 수(0~9), 지금 고른 스테이지(0~8). 표는 data.js의 STAGES
+  miss: [0, 0, 0, 0, 0, 0, 0, 0, 0], own: [0, 0, 0, 0, 0, 0, 0, 0, 0], // 스테이지마다: 보스 장비가 잇달아 안 나온 수, 한 번이라도 얻었으면 1
+  dryG: 0, // 영웅 이상 장비 없이 잡은 마리 수. 많이 쌓이면 다음 장비가 꼭 영웅이에요(data.js)
   coin: 0, // 은자
-  gear: { sword: { g: 0, p: 0, up: 0 }, robe: { g: 0, p: 0, up: 0 }, hat: { g: 0, p: 0, up: 0 } }, // g: 등급, p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로)
-  mu: { dokchim: { l: 1 }, ungi: { l: 1 }, tonap: { l: 1 }, yeon: { l: 1 } }, // 스킬마다 레벨. 표는 mu.js
-  bonus: 0, // 레벨 말고 따로 받은 스킬 포인트
-  sets: [0, 1, 2].map(() => ({ cho: ['dokchim', 'ungi'], sim: 'tonap', jeol: 'yeon' })), si: 0, // 빌드. 셋을 다 쓰는 것은 ?all뿐이에요
-  way: '', // 처음에 고른 빌드(mu.js의 WAYS). 비어 있으면 첫 상대를 이긴 뒤 골라요
-  beaten: 0, // 이긴 고수 수(0~4). 다음 상대는 MASTERS[beaten]
+  gear: { sword: { g: 0, p: 0, up: 0 }, robe: { g: 0, p: 0, up: 0 }, hat: { g: 0, p: 0, up: 0 } }, // g: 등급, p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로), b: 보스 장비면 그 스테이지 번호 + 1
+  beaten: 0, // 0이면 객잔 앞을 막은 졸개를 아직 못 이긴 것, 1이면 이긴 것
   nick: '무명검객', // 칭호
-  masks: 0, jars: 0, duels: 0, lost: 0, rivals: 0, // 처치, 깬 항아리, 이긴 대결, 진 대결, 이긴 떠돌이
+  masks: 0, jars: 0, duels: 0, lost: 0, // 처치, 깬 항아리, 이긴 보스전, 진 보스전
   secs: 0, // 논 시간
-  auto: true, mute: false, duelAuto: false, // 자동 사냥, 소리 끔, 대결 자동
-  seen: {}, // 한 번씩만 보여 준 손짓
+  auto: true, mute: false, // 자동 사냥, 소리 끔
+  seen: {}, // 한 번씩만 보여 준 것
   at: 0, // 마지막으로 저장한 때
 });
 export const S = fresh();
+export const JOB_LV = 30, JOB_MAX = 2; // 이 레벨에 전직해요. 전직은 두 번이고, 마지막 직업은 레벨에 끝이 없어요
 export const level = () => Math.floor(S.lv + 1e-9);
-let mem = null, farAt = -1e9, old = null;
-export const takeOld = () => { const d = old; old = null; return d; }; // 네 번째 시안까지의 기록. data.js의 upgrade가 지금 규칙으로 옮겨요
+export const full = () => S.job * JOB_LV + level(); // 전직까지 더한 레벨. 셈은 모두 이 수로 해서 전직해도 약해지지 않아요
+export const capped = () => S.job < JOB_MAX && level() >= JOB_LV; // 전직해야 더 오르는 레벨
+let mem = null, farAt = -1e9;
 export function load() {
   if (Q.has('new')) return false;
   let raw = null;
@@ -106,9 +110,13 @@ export function load() {
     const d = JSON.parse(raw), f = fresh();
     if (!d || d.v !== 1) return false;
     for (const k in f) if (d[k] !== undefined && typeof d[k] === typeof f[k]) S[k] = d[k];
-    if (d.bonus === undefined) old = d;
+    if (d.job === undefined) { S.beaten = Math.min(S.beaten, 1); S.bonus = 0; S.way = ''; } // v9까지의 기록: 레벨과 장비와 은자는 그대로 두고, 캐릭터는 다시 고르고, 스킬 포인트는 다 돌려주고, 스테이지는 처음부터 올라가요
+    if (!['', 'sword', 'poison', 'dart'].includes(S.way)) S.way = '';
+    S.job = clamp(Math.floor(S.job) || 0, 0, JOB_MAX); S.lv = Math.max(1, S.lv || 1); if (S.job < JOB_MAX) S.lv = Math.min(S.lv, JOB_LV);
+    S.top = clamp(Math.floor(S.top) || 0, 0, 9); S.stage = clamp(Math.floor(S.stage) || 0, 0, Math.min(S.top, S.job * 3 + 2, 8));
+    if (!Array.isArray(S.sk) || S.sk.length !== 4) S.sk = f.sk; S.sk = S.sk.map((n) => clamp(Math.floor(n) || 1, 1, 10));
     for (const k of ['sword', 'robe', 'hat']) if (!S.gear[k]) S.gear[k] = f.gear[k];
-    for (let i = 0; i < 3; i++) if (!S.sets[i] || !Array.isArray(S.sets[i].cho)) S.sets[i] = f.sets[i];
+    for (const k of ['miss', 'own']) S[k] = f[k].map((n, i) => Math.max(0, Math.floor(Array.isArray(S[k]) && S[k][i]) || 0));
     return true;
   } catch (e) { return false; }
 }

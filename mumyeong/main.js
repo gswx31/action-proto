@@ -1,17 +1,24 @@
-// 무명검객 본체: 그림판과 카메라, 들판과 대결 사이를 오가기, 저장, 누르기, 토스 틀과 말 주고받기
-import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, report, load, takeOld, save, level, pf, track, Q, ALL } from './core.js';
-import { MASTERS, PARTNER, lookOf, heroStats, offline, upgrade } from './data.js';
-import { MU_IDS, spent, wayOf, renameMu, settleMu } from './mu.js';
+// 무명검객 본체: 그림판과 카메라, 캐릭터 고르기와 전직, 지역 이동, 보스전 앞뒤, 저장, 누르기, 토스 틀과 말 주고받기
+import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, toScreen, report, load, save, level, capped, pf, track, Q, ALL } from './core.js';
+import { STAGES, lookOf, classLook, heroStats, offline, stageNow, stageLock, givePrize, masterTitle } from './data.js';
+import { LINES, LINE_IDS, jobName, takeWay, takeJob } from './mu.js';
 import { makeFigure, setRim } from './figure.js';
 import { makeFx } from './fx.js';
 import { makeSnd } from './audio.js';
 import { makeField } from './field.js';
-import { makeDuel } from './duel.js';
 import { makeUi } from './screen.js';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('cv'), veilEl = $('veil'), loadEl = $('load');
 const kit = (f, ...a) => { try { if (window.Playtest && window.Playtest[f]) window.Playtest[f](...a); } catch (e) { /* 평가 도구가 없어도 돼요 */ } };
+
+let rate = null, rateHid = false, bout = null; // 평가 단추, 지금 숨겼는지, 평가 도구에 시작을 알린 보스전
+function seatRate() { // 평가 단추가 아래 스킬 단추를 가리지 않게 왼쪽 가장자리로 옮겨요
+  const host = document.querySelector('playtest-kit'); rate = host && host.shadowRoot ? host.shadowRoot.querySelector('.open') : null;
+  if (rate) rate.style.cssText = 'left:10px;right:auto;margin:0;bottom:auto;top:36%;height:34px;padding:0 14px;font-size:13px';
+}
+function showRate() { const h = ctx.mode === 'pick' || !!(ctx.ui && ctx.ui.anyOpen); if (rate && h !== rateHid) { rateHid = h; rate.style.visibility = h ? 'hidden' : ''; } }
+function kitEnd(result, D, secs, summary) { if (!bout) return; bout = null; kit('fightEnd', { result, seconds: Math.round(secs), cause: masterTitle(D), summary: { 직업: jobName(), 레벨: level(), ...summary } }); }
 
 // ───────── 그림판 ─────────
 view.touch = matchMedia('(pointer:coarse)').matches;
@@ -37,9 +44,9 @@ cv.addEventListener('webglcontextlost', (e) => { // 그림판을 빼앗기면 �
 
 // ───────── 나눠 쓰는 묶음 ─────────
 const ctx = {
-  scene, cam, renderer: gl, canvas: cv, root: $('ui'), mode: 'title',
-  hero: null, world: null, field: null, duel: null, ui: null, fx: null, snd: null, heroHp: 0,
-  toDuel, duelDone, pickSkill, toField: () => setMode('field'),
+  scene, cam, renderer: gl, canvas: cv, root: $('ui'), mode: 'title', // mode: title 제목, pick 캐릭터 고르기, field 들판(보스전도 여기서), end 끝
+  hero: null, world: null, field: null, ui: null, fx: null, snd: null, heroHp: 0,
+  travel, openPick, choose, confirmPick, cancelPick, bossBegin, bossOver, bossOff, heroDown, winDone,
   shake: (k) => { shakeK = Math.max(shakeK, k); },
   dressHero() { ctx.hero.setGear({ sword: lookOf('sword'), robe: lookOf('robe'), hat: lookOf('hat') }); },
 };
@@ -81,10 +88,15 @@ function titlePose(o) { // 객잔 앞에 선 주인공과 불 켜진 창
   const h = ctx.hero.root.position, s = Math.sin(sway * 0.22) * 0.18;
   if (view.portrait) { o.p.set(h.x + 5.3 + s, 1.55, h.z + 4.7); o.t.set(h.x - 1.2, 2.15, h.z + 0.1); o.fov = 44; } else { o.p.set(h.x + 4.6 + s, 1.5, h.z + 4.6); o.t.set(h.x - 1.9, 1.75, h.z - 0.3); o.fov = 34; }
 }
+let pickCover = 0.55, coverTo = 0.55; // 세로 화면에서 고르는 창이 아래에서부터 덮는 몫
+function pickPose(o) { // 나란히 선 셋. 세로 화면은 창 바로 위에, 가로 화면은 오른쪽에 서요. 나머지는 글이 있는 창이에요
+  const h = ctx.world.start, y = ctx.world.groundY(h.x, h.z);
+  if (view.portrait) { const tall = clamp(2.15 / Math.max(0.16, 0.92 - pickCover), 5.2, 10); o.p.set(h.x + 5.3, y + 1.55, h.z + 4.7); o.t.set(h.x, y + (0.51 - pickCover) * tall, h.z); o.fov = 2 * Math.atan(tall / 14.54) * 57.3; } else { o.p.set(h.x + 4.6, y + 1.5, h.z + 4.6); o.t.set(h.x - 0.95, y + 0.95, h.z + 0.95); o.fov = 34; }
+}
 function camera(dt, raw) {
   sway += raw;
-  const duel = ctx.mode === 'duel' && ctx.duel;
-  if (duel) ctx.duel.shot(pose, raw); else if (ctx.mode === 'title') titlePose(pose); else fieldPose(pose, dt);
+  const near = ctx.mode === 'title' || ctx.mode === 'pick';
+  if (ctx.mode === 'title') titlePose(pose); else if (ctx.mode === 'pick') pickPose(pose); else fieldPose(pose, dt);
   if (blend > 0) {
     blend -= raw; const k = clamp(1 - blend / blendT, 0, 1), e = k * k * (3 - 2 * k);
     now.p.lerpVectors(from.p, pose.p, e); now.t.lerpVectors(from.t, pose.t, e); now.fov = lerp(from.fov, pose.fov, e);
@@ -95,82 +107,170 @@ function camera(dt, raw) {
   cam.lookAt(now.t);
   if (Math.abs(cam.fov - now.fov) > 0.01) { cam.fov = now.fov; cam.updateProjectionMatrix(); }
   cam.updateMatrixWorld();
-  if (scene.fog && scene.fog.isFog) { const n = duel ? 9 : ctx.mode === 'title' ? 14 : far * 0.95, f = duel ? 62 : ctx.mode === 'title' ? 74 : far + 44; scene.fog.near = n; scene.fog.far = f; }
+  if (scene.fog && scene.fog.isFog) { const n = near ? 14 : far * 0.95, f = near ? 74 : far + 44; scene.fog.near = n; scene.fog.far = f; }
 }
 
-// ───────── 때: 고수를 이길수록 밤이 깊어져요 ─────────
-const MOODS = [0, 0.15, 0.55, 0.9, 1], warm = new THREE.Color('#ffd9a6'), cold = new THREE.Color('#93b4e6'), rim = new THREE.Color();
+// ───────── 때: 앞길은 낮, 대숲은 해 질 녘, 산채는 밤이에요 ─────────
+const MOODS = [0.1, 0.55, 0.95], AIR = ['birds', 'wind', 'night'], warm = new THREE.Color('#ffd9a6'), cold = new THREE.Color('#93b4e6'), rim = new THREE.Color();
+const zoneAt = (z) => (z > -6 ? -1 : z > -35 ? 0 : z > -68 ? 1 : 2); // field.js의 EDGE와 같아요. -1은 객잔 마당
+function zoneOf() { const z = ctx.mode === 'pick' ? -1 : zoneAt(ctx.hero.root.position.z); return z < 0 ? stageNow().zone : z; } // 마당에서는 고른 스테이지의 지역을 따라가요
 let mood = -1, moodSet = -1;
 function dusk(raw) {
-  const want = MOODS[Math.min(S.beaten, 4)]; mood = mood < 0 ? want : damp(mood, want, 0.35, raw);
+  const want = MOODS[zoneOf()]; mood = mood < 0 ? want : damp(mood, want, 0.35, raw);
   if (Math.abs(mood - moodSet) < 0.004) return; moodSet = mood;
   if (ctx.world && ctx.world.setMood) ctx.world.setMood(mood);
   rim.copy(warm).lerp(cold, mood); setRim('#' + rim.getHexString(), 0.36);
 }
-const airOf = () => (S.beaten >= 3 ? 'night' : S.beaten === 2 ? 'wind' : 'birds');
+const airNow = () => { if (ctx.snd) ctx.snd.amb(AIR[zoneOf()]); };
 
 // ───────── 장면 바꾸기 ─────────
-let veiling = false, started = false, autosave = 0;
-function veil(fn) { // 먹빛으로 덮고, 그 사이에 자리를 바꿔요
-  if (veiling) return false; veiling = true; veilEl.classList.add('on');
+let veiling = false, started = false, autosave = 0, away = 0;
+function veil(fn, light) { // 먹빛으로 덮고, 그 사이에 자리를 바꿔요. light면 먹빛 대신 흰빛(다시 태어날 때)
+  if (veiling) return false; veiling = true; veilEl.style.background = light ? '#fff4d8' : ''; veilEl.classList.add('on');
   setTimeout(() => {
     try { fn(); } catch (e) { report(e, '장면 바꾸기'); }
     requestAnimationFrame(() => requestAnimationFrame(() => { veilEl.classList.remove('on'); veiling = false; }));
   }, 240);
   return true;
 }
-function setMode(m) { ctx.mode = m; if (ctx.ui) ctx.ui.mode(m); kit('setIdle', m === 'title' || m === 'end'); }
-const SOUTH = V(0, 0, 1);
-let asked = false; // 스킬 고르기를 이번에 한 번이라도 띄웠는지
-function enterDuel(who) {
-  const fig = ctx.field.figOf(who); if (!fig) return;
-  if (who && who.show) asked = true;
-  ctx.field.leave(); ctx.ui.closeAll(); setMode('duel');
-  if (ctx.world.duelMode) ctx.world.duelMode(true, fig.root.position.clone(), SOUTH);
-  ctx.duel.start(who);
+function setMode(m) { ctx.mode = m; if (ctx.ui) ctx.ui.mode(m); kit('setIdle', m === 'title' || m === 'end' || m === 'pick'); }
+function snapStart() { focus.copy(ctx.hero.root.position); ahead.set(0, 0, 0); }
+function place3(x, z, yaw) { const r = ctx.hero.root; r.position.set(x, ctx.world.groundY(x, z), z); r.rotation.y = yaw; ctx.hero.loop('idle'); }
+const fullHp = () => { ctx.heroHp = heroStats().hp; };
+const tollFight = (ms) => { if (!S.beaten) setTimeout(() => { if (ctx.mode === 'field' && !S.beaten) ctx.field.challenge(); }, ms); }; // 처음에는 길을 막은 졸개부터
+
+// 지역 이동: 포탈에서 고른 스테이지로. toBoss면 그 스테이지의 보스 앞에 내려서 바로 싸워요
+function travel(i, toBoss = false) {
+  if (ctx.mode !== 'field' || !S.beaten || !STAGES[i]) return false;
+  const why = stageLock(i); if (why) { ctx.ui.toast(why); return false; }
+  if (!veiling) { ctx.field.warp(); if (ctx.snd) ctx.snd.play('portal', { gain: 0.7 }); }
+  return veil(() => {
+    ctx.ui.closeAll(); ctx.field.leave(); bossOff(); S.stage = i;
+    const at = (toBoss && ctx.field.bossSpot()) || ctx.field.padOf(STAGES[i].zone);
+    place3(at.x, at.z, Math.PI); ctx.field.enter(); ctx.field.warp(); mood = -1; snapFocus(); save(); airNow();
+    ctx.ui.zone(STAGES[i].name); ctx.ui.refresh();
+    if (toBoss) setTimeout(() => { if (ctx.mode === 'field') ctx.field.challenge(); }, 250);
+  });
 }
-function toDuel(who) { if (ctx.mode === 'field' && !veiling) veil(() => enterDuel(who)); }
-// 스킬 고르기: 첫 고수가 섰던 자리에서 검객이 스킬을 써 보여요. redo면 은자를 내고 처음부터 다시 고르는 것. 끝나면 서 있던 데로 돌아와요
-const partner = (redo) => { const m = ctx.world.masters[0], h = ctx.hero.root; return { ...PARTNER, redo: !!redo, at: [m.x, m.z], from: { x: h.position.x, z: h.position.z, r: h.rotation.y } }; };
-function pickSkill(redo) { toDuel(partner(redo)); }
-const unpicked = () => !S.way && S.beaten > 0;
-function askPick() { // 아직 안 골랐으면 열린 창이 다 닫힌 뒤에 한 번만 띄워요. 방치 보상을 받는 동안에는 기다려요
-  if (asked || !unpicked()) return;
-  if (ctx.mode === 'field' && !ctx.ui.anyOpen && !veiling) { pickSkill(false); return; }
-  setTimeout(askPick, 700);
+
+// ───────── 보스전 앞뒤 ─────────
+let won = null; // 이기고 아직 닫지 않은 결과: { D, first, secs }
+function bossBegin(D) { if (D.stage === undefined) return; bout = D; kit('fightStart'); track('boss_start', { who: masterTitle(D) }); }
+function bossOff() { if (bout) kitEnd('quit', bout, 0, {}); } // 싸우다 말고 멀리 떠났어요
+function bossOver(D, ok, secs = 0) { // 진 것은 heroDown으로 와요
+  if (D.stage === undefined) { // 객잔 앞을 막은 첫 상대. 문이 열리고 창 없이 이어 가요
+    S.beaten = 1; if (ctx.world.openGate) ctx.world.openGate(0);
+    const r = givePrize(D, true); ctx.dressHero(); fullHp(); save(); if (r.gear) ctx.ui.gear(r.gear); ctx.ui.refresh(); track('toll_win'); return;
+  }
+  const first = D.stage >= S.top; if (first) S.top = Math.min(STAGES.length, D.stage + 1);
+  const r = givePrize(D, first); S.duels++; won = { D, first, secs }; ctx.dressHero(); fullHp(); save();
+  track('boss_win', { who: masterTitle(D), secs: Math.round(secs), first: first ? 1 : 0 }); pf('submitScore', S.job * 30 + level());
+  ctx.ui.win(D, r, secs);
 }
-function duelDone(who, won) {
-  const at = ctx.hero.root.position.clone(), foe = ctx.field.figOf(who), f = foe ? foe.root.position.clone() : at;
+function winDone(next) { // 이긴 창을 닫았어요. next면 다음 스테이지로
+  const w = won; won = null; if (!w) return;
+  kitEnd('win', w.D, w.secs, { 스테이지: STAGES[w.D.stage].name });
+  if (w.first && w.D.stage === 2) pf('askReview');
+  if (w.first && w.D.stage === STAGES.length - 1) { setMode('end'); ctx.ui.end({ secs: S.secs, masks: S.masks, duels: S.duels, lost: S.lost }); return; }
+  const i = w.D.stage + 1; if (!next || !STAGES[i]) return;
+  if (!stageLock(i)) travel(i); else if (STAGES[i].zone > S.job && capped()) openPick(S.job + 1);
+}
+function heroDown(D, left = 0, secs = 0, drop = false) { // 잃는 것 없이 그 지역 포탈 앞에서 체력을 채우고 다시 서요
   const go = () => {
-    const w = ctx.world, h = ctx.hero.root;
-    if (w.duelMode) w.duelMode(false);
-    if (who.show) { h.position.set(who.from.x, 0, who.from.z); h.rotation.y = who.from.r; } else {
-      if (won) { if (typeof who === 'number') w.openGate(who); h.position.set(f.x, 0, f.z + 2.4); } else for (let d = 7; d >= 2; d -= 0.5) if (!w.blocked(f.x, f.z + d) || d === 2) { h.position.set(f.x, 0, f.z + d); break; }
-      h.rotation.y = Math.PI;
-    }
-    h.position.y = w.groundY(h.position.x, h.position.z); ctx.heroHp = heroStats().hp; ctx.hero.loop('idle');
-    setMode('field'); ctx.field.back(who, won); snapFocus(); save();
-    if (!who.show && unpicked()) { enterDuel(partner(false)); return; } // 첫 승리 뒤에는 바로 스킬을 골라요
-    if (ctx.snd) ctx.snd.amb(airOf()); if (who.redo) ctx.ui.open('mu');
-    if (won && who === MASTERS.length - 1) setTimeout(() => { if (ctx.mode === 'field') { setMode('end'); ctx.ui.end({ secs: S.secs, masks: S.masks, duels: S.duels, lost: S.lost }); } }, 1400);
+    if (ctx.mode === 'pick') return; // 쓰러지자마자 전직 화면을 열었어요. 돌아올 때 체력을 채워요
+    const toll = !S.beaten; if (D) S.lost++;
+    ctx.ui.closeAll(); ctx.field.leave();
+    const at = toll ? ctx.world.start : ctx.field.padOf(stageNow().zone);
+    place3(at.x, at.z, Math.PI); fullHp(); ctx.field.enter(); if (!toll) ctx.field.warp(); mood = -1; snapFocus(); save(); airNow();
+    if (D) ctx.ui.toast(`보스 체력 ${Math.max(1, Math.ceil(left * 100))}% 남음`); else if (drop) ctx.ui.toast(`${stageNow().name} 사냥터로 이동`);
+    ctx.ui.refresh(); tollFight(1200);
+    if (D && D.stage !== undefined) { track('boss_lose', { who: masterTitle(D), secs: Math.round(secs) }); kitEnd('lose', D, secs, { 남은체력: Math.ceil(left * 100) }); }
   };
   if (!veil(go)) setTimeout(go, 300);
 }
+
+// ───────── 캐릭터 고르기와 전직 ─────────
+// 객잔 앞에 셋이 나란히 서고, 고른 캐릭터가 가운데로 나와 자기 무공을 되풀이해 보여요
+const SHOW = { sword: ['slashR', 'slashL', 'spin'], poison: ['palm'], dart: ['throw'] }, SIDE = { x: 0.663, z: -0.748 }, BACK = { x: -0.748, z: -0.663 };
+const crew = []; let pickJob = -1, chosen = LINE_IDS[0], showT = 0, showN = 0; // pickJob: 고르는 직업 단계. 고르는 중이 아니면 -1
+const slotOf = (i) => ((i - LINE_IDS.indexOf(chosen) + 4) % 3) - 1; // 가운데가 0, 양옆이 -1과 1
+function spotOf(i, out) { const h = ctx.world.start, k = slotOf(i), b = k ? 0.6 : -0.55; out.x = h.x + SIDE.x * 0.85 * k + BACK.x * b; out.z = h.z + SIDE.z * 0.85 * k + BACK.z * b; return out; }
+function clearCrew() { for (const c of crew.splice(0, crew.length)) { scene.remove(c.fig.root); c.fig.dispose(); } }
+function openPick(job = S.job + 1) {
+  if (pickJob >= 0 || veiling || ctx.mode === 'end') return false;
+  if (job > 0 ? !capped() || job !== S.job + 1 : !!S.way) return false;
+  if (ctx.field.fighting) { ctx.ui.toast('보스전 중에는 전직할 수 없습니다'); return false; }
+  return veil(() => {
+    ctx.ui.closeAll(); ctx.field.leave(); pickJob = job; chosen = LINES[S.way] ? S.way : LINE_IDS[0]; showT = 0.7; showN = 0; ctx.hero.root.visible = false;
+    LINE_IDS.forEach((id, i) => {
+      const fig = makeFigure({ hero: true, mask: null, weapon: 'sword', hat: 'band' }), at = spotOf(i, {}); fig.setGear(classLook(id, job));
+      fig.root.position.set(at.x, ctx.world.groundY(at.x, at.z), at.z); fig.root.rotation.y = 0.845; fig.loop('idle'); scene.add(fig.root); crew.push({ id, fig });
+    });
+    setMode('pick'); blend = 0; mood = -1; pickCover = coverTo = ctx.ui.pick(job, chosen) || 0.55;
+    if (ctx.snd && job > 0) ctx.snd.play('gong', { gain: 0.5 }); setTimeout(() => { if (ctx.mode === 'pick') hail(); }, 350);
+  }, job > 0);
+}
+function hail() { const at = spotOf(LINE_IDS.indexOf(chosen), {}); if (ctx.fx) ctx.fx.burst(V(at.x, ctx.world.groundY(at.x, at.z) + 0.05, at.z), { color: LINES[chosen].color, size: 1.8, secs: 0.7 }); } // 고른 캐릭터의 발밑에서 빛이 솟아요
+function choose(id) {
+  if (ctx.mode !== 'pick' || !LINES[id] || id === chosen) return;
+  chosen = id; showT = 0.45; showN = 0; if (ctx.snd) ctx.snd.play('page', { gain: 0.6 }); coverTo = ctx.ui.pick(pickJob, id) || coverTo; hail();
+}
+const spot = { x: 0, z: 0 };
+function pickStep(dt) {
+  pickCover = damp(pickCover, coverTo, 7, dt);
+  crew.forEach((c, i) => {
+    const r = c.fig.root, at = spotOf(i, spot); r.position.x = damp(r.position.x, at.x, 9, dt); r.position.z = damp(r.position.z, at.z, 9, dt); r.position.y = ctx.world.groundY(r.position.x, r.position.z);
+    r.rotation.y = damp(r.rotation.y, Math.atan2(cam.position.x - r.position.x, cam.position.z - r.position.z), 8, dt);
+    c.fig.loop(c.id === chosen ? 'ready' : 'idle'); c.fig.speed = 0;
+  });
+  if ((showT -= dt) <= 0) { showT = 1.6; coverTo = ctx.ui.pick(pickJob, chosen) || coverTo; const c = crew.find((q) => q.id === chosen); if (c) showOff(c); }
+  for (const c of crew) c.fig.update(dt);
+}
+function showOff(c) { // 고른 캐릭터가 그 직업의 무공을 되풀이해 보여요. 전직할수록 크고 화려해요
+  const job = Math.max(0, pickJob);
+  const list = SHOW[c.id], clip = list[showN++ % list.length], r = c.fig.root, x = Math.sin(r.rotation.y), z = Math.cos(r.rotation.y), p = r.position; c.fig.play(clip, { wind: 0.2 });
+  setTimeout(() => {
+    if (ctx.mode !== 'pick' || !crew.includes(c) || !ctx.fx) return; const fx = ctx.fx, s = ctx.snd, color = LINES[c.id].color, front = V(p.x + x * 0.55, p.y + 1.05, p.z + z * 0.55), out = (d, k, h) => V(p.x + x * d + z * k, p.y + h, p.z + z * d - x * k); // out: 앞으로 d, 옆으로 k, 높이 h
+    if (c.id === 'sword') {
+      fx.slash(front, { angle: clip === 'slashL' ? 2.7 : 0.4, size: (clip === 'spin' ? 2.2 : 1.6) + job * 0.4, color, secs: 0.25 }); if (s) s.play('swing', { gain: 0.35 });
+      if (job === 1 && clip === 'spin') fx.petals(front, { n: 18, r: 1.6, secs: 1.1 }); // 매화
+      if (job > 1) for (let k = -1; k < 2; k++) fx.sword(out(-0.4, k * 0.6, 2.3), out(2.4, k * 0.7, 0.9), { secs: 0.22, color }); // 떠 있던 검이 날아가요
+    }
+    else if (c.id === 'poison') {
+      fx.smoke(front, { n: 9, color: '#8fd05a' }); fx.ring(front, { color, size: 1.3 + job * 0.5, secs: 0.35 }); if (s) s.play('palm', { gain: 0.35 });
+      if (job) fx.cloud(out(0, 0, 0.06), { r: 0.9 + job * 0.5, secs: 1.5, color: '#8fd05a' }); if (job > 1) fx.splash(out(0.9, 0, 0.1), { color, size: 1.6 });
+    }
+    else { for (let k = -1 - job; k <= 1 + job; k++) fx.dart(c.fig.palm, out(3.2, k * 0.5, 1.1), { secs: 0.22, color }); if (s) s.play('throw', { gain: 0.35 }); }
+  }, 200);
+}
+function closePick() { clearCrew(); pickJob = -1; ctx.ui.closePick(); ctx.hero.root.visible = true; }
+function confirmPick() { // 고른 캐릭터로 다시 태어나요. 레벨 1과 새 스킬 넷으로 마당에서 시작하고, 장비와 은자는 그대로예요
+  if (ctx.mode !== 'pick') return;
+  const first = pickJob === 0, id = chosen;
+  veil(() => {
+    if (!(first ? takeWay(id) : takeJob(id))) { closePick(); backToField(); return; }
+    const i = S.job * 3, why = first ? '' : stageLock(i); if (!first && !why) S.stage = i; // 앞 지역의 보스가 남았으면 거기부터 마저 이겨야 해요
+    if (why) setTimeout(() => ctx.ui.toast(why), 2400);
+    closePick(); ctx.dressHero(); fullHp(); const st = ctx.world.start; place3(st.x, st.z, 0.845);
+    glide(1.7); snapStart(); setMode('field'); ctx.field.enter(); ctx.field.ascend(jobName(), LINES[id].color); ctx.ui.zone(jobName()); // 새 직업 이름이 크게 떠요
+    mood = -1; save(); airNow(); ctx.ui.refresh(); track(first ? 'way_pick' : 'job_up', { way: id, job: S.job });
+    if (first) { if (away) welcome(away); away = 0; tollFight(1200); } else pf('submitScore', S.job * 30 + level());
+  }, true);
+}
+function backToField() { setMode('field'); ctx.field.enter(); snapFocus(); mood = -1; airNow(); ctx.ui.refresh(); }
+function cancelPick() { if (ctx.mode !== 'pick' || pickJob < 1) return false; return veil(() => { closePick(); backToField(); }); } // 맨 처음에는 꼭 골라야 해요
 bus.on('endClose', () => setMode('field'));
 
 function start() {
   if (started || ctx.mode !== 'title') return; started = true;
-  const s = ctx.snd; if (s) { s.wake(); s.preload(); s.play('draw', { gain: 0.6 }); s.amb(airOf()); }
-  const gone = S.at ? Date.now() - S.at : 0;
+  const s = ctx.snd; if (s) { s.wake(); s.preload(); s.play('draw', { gain: 0.6 }); } airNow();
+  away = S.at ? Date.now() - S.at : 0;
+  save(); track('start', { lv: level(), job: S.job, stage: S.stage, bg: full ? 1 : 0 });
+  if (!S.way) { openPick(0); return; }
   glide(1.7); snapStart(); setMode('field');
-  if (gone) welcome(gone);
-  if (S.beaten === 0) setTimeout(() => { if (ctx.mode === 'field') ctx.field.challenge(0); }, 1500); // 처음에는 길을 막은 졸개부터
-  if (unpicked()) setTimeout(askPick, 1800);
-  if (ALL) setTimeout(() => { if (ctx.mode === 'field') ctx.ui.open('mu'); }, 900);
-  save(); track('start', { lv: level(), beaten: S.beaten, bg: full ? 1 : 0 });
+  if (away) welcome(away); away = 0; tollFight(1500);
 }
-function snapStart() { focus.copy(ctx.hero.root.position); ahead.set(0, 0, 0); }
-function welcome(ms) { const r = offline(ms); if (!r) return; ctx.dressHero(); ctx.heroHp = heroStats().hp; ctx.ui.away(r); save(); }
+function welcome(ms) { const r = offline(ms); if (!r) return; ctx.dressHero(); fullHp(); ctx.ui.away(r); save(); }
 
 // ───────── 매 프레임 ─────────
 const faults = {};
@@ -184,14 +284,12 @@ function frame(t) {
   const raw0 = (t - last) / 1000; last = t; if (!(raw0 > 0) || document.hidden) return;
   const raw = Math.min(raw0, 0.1); time.raw = raw; time.scale = performance.now() < time._to ? time._k : 1; time.dt = raw * time.scale; time.t += time.dt;
   const dt = time.dt, hero = ctx.hero;
-  if (ctx.mode === 'duel') run('대결', () => ctx.duel.update(dt)); else run('들판', () => ctx.field.update(dt));
-  run('주인공', () => hero.update(dt));
+  if (ctx.mode === 'pick') run('고르기', () => pickStep(dt)); else { run('들판', () => ctx.field.update(dt)); run('주인공', () => hero.update(dt)); }
   run('카메라', () => camera(dt, raw));
   run('때', () => dusk(raw));
-  run('세상', () => ctx.world.update(dt, hero.root.position));
+  run('세상', () => ctx.world.update(dt, ctx.mode === 'pick' && crew.length ? crew[LINE_IDS.indexOf(chosen)].fig.root.position : hero.root.position));
   run('효과', () => ctx.fx.update(dt));
-  run('화면', () => ctx.ui.update(dt));
-  if (ctx.mode === 'duel') run('고리', () => ctx.duel.late());
+  run('화면', () => { ctx.ui.update(dt); showRate(); });
   run('그리기', () => gl.render(scene, cam));
   if (started) {
     S.secs += raw; if ((autosave += raw) > 5) { autosave = 0; save(); }
@@ -213,27 +311,36 @@ for (const n of ['touchend', 'click', 'keydown']) addEventListener(n, wake, { pa
 cv.addEventListener('pointerdown', (e) => {
   if (e.button > 0) return; e.preventDefault();
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
-  if (ctx.mode === 'duel') ctx.duel.down(e.clientX, e.clientY, e.timeStamp); else if (ctx.mode === 'field') run('누르기', () => ctx.field.tap(e.clientX, e.clientY));
+  if (ctx.mode === 'field') run('누르기', () => ctx.field.tap(e.clientX, e.clientY)); else if (ctx.mode === 'pick') run('고르기 누르기', () => tapCrew(e.clientX, e.clientY));
 });
-addEventListener('pointermove', (e) => { if (ctx.mode === 'duel' && ctx.duel) ctx.duel.move(e.clientX, e.clientY); });
-const lift = (e) => { if (ctx.mode === 'duel' && ctx.duel) ctx.duel.up(e.clientX, e.clientY, e.timeStamp); };
-addEventListener('pointerup', (e) => { lift(e); if (ctx.mode === 'title' && e.target === cv) start(); }); addEventListener('pointercancel', lift);
+const tapAt = V(), tapPx = { x: 0, y: 0, behind: false };
+function tapCrew(x, y) { // 서 있는 캐릭터를 바로 눌러도 골라져요
+  let best = null, bd = Math.min(140, view.w * 0.2);
+  for (const c of crew) { tapAt.copy(c.fig.root.position); tapAt.y += 0.95; toScreen(tapAt, cam, tapPx); const d = Math.abs(tapPx.x - x) + Math.max(0, Math.abs(tapPx.y - y) - 90); if (!tapPx.behind && d < bd) { bd = d; best = c; } }
+  if (best) choose(best.id);
+}
+addEventListener('pointerup', (e) => { if (ctx.mode === 'title' && e.target === cv) start(); });
 for (const n of ['touchstart', 'touchmove']) cv.addEventListener(n, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); // 화면이 끌려 움직이지 않게
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 
 const WAY = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }, held = new Set(); let walkT = 0;
-function walkKeys() { let x = 0, z = 0; for (const k of held) { x += WAY[k][0]; z += WAY[k][1]; } if ((x || z) && ctx.mode === 'field' && ctx.field.nudge) ctx.field.nudge(x, z); }
+function walkKeys() { let x = 0, z = 0; for (const k of held) { x += WAY[k][0]; z += WAY[k][1]; } if ((x || z) && ctx.mode === 'field' && !ctx.ui.anyOpen && ctx.field.nudge) ctx.field.nudge(x, z); }
 setInterval(() => { if (held.size && ++walkT % 2 === 0) walkKeys(); }, 90);
-addEventListener('keydown', (e) => {
+addEventListener('keydown', (e) => { // 스킬과 창 글쇠는 screen.js가 맡아요
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (ctx.mode === 'title') { if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); start(); } return; }
-  if (ctx.mode === 'duel') { if (e.code === 'Escape') { ctx.duel.quit(); return; } if (WAY[e.code] || !e.repeat ? ctx.duel.key(e.code, true, e.timeStamp) : e.code === 'Space') e.preventDefault(); return; }
+  const enter = e.code === 'Space' || e.code === 'Enter';
+  if (ctx.mode === 'title') { if (enter && !e.repeat) { e.preventDefault(); start(); } return; }
+  if (ctx.mode === 'pick') {
+    const by = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0;
+    if (by) { e.preventDefault(); choose(LINE_IDS[(LINE_IDS.indexOf(chosen) + by + LINE_IDS.length) % LINE_IDS.length]); } else if (enter && !e.repeat) { e.preventDefault(); confirmPick(); } else if (e.code === 'Escape') cancelPick();
+    return;
+  }
   if (ctx.mode !== 'field' || (ctx.ui && ctx.ui.anyOpen)) return;
-  if (WAY[e.code]) { e.preventDefault(); if (!held.has(e.code)) { held.add(e.code); walkKeys(); } } else if ((e.code === 'Space' || e.code === 'KeyJ') && !e.repeat) { e.preventDefault(); if (ctx.field.help) ctx.field.help(); }
+  if (WAY[e.code]) { e.preventDefault(); if (!held.has(e.code)) { held.add(e.code); walkKeys(); } }
 });
-addEventListener('keyup', (e) => { held.delete(e.code); if (ctx.mode === 'duel') ctx.duel.key(e.code, false, e.timeStamp); });
+addEventListener('keyup', (e) => { held.delete(e.code); });
 addEventListener('blur', () => held.clear());
 
 // ───────── 화면이 뒤로 갔다 올 때 ─────────
@@ -242,7 +349,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hidAt = Date.now(); if (started) save(); return; }
   last = performance.now(); warmUp = 1.5; if (!started || !hidAt) return;
   const ms = Date.now() - hidAt; hidAt = 0;
-  if (ctx.mode === 'field' && !ctx.ui.anyOpen) welcome(ms); else if (ctx.mode === 'duel') time.slow(0.25, 0.7); // 대결 중이었으면 잠깐 천천히
+  if (ctx.mode !== 'field') return; if (ctx.field.fighting) time.slow(0.25, 0.7); else if (!ctx.ui.anyOpen) welcome(ms); // 보스전 중이었으면 잠깐 천천히
 });
 addEventListener('pagehide', () => { if (started) save(); });
 
@@ -250,41 +357,35 @@ addEventListener('pagehide', () => { if (started) save(); });
 window.MM_GAME = {
   setInsets(i) { const s = document.documentElement.style; for (const [k, n] of [['--st', 'top'], ['--sr', 'right'], ['--sb', 'bottom'], ['--sl', 'left']]) s.setProperty(k, `${Math.max(0, (i && i[n]) || 0)}px`); dispatchEvent(new Event('resize')); },
   back() { // 안드로이드 뒤로 가기. 닫을 것이 있으면 닫고 참을 돌려줘요
-    if (ctx.mode === 'duel') return !!ctx.duel.quit();
-    if (ctx.ui && ctx.ui.anyOpen) { ctx.ui.closeAll(); if (ctx.mode === 'end') setMode('field'); return true; }
+    if (ctx.mode === 'pick') return !!cancelPick();
+    if (ctx.ui && ctx.ui.anyOpen) { ctx.ui.closeAll(); if (won) winDone(false); return true; }
     return false;
   },
 };
 
 // ───────── 처음 ─────────
-function preview() { // ?all: 스킬을 다 배운 채로 빌드 셋을 바로 견줘 보는 판. 기록은 따로 남아요
-  Object.assign(S, { beaten: 3, lv: 14, coin: 4000, nick: '철벽검', way: 'sword', bonus: 0 });
-  for (const id of MU_IDS) S.mu[id] = { l: 4 };
-  S.gear = { sword: { g: 2, p: 14, up: 3 }, robe: { g: 2, p: 14, up: 3 }, hat: { g: 1, p: 11, up: 2 } };
-  S.sets = [{ cho: ['kwae', 'maehwa'], sim: 'geomsim', jeol: 'bal' }, { cho: ['dokjang', 'sangong'], sim: 'mandok', jeol: 'yeon' }, { cho: ['bido', 'jeomhyeol'], sim: 'tucheok', jeol: 'mancheon' }]; S.si = 0;
-  S.bonus = Math.max(0, spent() - (level() - 1)) + 6;
+function preview() { // ?all: 레벨 30에서 시작해 전직과 대숲을 바로 해 보는 판. 기록은 따로 남아요
+  Object.assign(S, { beaten: 1, way: 'sword', job: 0, lv: 30, top: 3, stage: 2, coin: 20000, sk: [8, 8, 8, 8], bonus: 0, nick: '죽림검' });
+  S.gear = { sword: { g: 3, p: 81, up: 4, b: 3 }, robe: { g: 2, p: 21, up: 3, b: 1 }, hat: { g: 2, p: 42, up: 3, b: 2 } }; S.own = [1, 1, 1, 0, 0, 0, 0, 0, 0]; S.seen.p10 = 1;
 }
 async function boot() {
   const P = window.MM_PLATFORM;
   if (P && P.ready) await Promise.race([Promise.resolve(P.ready).catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]);
-  const had = load(), old = takeOld(), moved = renameMu(S); if (old) renameMu(old); if (ALL && (!had || old)) preview(); else if (old) upgrade(old); // old: 네 번째 시안까지의 기록
-  if (S.way && !wayOf(S.way)) S.way = '';
-  if (moved) settleMu(); // v8까지의 스킬을 지금 것으로 옮긴 기록
+  const had = load(); if (ALL && (!had || !S.seen.p10)) preview();
   build('snd', () => makeSnd()); if (ctx.snd) ctx.snd.setMute(S.mute);
   build('fx', () => makeFx(ctx)); if (ctx.fx) ctx.fx.leaves(true);
   await place();
   build('hero', () => makeFigure({ hero: true, mask: null, weapon: 'sword', hat: 'band' }));
   scene.add(ctx.hero.root); ctx.dressHero(); ctx.heroHp = heroStats().hp;
-  build('duel', () => makeDuel(ctx));
   build('ui', () => makeUi(ctx));
   build('field', () => makeField(ctx));
   const st = ctx.world.start; ctx.hero.root.position.set(st.x, ctx.world.groundY(st.x, st.z), st.z); ctx.hero.root.rotation.y = 0.35; ctx.hero.loop('idle');
-  if (ctx.world.openGate) for (let i = 0; i < S.beaten; i++) ctx.world.openGate(i);
+  if (ctx.world.openGate && S.beaten > 0) ctx.world.openGate(0); // 다른 지역에는 포탈로 가요
   snapFocus(); setMode('title'); ctx.field.enter();
   dusk(0.016); camera(0.016, 0.016); ctx.world.update(0.016, ctx.hero.root.position);
   try { await Promise.race([gl.compileAsync(scene, cam), new Promise((ok) => setTimeout(ok, 2500))]); } catch (e) { /* 못 미리 만들면 그릴 때 만들어요 */ }
   last = performance.now(); requestAnimationFrame(frame);
   requestAnimationFrame(() => requestAnimationFrame(() => { loadEl.classList.add('off'); setTimeout(() => loadEl.remove(), 700); }));
-  kit('init', { slug: 'mumyeong', title: '떠돌이 검객 키우기' }); kit('setIdle', true); pf('opened');
+  kit('init', { slug: 'mumyeong', title: '떠돌이 검객 키우기' }); kit('setIdle', true); seatRate(); pf('opened');
 }
 boot().catch((e) => { report(e, '처음'); const s = loadEl.querySelector('span'); if (s) s.textContent = '실행 중 오류가 발생했습니다. 새로고침해 주세요'; });

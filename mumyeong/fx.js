@@ -1,5 +1,6 @@
 // 무명검객 효과: 쇠 불티, 나무 부스러기, 먼지와 연기, 붓 자국, 기운, 엽전, 쪼개진 가면, 떠오르는 글자, 댓잎.
-// 알갱이는 만들 때 잡아 둔 자리를 돌려 쓰고, 종류마다 한 번에 그려요(빛, 연기, 고리, 베기, 부스러기, 엽전, 댓잎).
+// 스킬 그림도 여기 있어요: 꽃잎, 독 안개, 초승달 검기, 나는 검, 맞은 번쩍임, 검풍, 독 물보라, 솟는 빛.
+// 알갱이는 만들 때 잡아 둔 자리를 돌려 쓰고, 종류마다 한 번에 그려요(빛, 연기, 고리, 베기, 부스러기, 엽전, 댓잎, 스킬 그림).
 // 움직임은 time.dt(느려짐 포함)를, 글자는 time.raw를 따라가요.
 import { THREE, TAU, clamp, lerp, smooth, damp, rnd, rint, chance, ease, V, view, time, toScreen, canvasTex, fmtNum, report } from './core.js';
 
@@ -143,6 +144,66 @@ function stripGeo(n) { // 긋는 방향으로 n칸 나눈 띠. x가 처음에서
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix);
   return g;
+}
+
+// ───────── 스킬 그림의 모양 ─────────
+// 자리와 밝기를 함께 쌓아요. 밝기가 0인 데는 안 보여서 끝이 스르르 사라져요
+function sheet() {
+  const P = [], C = [];
+  const s = {
+    tri(a, b, c, i, j, k) { P.push(...a, ...b, ...c); C.push(i, i, i, j, j, j, k, k, k); },
+    four(a, b, c, d, i, j, k, l) { s.tri(a, b, c, i, j, k); s.tri(a, c, d, i, k, l); },
+    done() {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+      return g;
+    },
+  };
+  return s;
+}
+function moonGeo() { // 땅과 나란히 누운 초승달. 너비 1, 볼록한 쪽이 앞(+z)
+  const s = sheet(), N = 24, A = 1.22, q = 0.5 / Math.sin(A), IN = [0, 0.14, 0.46, 1], L = [0.3, 1, 0.36, 0];
+  const th = (i) => ((i / N) * 2 - 1) * A, thin = (i) => 0.46 * Math.pow(Math.max(0, Math.cos((th(i) / A) * Math.PI * 0.5)), 0.75), dim = (i) => Math.min(1, (1 - Math.abs((i / N) * 2 - 1)) * 3.4);
+  const p = (i, j) => { const a = th(i), r = 1 - thin(i) * IN[j]; return [Math.sin(a) * r * q, 0, (Math.cos(a) * r - 1) * q]; };
+  for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) s.four(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), L[j] * dim(i), L[j] * dim(i + 1), L[j + 1] * dim(i + 1), L[j + 1] * dim(i));
+  return s.done();
+}
+function windGeo() { // 둘레를 도는 바람 한 갈래. 반지름 1, 머리가 밝고 꼬리로 갈수록 옅어요
+  const s = sheet(), N = 34, SPAN = 3.7, R = [1, 0.95, 0.8, 0.56], L = [0.2, 1, 0.3, 0];
+  const p = (i, j) => { const u = i / N, a = u * SPAN, r = R[j] - (1 - u) * 0.1 * (1 - R[j]); return [Math.cos(a) * r, 0.14 * (R[j] - 0.56), Math.sin(a) * r]; };
+  const l = (i, j) => { const u = i / N; return L[j] * Math.pow(u, 1.6) * Math.min(1, (1 - u) * 14); };
+  for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) s.four(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), l(i, j), l(i + 1, j), l(i + 1, j + 1), l(i, j + 1));
+  return s.done();
+}
+function crownGeo() { // 위로 튀어 오른 물 왕관. 밑 반지름 0.55, 높이 1
+  const s = sheet(), N = 18, up = []; for (let i = 0; i < N; i++) up.push(i % 2 ? rnd(0.2, 0.36) : rnd(0.72, 1));
+  const lo = (i) => { const a = (i / N) * TAU; return [Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55]; };
+  const hi = (i) => { const a = (i / N) * TAU, h = up[i % N], r = 0.6 + 0.42 * h; return [Math.cos(a) * r, h, Math.sin(a) * r]; };
+  for (let i = 0; i < N; i++) { const j = i + 1; s.four(lo(i), lo(j), hi(j), hi(i), 0.85, 0.85, j % 2 ? 0.5 : 0.12, i % 2 ? 0.5 : 0.12); }
+  return s.done();
+}
+function raysGeo() { // 바닥에서 솟는 빛 갈래. 반지름 1, 높이 1
+  const s = sheet(), N = 12;
+  for (let i = 0; i < N; i++) {
+    const a = ((i + rnd(0.6)) / N) * TAU, r = rnd(0.3, 1), w = rnd(0.045, 0.12), h = rnd(0.45, 1), x = Math.cos(a) * r, z = Math.sin(a) * r;
+    for (const t of [a, a + Math.PI / 2]) { const u = Math.cos(t) * w, v = Math.sin(t) * w; s.four([x - u, 0, z - v], [x + u, 0, z + v], [x + u * 0.3, h, z + v * 0.3], [x - u * 0.3, h, z - v * 0.3], 0.6, 0.6, 0, 0); }
+  }
+  return s.done();
+}
+function swordGeo() { // 날아가는 검. 길이 1쯤, 칼끝이 앞(+z)
+  const s = sheet(), W = 0.05, H = 0.02, R = [[W, 0], [0, H], [-W, 0], [0, -H]];
+  for (let i = 0; i < 4; i++) {
+    const a = R[i], b = R[(i + 1) % 4], l = i % 2 ? 0.78 : 1;
+    s.four([a[0], a[1], -0.2], [b[0], b[1], -0.2], [b[0], b[1], 0.4], [a[0], a[1], 0.4], l, l, l, l); s.tri([a[0], a[1], 0.4], [b[0], b[1], 0.4], [0, 0, 0.56], l, l, 1);
+  }
+  for (const y of [0.024, -0.024]) s.four([-0.14, y, -0.19], [0.14, y, -0.19], [0.1, y, -0.24], [-0.1, y, -0.24], 0.5, 0.5, 0.4, 0.4); // 날밑
+  for (const t of [0, 1]) s.four(t ? [0, -0.02, -0.24] : [-0.02, 0, -0.24], t ? [0, 0.02, -0.24] : [0.02, 0, -0.24], t ? [0, 0.02, -0.42] : [0.02, 0, -0.42], t ? [0, -0.02, -0.42] : [-0.02, 0, -0.42], 0.3, 0.3, 0.22, 0.22); // 자루
+  return s.done();
+}
+function petalGeo() { // 끝이 갈라진 꽃잎. 길이 1, 가운데가 살짝 접혔어요
+  const P = [], A = [0, 0, -0.5], M = [0, -0.05, 0.05], N = [0, 0, 0.36];
+  for (const s of [-1, 1]) { const a = [0.27 * s, 0.06, -0.12], b = [0.36 * s, 0.1, 0.16], c = [0.17 * s, 0.07, 0.5]; tri(P, A, M, a, 0, 1, 0); tri(P, M, b, a, 0, 1, 0); tri(P, M, N, b, 0, 1, 0); tri(P, N, c, b, 0, 1, 0); }
+  return solid(P);
 }
 
 // ───────── 셰이더 ─────────
@@ -500,10 +561,10 @@ export function makeFx(ctx) {
     return b;
   }
   const quad = quadGeo();
-  const PF = batch(quad, 84, [['aP', 4], ['aC', 4], ['aX', 4]], paint(PUFF_V, PUFF_F, { uTex: uPuff, uAmb }), 10);
-  const RB = batch(quad, 40, [['aP', 4], ['aC', 4], ['aX', 4], ['aY', 4]], paint(RING_V, RING_F, { uTex: uBrush }), 11);
+  const PF = batch(quad, 120, [['aP', 4], ['aC', 4], ['aX', 4]], paint(PUFF_V, PUFF_F, { uTex: uPuff, uAmb }), 10);
+  const RB = batch(quad, 64, [['aP', 4], ['aC', 4], ['aX', 4], ['aY', 4]], paint(RING_V, RING_F, { uTex: uBrush }), 11);
   const CB = batch(stripGeo(40), 14, [['aP', 4], ['aA', 4], ['aC', 4], ['aX', 4]], paint(CUT_V, CUT_F, { uTex: uBrush }), 12);
-  const GB = batch(quad, 576, [['aP', 4], ['aV', 4], ['aC', 4], ['aX', 4]], paint(GLOW_V, GLOW_F, { uH }), 13);
+  const GB = batch(quad, 832, [['aP', 4], ['aV', 4], ['aC', 4], ['aX', 4]], paint(GLOW_V, GLOW_F, { uH }), 13);
 
   // 메시를 여러 번 찍는 묶음(부스러기, 엽전, 댓잎)
   function swarm(geo, mat, cap) {
@@ -1025,6 +1086,215 @@ export function makeFx(ctx) {
     show(leafMesh, n);
   }
 
+  // ───────── 스킬 그림: 꽃잎, 독 안개, 초승달, 나는 검, 맞은 번쩍임, 검풍, 독 물보라, 솟는 빛 ─────────
+  // 몇 개씩만 만들어 두고 돌려 써요. 모자라면 가장 오래된 것을 다시 써요. 자리는 받을 때 베껴 둬요
+  const UP = V(0, 1, 0);
+  const shine = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }); // 빛으로만 그려요. 어두워지면 사라져요
+  const few = (n, more) => Array.from({ length: n }, () => ({ on: false, t: 0, life: 1, x: 0, y: 0, z: 0, r: 1, seed: 0, c: WHITE, ...(more ? more() : null) }));
+  function again(list, p, secs, color) { // 하나 꺼내 p에 놓아요. 자리를 못 읽으면 null
+    if (!at(p, _a)) return null;
+    let e = list[0];
+    for (let i = 0; i < list.length; i++) { const q = list[i]; if (!q.on) { e = q; break; } if (q.t > e.t) e = q; }
+    e.on = true; e.t = 0; e.life = Math.max(0.05, secs); e.x = _a.x; e.y = _a.y; e.z = _a.z; e.seed = rnd(TAU); e.c = colorOf(color);
+    return e;
+  }
+  function flowOf(e, dt) { e.t += dt; const k = e.t / e.life; if (k < 1) return k; e.on = false; return -1; } // 흐른 몫(0~1). 다 됐으면 -1
+  function put3(m, i, x, y, z, sx, sy, sz, c, l) { // 가로, 높이, 세로를 따로. 돌림은 _q에 넣어 두고 불러요
+    _m.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)).toArray(m.instanceMatrix.array, i * 16);
+    const a = m.instanceColor.array, b = l * l; a[i * 3] = c.r * b; a[i * 3 + 1] = c.g * b; a[i * 3 + 2] = c.b * b;
+  }
+  function lit(geo, n) { // 겹쳐 더하는 빛은 화면에서 실제보다 두껍게 보여서, 밝기를 한 번 더 곱해 가장자리를 또렷하게 해요
+    const a = geo.getAttribute('color').array; for (let i = 0; i < a.length; i++) a[i] *= a[i];
+    const m = swarm(geo, shine, n); m.renderOrder = 12; return m;
+  }
+  const hue = (i) => RN[i & 63]; // 번호마다 늘 같은 어림수
+
+  // 꽃잎: 둘레로 돌며 퍼졌다가 흩어져요
+  const PT = few(view.low ? 2 : 3, () => ({ n: 0 })), PETAL = 24;
+  const petalMesh = swarm(petalGeo(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false, fog: false }), PT.length * PETAL);
+  function petals(p, o) {
+    const { n = 14, r = 2.6, secs = 0.9, color = '#ffc4d4' } = o || {}, e = again(PT, p, secs, color); if (!e) return;
+    e.r = r; e.n = Math.min(PETAL, count(n)); e.y = floorAt(e.x, e.z); gust(e.x, e.y + 0.7, e.z, r * 1.1, 2.4);
+  }
+  function movePetals(dt) {
+    let m = 0;
+    for (let q = 0; q < PT.length; q++) {
+      const e = PT[q]; if (!e.on) continue;
+      const k = flowOf(e, dt); if (k < 0) continue;
+      const out = ease.out3(k), s = 0.2 * (1 + (reach(_c.set(e.x, e.y, e.z)) - 1) * 0.5) * Math.min(1, k * 9) * (1 - smooth(0.6, 1, k));
+      for (let i = 0; i < e.n; i++) {
+        const a1 = hue(i * 3 + q), a2 = hue(i * 3 + 1 + q), a3 = hue(i * 3 + 2 + q), a = e.seed + (i / e.n) * TAU + out * (2.8 + 1.8 * a1), r = e.r * (0.22 + 0.78 * out) * (0.6 + 0.42 * a2);
+        _e.set(T * (3 + 4 * a1) + a2 * 9, a, T * (2 + 5 * a3) + a1 * 9, 'YXZ'); _q.setFromEuler(_e);
+        put(petalMesh, m++, e.x + Math.cos(a) * r, e.y + 0.25 + a3 * 0.95 + Math.sin(k * Math.PI) * (0.3 + 0.65 * a1), e.z + Math.sin(a) * r, s * (0.75 + 0.5 * a2), e.c, 0.8 + 0.28 * a3);
+      }
+      halo(e.x, e.y + 0.035, e.z, e.r * (0.3 + 0.7 * out), k, e.seed / TAU, 1, e.c, (1 - k) * 0.55, 0.07, 0.5, 0, 0.3);
+    }
+    show(petalMesh, m);
+  }
+
+  // 독 안개: 바닥에 깔려 부풀었다가 옅어져요
+  const CD = few(view.low ? 2 : 3), MIST = view.low ? 7 : 12;
+  function cloud(p, o) {
+    const { r = 3, secs = 2.2, color = '#8fd05a' } = o || {}, e = again(CD, p, secs, color); if (!e) return;
+    e.r = r; e.y = floorAt(e.x, e.z);
+  }
+  function moveClouds(dt) {
+    const d = PF.data;
+    for (let q = 0; q < CD.length; q++) {
+      const e = CD[q]; if (!e.on) continue;
+      const k = flowOf(e, dt); if (k < 0) continue;
+      const out = ease.out3(Math.min(1, k * 2.4)), fade = Math.min(1, k * 10) * (1 - smooth(0.42, 1, k));
+      halo(e.x, e.y + 0.03, e.z, e.r * (0.45 + 0.65 * out), 0, 0, 1, e.c, 0.36 * fade, 0.1, 0.55, 1, 0.1); // 바닥에 비치는 빛
+      for (let i = 0; i < MIST; i++) {
+        const o = PF.next(); if (o < 0) break;
+        const a1 = hue(i * 2 + q * 7), a2 = hue(i * 2 + 1 + q * 7), a = e.seed + (i / MIST) * TAU + e.t * (0.2 + 0.35 * a1) * (i % 2 ? 1 : -1);
+        const far = e.r * out * (i % 3 ? 0.52 + 0.32 * a1 : 0.08 + 0.2 * a1), s = e.r * (0.2 + 0.15 * a2) * (0.5 + 0.5 * out) * (1 + 0.25 * k);
+        d[o] = e.x + Math.cos(a) * far; d[o + 1] = e.y + s * 0.5 + 0.1 * a2 + 0.3 * k; d[o + 2] = e.z + Math.sin(a) * far; d[o + 3] = s;
+        d[o + 4] = e.c.r; d[o + 5] = e.c.g; d[o + 6] = e.c.b; d[o + 7] = 0.5 * fade;
+        d[o + 8] = a1 * TAU + e.t * (a2 - 0.5) * 0.6; d[o + 9] = 0.05 + 0.5 * k * k; d[o + 10] = i & 3; d[o + 11] = 0.1 + s * 0.3;
+      }
+    }
+  }
+
+  // 초승달 검기: yaw 쪽으로 날아가요. 뒤에 옅은 달이 하나 더 따라와요
+  const MN = few(4, () => ({ yaw: 0, long: 6, fl: 0 })), moonMesh = lit(moonGeo(), MN.length * 2);
+  function crescent(p, yaw, o) {
+    const { long = 6, secs = 0.32, color = '#bfe4ff', size = 2.4 } = o || {}, e = again(MN, p, secs, color); if (!e) return;
+    e.yaw = yaw || 0; e.long = long; e.r = size; e.fl = floorAt(e.x, e.z); e.y = Math.max(e.y, e.fl + 0.45);
+    gust(e.x + Math.sin(e.yaw) * long * 0.4, e.y, e.z + Math.cos(e.yaw) * long * 0.4, long * 0.5, 3.4);
+  }
+  function moveMoons(dt) {
+    let m = 0;
+    for (let q = 0; q < MN.length; q++) {
+      const e = MN[q]; if (!e.on) continue;
+      const k = flowOf(e, dt); if (k < 0) continue;
+      const sx = Math.sin(e.yaw), cz = Math.cos(e.yaw), go = e.long * k * (1.2 - 0.2 * k), w = e.r * (0.55 + 0.45 * Math.min(1, k * 4)) * (1 + 0.12 * k), l = Math.min(1, k * 14) * (1 - smooth(0.66, 1, k));
+      _q.setFromEuler(_e.set(0, e.yaw, 0.2, 'YXZ'));
+      put3(moonMesh, m++, e.x + sx * go, e.y, e.z + cz * go, w, w, w * 1.15, e.c, l);
+      put3(moonMesh, m++, e.x + sx * (go - 0.4), e.y - 0.06, e.z + cz * (go - 0.4), w * 1.14, w, w * 1.6, e.c, 0.45 * l);
+      for (const s of [-1, 1]) { // 양 끝에서 끌리는 빛줄기
+        const x = e.x + sx * (go - w * 0.4) + cz * w * 0.48 * s, z = e.z + cz * (go - w * 0.4) - sx * w * 0.48 * s, n = Math.min(1.4, go);
+        glow(x, e.y + 0.1 * s * w, z, 0.035, sx * n, 0, cz * n, 0, e.c, 0.7 * l, 0, 0.6, 0.6, 0.2);
+      }
+      halo(e.x + sx * go, e.fl + 0.03, e.z + cz * go, w * 0.75, 0, 0, 1, e.c, 0.4 * l, 0.1, 0.7, 1, 0.1);
+    }
+    show(moonMesh, m);
+  }
+
+  // 나는 검: 날아가 박히고, 부르르 떨다가 얇아지며 사라져요
+  const SW = few(view.low ? 10 : 16, () => ({ b: V(), d: V(), secs: 0.16 })), STAY = 0.3;
+  const swordMesh = swarm(swordGeo(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false, fog: false }), SW.length);
+  function sword(from, to, o) {
+    const { secs = 0.16, color = '#d8efff', size = 1 } = o || {}; if (!at(to, _b)) return;
+    const fly = Math.max(0.03, secs), e = again(SW, from, fly + STAY, color); if (!e) return;
+    e.secs = fly; e.r = size * 1.5 * (1 + (reach(_a) - 1) * 0.35); e.b.copy(_b); e.d.set(_b.x - e.x, _b.y - e.y, _b.z - e.z);
+    if (e.d.lengthSq() < 1e-6) e.d.copy(AHEAD); e.d.normalize();
+  }
+  function moveSwords(dt) {
+    let m = 0;
+    for (let q = 0; q < SW.length; q++) {
+      const e = SW[q]; if (!e.on || flowOf(e, dt) < 0) continue;
+      const d = e.d, S = e.r, k = Math.min(1, e.t / e.secs), g = Math.pow(k, 1.35), rest = e.t - e.secs, thin = rest > 0 ? 1 - smooth(0.6, 1, rest / STAY) : Math.min(1, k * 6);
+      const ex = e.b.x - d.x * 0.42 * S, ey = e.b.y - d.y * 0.42 * S, ez = e.b.z - d.z * 0.42 * S; // 칼끝이 맞은 자리에 닿게
+      const shake = rest > 0 ? Math.sin(rest * 95) * 0.045 * Math.exp(-rest * 14) * S : 0, x = lerp(e.x, ex, g) + d.z * shake, y = lerp(e.y, ey, g), z = lerp(e.z, ez, g) - d.x * shake;
+      _q.setFromUnitVectors(AHEAD, d); put3(swordMesh, m++, x, y, z, S * thin, S * thin, S, e.c, 1);
+      const len = (rest > 0 ? 0.5 : 0.5 + 1.1 * k) * S, hx = x + d.x * 0.5 * S, hy = y + d.y * 0.5 * S, hz = z + d.z * 0.5 * S;
+      glow(hx, hy, hz, 0.085 * S, d.x * len, d.y * len, d.z * len, 0, e.c, 0.55 * thin, 0, 0.8, 0.3, 0.25); // 칼을 감싼 빛과 꼬리
+      if (rest > 0 && rest < 0.12) { const f = 1 - rest / 0.12; glow(e.b.x, e.b.y, e.b.z, 0.42 * S * (0.6 + 0.4 * f), 0, 0, 0, 2, e.c, f, e.seed, 0.45, 0.9, 0.9); }
+    }
+    show(swordMesh, m);
+  }
+
+  // 맞은 자리: 별 모양으로 터지고 빛살이 바깥으로 뻗어요
+  const IM = few(view.low ? 10 : 16), RAY = view.low ? 3 : 6;
+  function impact(p, o) {
+    const { color = '#fff', size = 1.4, secs = 0.22 } = o || {}, e = again(IM, p, secs, color); if (!e) return;
+    e.r = size * 0.5 * (1 + (reach(_a) - 1) * 0.35);
+  }
+  function moveImpacts(dt) {
+    const w = cam.matrixWorld.elements;
+    for (let q = 0; q < IM.length; q++) {
+      const e = IM[q]; if (!e.on) continue;
+      const k = flowOf(e, dt); if (k < 0) continue;
+      const out = ease.out3(k), f = 1 - k, r = e.r;
+      glow(e.x, e.y, e.z, r * (0.45 + 0.3 * out), 0, 0, 0, 1, e.c, 0.45 * f, 0, 0.75, 0.2, 1);
+      glow(e.x, e.y, e.z, r * (0.7 + 0.5 * out), 0, 0, 0, 2, e.c, f, e.seed, 0.4, 0.85, 1);
+      glow(e.x, e.y, e.z, r * (0.45 + 0.35 * out), 0, 0, 0, 2, e.c, 0.8 * f, e.seed + 0.785, 0.4, 0.85, 1);
+      for (let i = 0; i < RAY; i++) {
+        const a = e.seed + ((i + hue(i + q) * 0.7) / RAY) * TAU, cs = Math.cos(a), sn = Math.sin(a), h = r * (0.35 + (0.7 + 0.6 * hue(i * 5 + q)) * out), n = r * 0.55 * f;
+        const dx = w[0] * cs + w[4] * sn, dy = w[1] * cs + w[5] * sn, dz = w[2] * cs + w[6] * sn;
+        glow(e.x + dx * h, e.y + dy * h, e.z + dz * h, 0.03 * r + 0.012, dx * n, dy * n, dz * n, 0, e.c, f, 0, 0.55, 0.8, 1);
+      }
+    }
+  }
+
+  // 검풍: 바닥과 허리 높이에서 두 겹으로 돌아요
+  const VX = few(view.low ? 2 : 3, () => ({ turns: 1.5 })), windMesh = lit(windGeo(), VX.length * 4);
+  function vortex(p, o) {
+    const { r = 3.4, secs = 0.6, color = '#dff1ff', turns = 1.5 } = o || {}, e = again(VX, p, secs, color); if (!e) return;
+    e.r = r; e.turns = turns; e.y = floorAt(e.x, e.z); gust(e.x, e.y + 0.7, e.z, r * 1.15, 4.2);
+    for (let i = count(8); i > 0; i--) { const a = rnd(TAU), c = Math.cos(a), s = Math.sin(a); puff(e.x + c * r * 0.5, e.y + 0.12, e.z + s * r * 0.5, c * 2.4 - s * 2.2, rnd(0.2, 0.6), s * 2.4 + c * 2.2, 0.14, 0.42, rnd(0.4, 0.65), colorOf('#b9a98a'), 0.42, 3.4); }
+  }
+  function moveWinds(dt) {
+    let m = 0;
+    for (let q = 0; q < VX.length; q++) {
+      const e = VX[q]; if (!e.on) continue;
+      const k = flowOf(e, dt); if (k < 0) continue;
+      const out = ease.out3(k), spin = e.turns * TAU * k * (1.55 - 0.55 * k), l = Math.min(1, k * 10) * (1 - smooth(0.5, 1, k));
+      for (let j = 0; j < 4; j++) {
+        const high = j > 1, R = e.r * (0.42 + 0.58 * out) * (high ? 0.8 : 1), a = e.seed + (j % 2) * Math.PI + (high ? 0.9 + spin * 1.15 : spin);
+        _q.setFromEuler(_e.set(high ? 0.1 : 0, -a, high ? 0.07 : 0, 'YXZ'));
+        put3(windMesh, m++, e.x, e.y + (high ? 0.95 : 0.1), e.z, R, R, R, e.c, l * (high ? 1 : 0.6));
+      }
+      halo(e.x, e.y + 0.035, e.z, e.r * (0.3 + 0.75 * out), k, e.seed / TAU, 1, e.c, (1 - k) * 0.7, lerp(0.16, 0.05, out), 0.4, 0, 0.3);
+    }
+    show(windMesh, m);
+  }
+
+  // 독 물보라: 왕관처럼 튀어 오르고 방울이 흩어져요
+  const SL = few(view.low ? 5 : 8), crownMesh = lit(crownGeo(), SL.length), DROP = view.low ? 5 : 9;
+  function splash(p, o) {
+    const { color = '#9ad05f', size = 1.6, secs = 0.4 } = o || {}, e = again(SL, p, secs, color); if (!e) return;
+    const fl = floorAt(e.x, e.z); if (e.y - fl < 1.4) e.y = fl + 0.04; // 몸에 맞은 것은 발밑에서 튀어요
+    e.r = size * 0.5;
+  }
+  function moveSplash(dt) {
+    let m = 0;
+    for (let q = 0; q < SL.length; q++) {
+      const e = SL[q]; if (!e.on) continue;
+      const k = flowOf(e, dt); if (k < 0) continue;
+      const out = ease.out3(k), r = e.r, w = r * (0.55 + 0.85 * out), z = 0.03 * reach(_c.set(e.x, e.y, e.z));
+      _q.setFromAxisAngle(UP, e.seed); put3(crownMesh, m++, e.x, e.y, e.z, w, r * 1.5 * Math.sin(Math.PI * Math.pow(k, 0.6)) + 0.01, w, e.c, 0.8 * (1 - k * k));
+      for (let i = 0; i < DROP; i++) {
+        const a1 = hue(i * 2 + q * 5), a2 = hue(i * 2 + 1 + q * 5), a = e.seed + ((i + a1 * 0.6) / DROP) * TAU, cs = Math.cos(a), sn = Math.sin(a), far = r * (0.4 + (0.8 + 0.7 * a1) * k), top = r * (1.5 + 1.3 * a2);
+        glow(e.x + cs * far, e.y + 4 * top * k * (1 - k) + 0.05, e.z + sn * far, z * (1.2 - 0.6 * k), cs * r * 0.12, (1 - 2 * k) * top * 0.35, sn * r * 0.12, 0, e.c, 1 - k * k, 0, 0.45, 0.5, 0.3);
+      }
+      halo(e.x, e.y, e.z, r * (0.4 + 1.1 * out), k, e.seed / TAU, 1, e.c, (1 - k) * 0.8, lerp(0.2, 0.06, out), 0.45, 0, 0.3);
+    }
+    show(crownMesh, m);
+  }
+
+  // 솟는 빛: 전직과 필살기. 바닥에서 갈래갈래 올라와요
+  const BU = few(2), rayMesh = lit(raysGeo(), BU.length * 2);
+  function burst(p, o) {
+    const { color = '#ffe08a', size = 3, secs = 0.8 } = o || {}, e = again(BU, p, secs, color); if (!e) return;
+    e.r = size * 0.5; e.y = floorAt(e.x, e.z); gust(e.x, e.y + 0.5, e.z, size, 3.6); const s = reach(_a);
+    for (let i = count(16); i > 0; i--) { const a = rnd(TAU), r = e.r * rnd(0.2, 1); mote(e.x + Math.cos(a) * r, e.y + rnd(0.05, 0.5), e.z + Math.sin(a) * r, 0, rnd(2, 5), 0, rnd(0.022, 0.042) * s, rnd(0.5, 1) * e.life, e.c, 0.9, -0.4); }
+  }
+  function moveBursts(dt) {
+    let m = 0;
+    for (let q = 0; q < BU.length; q++) {
+      const e = BU[q]; if (!e.on) continue;
+      const k = flowOf(e, dt); if (k < 0) continue;
+      const rise = ease.out3(Math.min(1, k * 2.4)), out = ease.out3(k), l = Math.min(1, k * 14) * (1 - smooth(0.35, 1, k)), R = e.r * (0.55 + 0.45 * rise), H = e.r * 2.6 * rise * (1 + 0.15 * k);
+      _q.setFromAxisAngle(UP, e.seed + k * 0.7); put3(rayMesh, m++, e.x, e.y, e.z, R, H, R, e.c, 0.8 * l);
+      _q.setFromAxisAngle(UP, -e.seed - k * 1.1); put3(rayMesh, m++, e.x, e.y, e.z, R * 0.6, H * 1.25, R * 0.6, e.c, 0.6 * l);
+      halo(e.x, e.y + 0.03, e.z, e.r * 1.3, 0, 0, 1, e.c, 0.5 * l, 0.1, 0.7, 1, 0.1);
+      halo(e.x, e.y + 0.035, e.z, e.r * (0.3 + 1.1 * out), k, e.seed / TAU, 1, e.c, (1 - k) * 0.9, lerp(0.18, 0.05, out), 0.4, 0, 0.3);
+    }
+    show(rayMesh, m);
+  }
+
   // ───────── 화면 글자 ─────────
   const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);
   const root = ctx.root || document.body, layer = document.createElement('div');
@@ -1137,6 +1407,8 @@ export function makeFx(ctx) {
     part('조각', moveShards, dt); part('부스러기', moveChips, dt);
     part('빛점', moveMotes, dt); part('반짝', moveStars, dt); part('오라', moveAura, dt);
     part('연기', movePuffs, dt); part('고리', moveRings, dt); part('베기', moveCuts, dt); part('댓잎', moveLeaves, dt);
+    part('꽃잎', movePetals, dt); part('안개', moveClouds, dt); part('검기', moveMoons, dt); part('나는 검', moveSwords, dt);
+    part('맞은 자리', moveImpacts, dt); part('검풍', moveWinds, dt); part('물보라', moveSplash, dt); part('솟는 빛', moveBursts, dt);
     PF.end(); RB.end(); CB.end(); GB.end();
     part('글자', moveText, clamp(time.raw > 0 ? time.raw : dt, 0, 0.1));
     if (doneQ.length) { // 여기서 다시 효과를 불러도 엉키지 않아요
@@ -1147,5 +1419,8 @@ export function makeFx(ctx) {
     if (warm > 0) warm--;
   }
 
-  return { spark, chips, dust, smoke, ring, slash, flow, dart, coins, shards, glint, aura, num, word, vignette, leaves, update };
+  return {
+    spark, chips, dust, smoke, ring, slash, flow, dart, coins, shards, glint, aura, num, word, vignette, leaves, update,
+    petals, cloud, crescent, sword, impact, vortex, splash, burst, // 스킬마다 다른 그림
+  };
 }
