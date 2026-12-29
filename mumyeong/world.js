@@ -904,8 +904,8 @@ export function makeWorld(ctx) {
 
   // ───────── 부술 수 있는 항아리와 숨은 상자 ─────────
   const props = [], fit = []; // fit: 몇 번째 모양인지, 돌린 각, 크기
-  JARS.forEach(([x, z], n) => { props.push({ x, z, kind: 'jar', broken: false, y: groundY(x, z) }); fit.push({ n, x, ry: rr(0, TAU), s: rr(1.12, 1.45) }); });
-  CHESTS.forEach(([x, z, ry], n) => { props.push({ x, z, kind: 'chest', broken: false, y: groundY(x, z) }); fit.push({ n, x, ry, s: 1.15 }); });
+  JARS.forEach(([x, z], n) => { props.push({ x, z, kind: 'jar', broken: false, kept: false, y: groundY(x, z) }); fit.push({ n, x, ry: rr(0, TAU), s: rr(1.12, 1.45) }); });
+  CHESTS.forEach(([x, z, ry], n) => { props.push({ x, z, kind: 'chest', broken: false, kept: false, y: groundY(x, z) }); fit.push({ n, x, ry, s: 1.15 }); });
   const several = (b, n) => { const m = new THREE.InstancedMesh(b.bake(), M.jar, n); for (let i = 0; i < n; i++) m.setColorAt(i, tint('#ffffff', '#cdb59a', hash(i, 9))); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.customDepthMaterial = M.manyDark; root.add(m); return m; };
   const jarA = several(lathe(new Bag(), JAR, 10), JARS.length), jarB = several(brokenJar(), JARS.length), boxA = several(chestBox(false), CHESTS.length), boxB = several(chestBox(true), CHESTS.length);
   const stand = (m, p, q, on) => { _q.setFromEuler(_e.set(0, q.ry, 0)); m.setMatrixAt(q.n, _m.compose(_v.set(q.x, p.y, p.z), _q, _s.setScalar(on ? q.s : 0))); m.instanceMatrix.needsUpdate = true; };
@@ -1042,6 +1042,7 @@ void main() { float t = texture2D( uMap, vQ ).a; if ( t < 0.004 ) discard; gl_Fr
   function turn(f) { // 땅을 좌우로 뒤집어요. 바깥에 알려 준 자리도 그 자리에서 같이 옮겨요
     if (f === world.flip) return; world.flip = f; root.scale.x = f; root.updateMatrix(); root.updateMatrixWorld(true); boards.visible = f > 0; G.uFlip.value = f;
     const over = (p) => { p.x = p.x ? -p.x : 0; }; world.masters.forEach(over); props.forEach(over); over(world.inn); for (const z of world.zones) z.spots.forEach(over);
+    props.forEach((p, i) => { const was = p.broken, jar = p.kind === 'jar'; p.broken = p.kept; p.kept = was; if (p.broken !== was) { stand(jar ? jarA : boxA, p, fit[i], !p.broken); stand(jar ? jarB : boxB, p, fit[i], p.broken); } }); // 깨진 항아리와 상자는 앞 땅과 뒤 땅이 따로 기억해요(kept: 다른 땅에서의 모습)
     for (const s of sources) s.want = s.used = false; for (const o of slots) { o.s = null; o.a = 0; o.l.intensity = 0; } pickT = 0; world.gateRev++;
   }
   function setTheme(zone, n) { // zone 지역 0~5, n 지역 안의 몇째 스테이지 0~4. 몇 번을 불러도 같은 모습이에요

@@ -352,7 +352,7 @@ export function makeField(ctx) {
   // 졸개와 보스
   const foes = [], spare = {}, shunned = new Map(), gone = new Map(); // gone: 보스가 다시 나오는 때(스테이지 번호, 첫 상대는 -1)
   let spawnT = 0, truce = false, boss = null, bossT = 0; // truce면 졸개가 덤비지 않아요
-  let owed = false;                        // 이긴 보스의 상을 아직 못 받았는지(이긴 뒤 1.5초)
+  let owed = false;                        // 이긴 보스의 상을 아직 못 받았는지(이긴 뒤 2초쯤)
   let downs = 0, downLv = 0;               // 같은 레벨에서 잇달아 쓰러진 수
   // 그 밖
   const plates = [], timers = [], shown = Array(7).fill(-99), pads = {};
@@ -1009,7 +1009,7 @@ export function makeField(ctx) {
   // 가면이 쪼개지고, 졸개는 튕겨 날아가고, 은자와 경험치가 들어와요. 장비는 그 자리에 떨어져요
   function defeat(f, nx, nz) {
     const h = f.fig.height, tox = f.psn || 0, st = f.stage, heavy = f.rich || f.big, horde = st.kind === 'horde'; if (f.aura) { f.aura.stop(); f.aura = null; }
-    dropSlam(f); f.alive = false; f.mode = 'flee'; f.t = FOE.flee; f.ran = false; f.hit = 0; f.busy = 0; f.v = 0; f.due = 0; f.psn = 0; f.stunT = 0;
+    dropSlam(f); f.alive = false; f.mode = 'flee'; f.t = FOE.flee + rnd(0.25); f.ran = false; f.hit = 0; f.busy = 0; f.v = 0; f.due = 0; f.psn = 0; f.stunT = 0;
     if (foe === f) foe = null;
     f.fig.crack(1); const bits = hits < 5 || heavy ? f.fig.split() : null; f.broke = !!bits; // 한꺼번에 많이 쓰러지면 몇만 쪼개요. 멀쩡한 인형은 다시 써요
     if (bits && bits.length) fx('shards', bits, { p: V(f.x, f.y + h * 0.84, f.z), power: 1 });
@@ -1433,8 +1433,9 @@ export function makeField(ctx) {
     fx('word', '승리', { p: V(b.x, b.y + h + 0.5, b.z), cls: 'gold', secs: 1.6 }); fx('burst', V(b.x, b.y + 0.05, b.z), { color: GOLD, size: 3.4 }); fx('spark', V(b.x, b.y + 1, b.z), { n: 26, color: GOLD, power: 1.4 });
     fx('coins', V(b.x, b.y + 0.8, b.z), me.fig.chest, { n: 14 }); for (let k = 1; k < 4; k++) later(k * 0.16, () => { fx('coins', V(b.x, b.y + 0.9, b.z), me.fig.chest, { n: 10 }); snd('coin', { gain: 0.5, rate: 0.9 + k * 0.07 }); }); // 은자가 분수처럼 솟아요
     ui('log', '보스 처치', masterTitle(D), GOLD); bossLoot(b); S.masks++; if (S.masks % TALLY === 0) tally(stageNow(), b.x + 0.7, b.y, b.z);
-    act = 'beat'; beatT = 1.5; clearGoal(); later(0.2, () => { if (boss === b) ui('voice', D, D.win, 2.8); });
-    owed = true; later(1.5, () => { owed = false; if (ctx.bossOver) ctx.bossOver(D, true, secs); }, true);
+    const hold = b.key < 0 || b.key >= S.top ? 2.1 : 1.5; // 처음 이긴 보스는 마지막 말을 읽을 틈을 조금 더 둬요
+    act = 'beat'; beatT = hold; clearGoal(); later(0.2, () => { if (boss === b) ui('voice', D, D.win, 2.8); });
+    owed = true; later(hold, () => { owed = false; if (ctx.bossOver) ctx.bossOver(D, true, secs); }, true);
   }
   function standStep(dt, live) { // 싸우지 않을 때의 보스: 서 있거나, 진 뒤 무릎 꿇고 있다가 사라져요
     const o = boss; if (!o || o.state === 'fight') return;
