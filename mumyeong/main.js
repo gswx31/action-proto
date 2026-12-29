@@ -5,7 +5,6 @@ import { MU_IDS } from './mu.js';
 import { makeFigure, setRim } from './figure.js';
 import { makeFx } from './fx.js';
 import { makeSnd } from './audio.js';
-import { makeWorld } from './world_lite.js';
 import { makeField } from './field.js';
 import { makeDuel } from './duel.js';
 import { makeUi } from './screen.js';
@@ -32,7 +31,9 @@ function fit() {
   cam.aspect = view.aspect; cam.updateProjectionMatrix();
 }
 fit(); addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 120));
-cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); save(); setTimeout(() => location.reload(), 700); }); // 그림판을 빼앗기면 다시 열어요. 기록은 남아 있어요
+cv.addEventListener('webglcontextlost', (e) => { // 그림판을 빼앗기면 다시 열어요. 기록은 남아 있어요. 열자마자 빼앗겼으면 다음에는 가벼운 배경으로 열어요
+  e.preventDefault(); if (started) save(); if (full && !hidAt && performance.now() < 60000) memo(VER); setTimeout(() => location.reload(), 700);
+});
 
 // ───────── 나눠 쓰는 묶음 ─────────
 const ctx = {
@@ -43,6 +44,24 @@ const ctx = {
   dressHero() { const g = S.gear; ctx.hero.setGear({ sword: SLOTS.sword[g.sword.i].look, robe: SLOTS.robe[g.robe.i].look, hat: SLOTS.hat[g.hat.i].look }); },
 };
 const build = (name, fn) => { try { ctx[name] = fn(); } catch (e) { report(e, name + ' 만들기'); } };
+
+// ───────── 배경 ─────────
+// 배경은 크고 셰이더가 많아서 따로 불러와요. 만들다 멈추거나 이 기기에서 못 그리면 가벼운 배경(world_lite.js)으로 바꿔 열어요
+const BG = 'mumyeong:bg', VER = (/[?&]v=(\w+)/.exec(import.meta.url) || [])[1] || '0', wantLite = Q.get('bg') === 'lite';
+const memo = (v) => { try { if (v === undefined) return localStorage.getItem(BG); localStorage.setItem(BG, v); } catch (e) { /* 저장을 막아 둔 브라우저 */ } return null; }; // 이 판에서 못 그렸다고 적어 두면 다음 판까지만 가벼운 배경이에요
+let plain = wantLite || memo() === VER, full = false;
+async function place() {
+  const had = new Set(scene.children);
+  if (!plain) {
+    try { ctx.world = (await import('./world.js')).makeWorld(ctx); full = true; return; } catch (e) { report(e, '배경 만들기'); plain = true; }
+    for (const o of scene.children.slice()) if (!had.has(o)) scene.remove(o);
+  }
+  try { ctx.world = (await import('./world_lite.js')).makeWorld(ctx); } catch (e) { report(e, '가벼운 배경 만들기'); }
+}
+gl.debug.onShaderError = (g, prog, vs, fs) => {
+  report(new Error([g.getProgramInfoLog(prog), g.getShaderInfoLog(vs), g.getShaderInfoLog(fs)].filter(Boolean).join('\n')), '셰이더');
+  if (full && !started) { memo(VER); if (memo() === VER) location.reload(); } // 제목 화면을 처음 그릴 때 드러나요
+};
 
 // ───────── 카메라 ─────────
 const newPose = () => ({ p: V(), t: V(), fov: 40 });
@@ -135,7 +154,8 @@ function start() {
   if (gone) welcome(gone);
   if (S.beaten === 0) setTimeout(() => { if (ctx.mode === 'field') ctx.field.challenge(0); }, 1500); // 처음에는 길을 막은 졸개부터
   if (Q.has('all')) ctx.ui.toast('무공을 다 배운 채로 시작했어요. 무공 창에서 갑, 을, 병을 눌러 봐요', 5);
-  save(); track('start', { lv: Math.floor(S.lv), beaten: S.beaten });
+  if (plain && !wantLite) ctx.ui.toast('이 기기에서 배경을 다 그리지 못해 간단한 배경으로 열었어요', 4.5);
+  save(); track('start', { lv: Math.floor(S.lv), beaten: S.beaten, bg: full ? 1 : 0 });
 }
 function snapStart() { focus.copy(ctx.hero.root.position); ahead.set(0, 0, 0); }
 function welcome(ms) { const r = offline(ms); if (!r) return; ctx.dressHero(); ctx.heroHp = heroStats().hp; ctx.ui.away(r); save(); }
@@ -237,7 +257,7 @@ async function boot() {
   if (!load() && Q.has('all')) preview();
   build('snd', () => makeSnd()); if (ctx.snd) ctx.snd.setMute(S.mute);
   build('fx', () => makeFx(ctx)); if (ctx.fx) ctx.fx.leaves(true);
-  build('world', () => makeWorld(ctx));
+  await place();
   build('hero', () => makeFigure({ hero: true, mask: null, weapon: 'sword', hat: 'band' }));
   scene.add(ctx.hero.root); ctx.dressHero(); ctx.heroHp = heroStats().hp;
   build('duel', () => makeDuel(ctx));

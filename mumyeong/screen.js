@@ -461,7 +461,7 @@ const CSS = `
 .h-v i{display:block;flex:none;writing-mode:horizontal-tb;width:1.2em;height:1.06em;line-height:1.06em;text-align:center;transform:rotate(var(--r)) scale(var(--z))}
 .h-title{position:absolute;inset:0;z-index:15;opacity:0;visibility:hidden;transition:opacity .55s,visibility 0s .55s;background:linear-gradient(180deg,rgba(14,10,7,.3),rgba(14,10,7,0) 30%,rgba(14,10,7,0) 58%,rgba(14,10,7,.7))}
 .h-root[data-m=title] .h-title{opacity:1;visibility:visible;transition:opacity .4s}
-.h-logo{position:absolute;right:calc(var(--sr) + 8vw);top:calc(var(--st) + max(9vh,58px));width:1.62em;height:4.96em;font-size:clamp(54px,min(11.6vh,25vw),126px)}
+.h-logo{position:absolute;right:calc(var(--sr) + 8vw);top:calc(var(--st) + max(9vh,58px));width:1.62em;height:4.96em;font-size:clamp(54px,min(9vh,23vw),126px)} /* 세로 화면에서는 주인공 머리 위에서 끝나요 */
 .h-logo canvas{position:absolute;inset:0;width:100%;height:100%}
 .h-logo h1{position:absolute;left:0;right:0;top:.3em;height:4.3em;font-size:inherit;color:#f8efd9;text-shadow:0 .03em .1em rgba(0,0,0,.55)}
 .h-logo .h-seal{position:absolute;left:-1.25em;bottom:1.1em;font-size:.27em}
@@ -521,7 +521,7 @@ const CSS = `
 .h-mus{height:min(calc(100% - 76px - var(--st) - var(--sb)),780px)}
 .h-sheet::before,.h-sheet::after{bottom:0}
 .h-scroll{padding-bottom:12px}
-.h-logo{right:max(15vw,130px)}
+.h-logo{right:max(15vw,130px);font-size:clamp(54px,min(11.6vh,25vw),126px)}
 .h-ebox{flex-direction:row;gap:52px;padding-top:calc(var(--st) + 20px)}
 .h-roll{font-size:min(13.4vh,84px)}
 }
