@@ -1,9 +1,11 @@
-// 무명검객 숫자 표: 장비, 졸개, 보스, 스테이지, 셈식. 스킬과 직업은 mu.js에 있어요. 숫자는 전부 어림이고 해 본 말로 고쳐요.
-// 파밍은 한 줄이에요: 사냥하면 경험치와 은자와 장비가 나오고, 더 센 장비는 바로 갈아입고 나머지는 저절로 은자가 돼요.
-import { S, level, full, capped, JOB_LV, JOB_MAX, rint, rnd, chance, pick, clamp } from './core.js';
+// 떠돌이 검객 키우기 숫자 표: 장비, 졸개, 보스, 스테이지, 셈식. 스킬과 직업은 mu.js에 있어요. 숫자는 전부 어림이고 해 본 말로 고쳐요.
+// 파밍은 한 줄이에요: 고른 스테이지의 졸개가 그 스테이지의 장비 한 벌(여섯 칸)을 떨궈요. 거기서 맞춰 입고 보스를 이기면 다음 스테이지가 열려요.
+// 더 센 장비는 바로 갈아입고, 나머지는 저절로 은자가 돼요.
+import { S, level, full, capped, JOB_LV, JOB_MAX, PER, ZONE_N, STAGE_N, SLOT_IDS, stagePt, rint, rnd, chance, pick, clamp } from './core.js';
+export { SLOT_IDS };
 
 // ───────── 장비 ─────────
-// 세기(p)는 (떨군 적의 레벨 + 0.5) × 등급의 k. 레벨은 전직까지 더한 수(1~90)예요. 모습과 이름은 세기를 따라가서, 갈아입을수록 늘 더 좋아 보여요. 등급은 색으로 보여요
+// 세기(p)는 (스테이지의 장비 레벨 + 0.5) × 등급의 k. 스테이지가 높을수록, 등급이 좋을수록 세요
 export const GRADE = [
   { name: '일반', color: '#c9bfa8', k: 1 },
   { name: '고급', color: '#9ccf83', k: 1.3 },
@@ -11,109 +13,164 @@ export const GRADE = [
   { name: '영웅', color: '#c79bf0', k: 2.2 },
   { name: '전설', color: '#ffb84a', k: 3 },
 ];
-const ODDS = [50, 30, 14, 5, 1]; // 등급이 나오는 몫
-const TIER = [0, 0.1, 10, 26, 52, 88, 130]; // 세기가 이만큼이면 그 번째 모습
-const SWORDS = [
-  { name: '낡은 철검', look: { blade: '#8d9194', guard: '#4b3a28', grip: '#2e261e', len: 0.78, wide: 0.034, glow: null } },
-  { name: '철검', look: { blade: '#a9aeb2', guard: '#5a4630', grip: '#3a2a1c', len: 0.84, wide: 0.036, glow: null } },
-  { name: '강철검', look: { blade: '#cfd5da', guard: '#7a5a2c', grip: '#5a2a1e', len: 0.9, wide: 0.038, glow: null } },
-  { name: '청강검', look: { blade: '#a8c8ee', guard: '#39506e', grip: '#1f2b3d', len: 0.94, wide: 0.038, glow: '#5f93e0' } },
-  { name: '뇌전검', look: { blade: '#e9dcff', guard: '#3d3552', grip: '#241d33', len: 0.97, wide: 0.042, glow: '#a184ff' } },
-  { name: '한빙검', look: { blade: '#dff6ff', guard: '#5b7f92', grip: '#26414f', len: 1.0, wide: 0.042, glow: '#8fe0ff' } },
-  { name: '백호검', look: { blade: '#fff1cf', guard: '#c9962f', grip: '#6b2a16', len: 1.04, wide: 0.05, glow: '#ffbe4a' } },
+// 한 벌에 이름과 빛깔 하나. 0은 처음 차림이고, 스테이지 i의 졸개는 i + 1번 벌을 떨궈요
+// n 이름, m 날과 쇠, d 장식, g 자루, w 빛(없으면 null), h 투구 모양, c·c2 투구 빛깔
+export const SETS = [
+  { n: '낡은', m: '#8d9194', d: '#4b3a28', g: '#2e261e', w: null, h: 'band', c: '#8d8371', c2: '#6d6455' },
+  // 객잔 앞길
+  { n: '무쇠', m: '#a9aeb2', d: '#5a4630', g: '#3a2a1c', w: null, h: 'band', c: '#a8372b', c2: '#7d241b' },
+  { n: '들개', m: '#b3a58c', d: '#6b4a2a', g: '#3b2a1c', w: null, h: 'band', c: '#6b5a3c', c2: '#3f3422' },
+  { n: '강철', m: '#cfd5da', d: '#7a5a2c', g: '#5a2a1e', w: null, h: 'satgat', c: '#c2a36a', c2: '#8c713f' },
+  { n: '멧돼지', m: '#c9b49a', d: '#7d4a2a', g: '#3a1f14', w: '#e08a4a', h: 'satgat', c: '#8a6a42', c2: '#5a4226' },
+  { n: '산군', m: '#e6c98a', d: '#8a5a1c', g: '#3a2414', w: '#ffb14a', h: 'veil', c: '#3a2a1c', c2: '#1e150e' },
+  // 깊은 대숲
+  { n: '청죽', m: '#b9d6a8', d: '#4f7a45', g: '#23381f', w: null, h: 'satgat', c: '#9aa05a', c2: '#6a7038' },
+  { n: '독사', m: '#a6c98f', d: '#3d5f42', g: '#1f3324', w: '#7fd05a', h: 'veil', c: '#2b3a34', c2: '#16201c' },
+  { n: '청강', m: '#a8c8ee', d: '#39506e', g: '#1f2b3d', w: '#5f93e0', h: 'veil', c: '#24344e', c2: '#121a28' },
+  { n: '흑죽', m: '#8fa39a', d: '#26352c', g: '#121a15', w: '#6fd0a0', h: 'silk', c: '#22332a', c2: '#8fd6b4' },
+  { n: '비취', m: '#c8f2dc', d: '#2f7360', g: '#173a2c', w: '#5fe0a0', h: 'crown', c: '#8fe0bc', c2: '#3a8a68' },
+  // 귀면방 산채
+  { n: '귀면', m: '#d5d0c6', d: '#6b2420', g: '#2a1214', w: '#ff6a4a', h: 'veil', c: '#2c2a2e', c2: '#15141a' },
+  { n: '흑철', m: '#8a8f9a', d: '#2c2f38', g: '#15161c', w: '#9ab0d0', h: 'silk', c: '#2c2f38', c2: '#9aa6b8' },
+  { n: '혈랑', m: '#ffd2c4', d: '#6b1f1b', g: '#2c1212', w: '#ff5a3a', h: 'crown', c: '#c25a44', c2: '#7d2a1c' },
+  { n: '뇌전', m: '#e9dcff', d: '#3d3552', g: '#241d33', w: '#a184ff', h: 'crown', c: '#b9a0f0', c2: '#5a4790' },
+  { n: '맹호', m: '#fff1cf', d: '#c9962f', g: '#6b2a16', w: '#ffbe4a', h: 'crown', c: '#f0c04a', c2: '#a8751c' },
+  // 설산 고개
+  { n: '설표', m: '#e8eef5', d: '#7f93ab', g: '#34425a', w: '#bfe0ff', h: 'silk', c: '#dfe6ee', c2: '#8fa3b8' },
+  { n: '백랑', m: '#f4f7fb', d: '#5b6b80', g: '#2a2f3d', w: '#cfe6ff', h: 'crown', c: '#dfe6ee', c2: '#8fa3b8' },
+  { n: '한철', m: '#cfe6f2', d: '#3f6a86', g: '#1c3344', w: '#7fd0ff', h: 'crown', c: '#9fd0e8', c2: '#3f6a86' },
+  { n: '빙백', m: '#dff6ff', d: '#5b9fc0', g: '#26414f', w: '#8fe8ff', h: 'crown', c: '#c8f2ff', c2: '#5b9fc0' },
+  { n: '북해', m: '#c2ecff', d: '#1f5f9a', g: '#10304e', w: '#4fb8ff', h: 'horn', c: '#8fd8ff', c2: '#1f5f9a' },
+  // 핏빛 숲
+  { n: '적염', m: '#ffd0a8', d: '#a8341c', g: '#4a140c', w: '#ff7a2a', h: 'crown', c: '#ff9a5a', c2: '#a8341c' },
+  { n: '혈월', m: '#ffb8b0', d: '#7a1420', g: '#2e080e', w: '#ff4a5a', h: 'silk', c: '#8a1a26', c2: '#ff8a8a' },
+  { n: '주작', m: '#ffe0b0', d: '#d0482a', g: '#5a160c', w: '#ff6a2a', h: 'crown', c: '#ffb060', c2: '#c03a1c' },
+  { n: '귀혈', m: '#f0b0c0', d: '#5a1030', g: '#240616', w: '#ff3a7a', h: 'horn', c: '#a02a50', c2: '#4a0c26' },
+  { n: '혈룡', m: '#ffc0a0', d: '#9a1018', g: '#360608', w: '#ff2a2a', h: 'horn', c: '#e04a3a', c2: '#7a0c12' },
+  // 마교 총단
+  { n: '흑룡', m: '#b8b0d0', d: '#2a2040', g: '#120c1e', w: '#9a6aff', h: 'horn', c: '#4a3a70', c2: '#1c142e' },
+  { n: '마염', m: '#ffc0e0', d: '#5a1a6a', g: '#220a2a', w: '#e04aff', h: 'crown', c: '#b04ad0', c2: '#4a1458' },
+  { n: '일월', m: '#fff6d8', d: '#b8862f', g: '#3a2a5a', w: '#ffe08a', h: 'crown', c: '#ffe9a8', c2: '#7a5ac0' },
+  { n: '천마', m: '#e8d0ff', d: '#3a0c5a', g: '#16041f', w: '#b04aff', h: 'horn', c: '#8a3ad0', c2: '#2a0840' },
+  { n: '천룡', m: '#fffbe8', d: '#e0a830', g: '#7a3a10', w: '#fff0a0', h: 'horn', c: '#ffe08a', c2: '#c9861c' },
 ];
-// 독은 손에 끼는 권갑, 암기는 비도예요. 전직으로 캐릭터를 바꿔도 세기는 그대로고 이름과 모양만 바뀌어요
-const CLAWS = [
-  { name: '낡은 장갑', look: { blade: '#8a8f8a', guard: '#4b3a28', grip: '#2e261e', len: 0.78, wide: 0.034, glow: null } },
-  { name: '가죽 권갑', look: { blade: '#a2ab9c', guard: '#5b4a2c', grip: '#3a2f1c', len: 0.84, wide: 0.036, glow: null } },
-  { name: '강철 권갑', look: { blade: '#c6d2c4', guard: '#4f5f3c', grip: '#2c3a22', len: 0.9, wide: 0.038, glow: null } },
-  { name: '청동 권갑', look: { blade: '#9fd0a4', guard: '#3d5f42', grip: '#1f3324', len: 0.94, wide: 0.038, glow: '#5fae6a' } },
-  { name: '맹독 권갑', look: { blade: '#d6f0a4', guard: '#43603a', grip: '#22301c', len: 0.97, wide: 0.042, glow: '#8fd05a' } },
-  { name: '독사 권갑', look: { blade: '#c4f7d2', guard: '#2f6a52', grip: '#173a2c', len: 1.0, wide: 0.042, glow: '#5fe08a' } },
-  { name: '흑룡 권갑', look: { blade: '#ead8ff', guard: '#5a2f86', grip: '#241433', len: 1.04, wide: 0.05, glow: '#b27bf0' } },
-];
-const DAGGERS = [
-  { name: '낡은 비도', look: { blade: '#918d88', guard: '#4b3a28', grip: '#2e261e', len: 0.78, wide: 0.034, glow: null } },
-  { name: '철비도', look: { blade: '#aeb0b2', guard: '#5a4630', grip: '#3a221c', len: 0.84, wide: 0.036, glow: null } },
-  { name: '강철 비도', look: { blade: '#d2d5da', guard: '#6e3a2c', grip: '#4a1f1a', len: 0.9, wide: 0.038, glow: null } },
-  { name: '은비도', look: { blade: '#e6edf5', guard: '#5b6b80', grip: '#2a2f3d', len: 0.94, wide: 0.038, glow: '#9fb4d0' } },
-  { name: '혈랑 비도', look: { blade: '#ffd2c4', guard: '#6b1f1b', grip: '#2c1212', len: 0.97, wide: 0.042, glow: '#ff6a4a' } },
-  { name: '유성 비도', look: { blade: '#fff2c8', guard: '#8c6a2a', grip: '#3a2a18', len: 1.0, wide: 0.042, glow: '#ffcf6b' } },
-  { name: '금룡 비도', look: { blade: '#ffe39a', guard: '#c9962f', grip: '#5b1f16', len: 1.04, wide: 0.05, glow: '#ffa92a' } },
-];
-const ARMS = { sword: SWORDS, poison: CLAWS, dart: DAGGERS }, KIND = { sword: 'sword', poison: 'claw', dart: 'daggers' };
-const ROBES = [
-  { name: '낡은 무명옷', look: { robe: '#cfc4ad', robe2: '#a99c82', sash: '#6b5d49', patch: '#9a8b6d' } },
-  { name: '누비옷', look: { robe: '#b7a57f', robe2: '#7d6a48', sash: '#4e3f2c', quilt: true } },
-  { name: '쪽빛 무복', look: { robe: '#3f64a0', robe2: '#22385c', sash: '#e6d6ae' } },
-  { name: '흑의 장포', look: { robe: '#33363f', robe2: '#8c2f26', sash: '#a08a5c', cloak: '#8c2f26' } },
-  { name: '비취 장포', look: { robe: '#2f7360', robe2: '#24503f', sash: '#c79a3d', trim: '#dcc489', wide: true } },
-  { name: '은룡 장포', look: { robe: '#ccd6e2', robe2: '#5a6b86', sash: '#3d4a63', trim: '#8fa6c4', pads: '#aab8c9', cloak: '#46587a' } },
-  { name: '금룡 장포', look: { robe: '#2a2530', robe2: '#5b3a1c', sash: '#d9a63f', trim: '#e3b04b', pads: '#d9a63f', cloak: '#7c1f1b', wide: true } },
-];
-const HATS = [
-  { name: '낡은 머리띠', look: { hat: 'band', color: '#8d8371', color2: '#6d6455' } },
-  { name: '붉은 두건', look: { hat: 'band', color: '#a8372b', color2: '#7d241b' } },
-  { name: '삿갓', look: { hat: 'satgat', color: '#c2a36a', color2: '#8c713f' } },
-  { name: '흑사립', look: { hat: 'veil', color: '#2c2a2e', color2: '#15141a' } },
-  { name: '비단건', look: { hat: 'silk', color: '#355a78', color2: '#8fd6b4' } },
-  { name: '은관', look: { hat: 'crown', color: '#dfe6ee', color2: '#8fa3b8' } },
-  { name: '금관', look: { hat: 'crown', color: '#f0c04a', color2: '#a8751c' } },
-];
-export const SLOTS = { sword: SWORDS, robe: ROBES, hat: HATS };
-export const SLOT_IDS = ['sword', 'robe', 'hat'];
-export const SLOT_NAME = { sword: '무기', robe: '방어구', hat: '투구' };
-export const SLOT_STAT = { sword: '공격력', robe: '체력', hat: '스킬 피해' };
-const UNIT = { sword: 1.5, robe: 6.3, hat: 0.5 }, STEP = { sword: 1.6, robe: 7, hat: 0.8 }; // 세기 1과 강화 한 번이 그 칸에서 얼마인지
-export const tierOf = (p) => { let i = 0; for (let k = 0; k < TIER.length; k++) if (p >= TIER[k] - 1e-6) i = k; return i; };
-// 옷 색은 캐릭터를 따라가고, 전직할수록 화려해져요. 모양(망토, 깃)은 방어구를 따라가요
+export const SLOT_NAME = { sword: '무기', robe: '갑옷', hat: '투구', glove: '장갑', shoe: '신발', charm: '목걸이' };
+export const SLOT_STAT = { sword: '공격력', robe: '체력', hat: '스킬 피해', glove: '공격 속도', shoe: '이동 속도', charm: '치명타' };
+const NOUN = { sword: '검', poison: '권갑', dart: '비도' }, KIT = { sword: 'sword', poison: 'claw', dart: 'daggers' }; // 무기 이름과 모양은 캐릭터를 따라가요
+// 전설 장비에는 칸마다 정해진 특수 효과가 하나 붙어요. v가 그 세기예요(field.js가 써요)
+export const LEGEND = {
+  sword: { say: '공격할 때 번개가 적 넷에게 튐', odds: 0.25, k: 0.9, n: 4 },
+  robe: { say: '처치한 적이 폭발', k: 0.7, r: 2.4 },
+  hat: { say: '스킬 대기 시간 20% 감소', v: 0.2 },
+  glove: { say: '30% 확률로 한 번 더 공격', odds: 0.3 },
+  shoe: { say: '처치할 때마다 체력 2% 회복', v: 0.02 },
+  charm: { say: '장비 드롭 50% 증가', v: 0.5 },
+};
+export const legendOn = (slot) => S.gear[slot].g === 4;
+
+// 옷 색은 캐릭터를 따라가고, 전직할수록 화려해져요. 깃과 어깨는 입은 벌의 빛깔이에요
 const COAT = {
-  sword: [{ robe: '#3f64a0', robe2: '#22385c', sash: '#e6d6ae' }, { robe: '#dfe5ee', robe2: '#2f62a8', sash: '#2f62a8', cloak: '#2f62a8' }, { robe: '#1d2740', robe2: '#c9a24a', sash: '#d9a63f', cloak: '#2f62a8', trim: '#e3b04b', pads: '#d9a63f' }],
-  poison: [{ robe: '#4f7d3c', robe2: '#2c4a25', sash: '#d8c98a' }, { robe: '#2c3a2a', robe2: '#6fae3f', sash: '#9ad05f', cloak: '#3f7a35' }, { robe: '#1f2a22', robe2: '#7d3fae', sash: '#a6d977', cloak: '#5a2f86', trim: '#a6d977', pads: '#6fae3f' }],
-  dart: [{ robe: '#3a3440', robe2: '#221e28', sash: '#b5402f' }, { robe: '#2b2733', robe2: '#8c2f26', sash: '#d0a25a', cloak: '#8c2f26' }, { robe: '#17151d', robe2: '#b5822c', sash: '#e3b04b', cloak: '#6b1f1b', trim: '#e3b04b', pads: '#b5822c' }],
+  sword: [
+    { robe: '#3f64a0', robe2: '#22385c', sash: '#e6d6ae' },
+    { robe: '#dfe5ee', robe2: '#2f62a8', sash: '#2f62a8', cloak: '#2f62a8' },
+    { robe: '#1d2740', robe2: '#c9a24a', sash: '#d9a63f', cloak: '#2f62a8', trim: '#e3b04b', pads: '#d9a63f' },
+    { robe: '#f1ead8', robe2: '#c9a24a', sash: '#8c2a20', cloak: '#8c2a20', trim: '#e3b04b', pads: '#d9a63f', wide: true },
+    { robe: '#16181f', robe2: '#3f7fd0', sash: '#9fd0ff', cloak: '#1d3f7a', trim: '#7fc0ff', pads: '#3f6fb0', wide: true },
+    { robe: '#ffffff', robe2: '#9fd8ff', sash: '#ffe08a', cloak: '#dcecff', trim: '#ffe9a8', pads: '#ffe08a', wide: true },
+  ],
+  poison: [
+    { robe: '#4f7d3c', robe2: '#2c4a25', sash: '#d8c98a' },
+    { robe: '#2c3a2a', robe2: '#6fae3f', sash: '#9ad05f', cloak: '#3f7a35' },
+    { robe: '#1f2a22', robe2: '#7d3fae', sash: '#a6d977', cloak: '#5a2f86', trim: '#a6d977', pads: '#6fae3f' },
+    { robe: '#4a1f5e', robe2: '#a6d977', sash: '#e0c24a', cloak: '#2a1238', trim: '#c9f08a', pads: '#8fbf4a', wide: true },
+    { robe: '#101a12', robe2: '#39d07a', sash: '#c9f08a', cloak: '#0d3b26', trim: '#5fe0a0', pads: '#2f8f5a', wide: true },
+    { robe: '#e9f7d8', robe2: '#7d3fae', sash: '#b6f05a', cloak: '#5a1f86', trim: '#d6ff9a', pads: '#b6f05a', wide: true },
+  ],
+  dart: [
+    { robe: '#3a3440', robe2: '#221e28', sash: '#b5402f' },
+    { robe: '#2b2733', robe2: '#8c2f26', sash: '#d0a25a', cloak: '#8c2f26' },
+    { robe: '#17151d', robe2: '#b5822c', sash: '#e3b04b', cloak: '#6b1f1b', trim: '#e3b04b', pads: '#b5822c' },
+    { robe: '#7c1f1b', robe2: '#17151d', sash: '#e3b04b', cloak: '#17151d', trim: '#ffcf6b', pads: '#b5822c' },
+    { robe: '#1a1430', robe2: '#8a6fe0', sash: '#d8c8ff', cloak: '#2a1d52', trim: '#a890ff', pads: '#6a52c0' },
+    { robe: '#f6e6b8', robe2: '#17151d', sash: '#ff8a3a', cloak: '#c9962f', trim: '#fff2c8', pads: '#ffcf6b' },
+  ],
 };
-const rowOf = (slot, way = S.way) => (slot === 'sword' ? ARMS[way] || SWORDS : SLOTS[slot]);
-export const lookOf = (slot) => { // sword에는 kind가 붙어요: sword 검, claw 권갑, daggers 비도
-  const look = rowOf(slot)[tierOf(S.gear[slot].p)].look; if (slot === 'sword') return { ...look, kind: KIND[S.way] || 'sword' };
-  return slot === 'robe' && COAT[S.way] ? { ...look, ...COAT[S.way][S.job] } : look;
-};
-export const classLook = (id, job) => ({ sword: { ...ARMS[id][[2, 4, 6][job]].look, kind: KIND[id] }, robe: { ...ROBES[2].look, ...COAT[id][job] }, hat: HATS[job > 1 ? 6 : { sword: 2, poison: 4, dart: 3 }[id]].look }); // 캐릭터 고르는 화면에 서 있는 모습
-const baseName = (slot, p, way) => rowOf(slot, way)[tierOf(p)].name;
-export const gearName = (slot, g = S.gear[slot], way = S.way) => (g.b ? `${STAGES[g.b - 1].boss.name}의 ${baseName(slot, g.p, way)}` : baseName(slot, g.p, way)); // 보스 장비에는 보스의 이름이 붙어요. 무기 이름은 캐릭터를 따라가요
-const gearPower = (slot, g) => g.p * UNIT[slot] * (1 + 0.12 * g.up) + g.up * STEP[slot];
-// 세트: 세 칸이 모두 같은 지역 보스의 장비면 공격력과 체력이 올라요
-export const SET_K = 0.15;
-export const setCount = (z, gear = S.gear) => SLOT_IDS.filter((s) => gear[s].b && Math.floor((gear[s].b - 1) / 3) === z).length;
-const setOn = (gear) => [0, 1, 2].some((z) => setCount(z, gear) === 3);
+// 한 벌의 모습. 창에 그리는 그림과 몸에 입히는 옷이 같은 값을 써요. 장갑과 신발은 color 하나, 목걸이는 줄(color)과 구슬(gem)
+export function itemLook(slot, s = S.gear[slot].s, way = S.way) {
+  const e = SETS[s], k = s / STAGE_N;
+  if (slot === 'sword') return { blade: e.m, guard: e.d, grip: e.g, glow: e.w, len: +(0.78 + 0.34 * k).toFixed(3), wide: +(0.034 + 0.022 * k).toFixed(4), kind: KIT[way] || 'sword' };
+  if (slot === 'robe') return { ...(s ? { robe: '#b7a57f', robe2: e.d, sash: e.g } : { robe: '#cfc4ad', robe2: '#a99c82', sash: '#6b5d49', patch: '#9a8b6d' }), ...(s === 1 || s === 2 ? { quilt: true } : {}), ...(s > 3 ? { trim: e.m } : {}), ...(s > 8 ? { pads: e.d } : {}) };
+  if (slot === 'hat') return { hat: e.h, color: e.c, color2: e.c2 };
+  if (slot === 'charm') return { color: e.m, gem: e.w || e.d };
+  return { color: e.d, color2: e.m, glow: e.w };
+}
+export function lookOf(slot) { // 지금 입은 것. 갑옷은 캐릭터의 옷 색 위에 그 벌의 깃과 어깨를 얹어요
+  const look = itemLook(slot); if (slot !== 'robe' || !COAT[S.way]) return look;
+  const mine = { ...look, ...COAT[S.way][S.job] }; for (const k of ['trim', 'pads']) if (look[k]) mine[k] = look[k]; return mine;
+}
+export const classLook = (id, job) => ({ sword: itemLook('sword', job * PER + 3, id), robe: { ...itemLook('robe', 3), ...COAT[id][job] }, hat: itemLook('hat', job ? job * PER + PER : { sword: 3, poison: 9, dart: 5 }[id]), glove: itemLook('glove', job * PER + 3), shoe: itemLook('shoe', job * PER + 3) }); // 캐릭터 고르는 화면에 서 있는 모습
+export const setName = (s) => `${SETS[s].n} 세트`;
+export const gearName = (slot, g = S.gear[slot], way = S.way) => `${SETS[g.s].n} ${slot === 'sword' ? NOUN[way] || '검' : SLOT_NAME[slot]}`;
+
+// 세트: 같은 지역의 장비를 여럿 갖추면 공격력과 체력이 올라요
+export const SET_STEPS = [[3, 0.1], [6, 0.25]]; // [갖춘 수, 오르는 몫]
+const zoneOfSet = (s) => (s ? Math.floor((s - 1) / PER) : -1);
+export const setCount = (z, gear = S.gear) => SLOT_IDS.filter((k) => zoneOfSet(gear[k].s) === z).length;
+export const setBonus = (gear = S.gear) => { let best = 0; for (let z = 0; z < ZONE_N; z++) { const n = setCount(z, gear); for (const [need, k] of SET_STEPS) if (n >= need) best = Math.max(best, k); } return best; };
+// 수집: 스테이지마다 여섯 칸을 한 번씩 다 얻으면 공격력과 체력이 영영 올라요. 팔린 것도 모은 걸로 쳐요
+export const BOOK_K = 0.02, BOOK_ALL = 2 ** SLOT_IDS.length - 1;
+export const hasPiece = (i, slot) => !!(S.own[i] & (1 << SLOT_IDS.indexOf(slot)));
+export const ownCount = (i) => SLOT_IDS.filter((k) => hasPiece(i, k)).length;
+export const bookCount = () => S.own.filter((n) => n === BOOK_ALL).length;
 
 // 강화. 횟수는 칸에 남아서 장비를 갈아입어도 잃지 않아요
 export const UP_MAX = 20;
-export const upCost = (slot) => Math.round(36 * 1.5 ** S.gear[slot].up);
+export const upCost = (slot) => Math.round(30 * 1.45 ** S.gear[slot].up);
 export const canUpGear = (slot) => S.gear[slot].up < UP_MAX && S.coin >= upCost(slot);
 export function upGear(slot) { if (!canUpGear(slot)) return false; S.coin -= upCost(slot); S.gear[slot].up++; return true; }
 
 // ───────── 능력치 ─────────
-const JOB_K = [1, 1.25, 1.6]; // 전직마다 오르는 공격력과 체력
+const JOB_K = [1, 1.25, 1.6, 2, 2.5, 3.2]; // 전직마다 오르는 공격력과 체력
+const UNIT = { sword: 1.5, robe: 6.3, hat: 0.5 }, STEP = { sword: 1.6, robe: 7, hat: 0.8 }; // 세기 1과 강화 한 번이 그 칸에서 얼마인지
+const SOFT = { glove: 0.045, shoe: 0.03, charm: 0.025 }; // 빠르기와 치명타는 세질수록 천천히 올라요
+const plain = (slot, g) => g.p * UNIT[slot] * (1 + 0.12 * g.up) + g.up * STEP[slot];
+const soft = (slot, g) => SOFT[slot] * Math.log2(1 + (g.p * (1 + 0.12 * g.up) + g.up * 2) / 2);
 export function heroStats(gear = S.gear, job = S.job, L = full()) {
-  const k = JOB_K[job] * (setOn(gear) ? 1 + SET_K : 1);
+  const k = JOB_K[job] * (1 + setBonus(gear)) * (1 + BOOK_K * bookCount());
   return {
-    atk: (10 + gearPower('sword', gear.sword)) * (1 + 0.1 * L) * k,
-    hp: (100 + gearPower('robe', gear.robe)) * (1 + 0.09 * L) * k,
-    gi: 1 + gearPower('hat', gear.hat) / 100, // 스킬과 필살기와 중독에 곱해요
+    atk: (10 + plain('sword', gear.sword)) * (1 + 0.1 * L) * k,
+    hp: (100 + plain('robe', gear.robe)) * (1 + 0.09 * L) * k,
+    gi: 1 + plain('hat', gear.hat) / 100,  // 스킬과 필살기와 중독에 곱해요
+    haste: 1 + soft('glove', gear.glove),  // 기본 공격의 빠르기
+    move: 1 + soft('shoe', gear.shoe),     // 걷는 빠르기
+    crit: soft('charm', gear.charm),       // 더해지는 치명타 확률
   };
 }
 export const jobStats = () => heroStats(S.gear, S.job + 1, (S.job + 1) * JOB_LV + 1); // 지금 전직하면 되는 능력치
-// 제때 장비를 맞춘 주인공의 공격력과 체력 어림. 적의 세기는 모두 여기에 맞춰요
-const aimAtk = (L) => 10 + 5 * L + 0.5 * L * L + 0.0035 * L ** 3, aimHp = (L) => 90 + 22 * L + 2.2 * L * L + 0.01 * L ** 3;
-const ZONE_K = [1, 1.2, 1.5], ZONE_HP = [1, 1.25, 2.2]; // 전직으로 오르는 만큼을 조금 덜 따라가요. 그래서 전직하면 수월해져요
-const PACE = [1, 0.7, 0.5]; // 전직할수록 레벨이 천천히 올라요
-export function power(gear = S.gear) { // 전투력. 레벨과 장비와 스킬을 숫자 하나로
-  const h = heroStats(gear); return Math.round(h.atk * (3 + 3 * h.gi) + h.hp * 0.8 + 12 * S.sk.reduce((n, l) => n + l, 0));
-}
+const might = (h, sk) => h.atk * (3 * h.haste + 3 * h.gi) * (1 + h.crit) + h.hp * 0.8 * h.move + 12 * sk;
+export const power = (gear = S.gear) => Math.round(might(heroStats(gear), S.sk.reduce((n, l) => n + l, 0))); // 전투력. 레벨과 장비와 스킬을 숫자 하나로
+// 그 레벨의 스테이지에서 장비를 맞춘 주인공 어림(희귀쯤, 강화도 제때). 적의 세기와 권장 전투력은 모두 여기에 맞춰요
+const DUE = Array.from({ length: ZONE_N * JOB_LV + 1 }, (_, L) => {
+  const job = clamp(Math.ceil(L / JOB_LV) - 1, 0, JOB_MAX), g = { p: (L + 0.5) * 1.6, up: 1 + L / 14 }, k = JOB_K[job] * 1.15, h = { atk: (10 + plain('sword', g)) * (1 + 0.1 * L) * k, hp: (100 + plain('robe', g)) * (1 + 0.09 * L) * k, gi: 1 + plain('hat', g) / 100, haste: 1 + soft('glove', g), move: 1 + soft('shoe', g), crit: soft('charm', g) };
+  return { ...h, power: might(h, 4 + (L % JOB_LV)) };
+});
+const due = (L) => DUE[clamp(Math.round(L), 1, DUE.length - 1)];
+const PACE = [1, 0.7, 0.5, 0.42, 0.36, 0.32]; // 전직할수록 레벨이 천천히 올라요(어림)
+
+// ───────── 스테이지의 종류 ─────────
+// 지역마다 다섯: 보통, 소굴, 보통, 정예, 그리고 지역의 우두머리가 있는 보통. 소굴은 떼로 몰려오는 대신 장비가 적고, 정예는 몇 안 되는 대신 세고 좋은 것을 줘요
+// max·low: 한꺼번에 나와 있는 수(low는 약한 기기), pack: 한 무리의 수, hp·atk: 졸개의 세기, exp·coin: 한 마리가 주는 몫, drop: 장비가 떨어질 확률, odds: 등급이 나오는 몫
+// see: 알아채는 거리(m), gap: 여럿이 번갈아 치는 간격(초), size: 몸집, w: 한 마리를 몇 마리로 칠지(오래 좋은 것이 안 나올 때 셈), meter: 화면에 보일 [적의 수, 적의 세기, 장비] 1~3
+export const KIND = {
+  norm: { name: '사냥터', say: '적과 장비가 고르게 나옴', max: 16, low: 10, pack: [4, 5], hp: 1, atk: 1, exp: 0.26, coin: 0.32, drop: 0.1, odds: [52, 30, 14, 3.5, 0.5], see: 5.5, gap: 0.45, size: 1, w: 1, meter: [2, 1, 2] },
+  horde: { name: '소굴', say: '적이 떼로 나옴, 장비는 적게', max: 30, low: 18, pack: [8, 10], hp: 0.42, atk: 0.42, exp: 0.13, coin: 0.2, drop: 0.026, odds: [60, 28, 10, 1.8, 0.2], see: 9, gap: 0.22, size: 0.94, w: 0.4, meter: [3, 1, 1] },
+  elite: { name: '정예', say: '적이 적고 강함, 좋은 장비', max: 5, low: 4, pack: [1, 2], hp: 8, atk: 1.8, exp: 1.5, coin: 1.5, drop: 0.62, odds: [0, 42, 36, 18, 4], see: 5.5, gap: 0.6, size: 1.2, w: 6, meter: [1, 3, 3] },
+};
+const PLAN = ['norm', 'horde', 'norm', 'elite', 'norm'];
 
 // ───────── 졸개 ─────────
 // fig: figure.js의 makeFigure에 그대로 넘겨요. hpK, atkK: 지역 기준에 곱하는 값
-// 스테이지마다 두 종류씩이에요. 앞길은 흙색 산적, 대숲은 도롱이를 걸친 초록 도적, 산채는 검붉은 귀면방이라 어디인지 한눈에 보여요
+// 지역마다 여섯 종류씩이에요. 앞길은 흙색 산적, 대숲은 도롱이를 걸친 초록 도적, 산채는 검붉은 귀면방, 설산은 얼음 가면의 빙궁, 핏빛 숲은 붉은 혈교, 총단은 뿔 가면의 마교라 어디인지 한눈에 보여요
 export const FOES = {
   mong: { name: '산적 졸개', hpK: 1, atkK: 1, fig: { robe: '#7a6448', robe2: '#54432f', sash: '#3b2f22', hat: 'dugeon', hatColor: '#4a3b2a', mask: 'wood', weapon: 'club', size: 0.95, short: true } },
   nat: { name: '산적 낫잡이', hpK: 0.85, atkK: 1.15, fig: { robe: '#5d6b4c', robe2: '#3f4a34', sash: '#2f3526', hat: 'dugeon', hatColor: '#39432d', mask: 'pale', weapon: 'sickle', size: 0.93, bulk: 0.9, short: true } },
@@ -133,90 +190,76 @@ export const FOES = {
   jagaek: { name: '귀면방 자객', hpK: 0.95, atkK: 1.4, fig: { robe: '#1f1c24', robe2: '#3a3044', sash: '#c0392b', hat: 'veil', hatColor: '#19171d', hatColor2: '#0e0d11', mask: 'pale', weapon: 'sickles', size: 0.98, bulk: 0.84, short: true } },
   jangsu: { name: '귀면방 장수', hpK: 2.1, atkK: 1.4, fig: { robe: '#5b1f1b', robe2: '#c9962f', sash: '#241214', hat: 'none', mask: 'ox', weapon: 'maul', size: 1.24, bulk: 1.5, cape: 'tiger', short: true } },
   chinwi: { name: '귀면방 친위대', hpK: 1.3, atkK: 1.35, fig: { robe: '#241f2c', robe2: '#b8862f', sash: '#8c2a20', hat: 'crown', hatColor: '#c9962f', hatColor2: '#7d5a1c', mask: 'ghost', weapon: 'sword', size: 1.1, bulk: 1.08, wide: true } },
+  // 설산 고개: 털가죽을 걸친 산도적과 얼음 가면의 빙궁 무사
+  seol: { name: '설산 도적', hpK: 1, atkK: 1.05, fig: { robe: '#8fa3b8', robe2: '#5a6b80', sash: '#3d4a5c', hat: 'dugeon', hatColor: '#e6edf5', mask: 'pale', weapon: 'dao', size: 1, bulk: 1.12, cape: 'fur', short: true } },
+  neuk: { name: '설산 사냥꾼', hpK: 0.95, atkK: 1.15, fig: { robe: '#c9d3de', robe2: '#6b7a8c', sash: '#4a3a2c', hat: 'satgat', hatColor: '#e6edf5', hatColor2: '#a9b8c8', mask: 'wood', weapon: 'spear', size: 1, cape: 'fur', short: true } },
+  bmusa: { name: '빙궁 무사', hpK: 1.1, atkK: 1.2, fig: { robe: '#dfe9f2', robe2: '#4f86b0', sash: '#2f5a86', hat: 'topknot', mask: 'ice', weapon: 'sword', size: 1.04, wide: true } },
+  bchang: { name: '빙궁 창수', hpK: 1.15, atkK: 1.2, fig: { robe: '#a9c8e0', robe2: '#2f5a86', sash: '#e6f4ff', hat: 'veil', hatColor: '#dfe9f2', hatColor2: '#8fb0cc', mask: 'ice', weapon: 'spear', size: 1.05 } },
+  bhowi: { name: '빙궁 호위', hpK: 1.35, atkK: 1.3, fig: { robe: '#3f6a94', robe2: '#cfe6f7', sash: '#8fd8ff', hat: 'crown', hatColor: '#c8f2ff', hatColor2: '#5b9fc0', mask: 'ice', weapon: 'glaive', size: 1.1, bulk: 1.12 } },
+  byeok: { name: '빙궁 역사', hpK: 2, atkK: 1.4, fig: { robe: '#5b7f9e', robe2: '#dff0fa', sash: '#26415c', hat: 'none', mask: 'ice', weapon: 'maul', size: 1.24, bulk: 1.55, cape: 'fur', short: true } },
+  // 핏빛 숲: 붉은 옷에 핏빛 가면의 혈교
+  hjol: { name: '혈교 교도', hpK: 1, atkK: 1.1, fig: { robe: '#8a2a26', robe2: '#4a1416', sash: '#1f0c0e', hat: 'dugeon', hatColor: '#5a1518', mask: 'blood', weapon: 'sickle', size: 0.99, short: true } },
+  hdo: { name: '혈교 도객', hpK: 1.15, atkK: 1.2, fig: { robe: '#5a1a1c', robe2: '#c2482f', sash: '#e0b070', hat: 'topknot', mask: 'blood', weapon: 'dao', size: 1.06, bulk: 1.12 } },
+  hdok: { name: '혈교 독인', hpK: 0.95, atkK: 1.35, fig: { robe: '#4a2238', robe2: '#8fae3a', sash: '#c7e08a', hat: 'veil', hatColor: '#3a1420', hatColor2: '#1c0a10', mask: 'pale', weapon: 'none', size: 1, bulk: 0.9, wide: true } },
+  hssang: { name: '혈교 쌍검수', hpK: 1.05, atkK: 1.35, fig: { robe: '#b03a34', robe2: '#2a1012', sash: '#ffd0a0', hat: 'silk', hatColor: '#6b1a1c', hatColor2: '#ff9a7a', mask: 'fox', weapon: 'twin', size: 1.02, bulk: 0.86, wide: true } },
+  hjeong: { name: '혈교 집행자', hpK: 1.4, atkK: 1.35, fig: { robe: '#2a0e12', robe2: '#c22a2a', sash: '#ff8a5a', hat: 'crown', hatColor: '#c22a2a', hatColor2: '#5a0e12', mask: 'blood', weapon: 'glaive', size: 1.12, bulk: 1.1 } },
+  hcheol: { name: '혈교 철퇴꾼', hpK: 2.1, atkK: 1.45, fig: { robe: '#6b1c1a', robe2: '#1f0a0c', sash: '#d0703a', hat: 'none', mask: 'ox', weapon: 'maul', size: 1.26, bulk: 1.55, short: true } },
+  // 마교 총단: 검은 옷에 보랏빛, 뿔 난 마귀 가면
+  mmusa: { name: '마교 무사', hpK: 1.1, atkK: 1.2, fig: { robe: '#221a2e', robe2: '#6a3a9a', sash: '#c79bf0', hat: 'dugeon', hatColor: '#2e2240', mask: 'demon', weapon: 'sword', size: 1.05, short: true } },
+  mchang: { name: '마교 창수', hpK: 1.2, atkK: 1.2, fig: { robe: '#2c2438', robe2: '#8a2a4a', sash: '#e0a0c0', hat: 'satgat', hatColor: '#2a2036', hatColor2: '#120c1a', mask: 'demon', weapon: 'spear', size: 1.08 } },
+  mja: { name: '마교 자객', hpK: 0.95, atkK: 1.45, fig: { robe: '#15111d', robe2: '#4a3a70', sash: '#a184ff', hat: 'veil', hatColor: '#120e1a', hatColor2: '#08060c', mask: 'ghost', weapon: 'twin', size: 1, bulk: 0.84, short: true } },
+  msul: { name: '마교 술사', hpK: 0.95, atkK: 1.45, fig: { robe: '#3a1a5a', robe2: '#120a1e', sash: '#e04aff', hat: 'silk', hatColor: '#2a1240', hatColor2: '#d08aff', mask: 'pale', weapon: 'none', size: 1.03, bulk: 0.88, wide: true } },
+  mho: { name: '마교 호법', hpK: 1.45, atkK: 1.4, fig: { robe: '#1a1424', robe2: '#c9962f', sash: '#7a3ab0', hat: 'crown', hatColor: '#c9962f', hatColor2: '#5a3a12', mask: 'demon', weapon: 'glaive', size: 1.14, bulk: 1.14, wide: true } },
+  mgeo: { name: '마교 거한', hpK: 2.2, atkK: 1.5, fig: { robe: '#2a1a3a', robe2: '#8a2a2a', sash: '#120a1a', hat: 'none', mask: 'demon', weapon: 'maul', size: 1.3, bulk: 1.6, short: true } },
 };
 export const FOE_SAY = ['거기 서라!', '통행세를 내라!', '저놈이다!', '또 네놈이냐!', '가진 것을 내놔라!', '이 길은 못 지나간다!', '덤벼라!'];
 export const FOE_CRY = ['내 가면!', '두고 보자!', '크윽!', '졌다!', '이럴 수가!', '물러가자!', '형님께 알려라!'];
-export function foeStats(kind, lv, zone) { // lv는 그 지역 안의 레벨(1~30)
-  const k = FOES[kind], big = Math.sqrt(k.hpK), L = zone * JOB_LV + lv;
+export function foeStats(kind, lv, zone, K = KIND.norm) { // lv는 그 지역 안의 레벨(1~30). K는 스테이지의 종류
+  const k = FOES[kind], big = Math.sqrt(k.hpK), L = zone * JOB_LV + lv, h = due(L);
   return {
-    hp: aimAtk(L) * (1.4 + 0.055 * L) * ZONE_HP[zone] * k.hpK,
-    atk: (aimHp(L) / 30) * ZONE_K[zone] * k.atkK,
-    exp: (0.3 / (1 + 0.07 * (lv - 1))) * PACE[zone] * big, // 이기면 얻는 경험치(레벨의 몇 배인지)
-    coin: Math.round((rint(3, 6) + 1.2 * L) * big),
+    hp: h.atk * MOB[zone] * k.hpK * K.hp,
+    atk: (h.hp / 32) * k.atkK * K.atk,
+    exp: (0.3 / (1 + 0.07 * (level() - 1))) * PACE[S.job] * big * K.exp, // 이기면 얻는 경험치(레벨의 몇 배인지). 주인공의 레벨과 전직 단계를 따라가서, 앞선 지역으로 먼저 가도 갑자기 빨라지지 않아요
+    coin: Math.max(1, Math.round((rint(3, 6) + 1.2 * L) * big * K.coin)),
   };
 }
-export function expGap(L) { // 나보다 약한 적은 경험치를 덜 주고, 센 적은 더 줘요. L은 전직까지 더한 레벨
-  const g = L - full(); return g >= 0 ? Math.min(1.5, 1 + 0.12 * g) : Math.max(0.03, 0.75 ** Math.max(0, -g - 2)); // 두 레벨 아래까지는 그대로
+const MOB = [1.05, 1.25, 1.7, 2.2, 3, 4.2]; // 졸개의 체력. 기본 공격 한두 번에 쓰러지게 맞춘 어림이에요
+export function expGap(L) { // 나보다 많이 약한 적은 경험치를 덜 주고, 센 적은 더 줘요. L은 전직까지 더한 레벨
+  const g = L - full(); return g >= 0 ? Math.min(1.5, 1 + 0.08 * g) : Math.max(0.05, 0.86 ** Math.max(0, -g - 6)); // 여섯 레벨 아래까지는 그대로
 }
 
 // ───────── 지역 ─────────
+// say와 cry가 있으면 그 지역 졸개는 그 말을 해요
 export const ZONES = [
-  { name: '객잔 앞길', short: '앞길', foes: ['mong', 'mong', 'nat'] },
-  { name: '깊은 대숲', short: '대숲', foes: ['juk', 'chang', 'veil', 'maul'] },
-  { name: '귀면방 산채', short: '산채', foes: ['musa', 'pasu', 'kal', 'jangsu'] },
+  { name: '객잔 앞길', short: '앞길' },
+  { name: '깊은 대숲', short: '대숲' },
+  { name: '귀면방 산채', short: '산채' },
+  { name: '설산 고개', short: '설산', say: ['거기 서라!', '빙궁의 땅이다!', '얼어 죽고 싶으냐!', '발자국이 있다!', '돌아가라!', '이 고개는 못 넘는다!'], cry: ['차, 차갑다!', '내 가면!', '궁주님께 알려라!', '크윽!', '미끄러진다!', '물러가자!'] },
+  { name: '핏빛 숲', short: '혈림', say: ['혈마님을 위하여!', '제물이다!', '붉게 물들여라!', '침입자다!', '숲을 더럽히지 마라!', '덤벼라!'], cry: ['혈마님!', '내 가면!', '크윽!', '이럴 수가!', '숲으로 숨어라!', '두고 보자!'] },
+  { name: '마교 총단', short: '마교', say: ['천마님을 위하여!', '침입자다!', '포위하라!', '감히 총단에!', '살아서 못 나간다!', '덤벼라!'], cry: ['천마님!', '내 가면!', '크윽!', '말도 안 돼!', '좌사님께 알려라!', '물러서라!'] },
 ];
 
-// ───────── 고수 ─────────
-// 첫 졸개는 객잔 앞을 막은 상대고, 나머지 셋은 지역마다 마지막 스테이지의 보스예요. 보스의 레벨과 체력과 공격력은 아래 STAGES가 정해요
+// ───────── 보스 ─────────
+// 스테이지마다 하나씩 서른이에요. 레벨과 체력과 공격력은 아래 STAGES가 정해요. call: 가까이 가면 거는 말
 // moves: clip은 figure 동작, winds는 앞선 타격에서 다음 타격까지 걸리는 초, dmg는 atk에 곱하는 값. size: 자리의 크기, many: 내려치는 자리 수, fan: 찌르는 갈래 수, from: 이 거리부터 써요(m)
-// sign: 체력이 절반이 되면 바로 쓰는 큰 기술(그 뒤로는 섞어 써요). run: 쫓아오는 빠르기, every: 보통 공격 간격(초), arm: 보통 공격이 닿는 거리(m). nick: 처음 이기면 받는 칭호는 title에 있어요
-export const MASTERS = [
-  {
-    name: '귀면방 졸개', nick: '', lv: 1, hp: 170, atk: 7,
-    fig: { robe: '#7a4a35', robe2: '#4f2d1f', sash: '#2e1a11', hat: 'dugeon', hatColor: '#3b2418', mask: 'wood', weapon: 'club', size: 1.04, bulk: 1.12, short: true },
-    moves: [
-      { clip: 'overhead', winds: [1.05], dmg: [1] },
-      { clip: 'slashR', winds: [0.95], dmg: [0.9] },
-    ],
-    intro: '거기 서라! 이 길을 지나려면 통행세를 내야지.', half: '이놈, 보통이 아니구나!', win: '두고 보자! 형님들이 가만두지 않을 거다!', lose: '돌아가라. 이 길은 못 지나간다.',
-    title: '강호초출',
-  },
-  {
-    name: '막도', nick: '쌍겸귀',
-    fig: { robe: '#4d5b3e', robe2: '#c7502e', sash: '#23291b', hat: 'none', mask: 'fox', weapon: 'sickles', size: 1.05, bulk: 0.86, cape: 'straw' },
-    moves: [
-      { clip: ['slashR', 'slashL'], winds: [0.88, 0.46], dmg: [0.75, 0.75] },
-      { clip: ['spin'], winds: [1.0], dmg: [1.3] },
-      { clip: ['slashR', 'slashL', 'slashR'], winds: [0.8, 0.4, 0.4], dmg: [0.55, 0.55, 0.7] },
-    ],
-    sign: { clip: ['thrust', 'thrust', 'thrust'], winds: [0.95, 0.6, 0.6], dmg: [0.8, 0.8, 1], size: 1.5, from: 7 }, run: 4.1, every: 0.9,
-    intro: '졸개들을 쓰러뜨린 놈이 너냐? 대숲을 지나갈 생각은 버려라.', half: '내 쌍겸을 버텨 내다니!', win: '졌다... 내 칼은 네가 가져라.', lose: '고작 이 정도냐. 더 수련하고 와라.',
-    title: '죽림검',
-  },
-  {
-    name: '우공', nick: '철퇴역사',
-    fig: { robe: '#7b3f2c', robe2: '#d0a25a', sash: '#2b1710', hat: 'none', mask: 'ox', weapon: 'maul', size: 1.24, bulk: 1.55, short: true },
-    moves: [
-      { clip: ['overhead'], winds: [1.3], dmg: [1.4], many: 3, from: 5 },
-      { clip: ['spin', 'overhead'], winds: [1.05, 0.72], dmg: [0.95, 1.1] },
-      { clip: ['overhead'], winds: [1.85], dmg: [2.0], size: 1.6 },
-    ],
-    sign: { clip: ['spin', 'overhead'], winds: [1.45, 0.95], dmg: [1.6, 1.2], size: 1.35, many: 4 }, run: 2.9, every: 1.6,
-    intro: '이 다리를 건너려면 나부터 쓰러뜨려야 할 걸세.', half: '허허, 내가 밀리다니!', win: '내가 졌네. 이건 자네가 가져가게.', lose: '아직 멀었군. 힘을 더 기르고 오게.',
-    title: '철벽검',
-  },
-  {
-    name: '곽산', nick: '귀면방주',
-    fig: { robe: '#2b2730', robe2: '#b8862f', sash: '#8c2a20', hat: 'none', mask: 'tiger', weapon: 'dao', size: 1.2, bulk: 1.25, cape: 'tiger' },
-    moves: [
-      { clip: ['slashR', 'slashL', 'overhead'], winds: [0.78, 0.38, 0.58], dmg: [0.6, 0.6, 1] },
-      { clip: ['thrust'], winds: [0.8], dmg: [1.15], size: 1.6, from: 7 },
-      { clip: ['overhead'], winds: [1.45], dmg: [1.9], size: 1.5 },
-      { clip: ['slashR', 'slashL', 'slashR', 'spin'], winds: [0.8, 0.34, 0.34, 0.62], dmg: [0.45, 0.45, 0.45, 1] },
-    ],
-    sign: { clip: ['thrust', 'spin', 'overhead'], winds: [0.9, 0.75, 0.95], dmg: [0.9, 1, 1.3], size: 1.3, many: 6, from: 7 }, run: 3.8, every: 0.95,
-    intro: '내 부하들을 쓰러뜨린 게 네놈이냐. 그 실력, 직접 확인해 주마.', half: '이제야 몸이 좀 풀리는군.', win: '내가... 지다니. 네놈의 이름을 기억해 두마.', lose: '실력이 부족하구나. 다시 덤벼라.',
-    title: '일도양단',
-  },
-];
-export const masterTitle = (m) => (m.nick ? `${m.nick} ${m.name}` : m.name);
-
-// ───────── 떠돌이 고수: 지역마다 첫째와 둘째 스테이지의 보스예요. call: 가까이 가면 거는 말 ─────────
-const RIVALS = [
+// sign: 체력이 절반이 되면 바로 쓰는 큰 기술(그 뒤로는 섞어 써요). run: 쫓아오는 빠르기, every: 보통 공격 간격(초), arm: 보통 공격이 닿는 거리(m). el: 기술에 실리는 기운(ice, blood, fire, venom). title: 처음 이기면 받는 칭호
+export const TOLL = { // 맨 처음 객잔 앞을 막은 졸개
+  name: '귀면방 졸개', nick: '', lv: 1, hp: 170, atk: 7,
+  fig: { robe: '#7a4a35', robe2: '#4f2d1f', sash: '#2e1a11', hat: 'dugeon', hatColor: '#3b2418', mask: 'wood', weapon: 'club', size: 1.04, bulk: 1.12, short: true },
+  moves: [{ clip: 'overhead', winds: [1.05], dmg: [1] }, { clip: 'slashR', winds: [0.95], dmg: [0.9] }],
+  intro: '거기 서라! 이 길을 지나려면 통행세를 내야지.', half: '이놈, 보통이 아니구나!', win: '두고 보자! 형님들이 가만두지 않을 거다!', lose: '돌아가라. 이 길은 못 지나간다.',
+  title: '강호초출',
+};
+const WHO = [
+  // ── 객잔 앞길 ──
   { name: '만복', call: '거기, 잠깐 서 보게.', nick: '현상금 사냥꾼', fig: { robe: '#8b6f47', robe2: '#5a4327', sash: '#3a5a4a', hat: 'dugeon', hatColor: '#6b5636', mask: 'pale', weapon: 'club', size: 1, bulk: 1.2, cape: 'straw', short: true },
     moves: [{ clip: ['overhead'], winds: [1.15], dmg: [1.3] }, { clip: ['slashR', 'slashL'], winds: [0.86, 0.5], dmg: [0.7, 0.7] }],
     sign: { clip: ['overhead'], winds: [1.4], dmg: [1.6], size: 1.4 }, run: 3, every: 1.5,
     intro: '네 목에 현상금이 걸렸더군. 미안하지만 잡아가야겠네.', half: '듣던 것보다 빠르구먼!', win: '내가 졌네. 이건 자네가 가져가게.', lose: '현상금은 내가 받아 가겠네.' },
+  { name: '털보', call: '내 소굴에서 뭐 하는 게냐!', nick: '산적 두목', fig: { robe: '#6b4a2e', robe2: '#a8552e', sash: '#241811', hat: 'topknot', mask: 'wood', weapon: 'dao', size: 1.12, bulk: 1.4, cape: 'tiger', short: true },
+    moves: [{ clip: ['slashR', 'overhead'], winds: [0.95, 0.7], dmg: [0.7, 1] }, { clip: ['spin'], winds: [1.05], dmg: [1.2] }],
+    sign: { clip: ['spin', 'spin'], winds: [1.1, 0.8], dmg: [1, 1.2], size: 1.15 }, run: 3.2, every: 1.4,
+    intro: '이 많은 놈들을 다 때려눕혔다고? 재미있는 놈이군.', half: '얘들아, 뭐 하고 있어!', win: '아이고, 졌소! 소굴에 있는 것 다 가져가시오!', lose: '소굴에 제 발로 들어온 걸 후회해라!' },
   { name: '홍랑', call: '거기 검객, 이리 와 봐.', nick: '홍의검객', fig: { robe: '#a8342c', robe2: '#2c2024', sash: '#e0c68a', hat: 'none', mask: 'fox', weapon: 'sword', size: 0.98, bulk: 0.82, wide: true },
     moves: [{ clip: ['slashL', 'slashR'], winds: [0.76, 0.36], dmg: [0.65, 0.65] }, { clip: ['thrust'], winds: [0.75], dmg: [1.05], size: 1.25, from: 5.5 }, { clip: ['slashR', 'spin'], winds: [0.8, 0.56], dmg: [0.6, 0.9] }],
     sign: { clip: ['thrust', 'thrust', 'spin'], winds: [0.85, 0.55, 0.6], dmg: [0.7, 0.7, 1], size: 1.2, from: 5.5 }, run: 3.9, every: 1,
@@ -225,43 +268,156 @@ const RIVALS = [
     moves: [{ clip: ['overhead'], winds: [1.3], dmg: [1.6], size: 1.35 }, { clip: ['spin'], winds: [1.05], dmg: [1.25] }, { clip: ['overhead', 'overhead'], winds: [1.2, 0.85], dmg: [1, 1.2] }],
     sign: { clip: ['overhead', 'overhead', 'overhead'], winds: [1.2, 0.8, 0.8], dmg: [1, 1, 1.3], size: 1.2, from: 5 }, run: 2.8, every: 1.7,
     intro: '힘으로 나를 이긴 놈은 아직 없다. 덤벼라!', half: '이놈, 힘이 장사구나!', win: '내가 힘에서 밀리다니! 이건 네가 가져라.', lose: '힘부터 더 기르고 와라!' },
+  { name: '막도', call: '졸개들을 쓰러뜨린 놈이 너냐?', nick: '쌍겸귀', fig: { robe: '#4d5b3e', robe2: '#c7502e', sash: '#23291b', hat: 'none', mask: 'fox', weapon: 'sickles', size: 1.05, bulk: 0.86, cape: 'straw' },
+    moves: [{ clip: ['slashR', 'slashL'], winds: [0.88, 0.46], dmg: [0.75, 0.75] }, { clip: ['spin'], winds: [1.0], dmg: [1.3] }, { clip: ['slashR', 'slashL', 'slashR'], winds: [0.8, 0.4, 0.4], dmg: [0.55, 0.55, 0.7] }],
+    sign: { clip: ['thrust', 'thrust', 'thrust'], winds: [0.95, 0.6, 0.6], dmg: [0.8, 0.8, 1], size: 1.5, from: 7 }, run: 4.1, every: 0.9,
+    intro: '대숲을 지나갈 생각은 버려라. 여기가 네 끝이다.', half: '내 쌍겸을 버텨 내다니!', win: '졌다... 앞길은 이제 네 것이다.', lose: '고작 이 정도냐. 더 수련하고 와라.', title: '앞길평정' },
+  // ── 깊은 대숲 ──
+  { name: '도칠', call: '대숲 통행세는 더 비싸다!', nick: '대숲 두령', fig: { robe: '#4c6b45', robe2: '#2a3d28', sash: '#c2a565', hat: 'satgat', hatColor: '#9aa05a', hatColor2: '#6a7038', mask: 'wood', weapon: 'sickle', size: 1.06, bulk: 1.1, cape: 'straw', short: true },
+    moves: [{ clip: ['slashR', 'slashL'], winds: [0.84, 0.46], dmg: [0.7, 0.75] }, { clip: ['thrust'], winds: [0.85], dmg: [1.1], size: 1.2, from: 5 }],
+    sign: { clip: ['slashR', 'slashL', 'spin'], winds: [0.8, 0.42, 0.62], dmg: [0.55, 0.55, 1.1], size: 1.15 }, run: 3.6, every: 1.15,
+    intro: '앞길 놈들과는 다를 거다. 각오해라!', half: '제법 하는구나!', win: '크윽, 대숲도 이제 끝장인가.', lose: '대숲을 우습게 봤구나!' },
+  { name: '사영', call: '내 뱀들을 밟지 마.', nick: '독사낭자', el: 'venom', fig: { robe: '#5a3a78', robe2: '#8fbf4a', sash: '#c7e08a', hat: 'silk', hatColor: '#3a2456', hatColor2: '#b6d86a', mask: 'pale', weapon: 'none', size: 1, bulk: 0.84, wide: true },
+    moves: [{ clip: ['overhead'], winds: [1.15], dmg: [0.95], many: 4, from: 6.5 }, { clip: ['thrust'], winds: [0.9], dmg: [1], fan: 3, from: 5.5 }],
+    sign: { clip: ['overhead', 'overhead'], winds: [1.15, 0.9], dmg: [0.9, 1], many: 5, from: 7 }, run: 3.7, every: 1.1, arm: 2.6,
+    intro: '독사 굴에 들어온 손님은 오랜만이네.', half: '독이 안 통하다니!', win: '내 뱀들을 이기다니. 이건 가져가.', lose: '물리기 전에 돌아가.' },
   { name: '서문 도령', call: '한 수 청해도 되겠소?', nick: '백면서생', fig: { robe: '#d9d3c2', robe2: '#4a6076', sash: '#4a6076', hat: 'silk', hatColor: '#31435a', hatColor2: '#c9b27a', mask: 'pale', weapon: 'sword', size: 1.02, bulk: 0.84, wide: true },
     moves: [{ clip: ['thrust'], winds: [1.0], dmg: [1.1], fan: 3, from: 5 }, { clip: ['slashR', 'slashL', 'thrust'], winds: [0.9, 0.5, 0.62], dmg: [0.5, 0.5, 0.8] }],
     sign: { clip: ['thrust', 'thrust'], winds: [1.15, 0.75], dmg: [1, 1], fan: 5, size: 1.15, from: 6 }, run: 3.6, every: 1.1,
     intro: '소문은 들었소. 한 수 가르쳐 주시오.', half: '과연 대단하시오!', win: '내가 졌소. 이것을 받으시오.', lose: '좋은 승부였소. 다음에 또 겨룹시다.' },
+  { name: '묵영', call: '무기를 뽑아라.', nick: '흑죽검귀', fig: { robe: '#1f2b26', robe2: '#3f6f5a', sash: '#8fd6b4', hat: 'veil', hatColor: '#16201c', hatColor2: '#0c120f', mask: 'ghost', weapon: 'sword', size: 1.1, bulk: 0.95, wide: true },
+    moves: [{ clip: ['slashR', 'slashL', 'slashR', 'thrust'], winds: [0.76, 0.34, 0.34, 0.5], dmg: [0.45, 0.45, 0.45, 0.9], size: 1.1 }, { clip: ['thrust'], winds: [0.7], dmg: [1.2], size: 1.6, from: 7 }, { clip: ['spin'], winds: [0.92], dmg: [1.2], size: 1.15 }],
+    sign: { clip: ['thrust', 'thrust', 'thrust', 'spin'], winds: [0.8, 0.46, 0.46, 0.6], dmg: [0.65, 0.65, 0.65, 1.2], size: 1.35, from: 7 }, run: 4.1, every: 0.9,
+    intro: '이 숲에서 백 명을 이겼다. 네가 백한 번째다.', half: '이 검을 받아 내다니.', win: '백한 번째는... 내가 졌군.', lose: '백한 번째.' },
+  { name: '우공', call: '젊은이, 다리를 건너려는가?', nick: '철퇴역사', fig: { robe: '#7b3f2c', robe2: '#d0a25a', sash: '#2b1710', hat: 'none', mask: 'ox', weapon: 'maul', size: 1.24, bulk: 1.55, short: true },
+    moves: [{ clip: ['overhead'], winds: [1.3], dmg: [1.4], many: 3, from: 5 }, { clip: ['spin', 'overhead'], winds: [1.05, 0.72], dmg: [0.95, 1.1] }, { clip: ['overhead'], winds: [1.85], dmg: [2.0], size: 1.6 }],
+    sign: { clip: ['spin', 'overhead'], winds: [1.45, 0.95], dmg: [1.6, 1.2], size: 1.35, many: 4 }, run: 2.9, every: 1.6,
+    intro: '이 다리를 건너려면 나부터 쓰러뜨려야 할 걸세.', half: '허허, 내가 밀리다니!', win: '내가 졌네. 다리를 건너가게.', lose: '아직 멀었군. 힘을 더 기르고 오게.', title: '대숲평정' },
+  // ── 귀면방 산채 ──
   { name: '연이', call: '내 창 한번 받아 볼래?', nick: '장창수', fig: { robe: '#3f6f6a', robe2: '#24403e', sash: '#e6b45a', hat: 'topknot', mask: 'red', weapon: 'spear', size: 1, bulk: 0.86 },
     moves: [{ clip: ['thrust', 'thrust'], winds: [0.8, 0.46], dmg: [0.7, 0.7], size: 1.35, from: 5.8 }, { clip: ['spin'], winds: [0.95], dmg: [1.15], size: 1.15 }, { clip: ['thrust', 'overhead'], winds: [0.76, 0.66], dmg: [0.6, 0.95] }],
     sign: { clip: ['thrust', 'thrust', 'thrust', 'thrust'], winds: [0.9, 0.48, 0.48, 0.48], dmg: [0.6, 0.6, 0.6, 0.9], size: 1.4, from: 6.5 }, run: 3.7, every: 1.05, arm: 2.9,
     intro: '내 창을 피한 사람은 아직 없어. 간다!', half: '내 창을 버텼어?', win: '졌다, 졌어. 자, 받아.', lose: '아직 멀었어. 다음에 또 와!' },
-  { name: '막손', call: '그 칼, 좀 보여 다오.', nick: '대장장이', fig: { robe: '#4b4650', robe2: '#a5632c', sash: '#2b2220', hat: 'dugeon', hatColor: '#2e2a30', mask: 'ghost', weapon: 'dao', size: 1.1, bulk: 1.25, short: true },
+  { name: '조평', call: '침입자다! 모두 일어나라!', nick: '귀면방 부장', fig: { robe: '#33363f', robe2: '#a03328', sash: '#d0a25a', hat: 'satgat', hatColor: '#3a3036', hatColor2: '#1f1a1e', mask: 'ghost', weapon: 'dao', size: 1.12, bulk: 1.25 },
+    moves: [{ clip: ['slashR', 'slashL', 'overhead'], winds: [0.86, 0.42, 0.62], dmg: [0.55, 0.55, 0.95] }, { clip: ['overhead'], winds: [1.2], dmg: [1.1], many: 3, from: 6 }],
+    sign: { clip: ['spin', 'thrust', 'overhead'], winds: [0.95, 0.7, 0.8], dmg: [0.9, 0.8, 1.1], size: 1.15, from: 6 }, run: 3.5, every: 1.15,
+    intro: '혼자서 여기까지 들어오다니, 겁이 없군.', half: '다들 뭘 하고 있나!', win: '방주님께 뭐라고 말씀드려야...', lose: '산채는 아무나 드나드는 곳이 아니다.' },
+  { name: '막손', call: '그 무기, 좀 보여 다오.', nick: '대장장이', el: 'fire', fig: { robe: '#4b4650', robe2: '#a5632c', sash: '#2b2220', hat: 'dugeon', hatColor: '#2e2a30', mask: 'ghost', weapon: 'dao', size: 1.1, bulk: 1.25, short: true },
     moves: [{ clip: ['slashR', 'overhead'], winds: [0.92, 0.7], dmg: [0.75, 1] }, { clip: ['overhead'], winds: [1.25], dmg: [1.1], many: 5, from: 6.5 }, { clip: ['spin', 'slashR'], winds: [0.98, 0.5], dmg: [0.8, 0.8] }],
     sign: { clip: ['spin', 'overhead'], winds: [1.0, 0.95], dmg: [0.9, 1.2], size: 1.15, many: 7 }, run: 3.4, every: 1.2,
-    intro: '내가 직접 만든 칼이다. 네 칼이 버티는지 보자!', half: '내 칼에 이가 나가다니!', win: '훌륭한 솜씨다. 내가 만든 물건을 주마.', lose: '칼부터 손보고 오너라!' },
+    intro: '내가 직접 만든 칼이다. 네 무기가 버티는지 보자!', half: '내 칼에 이가 나가다니!', win: '훌륭한 솜씨다. 내가 만든 물건을 주마.', lose: '무기부터 손보고 오너라!' },
+  { name: '위강', call: '방주님께 가려거든 나를 넘어라.', nick: '친위대장', fig: { robe: '#241f2c', robe2: '#c9962f', sash: '#8c2a20', hat: 'crown', hatColor: '#c9962f', hatColor2: '#7d5a1c', mask: 'red', weapon: 'glaive', size: 1.18, bulk: 1.2, wide: true },
+    moves: [{ clip: ['slashR', 'spin'], winds: [0.85, 0.58], dmg: [0.7, 1.1], size: 1.15 }, { clip: ['overhead', 'thrust'], winds: [1.0, 0.6], dmg: [1, 1], size: 1.2, from: 6 }, { clip: ['overhead'], winds: [1.4], dmg: [1.8], size: 1.55 }],
+    sign: { clip: ['spin', 'spin', 'overhead'], winds: [0.95, 0.66, 0.85], dmg: [0.9, 0.9, 1.5], size: 1.3 }, run: 3.7, every: 1.05, arm: 2.7,
+    intro: '친위대장 위강이다. 한 걸음도 못 지나간다.', half: '이 힘은 뭐지?', win: '방주님, 죄송합니다.', lose: '방주님의 상대가 못 된다.' },
+  { name: '곽산', call: '내 산채가 제법 소란스럽군.', nick: '귀면방주', fig: { robe: '#2b2730', robe2: '#b8862f', sash: '#8c2a20', hat: 'none', mask: 'tiger', weapon: 'dao', size: 1.2, bulk: 1.25, cape: 'tiger' },
+    moves: [{ clip: ['slashR', 'slashL', 'overhead'], winds: [0.78, 0.38, 0.58], dmg: [0.6, 0.6, 1] }, { clip: ['thrust'], winds: [0.8], dmg: [1.15], size: 1.6, from: 7 }, { clip: ['overhead'], winds: [1.45], dmg: [1.9], size: 1.5 }, { clip: ['slashR', 'slashL', 'slashR', 'spin'], winds: [0.8, 0.34, 0.34, 0.62], dmg: [0.45, 0.45, 0.45, 1] }],
+    sign: { clip: ['thrust', 'spin', 'overhead'], winds: [0.9, 0.75, 0.95], dmg: [0.9, 1, 1.3], size: 1.3, many: 6, from: 7 }, run: 3.8, every: 0.95,
+    intro: '내 부하들을 쓰러뜨린 게 네놈이냐. 그 실력, 직접 확인해 주마.', half: '이제야 몸이 좀 풀리는군.', win: '내가... 지다니. 네놈의 이름을 기억해 두마.', lose: '실력이 부족하구나. 다시 덤벼라.', title: '산채평정' },
+  // ── 설산 고개 ──
+  { name: '한설', call: '이 고개는 혼자 넘는 게 아니다.', nick: '설산창객', el: 'ice', fig: { robe: '#c9d8e6', robe2: '#3f6a94', sash: '#8c2f26', hat: 'satgat', hatColor: '#e6edf5', hatColor2: '#a9b8c8', mask: 'pale', weapon: 'spear', size: 1.08, bulk: 0.95, cape: 'fur' },
+    moves: [{ clip: ['thrust', 'thrust', 'spin'], winds: [0.78, 0.42, 0.56], dmg: [0.6, 0.6, 1], size: 1.3, from: 6 }, { clip: ['thrust'], winds: [0.95], dmg: [1.1], fan: 3, size: 1.2, from: 6 }],
+    sign: { clip: ['thrust', 'thrust', 'overhead'], winds: [0.9, 0.5, 0.75], dmg: [0.7, 0.7, 1.3], fan: 3, size: 1.25, many: 4, from: 7 }, run: 3.8, every: 1, arm: 2.9,
+    intro: '눈길에 발자국이 하나라니, 간이 크군.', half: '추위를 타지 않는 건가?', win: '네 발자국이 더 깊구나. 가져가라.', lose: '눈이 그치면 다시 와라.' },
+  { name: '철곰', call: '누가 내 곳간을 뒤지나!', nick: '설산 두목', fig: { robe: '#6b7a8c', robe2: '#e6edf5', sash: '#4a3a2c', hat: 'none', mask: 'ox', weapon: 'maul', size: 1.26, bulk: 1.6, cape: 'fur', short: true },
+    moves: [{ clip: ['overhead', 'spin'], winds: [1.1, 0.72], dmg: [1.1, 1.1], size: 1.2 }, { clip: ['overhead'], winds: [1.3], dmg: [1.2], many: 4, from: 6 }],
+    sign: { clip: ['overhead', 'overhead', 'spin'], winds: [1.15, 0.78, 0.8], dmg: [1, 1, 1.4], size: 1.35, from: 6 }, run: 3.2, every: 1.4,
+    intro: '겨울 양식은 내가 지킨다. 썩 꺼져라!', half: '으악, 따갑다!', win: '알았다, 알았어! 다 가져가라!', lose: '곳간은 내가 지켰다!' },
+  { name: '백무', call: '빙궁의 땅이다. 돌아가라.', nick: '빙궁호법', el: 'ice', fig: { robe: '#dfe9f2', robe2: '#2f5a86', sash: '#8fd8ff', hat: 'veil', hatColor: '#dfe9f2', hatColor2: '#8fb0cc', mask: 'ice', weapon: 'glaive', size: 1.14, bulk: 1.05, wide: true },
+    moves: [{ clip: ['slashR', 'slashL', 'spin'], winds: [0.78, 0.42, 0.58], dmg: [0.55, 0.55, 1.1], size: 1.15 }, { clip: ['overhead'], winds: [1.15], dmg: [1.1], many: 5, from: 7 }],
+    sign: { clip: ['overhead', 'spin', 'overhead'], winds: [1.0, 0.7, 0.85], dmg: [0.9, 1, 1.3], size: 1.2, many: 5, from: 7 }, run: 3.7, every: 1.05, arm: 2.7,
+    intro: '허락 없이 들어온 자는 얼려서 돌려보낸다.', half: '얼음이 깨지다니!', win: '길을 열어 주마. 이것도 가져가라.', lose: '얼음 맛이 어떠냐.' },
+  { name: '설아', call: '궁주님은 아무나 만나지 않으셔.', nick: '빙궁쌍검', el: 'ice', fig: { robe: '#eef6ff', robe2: '#8fb8e0', sash: '#5b86c0', hat: 'crown', hatColor: '#c8f2ff', hatColor2: '#5b9fc0', mask: 'fox', weapon: 'twin', size: 1.04, bulk: 0.84, wide: true },
+    moves: [{ clip: ['slashR', 'slashL', 'slashR', 'slashL', 'spin'], winds: [0.72, 0.3, 0.3, 0.3, 0.5], dmg: [0.4, 0.4, 0.4, 0.4, 1], size: 1.05 }, { clip: ['thrust', 'thrust'], winds: [0.74, 0.42], dmg: [0.85, 0.95], size: 1.5, from: 7 }],
+    sign: { clip: ['spin', 'thrust', 'spin', 'thrust'], winds: [0.85, 0.5, 0.55, 0.5], dmg: [0.8, 0.7, 0.8, 1.1], size: 1.25, from: 7 }, run: 4.2, every: 0.8,
+    intro: '내 두 검을 막으면 길을 열어 줄게.', half: '손이 시리지도 않아?', win: '약속은 약속이지. 지나가.', lose: '궁주님을 뵐 실력이 아니야.' },
+  { name: '서린', call: '문을 닫아라. 손님이 왔구나.', nick: '북해빙궁주', el: 'ice', fig: { robe: '#ffffff', robe2: '#3f86c0', sash: '#8fe8ff', hat: 'crown', hatColor: '#c8f2ff', hatColor2: '#1f5f9a', mask: 'ice', weapon: 'sword', size: 1.16, bulk: 0.95, wide: true, cape: 'fur' },
+    moves: [{ clip: ['overhead'], winds: [1.1], dmg: [1.05], many: 6, from: 7.5 }, { clip: ['thrust'], winds: [0.95], dmg: [1.15], fan: 5, size: 1.2, from: 7 }, { clip: ['slashR', 'slashL', 'spin'], winds: [0.74, 0.36, 0.52], dmg: [0.55, 0.55, 1.15], size: 1.2 }],
+    sign: { clip: ['spin', 'overhead', 'thrust'], winds: [1.0, 0.85, 0.75], dmg: [1.1, 1, 1.1], size: 1.35, many: 7, fan: 5, from: 8 }, run: 3.9, every: 0.95,
+    intro: '내 궁까지 걸어온 사람은 십 년 만이구나.', half: '얼음 아래 잠든 힘을 보여 주마.', win: '겨울이 끝나는구나. 네 이름을 빙궁에 새겨 두마.', lose: '봄이 오면 다시 오너라.', title: '설산신룡' },
+  // ── 핏빛 숲 ──
+  { name: '적운', call: '붉은 숲에 혼자 왔나?', nick: '혈랑도객', el: 'blood', fig: { robe: '#7a1f1c', robe2: '#2a0e10', sash: '#e0a060', hat: 'topknot', mask: 'blood', weapon: 'dao', size: 1.12, bulk: 1.15 },
+    moves: [{ clip: ['slashR', 'slashL', 'slashR'], winds: [0.74, 0.36, 0.36], dmg: [0.6, 0.6, 0.8], size: 1.15 }, { clip: ['thrust', 'overhead'], winds: [0.76, 0.56], dmg: [0.8, 1.1], size: 1.3, from: 6.5 }],
+    sign: { clip: ['thrust', 'slashL', 'overhead'], winds: [0.8, 0.42, 0.66], dmg: [0.8, 0.7, 1.4], size: 1.4, from: 7 }, run: 4, every: 0.95,
+    intro: '이 숲에 들어온 이상 그냥은 못 나간다.', half: '재미있군, 재미있어!', win: '이 숲보다 매운 놈이 있었군.', lose: '숲이 더 붉어지겠군.' },
+  { name: '구독', call: '교도들이여, 손님이 왔다!', nick: '혈교 향주', el: 'venom', fig: { robe: '#4a2238', robe2: '#c22a2a', sash: '#c7e08a', hat: 'silk', hatColor: '#3a1420', hatColor2: '#b6d86a', mask: 'pale', weapon: 'none', size: 1.08, bulk: 0.95, wide: true },
+    moves: [{ clip: ['overhead'], winds: [1.05], dmg: [0.95], many: 5, from: 7 }, { clip: ['spin'], winds: [0.95], dmg: [1.15], size: 1.25 }],
+    sign: { clip: ['overhead', 'overhead', 'overhead'], winds: [1.05, 0.72, 0.72], dmg: [0.85, 0.85, 1], many: 5, from: 8 }, run: 3.7, every: 1, arm: 2.6,
+    intro: '혈마님께 바칠 제물이 제 발로 왔구나.', half: '교도들은 어디 갔느냐!', win: '혈마님, 저를 버리지 마소서!', lose: '혈마님께서 기뻐하시겠군.' },
+  { name: '매향', call: '꽃잎이 왜 붉은지 알아?', nick: '쌍검마녀', el: 'blood', fig: { robe: '#c23a44', robe2: '#2a0e18', sash: '#ffd0a0', hat: 'silk', hatColor: '#6b1a2c', hatColor2: '#ff9a9a', mask: 'fox', weapon: 'twin', size: 1.05, bulk: 0.82, wide: true },
+    moves: [{ clip: ['spin', 'spin'], winds: [0.84, 0.5], dmg: [0.8, 0.9], size: 1.1 }, { clip: ['slashR', 'slashL', 'slashR', 'thrust'], winds: [0.7, 0.32, 0.32, 0.44], dmg: [0.45, 0.45, 0.45, 0.9], size: 1.15 }, { clip: ['thrust'], winds: [0.8], dmg: [1.1], fan: 3, size: 1.25, from: 7 }],
+    sign: { clip: ['spin', 'spin', 'spin', 'thrust'], winds: [0.82, 0.46, 0.46, 0.5], dmg: [0.7, 0.7, 0.8, 1.1], size: 1.3, from: 6 }, run: 4.3, every: 0.8,
+    intro: '내 춤을 끝까지 본 사람은 없어.', half: '박자를 맞추다니, 제법이네.', win: '끝까지 봐 준 사람은 네가 처음이야.', lose: '춤은 여기까지야.' },
+  { name: '모충', call: '제단에 손대지 마라!', nick: '혈교 장로', el: 'blood', fig: { robe: '#2a0e12', robe2: '#c22a2a', sash: '#ffcf8a', hat: 'crown', hatColor: '#d0703a', hatColor2: '#5a0e12', mask: 'blood', weapon: 'glaive', size: 1.18, bulk: 1.1, wide: true },
+    moves: [{ clip: ['overhead', 'spin'], winds: [1.0, 0.6], dmg: [1.1, 1.1], size: 1.25 }, { clip: ['overhead'], winds: [1.1], dmg: [1.05], many: 6, from: 7 }, { clip: ['thrust', 'thrust'], winds: [0.78, 0.44], dmg: [0.8, 1], size: 1.45, from: 7 }],
+    sign: { clip: ['spin', 'overhead', 'spin'], winds: [0.92, 0.7, 0.6], dmg: [1, 1, 1.3], size: 1.4, many: 5 }, run: 3.7, every: 1, arm: 2.8,
+    intro: '늙었다고 얕보지 마라. 이 언월도는 아직 뜨겁다.', half: '이 늙은이가 밀리다니!', win: '교의 운도 다했구나.', lose: '젊은 놈이 끈기가 없구나.' },
+  { name: '노적성', call: '피가 끓는구나.', nick: '혈마', el: 'blood', fig: { robe: '#5a0c12', robe2: '#ff5a2a', sash: '#120406', hat: 'horn', hatColor: '#e04a3a', hatColor2: '#7a0c12', mask: 'blood', weapon: 'dao', size: 1.28, bulk: 1.3, cape: 'tiger' },
+    moves: [{ clip: ['slashR', 'slashL', 'overhead'], winds: [0.72, 0.34, 0.5], dmg: [0.6, 0.6, 1.2], size: 1.25 }, { clip: ['overhead'], winds: [1.05], dmg: [1.1], many: 7, from: 8 }, { clip: ['thrust', 'spin'], winds: [0.74, 0.5], dmg: [0.9, 1.1], size: 1.5, from: 7.5 }],
+    sign: { clip: ['spin', 'thrust', 'overhead', 'spin'], winds: [0.9, 0.56, 0.62, 0.56], dmg: [0.9, 0.9, 1.1, 1.3], size: 1.4, many: 6, from: 8 }, run: 4, every: 0.85,
+    intro: '내 숲을 헤치고 여기까지 오다니. 마음에 드는구나.', half: '아직이다. 더 붉게 타올라라!', win: '내 피가... 식는구나. 이 숲은 네 것이다.', lose: '이 숲은 아무도 돌려보내지 않는다.', title: '항마대협' },
+  // ── 마교 총단 ──
+  { name: '철웅', call: '문을 열고 싶으면 힘으로 열어라.', nick: '마교 수문장', el: 'fire', fig: { robe: '#2a2036', robe2: '#8a2a2a', sash: '#c9962f', hat: 'none', mask: 'demon', weapon: 'maul', size: 1.32, bulk: 1.6, short: true },
+    moves: [{ clip: ['overhead', 'overhead'], winds: [1.05, 0.66], dmg: [1, 1.3], size: 1.4, from: 5 }, { clip: ['spin'], winds: [0.95], dmg: [1.3], size: 1.4 }, { clip: ['overhead'], winds: [1.15], dmg: [1.1], many: 6, from: 7 }],
+    sign: { clip: ['overhead', 'overhead', 'overhead', 'spin'], winds: [1.0, 0.6, 0.6, 0.66], dmg: [0.9, 0.9, 1.1, 1.3], size: 1.45, from: 6 }, run: 3.4, every: 1.2,
+    intro: '이 문은 백 년 동안 열린 적이 없다.', half: '문이... 흔들린다!', win: '열렸구나... 백 년 만에.', lose: '백 년 더 기다려라.' },
+  { name: '독고준', call: '전원, 포위하라!', nick: '마교 대주', el: 'fire', fig: { robe: '#1f1a28', robe2: '#c23a2a', sash: '#ffcf8a', hat: 'crown', hatColor: '#c23a2a', hatColor2: '#4a120c', mask: 'red', weapon: 'dao', size: 1.16, bulk: 1.15 },
+    moves: [{ clip: ['slashR', 'slashL', 'slashR', 'overhead'], winds: [0.7, 0.32, 0.32, 0.46], dmg: [0.5, 0.5, 0.5, 1.1], size: 1.2 }, { clip: ['thrust'], winds: [0.85], dmg: [1.1], fan: 5, size: 1.25, from: 7 }],
+    sign: { clip: ['thrust', 'overhead', 'spin'], winds: [0.82, 0.62, 0.56], dmg: [0.9, 1, 1.3], fan: 5, many: 6, size: 1.3, from: 8 }, run: 4, every: 0.9,
+    intro: '천 명을 뚫고 온 게 너 하나라고?', half: '병사들은 다 어디 갔지?', win: '천 명이 하나를 못 막다니.', lose: '끌고 나가라!' },
+  { name: '무영', call: '뒤를 조심해라.', nick: '마교 우사', el: 'dark', fig: { robe: '#120e1a', robe2: '#5a4790', sash: '#a184ff', hat: 'veil', hatColor: '#120e1a', hatColor2: '#08060c', mask: 'ghost', weapon: 'twin', size: 1.08, bulk: 0.86 },
+    moves: [{ clip: ['thrust', 'spin'], winds: [0.66, 0.44], dmg: [0.9, 1], size: 1.5, from: 8 }, { clip: ['slashR', 'slashL', 'slashR', 'slashL', 'slashR', 'spin'], winds: [0.66, 0.26, 0.26, 0.26, 0.26, 0.44], dmg: [0.36, 0.36, 0.36, 0.36, 0.36, 1.1], size: 1.15 }],
+    sign: { clip: ['thrust', 'thrust', 'thrust', 'thrust', 'spin'], winds: [0.74, 0.4, 0.4, 0.4, 0.5], dmg: [0.6, 0.6, 0.6, 0.8, 1.3], size: 1.5, from: 8 }, run: 4.5, every: 0.75,
+    intro: '내 그림자를 본 자는 많지 않다.', half: '내가 보이는 건가?', win: '그림자도 언젠가는 지는군.', lose: '뒤를 조심하라고 했을 텐데.' },
+  { name: '흑풍', call: '천마님께 가는 길은 여기까지다.', nick: '마교 좌사', el: 'dark', fig: { robe: '#1a1424', robe2: '#c9962f', sash: '#7a3ab0', hat: 'horn', hatColor: '#8a3ad0', hatColor2: '#2a0840', mask: 'demon', weapon: 'glaive', size: 1.24, bulk: 1.2, wide: true },
+    moves: [{ clip: ['slashR', 'spin', 'overhead'], winds: [0.76, 0.46, 0.56], dmg: [0.6, 0.9, 1.2], size: 1.3 }, { clip: ['overhead'], winds: [1.0], dmg: [1.1], many: 7, from: 8 }, { clip: ['thrust'], winds: [0.8], dmg: [1.2], fan: 5, size: 1.35, from: 8 }],
+    sign: { clip: ['spin', 'spin', 'overhead', 'thrust'], winds: [0.84, 0.5, 0.6, 0.56], dmg: [0.8, 0.9, 1.1, 1.3], size: 1.4, many: 6, fan: 5, from: 8 }, run: 4, every: 0.9, arm: 2.8,
+    intro: '백 합을 버티면 인정해 주마.', half: '벌써 백 합인가.', win: '인정한다. 가라, 천마님께서 기다리신다.', lose: '백 합도 못 버티는군.' },
+  { name: '구천강', call: '드디어 왔구나.', nick: '천마', el: 'dark', fig: { robe: '#0e0a16', robe2: '#8a3ad0', sash: '#ffcf6b', hat: 'horn', hatColor: '#ffcf6b', hatColor2: '#5a1a8a', mask: 'demon', weapon: 'sword', size: 1.32, bulk: 1.15, wide: true, cape: 'tiger' },
+    moves: [{ clip: ['slashR', 'slashL', 'slashR', 'spin'], winds: [0.68, 0.3, 0.3, 0.44], dmg: [0.5, 0.5, 0.5, 1.2], size: 1.3 }, { clip: ['overhead'], winds: [0.98], dmg: [1.1], many: 9, from: 9 }, { clip: ['thrust', 'thrust'], winds: [0.8, 0.46], dmg: [0.95, 1.1], fan: 5, size: 1.4, from: 8 }, { clip: ['overhead'], winds: [1.5], dmg: [2.2], size: 2 }],
+    sign: { clip: ['spin', 'thrust', 'overhead', 'spin', 'overhead'], winds: [0.86, 0.5, 0.56, 0.5, 0.7], dmg: [0.9, 0.9, 1, 1, 1.5], size: 1.45, many: 8, fan: 7, from: 9 }, run: 4.2, every: 0.8,
+    intro: '객잔 앞에서부터 지켜보고 있었다. 어디 보여 보아라.', half: '좋다. 이제 온 힘을 다하마.', win: '하늘 위에 하늘이 있었구나. 강호는 이제 네 것이다.', lose: '하늘은 아직 높다. 다시 올라오너라.', title: '천하제일인' },
 ];
+export const masterTitle = (m) => (m.nick ? `${m.nick} ${m.name}` : m.name);
 
 // ───────── 스테이지 ─────────
-// 지역 셋에 셋씩, 모두 아홉이에요. 지역은 전직 단계와 짝이에요: 앞길은 떠돌이, 대숲은 1차 전직, 산채는 2차 전직 뒤에 열려요.
-// 한 스테이지에서 파밍하다가 그 보스를 이기면 다음 스테이지가 열려요. 보스마다 자기 장비를 하나씩 떨궈요. 첫째는 방어구, 둘째는 투구, 셋째는 무기예요
-const WHO = [RIVALS[0], RIVALS[1], MASTERS[1], RIVALS[2], RIVALS[3], MASTERS[2], RIVALS[4], RIVALS[5], MASTERS[3]];
-const PACK = [ // 스테이지마다 나오는 졸개. 되풀이한 만큼 자주 나와요
-  ['mong', 'mong', 'nat'], ['geom', 'geom', 'hunt'], ['ssang', 'ssang', 'deok'],
-  ['juk', 'juk', 'chang'], ['veil', 'veil', 'dok'], ['jang', 'jang', 'maul'],
-  ['musa', 'musa', 'pasu'], ['kal', 'jagaek', 'jagaek'], ['chinwi', 'chinwi', 'jangsu'],
+// 지역 여섯에 다섯씩, 모두 서른이에요. 지역은 전직 단계와 짝이지만, 앞 보스만 이기면 전직하지 않아도 먼저 갈 수 있어요
+const PLACE = [
+  ['객잔 앞길', '산적 소굴', '갈대 고개', '장사 마당', '산군 바위'],
+  ['대숲 입구', '독사 굴', '깊은 대숲', '검객의 숲', '나무다리'],
+  ['산채 입구', '무사 숙소', '산채 뒷길', '친위대 막사', '방주의 뜰'],
+  ['눈 덮인 고개', '산도적 굴', '얼음 길', '빙궁 안뜰', '빙궁 대전'],
+  ['붉은 숲 입구', '혈교 소굴', '핏빛 계곡', '혈교 제단', '혈마의 뜰'],
+  ['총단 정문', '마교 병영', '어둠의 회랑', '호법의 방', '천마전'],
 ];
-const SPAN = [[1, 9], [10, 19], [20, 29]], SECS = [20, 22, 28]; // 졸개 레벨, 제 레벨에 보스와 싸우는 시간 어림(초)
+const PACK = [ // 스테이지마다 나오는 졸개. 되풀이한 만큼 자주 나와요
+  ['mong', 'mong', 'nat'], ['mong', 'mong', 'nat', 'geom'], ['geom', 'geom', 'hunt'], ['deok', 'ssang'], ['ssang', 'geom', 'hunt'],
+  ['juk', 'juk', 'chang'], ['juk', 'juk', 'dok'], ['veil', 'chang', 'dok'], ['maul', 'veil'], ['jang', 'jang', 'veil'],
+  ['musa', 'musa', 'pasu'], ['musa', 'musa', 'jagaek'], ['kal', 'jagaek', 'pasu'], ['chinwi', 'jangsu'], ['chinwi', 'kal', 'kal'],
+  ['seol', 'seol', 'neuk'], ['seol', 'seol', 'neuk'], ['bmusa', 'bmusa', 'bchang'], ['bhowi', 'byeok'], ['bhowi', 'bmusa', 'bchang'],
+  ['hjol', 'hjol', 'hdo'], ['hjol', 'hjol', 'hdok'], ['hssang', 'hdo', 'hdok'], ['hjeong', 'hcheol'], ['hjeong', 'hssang', 'hdo'],
+  ['mmusa', 'mmusa', 'mchang'], ['mmusa', 'mmusa', 'mja'], ['mja', 'msul', 'mchang'], ['mho', 'mgeo'], ['mho', 'mja', 'mmusa'],
+];
+const STEP_LV = JOB_LV / PER; // 스테이지 하나가 여섯 레벨이에요
+const SECS = [15, 17, 19, 24, 30]; // 장비를 맞추고 보스와 싸우는 시간 어림(초)
+const FORCE = [[1.4, 1.3], [2.1, 1.4], [4.2, 1.6], [6.5, 1.9], [10, 2.3], [13.7, 3]]; // 전직 단계마다 스킬이 1초에 내는 몫과 패시브의 몫(어림)
+const round3 = (n) => { const u = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1); return Math.round(n / u) * u; }; // 권장 전투력은 앞의 두 자리만 남겨요
 export const STAGES = WHO.map((D, i) => {
-  const zone = Math.floor(i / 3), n = i % 3, lv = 10 * (n + 1), L = zone * JOB_LV + lv, slot = ['robe', 'hat', 'sword'][n];
+  const zone = Math.floor(i / PER), n = i % PER, lv = STEP_LV * (n + 1), L = zone * JOB_LV + lv, kind = PLAN[n], h = due(L), [sk, ps] = FORCE[zone];
   return {
-    i, zone, lv: SPAN[n], name: `${ZONES[zone].name} ${n + 1}`, short: `${ZONES[zone].short} ${n + 1}`, foes: PACK[i], slot, // slot: 여기서 잘 나오는 장비 칸. 보스 장비도 같은 칸이에요
-    boss: { ...D, stage: i, big: n === 2, slot, lv, full: L, hp: Math.round(aimAtk(L) * (1.7 + 0.125 * L) * SECS[n] * ZONE_HP[zone]), atk: aimHp(L) * 0.065 * ZONE_K[zone] },
+    i, zone, n, kind, K: KIND[kind], no: `${zone + 1}-${n + 1}`, name: PLACE[zone][n], lv: [lv - STEP_LV + 1, lv], foes: PACK[i],
+    set: i + 1, ilv: L, need: round3(h.power * 0.85), // 여기서 나오는 벌, 그 장비의 레벨, 권장 전투력
+    boss: { ...D, stage: i, big: n === PER - 1, lv, full: L, hp: Math.round(h.atk * (1.5 * h.haste + sk * 1.6 * h.gi) * ps * 0.55 * SECS[n]), atk: h.hp * 0.06 },
   };
 });
 export const stageNow = () => STAGES[clamp(S.stage, 0, STAGES.length - 1)];
 export function stageLock(i) { // 아직 못 가는 까닭. 갈 수 있으면 빈 글
-  const z = STAGES[i].zone; if (z > S.job) return `${z}차 전직 필요`; return i > S.top ? `${STAGES[i - 1].boss.name} 격파 필요` : '';
+  return i > S.top ? `${STAGES[i - 1].boss.name} 격파 필요` : ''; // 앞 보스만 이기면 열려요. 레벨이나 전직으로는 막지 않아요
 }
-const topOf = (st) => (st.i === STAGES.length - 1 ? Math.max(st.lv[1], level()) : st.lv[1]); // 마지막 스테이지에는 끝이 없어요. 레벨 30을 넘으면 졸개도 따라 세져서 경험치가 끊기지 않아요
-export const foeLv = (st) => clamp((S.job > st.zone ? 99 : level()) + rint(-1, 1), st.lv[0], topOf(st)); // 졸개는 스테이지 안에서 주인공 레벨을 따라와요
+const lvIn = (z) => full() - z * JOB_LV; // 주인공의 레벨을 그 지역의 눈금으로
+const LAST = STAGE_N - 1; // 마지막 스테이지에는 끝이 없어요. 레벨 30을 넘으면 졸개도 장비도 따라 세져요
+export const foeLv = (st) => clamp(lvIn(st.zone) + rint(-1, 1), st.lv[0], st.i === LAST ? Math.max(st.lv[1], lvIn(st.zone)) : st.lv[1]); // 졸개는 스테이지 안에서 주인공 레벨을 따라와요
+const ilvOf = (st) => (st.i === LAST ? Math.max(st.ilv, full()) : st.ilv);
 
 // ───────── 얻는 것 ─────────
 export const expNeed = (L = full()) => Math.round(30 * L ** 1.45); // 다음 레벨까지 드는 경험치
@@ -271,47 +427,48 @@ export function gainExp(y) { // y는 레벨의 몇 배인지. 레벨 30이면 �
   const a = level(), exp = Math.max(1, Math.round(y * expNeed())); S.lv += y; if (S.job < JOB_MAX) S.lv = Math.min(S.lv, JOB_LV); return { exp, up: level() - a };
 }
 export function gainCoin(n) { n = Math.round(n); S.coin += n; return n; }
-function rollGrade(min = 0) { let r = rnd(ODDS.slice(min).reduce((a, b) => a + b, 0)); for (let g = min; g < ODDS.length; g++) if ((r -= ODDS[g]) <= 0) return g; return min; }
+function rollGrade(odds, min = 0) { let r = rnd(odds.slice(min).reduce((a, b) => a + b, 0)); for (let g = min; g < odds.length; g++) if ((r -= odds[g]) <= 0) return g; return min; }
 const sellOf = (g, p) => Math.round(8 * (g + 1) * (1 + 0.25 * p));
-const BOSS_K = [1, 1, 1.35, 1.14, 1.04]; // 보스 장비는 같은 레벨의 여느 영웅 장비보다 조금 세요. 그래서 주우면 거의 늘 입게 되고 세트가 맞춰져요(어림)
-// 더 세면 바로 갈아입고, 아니면 저절로 팔아요. b: 보스 장비면 그 스테이지 번호 + 1. 돌려주는 값: { slot, g, t: 모습 번호, name, better, up: 오른 전투력, coin: 판 값 }
-export function giveGear(slot, lv, g, k = rnd(0.9, 1.1), b = 0) {
-  const p = (lv + 0.5) * GRADE[g].k * k * (b ? BOSS_K[g] : 1), now = S.gear[slot], next = { g, p, up: now.up, b }, was = power(), r = { slot, g, b, t: tierOf(p), name: gearName(slot, next), better: power({ ...S.gear, [slot]: next }) > was, up: 0, coin: 0 };
+const slotFor = (st, not = []) => { // 어느 칸이 나올지. 아직 이 스테이지의 것을 입지 않은 칸이 두 배로 잘 나와요
+  const list = SLOT_IDS.filter((k) => !not.includes(k)), w = list.map((k) => (S.gear[k].s === st.set ? 1 : 2)); let r = rnd(w.reduce((a, b) => a + b, 0));
+  for (let i = 0; i < list.length; i++) if ((r -= w[i]) <= 0) return list[i]; return list[0];
+};
+// 그 스테이지의 장비 하나. 더 세면 바로 갈아입고, 아니면 저절로 팔아요
+// 돌려주는 값: { slot, g, s: 어느 벌, name, better, up: 오른 전투력, coin: 판 값, fresh: 처음 모은 것인지, done: 이걸로 여섯을 다 모았는지 }
+export function giveGear(slot, st, g, k = rnd(0.9, 1.1)) {
+  const bit = 1 << SLOT_IDS.indexOf(slot), had = S.own[st.i], was = power(), p = (ilvOf(st) + 0.5) * GRADE[g].k * k, now = S.gear[slot], next = { g, p, up: now.up, s: st.set };
+  S.own[st.i] = had | bit; const r = { slot, g, s: st.set, name: gearName(slot, next), better: power({ ...S.gear, [slot]: next }) > power(), up: 0, coin: 0, fresh: !(had & bit), done: had !== BOOK_ALL && S.own[st.i] === BOOK_ALL };
   if (!r.better) { r.coin = gainCoin(sellOf(g, p)); return r; }
   if (now.p > 0) gainCoin(sellOf(now.g, now.p)); S.gear[slot] = next; r.up = power() - was; return r;
 }
-let dry = 0; // 장비가 안 나온 마리 수. 오래 안 나오면 꼭 나와요
-const SURE = 400; // 영웅 이상 없이 이만큼 잡으면 다음 장비는 영웅이에요(어림)
-const slotFor = (slot) => (chance(0.6) ? slot : pick(SLOT_IDS.filter((s) => s !== slot))); // 그 스테이지의 칸이 열에 여섯
-export function rollDrop(lv, chanceOf = S.masks <= 30 ? 0.5 : 0.24, min = 0) { // 졸개 한 마리, 상자 하나마다 불러요. 처음 서른 마리까지는 둘에 하나쯤 떨어져요(어림)
-  S.dryG++; if (!chance(++dry > 6 ? 1 : chanceOf)) return null;
-  dry = 0; const g = rollGrade(S.dryG >= SURE ? Math.max(3, min) : min); if (g > 2) S.dryG = 0;
-  return giveGear(slotFor(stageNow().slot), lv, g);
+let dry = 0; // 장비가 안 나온 만큼. 오래 안 나오면 꼭 나와요
+const SURE = 500; // 영웅 이상 없이 이만큼 잡으면 다음 장비는 영웅이에요(어림). 소굴의 졸개는 0.4마리, 정예는 여섯 마리로 쳐요
+// 졸개 한 마리, 상자 하나마다 불러요. sure면 꼭 나와요. min은 가장 낮은 등급. 처음 마흔 마리까지는 잘 떨어져요
+export function rollDrop(st = stageNow(), sure = false, min = 0) {
+  const K = st.K; S.dryG += K.w; dry += K.w;
+  if (!sure && !chance(K.drop * (legendOn('charm') ? 1 + LEGEND.charm.v : 1) * (S.masks <= 40 ? 3 : 1)) && dry < 24) return null;
+  dry = 0; const g = rollGrade(K.odds, S.dryG >= SURE ? Math.max(3, min) : min); if (g > 2) S.dryG = 0;
+  return giveGear(slotFor(st), st, g);
 }
-// 보스 장비: 처음에는 꼭, 다음부터는 셋에 하나쯤이고 세 번 잇달아 안 나오면 네 번째에는 꼭 나와요(어림)
-const BOSS_P = 0.35, BOSS_MAX = 4;
-export const hasBossGear = (i) => !!S.own[i];                                       // 한 번이라도 얻었는지
-export const bossGearLeft = (i) => (i >= S.top ? 1 : clamp(BOSS_MAX - (S.miss[i] || 0), 1, BOSS_MAX)); // 몇 번 더 이기면 꼭 나오는지
-const bossGrade = (D) => (D.big ? 3 : 2);
-const bossGearLv = (D) => clamp(full(), D.full, (Math.floor(D.stage / 3) + 1) * JOB_LV); // 보스가 떨구는 장비는 그 지역 안에서 주인공 레벨을 따라와요. 그래서 앞 보스를 다시 잡아도 쓸 만하고 세트를 맞출 수 있어요
-export const bossGearName = (i, way = S.way) => { const D = STAGES[i].boss; return gearName(D.slot, { p: (bossGearLv(D) + 0.5) * GRADE[bossGrade(D)].k * BOSS_K[bossGrade(D)] * 1.05, b: i + 1 }, way); };
-// 보스를 이긴 상을 다 주고 무엇을 받았는지 돌려줘요. first가 거짓이면 다시 잡은 것이라 덜 줘요. own: 그 보스의 장비를 받았는지
+// 보스를 이긴 상을 다 주고 무엇을 받았는지 돌려줘요. first가 거짓이면 다시 잡은 것이라 덜 줘요. gears: 받은 장비들(좋은 것부터)
+const RE = [[0, 0, 70, 26, 4], [0, 0, 45, 45, 10]]; // 다시 잡았을 때 등급이 나오는 몫: 보통 보스, 지역의 우두머리
 export function givePrize(D, first = true) {
-  const L = D.full || 1, toll = D.stage === undefined, i = D.stage, r = { first, nick: null, gear: null, own: false, pt: 0, coin: 0, exp: 0, from: level(), to: 0 };
+  const st = D.stage === undefined ? null : STAGES[D.stage], L = D.full || 1, r = { first, nick: null, gears: [], pt: 0, coin: 0, exp: 0, from: level(), to: 0 };
   if (first && D.title) { S.nick = D.title; r.nick = D.title; }
-  if (toll) r.gear = giveGear('sword', L, 2, 1.05);
-  else if (first || bossGearLeft(i) <= 1 || chance(BOSS_P)) {
-    r.gear = giveGear(D.slot, bossGearLv(D), first ? bossGrade(D) : rollGrade(bossGrade(D)), first ? 1.05 : undefined, i + 1); r.own = true; S.own[i] = 1; S.miss[i] = 0; if (r.gear.g > 2) S.dryG = 0;
-  } else { r.gear = giveGear(slotFor(D.slot), bossGearLv(D), rollGrade(1)); S.miss[i]++; }
-  if (first && !toll) { r.pt = D.big ? 2 : 1; if (Math.floor(i / 3) === S.job) S.bonus += r.pt; else r.pt = 0; }
+  if (!st) r.gears = [giveGear('sword', STAGES[0], 2, 1)];
+  else {
+    const got = [], list = first ? (D.big ? [4, 3, 3] : [3, 2, 2]) : [rollGrade(RE[D.big ? 1 : 0])]; // 처음 이기면 셋. 지역의 우두머리는 전설 하나를 꼭 줘요
+    for (const g of list) { const slot = slotFor(st, got); got.push(slot); r.gears.push(giveGear(slot, st, g, first ? 1.05 : undefined)); if (g > 2) S.dryG = 0; }
+  }
+  if (first && st && st.i >= S.job * PER) r.pt = stagePt(st.i); // 포인트는 mu.js가 이긴 스테이지로 셈해요
   r.coin = gainCoin(first ? 60 + 40 * L : 20 + 12 * L);
-  r.exp = gainExp(first ? 1 : 0.5 * PACE[Math.floor((L - 1) / JOB_LV)] * expGap(L)).exp; r.to = level(); return r;
+  r.exp = gainExp(first ? 1 : 0.5 * PACE[S.job] * expGap(L)).exp; r.to = level(); return r;
 }
 // 앱을 꺼 둔 동안 고른 스테이지에서 쌓인 것. 열두 시간까지. 1분이 안 되면 null
 export function offline(ms) {
   const h = Math.min(12, ms / 3600000); if (h < 1 / 60 || S.beaten < 1) return null;
-  const st = stageNow(), L = st.zone * JOB_LV + foeLv(st), from = level(), lv0 = S.lv, e = gainExp(2.6 * Math.sqrt(h) * PACE[st.zone] * expGap(L)), coin0 = S.coin, gear = []; S.masks += Math.round(h * 46);
+  const st = stageNow(), K = st.K, L = st.zone * JOB_LV + foeLv(st), from = level(), lv0 = S.lv, e = gainExp(2.6 * Math.sqrt(h) * PACE[S.job] * expGap(L) * (K.meter[0] === 3 ? 1.3 : K.meter[0] === 1 ? 0.7 : 1)), coin0 = S.coin, gear = []; S.masks += Math.round(h * 46);
   gainCoin(h * (40 + 60 * L) * rnd(0.9, 1.1));
-  for (let k = 0; k < Math.min(3, Math.floor(h * 1.5)); k++) { const d = giveGear(slotFor(st.slot), L, rollGrade()); if (d.better) gear.push(d); }
+  for (let k = 0; k < Math.min(6, Math.floor(h * 2 * K.meter[2])); k++) { const d = giveGear(slotFor(st), st, rollGrade(K.odds)); if (d.better) gear.push(d); }
   return { hours: h, name: st.name, exp: e.exp, lv0, from, to: level(), coin: S.coin - coin0, gear };
 }
