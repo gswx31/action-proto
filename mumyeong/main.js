@@ -157,7 +157,7 @@ function travel(i, toBoss = false) { // 막는 것은 앞 보스뿐이에요. �
   const why = stageLock(i); if (why) { ctx.ui.toast(why); return false; }
   if (!veiling) { ctx.field.warp(); if (ctx.snd) ctx.snd.play('portal', { gain: 0.7 }); }
   return veil(() => {
-    ctx.ui.closeAll(); ctx.field.leave(); bossOff(); S.stage = i; settle(STAGES[i].zone, STAGES[i].n);
+    ctx.ui.closeAll(); ctx.field.leave(); if (!won) bossOff(); S.stage = i; settle(STAGES[i].zone, STAGES[i].n);
     const at = (toBoss && ctx.field.bossSpot()) || ctx.field.padOf(STAGES[i].zone);
     place3(at.x, at.z, Math.PI); ctx.field.enter(); ctx.field.warp(); mood = -1; snapFocus(); save(); airNow();
     ctx.ui.zone(STAGES[i].name); ctx.ui.refresh();
@@ -214,8 +214,9 @@ function openPick(job = S.job + 1) {
   if (job > 0 ? !capped() || job !== S.job + 1 : !!S.way) return false;
   if (ctx.mode === 'rite') return false;
   if (ctx.field.fighting) { ctx.ui.toast('보스전 중에는 전직할 수 없습니다'); return false; }
+  if (ctx.field.owed) return false; // 막 이긴 보스의 상이 먼저예요. 이긴 창이 고르는 화면 위에 뜨지 않게
   return veil(() => {
-    ctx.ui.closeAll(); ctx.field.leave(); wasAt = Math.max(0, landed); wasTone = Math.max(0, tone); settle(0); pickJob = job; chosen = LINES[S.way] ? S.way : LINE_IDS[0]; showT = 0.7; showN = 0; ctx.hero.root.visible = false;
+    ctx.ui.closeAll(); ctx.field.leave(); bossOff(); wasAt = Math.max(0, landed); wasTone = Math.max(0, tone); settle(0); pickJob = job; chosen = LINES[S.way] ? S.way : LINE_IDS[0]; showT = 0.7; showN = 0; ctx.hero.root.visible = false;
     LINE_IDS.forEach((id, i) => {
       const fig = makeFigure({ hero: true, mask: null, weapon: 'sword', hat: 'band' }), at = spotOf(i, {}); fig.setGear(classLook(id, job)); if (fig.halo) fig.halo(id, job);
       fig.root.position.set(at.x, ctx.world.groundY(at.x, at.z), at.z); fig.root.rotation.y = 0.845; fig.loop('idle'); scene.add(fig.root); crew.push({ id, fig });
@@ -289,7 +290,7 @@ const rp = V(); // 발밑
 function makePillar() { // 겹친 빛기둥 둘. 한 번만 만들어요
   const g = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true); g.translate(0, 0.5, 0); const n = g.attributes.position.count, c = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) c.fill(g.attributes.position.getY(i) > 0.5 ? 0 : 1, i * 3, i * 3 + 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); // 위로 갈수록 사라져요
-  const one = () => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.frustumCulled = false; m.visible = false; m.renderOrder = 6; scene.add(m); return m; };
+  const one = () => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false })); m.frustumCulled = false; m.visible = false; m.renderOrder = 6; scene.add(m); return m; };
   pillar = [one(), one()];
 }
 function makeRiteEl() {
@@ -393,9 +394,9 @@ function showSkill(i, R) { // 새 스킬 하나를 허공에 써 보여요. 그�
 }
 function endRite() { // 끝났거나 눌러서 건너뛰었어요. 새 모습으로 땅에 내려 세우고 들판을 열어요
   const R = rite; if (!R) return; rite = null; const r = ctx.hero.root; r.position.y = R.y; r.rotation.y = 0.845; if (pillar) for (const m of pillar) m.visible = false; riteEl.classList.remove('on');
-  if (!R.half) ctx.dressHero(); glide(0.9); snapStart(); setMode('field'); ctx.field.enter(); ctx.ui.refresh(); if (R.why) setTimeout(() => ctx.ui.toast(R.why), 500);
+  if (!R.half) try { ctx.dressHero(); } catch (e) { report(e, '전직 옷'); } glide(0.9); snapStart(); setMode('field'); ctx.field.enter(); ctx.ui.refresh(); claim(); if (R.why) setTimeout(() => ctx.ui.toast(R.why), 500);
 }
-function backToField() { settle(wasAt, wasTone); setMode('field'); ctx.field.enter(); snapFocus(); mood = -1; airNow(); ctx.ui.refresh(); }
+function backToField() { settle(wasAt, wasTone); setMode('field'); ctx.field.enter(); snapFocus(); mood = -1; airNow(); ctx.ui.refresh(); claim(); }
 function cancelPick() { if (ctx.mode !== 'pick' || pickJob < 1) return false; return veil(() => { closePick(); backToField(); }); } // 맨 처음에는 꼭 골라야 해요
 bus.on('endClose', () => setMode('field'));
 
@@ -408,6 +409,7 @@ function start() {
   glide(1.7); snapStart(); setMode('field');
   if (away) welcome(away); away = 0; tollFight(1500);
 }
+function claim() { const ms = away; away = 0; if (ms) welcome(ms); } // 고르는 화면이나 전직 연출에서 자리를 비운 몫
 function welcome(ms) { const r = offline(ms); if (!r) return; ctx.dressHero(); fullHp(); ctx.ui.away(r); save(); }
 
 // ───────── 매 프레임 ─────────
@@ -434,12 +436,12 @@ function frame(t) {
     pace(raw0);
   }
 }
-// 버거우면 먼저 해상도를, 그래도 버거우면 그림자를 낮춰요
+// 버거우면 먼저 해상도를, 그래도 버거우면 그림자를, 그래도 버거우면 한꺼번에 나오는 적의 수를 낮춰요
 function pace(raw) {
   if (raw > 0.25) return; if (warmUp > 0) { warmUp -= raw; return; }
   slowT += raw; slowN++; if (slowT < 2.5) return;
   const avg = slowT / slowN; slowT = slowN = 0; if (avg < 0.027) return;
-  if (dprCap > 1.05) { dprCap = Math.max(1, dprCap - 0.35); fit(); } else if (gl.shadowMap.enabled) { gl.shadowMap.enabled = false; scene.traverse((o) => { if (o.isLight) o.castShadow = false; if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); }
+  if (dprCap > 1.05) { dprCap = Math.max(1, dprCap - 0.35); fit(); } else if (gl.shadowMap.enabled) { gl.shadowMap.enabled = false; scene.traverse((o) => { if (o.isLight) o.castShadow = false; if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); } else view.few = true;
   warmUp = 1.5;
 }
 
@@ -488,7 +490,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hidAt = Date.now(); if (started) save(); return; }
   last = performance.now(); warmUp = 1.5; if (!started || !hidAt) return;
   const ms = Date.now() - hidAt; hidAt = 0;
-  if (ctx.mode !== 'field') return; if (ctx.field.fighting) time.slow(0.25, 0.7); else if (!ctx.ui.anyOpen) welcome(ms); // 보스전 중이었으면 잠깐 천천히
+  if (ctx.mode === 'pick' || ctx.mode === 'rite') { away += ms; return; } if (ctx.mode !== 'field') return;
+  if (ctx.field.fighting) time.slow(0.25, 0.7); else if (!ctx.ui.blocking) { if (ms >= 60000) ctx.ui.closeAll(); welcome(ms); } // 보스전 중이었으면 잠깐 천천히
 });
 addEventListener('pagehide', () => { if (started) save(); });
 

@@ -101,7 +101,7 @@ export function makeActsB(F) {
       ringAt(m.x, low(), m.z, C, n.wide * 2.1, 0.5); F.fx('cloud', at(m.x, m.y + 0.06, m.z), { r: n.wide * 0.9, secs: 1.1, color: C }); F.snd('poison', { gain: 0.6, rate: 1.1 }); F.shake(0.022);
       const gap = Math.min(0.055, 0.5 / Math.max(1, list.length)); // 가까운 적부터 차례로. 많아도 반 초 안에 다 터져요
       list.forEach((o, i) => F.later(i * gap, () => {
-        if (!F.ok() || !live(o)) return; const psn = Math.min(o.psn || 0, 40), full = psn / 40, q = F.roll(n.k * p * (1 + n.more * psn)), foot = at(o.x, o.y + 0.08, o.z); o.psn = Math.floor((o.psn || 0) / 2);
+        if (!F.ok() || !live(o)) return; const psn = Math.min(o.psn || 0, 40), full = psn / 40, q = F.roll((n.k + n.more * psn) * p), foot = at(o.x, o.y + 0.08, o.z); o.psn = Math.floor((o.psn || 0) / 2);
         if (i < 14) F.fx('splash', foot, { color: C, size: 1.6 + 2 * full, secs: 0.45 }); F.fx('impact', mid(o), { color: C, size: 1.6 + 1.8 * full });
         if (i < 8) { ringAt(foot.x, foot.y, foot.z, C, 2 + 2.4 * full, 0.36); F.fx('smoke', mid(o, 0.5), { n: 6 + Math.round(8 * full), color: C }); }
         if (i < 6) F.snd('boom', { gain: 0.5 - i * 0.05, rate: 1.35 + i * 0.08 }); if (psn > 8 && i < 4) F.shake(0.012 + 0.014 * full);

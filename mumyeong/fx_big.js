@@ -266,7 +266,7 @@ void main() {
     float an = atan(vQ.x, vQ.y);
     a = ln(d, 0.95, 0.035) + ln(d, 0.71, 0.02) * 0.8 + ln(d, 0.3, 0.025) * 0.8 + (1.0 - d) * 0.22;
     a += step(0.72, d) * step(d, 0.94) * (1.0 - smoothstep(0.08, 0.13, abs(fract(an * 4.4563384 + uT * 0.35) - 0.5))) * 0.5;
-    float n = max(vK.y, 3.0), m = floor((n - 1.0) * 0.5), h = 3.14159265 / n;
+    float n = floor(max(vK.y, 3.0) + 0.5), m = floor((n - 1.0) * 0.5), h = 3.14159265 / n;
     for (int j = 0; j < 10; j++) {
       if (float(j) >= n) break;
       float g = (float(j) * 2.0 + m) * h;

@@ -2,13 +2,13 @@
 // 더 센 장비는 주울 때 저절로 갈아입어서 여기서 하는 일은 강화뿐이에요.
 // screen.js가 GEAR_CSS와 GEAR_HTML을 자기 것에 끼워 넣고, makeGearUi가 돌려준 draw를 창이 열려 있는 동안 불러요.
 import { S, save, fmtNum, rnd, STAGE_N } from './core.js';
-import { GRADE, SLOT_IDS, SLOT_NAME, SLOT_STAT, LEGEND, legendOn, SET_STEPS, setCount, BOOK_K, bookCount, ownCount, hasPiece, gearName, upCost, UP_MAX, upGear, canUpGear, power, ZONES, stageNow, heroStats } from './data.js';
+import { GRADE, SLOT_IDS, SLOT_NAME, SLOT_STAT, LEGEND, legendOn, SET_STEPS, stepK, setCount, setBonus, BOOK_K, bookCount, ownCount, hasPiece, gearName, upCost, UP_MAX, upGear, canUpGear, power, ZONES, stageNow, heroStats } from './data.js';
 import { COIN } from './signs.js';
 import { make, put, putH, tog, anim, POP, GLOW, tagOf, headHTML, cut, ring, GOLD, IC } from './ui_kit.js';
 import { pic } from './pics.js';
 
 const pct = (v) => `${Math.round(v * 100)}%`, pct1 = (v) => `${+(v * 100).toFixed(1)}%`; // 뒤의 것은 강화 한 번에 조금씩 오르는 능력치에 써요
-export const statOf = (slot, st) => (slot === 'sword' ? fmtNum(st.atk) : slot === 'robe' ? fmtNum(st.hp) : pct1(st[{ hat: 'gi', glove: 'haste', shoe: 'move', charm: 'crit' }[slot]])); // 그 칸이 맡은 능력치
+export const statOf = (slot, st) => (slot === 'sword' ? fmtNum(st.atk) : slot === 'robe' ? fmtNum(st.hp) : (slot === 'charm' ? '+' : '') + pct1(st[{ hat: 'gi', glove: 'haste', shoe: 'move', charm: 'crit' }[slot]])); // 그 칸이 맡은 능력치. 치명타는 기본 확률에 더해지는 몫이에요
 const upped = (slot) => ({ ...S.gear, [slot]: { ...S.gear[slot], up: S.gear[slot].up + 1 } }); // 그 칸을 한 번 더 강화한 차림
 const cheap = () => SLOT_IDS.filter((k) => S.gear[k].up < UP_MAX).sort((a, b) => upCost(a) - upCost(b))[0]; // 다음 강화가 가장 싼 칸
 function upAll() { const got = []; for (let k = cheap(); k && upGear(k); k = cheap()) got.push(k); return got; } // 싼 것부터 은자가 되는 만큼
@@ -102,7 +102,8 @@ export const GEAR_CSS = `
 .h-skb kbd{display:none;position:absolute;left:8px;top:6px;font:12.5px/1 var(--fb);opacity:.55}
 .h-plus{position:absolute;z-index:2;right:-8px;top:-17px;width:46px;height:44px;display:grid;place-items:center}
 .h-plus i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:${GOLD};color:#2a1c0d;font:700 21px/1 var(--fh);box-shadow:0 0 0 2px rgba(26,20,14,.9),0 0 11px rgba(255,205,100,.75);animation:h-plus 1.3s ease-in-out infinite}
-.h-boss{position:absolute;z-index:3;left:calc(var(--sl) + 10px);right:calc(var(--sr) + 10px);top:calc(var(--st) + 116px);max-width:520px;margin:0 auto;padding:7px 15px 11px;opacity:0;visibility:hidden;transform:translate3d(0,-10px,0);transition:opacity .2s,transform .2s,visibility 0s .2s}
+.h-boss.h-lac{position:absolute} /* 뒤에 오는 h-lac의 relative를 이겨요 */
+.h-boss{z-index:3;left:calc(var(--sl) + 10px);right:calc(var(--sr) + 10px);top:calc(var(--st) + 116px);max-width:520px;margin:0 auto;padding:7px 15px 11px;opacity:0;visibility:hidden;transform:translate3d(0,-10px,0);transition:opacity .2s,transform .2s,visibility 0s .2s}
 .h-boss.on{opacity:1;visibility:visible;transform:none;transition:opacity .25s,transform .35s cubic-bezier(.2,.8,.2,1)}
 .h-boss p{display:flex;align-items:baseline;justify-content:space-between;gap:10px;white-space:nowrap}
 .h-boss b{font-size:17px;line-height:1.35}
@@ -127,7 +128,8 @@ export const GEAR_CSS = `
 .h-ms{font-size:14.5px;line-height:1.35;color:var(--ik2)}
 .h-mv{font-size:14.5px;line-height:1.4;color:var(--ink)}
 .h-mv b{color:#a2361f;font-size:15px}
-.h-mu{flex:none;width:52px;height:52px;font:700 27px/1 var(--fh)}
+.h-mu{flex:none;width:52px;height:52px}
+.h-mr .h-mu{font:700 27px/1 var(--fh)}
 .h-mu.no{opacity:.32}
 `;
 
@@ -136,7 +138,7 @@ export const GEAR_HTML = `<section class="h-sheet h-bag h-pap" role="dialog" ari
 <div class="h-bd h-six">${SLOT_IDS.map((s) => `<button class="h-b h-sl" data-s="${s}" type="button" aria-label="${SLOT_NAME[s]}"><i class="h-gw"></i><i class="h-in"></i><i class="h-pic"></i><i class="h-su">${IC.up}</i><b class="h-sn"></b></button>`).join('')}</div>
 <div class="h-bd h-dt"><div class="h-gt"><p class="h-gn"><b></b><i></i></p><p class="h-gs"></p><p class="h-gp"></p><p class="h-gl"></p></div><button class="h-b h-up h-gold h-lac" type="button"><b></b><span><i class="h-ci">${COIN}</i><em></em></span></button></div>
 <button class="h-b h-big h-all h-gold h-lac" type="button"><span><b>모두 강화</b><i></i></span></button>
-<div class="h-bd h-sets"><p class="h-st1"><b></b><i></i></p>${SET_STEPS.map(([n, k]) => `<p class="h-stp"><em>${n}개</em>공격력, 체력 +${pct(k)}</p>`).join('')}<hr>
+<div class="h-bd h-sets"><p class="h-st1"><b></b><i></i><span></span></p>${SET_STEPS.map(([n]) => `<p class="h-stp"><em>${n}개</em><span></span></p>`).join('')}<hr>
 <p class="h-st2"><b></b><i></i><span></span></p><div class="h-pcs">${'<i></i>'.repeat(SLOT_IDS.length)}</div><hr>
 <p class="h-st3"><b>도감</b><i></i><span></span></p></div></div></section>`;
 
@@ -164,9 +166,9 @@ export function makeGearUi(U, sheet) {
     putH(dt.stat, `${SLOT_STAT[sel]} <b>${statOf(sel, st)}</b>${max ? '' : ` → <b class="up">${statOf(sel, heroStats(next))}</b>`}`); putH(dt.pw, max ? '' : `전투력 <span class="up">+${fmtNum(Math.max(1, power(next) - pwr))}</span>`);
     put(dt.lab, max ? '최대 강화' : '강화'); dt.cost.hidden = max; if (!max) put(dt.num, fmtNum(upCost(sel))); tog(dt.btn, 'no', !max && !canUpGear(sel)); tog(dt.btn, 'max', max);
     const ak = `${S.coin}|${SLOT_IDS.map((k) => S.gear[k].up)}`; if (allKey !== ak) { allKey = ak; const n = planAll(); put(allN, n ? `+${n}` : ''); tog(all, 'no', !n); all.hidden = !cheap(); }
-    // 세트는 가장 많이 갖춘 지역의 것을 보여 줘요. 같으면 지금 스테이지의 지역이에요
-    const now = stageNow(); let z = now.zone, n = setCount(z); for (let i = 0; i < ZONES.length; i++) { const c = setCount(i); if (c > n) { z = i; n = c; } }
-    put(q('b', setP), `${ZONES[z].short} 세트`); put(q('i', setP), `${n}/${SLOT_IDS.length}`); steps.forEach((e, i) => tog(e, 'on', n >= SET_STEPS[i][0]));
+    // 세트는 지금 스테이지의 지역 것을 보여 줘요. 오른쪽에는 지금 받고 있는 몫이에요(앞 지역 세트로 받는 것일 수도 있어요)
+    const now = stageNow(), z = now.zone, n = setCount(z), bonus = setBonus();
+    put(q('b', setP), `${ZONES[z].short} 세트`); put(q('i', setP), `${n}/${SLOT_IDS.length}`); put(q('span', setP), bonus ? `적용 중 +${pct(bonus)}` : ''); steps.forEach((e, i) => { put(q('span', e), `공격력, 체력 +${pct(stepK(i, z))}`); tog(e, 'on', n >= SET_STEPS[i][0]); });
     const own = ownCount(now.i), done = own === SLOT_IDS.length, pk = `${S.way}|${now.i}`; if (pcsKey !== pk) { pcsKey = pk; pcs.forEach((e, i) => { e.innerHTML = pic(SLOT_IDS[i], now.set); }); }
     put(q('b', nowP), now.name); put(q('i', nowP), `${own}/${SLOT_IDS.length}`); put(q('span', nowP), `공격력, 체력 +${pct(BOOK_K)}`); tog(nowP, 'on', done); pcs.forEach((e, i) => tog(e, 'on', hasPiece(now.i, SLOT_IDS[i])));
     const books = bookCount(); put(q('i', bookP), `${books}/${STAGE_N}`); put(q('span', bookP), books ? `공격력, 체력 +${pct(books * BOOK_K)}` : ''); tog(bookP, 'on', books > 0);
@@ -176,7 +178,7 @@ export function makeGearUi(U, sheet) {
     for (const s of spk.children) { const a = Math.round(rnd(360)), d = Math.round(rnd(34, 58)); anim(s, [{ transform: `rotate(${a}deg) translateX(12px)`, opacity: 1 }, { transform: `rotate(${a}deg) translateX(${d}px) scaleX(.2)`, opacity: 0 }], rnd(260, 480), { easing: 'cubic-bezier(.1,.7,.3,1)' }); }
   }
   function flash(slot, wait = 0) { const o = gr[slot], w = { delay: wait }; anim(o.pic, [{ transform: 'none', filter: 'brightness(1)' }, { transform: 'scale(1.18)', filter: 'brightness(2.2)', offset: 0.3 }, { transform: 'none', filter: 'brightness(1)' }], 340, w); anim(o.up, [{ transform: 'scale(1.9)' }, { transform: 'none' }], 340, w); }
-  function clang() { save(); play('gear'); play('clang', { gain: 0.3, rate: 0.82, delay: 0.03 }); U.refresh(); draw(); anim(pw, GLOW, 520); } // 모루에 망치가 닿는 소리
+  function clang() { U.field('forged'); save(); play('gear'); play('clang', { gain: 0.3, rate: 0.82, delay: 0.03 }); U.refresh(); draw(); anim(pw, GLOW, 520); } // 모루에 망치가 닿는 소리
   function forge() {
     if (S.gear[sel].up >= UP_MAX) return;
     if (!upGear(sel)) { poor(dt.btn, '은자가 부족합니다'); return; }

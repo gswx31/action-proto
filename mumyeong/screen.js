@@ -3,12 +3,13 @@
 // refresh()는 바뀐 값만 DOM에 써요. 화면 시간은 느려짐이 없는 진짜 시간(time.raw)으로 흘러요.
 // 화면에 뜨는 글은 실제 게임에서 쓰는 짧은 말로만 써요: 단추와 이름표는 낱말, 알림은 '은자가 부족합니다' 꼴. 풀어 쓴 설명은 넣지 않아요.
 import { S, save, wipe, bus, view, time, toScreen, report, buzz, clamp, lerp, smooth, damp, rnd, V, fmtNum, level, capped, JOB_LV, JOB_MAX, PER, pf, hasPf, ALL } from './core.js';
-import { GRADE, SLOT_IDS, ownCount, setName, gearName, canUpGear, power, ZONES, TOLL, masterTitle, STAGES, stageNow, stageLock, heroStats, jobStats, itemLook, lookOf } from './data.js';
+import { GRADE, SLOT_IDS, ownCount, setName, gearName, canUpGear, power, ZONES, TOLL, masterTitle, STAGES, stageNow, stageLock, heroStats, jobStats } from './data.js';
 import { LINES, LINE_IDS, SLOT_KIND, SK_MAX, jobName, skillOf, valOf, line, pts, canUp, raise, autoSpend, tint } from './mu.js';
 import { COIN } from './signs.js';
 import { make, put, putH, tog, setX, anim, stop, POP, NOPE, GLOW, tagOf, svg, IC, cut, ring, GOLD, headHTML, trayHTML } from './ui_kit.js';
-import { pic, maskPic, skPic } from './pics.js';
+import { pic, maskPic, skPic, heroPic } from './pics.js';
 import { GEAR_CSS, GEAR_HTML, makeGearUi } from './gear_ui.js';
+import { MINI_CSS, makeMini } from './minimap.js';
 
 const r2 = (v) => +v.toFixed(2);
 const euro = (w) => { const k = (w.charCodeAt(w.length - 1) - 0xac00) % 28; return `${w}${k && k !== 8 ? '으로' : '로'}`; }; // 검객으로, 검호로
@@ -63,22 +64,6 @@ function stone() {
   }
   return c.toDataURL('image/jpeg', 0.86);
 }
-// 명령판 왼쪽의 영웅 초상. 지금 쓴 투구와 옷의 빛깔이 그대로 보여요
-function facePic() {
-  const h = itemLook('hat'), b = lookOf('robe'), a = h.color, c = h.color2, robe = b.robe || '#5a4a38', rim = b.trim || b.robe2 || '#2e261e', t = tint();
-  const cone = `<path d="M32 3Q43 17 62 27Q49 36 32 36Q15 36 2 27Q21 17 32 3Z" fill="${a}"/><path d="M32 3L12 31M32 3L24 35M32 3V36M32 3L40 35M32 3L52 31M20 15Q32 20 44 15M10 23Q32 31 54 23" fill="none" stroke="${c}" stroke-width="1" opacity=".75"/><path d="M2 27Q15 36 32 36Q49 36 62 27Q50 32.500 32 32.500Q14 32.500 2 27Z" fill="${c}"/>`;
-  const hair = '<path d="M17 32Q14 12 32 11Q50 12 47 32Q45 23 32 22Q19 23 17 32Z" fill="#1c1512"/>', knot = '<path d="M26 12Q27 3 32 3Q37 3 38 12Z" fill="#1c1512"/>';
-  const top = {
-    satgat: cone, veil: `${cone}<path d="M12 32Q32 40 52 32L50 47Q32 53 14 47Z" fill="${c}" opacity=".5"/>`,
-    band: `${hair}${knot}<path d="M17 24Q32 18 47 24V30Q32 24 17 30Z" fill="${a}"/><path d="M46 26Q55 28 57 38L53 39Q51 32 46 30Z" fill="${c}"/>`,
-    silk: `${hair}<path d="M16 26Q16 9 32 8Q48 9 48 26Q32 19 16 26Z" fill="${a}"/><path d="M25 10Q32 -1 39 10Q32 14 25 10Z" fill="${c}"/><path d="M16 26Q32 19 48 26V29Q32 22 16 29Z" fill="${c}"/>`,
-    crown: `${hair}<path d="M17 25L15 9L24 16L32 3L40 16L49 9L47 25Q32 18 17 25Z" fill="${a}"/><path d="M17 25Q32 18 47 25V28.500Q32 21.500 17 28.500Z" fill="${c}"/><circle cx="32" cy="15" r="2.800" fill="${t}"/>`,
-    horn: `${hair}<path d="M20 20Q6 17 6 1Q15 5 27 15ZM44 20Q58 17 58 1Q49 5 37 15Z" fill="${a}"/><path d="M16 27Q17 11 32 9Q47 11 48 27Q32 19 16 27Z" fill="${c}"/><path d="M28 11L32 25L36 11Z" fill="${a}"/>`,
-  }[h.hat] || `${hair}${knot}`;
-  return svg(`<path d="M4 64Q7 50 23 47H41Q57 50 60 64Z" fill="${robe}"/><path d="M23 47L33 64H25L18 49ZM41 47L29 64H39L46 49Z" fill="${rim}"/><path d="M26 42H38V50L32 56L26 50Z" fill="#a87f58"/>
-<path d="M19 28Q19 17 32 17Q45 17 45 28L43.500 39Q39 49 32 49.500Q25 49 20.500 39Z" fill="#d3a578"/><path d="M32 17Q45 17 45 28L43.500 39Q39 49 32 49.500Z" fill="#7a4c2a" opacity=".22"/><path d="M19 30Q32 38 45 30V26H19Z" fill="#2a170c" opacity=".34"/>
-<path d="M22.500 32.500L29.500 34.200M41.500 32.500L34.500 34.200" stroke="#1c120b" stroke-width="2.300" stroke-linecap="round"/><path d="M23.500 36.300H29M40.500 36.300H35" stroke="#1c120b" stroke-width="1.900" stroke-linecap="round"/><path d="M29 44.300Q32 43.300 35 44.300" fill="none" stroke="#6e3a24" stroke-width="1.500" stroke-linecap="round"/>${top}`, '0 -2 64 66');
-}
 // 마른 붓이 지나간 자국. 뒤로 갈수록 갈라져요. w: 길이, h: 붓 폭, down이면 위에서 아래로
 function brush(w, h, down) {
   const c = document.createElement('canvas'); c.width = down ? h : w; c.height = down ? w : h;
@@ -129,7 +114,7 @@ const CSS = `${GEAR_CSS}
 .h-stn .h-ms,.h-stn .h-mv{color:#f4efe2}
 .h-stn .h-scroll{scrollbar-color:rgba(214,170,92,.5) transparent}
 /* 네모난 칸: 두꺼운 금테와 안쪽 그림자. 장비는 등급 색 테두리 */
-.h-cel{position:relative;display:block;padding:0;border:2px solid var(--gc,#a57a34);background:radial-gradient(circle at 50% 38%,#4b4132,#17120d 88%);box-shadow:0 0 0 1px #120c07,inset 0 0 0 1px rgba(0,0,0,.65),inset 0 3px 7px rgba(0,0,0,.7)}
+.h-cel,.h-b.h-cel{position:relative;display:block;padding:0;border:2px solid var(--gc,#a57a34);background:radial-gradient(circle at 50% 38%,#4b4132,#17120d 88%);box-shadow:0 0 0 1px #120c07,inset 0 0 0 1px rgba(0,0,0,.65),inset 0 3px 7px rgba(0,0,0,.7)}
 .h-seal{display:inline-grid;flex:none;grid-auto-flow:column;grid-template-rows:1fr 1fr;direction:rtl;padding:.2em .22em;background:var(--seal);color:#fcefdb;font:700 15px/1.06 var(--fh);text-align:center;clip-path:polygon(3% 5%,20% 0,46% 3%,78% 0,97% 4%,100% 28%,96% 51%,100% 80%,95% 97%,70% 100%,45% 96%,17% 100%,0 95%,4% 64%,0 36%);transform:rotate(-4deg)}
 .h-seal i{width:1.08em}
 .h-tray{display:block;position:relative;isolation:isolate;flex:none;width:60px;height:60px;--gc:#c9bfa8}
@@ -210,7 +195,7 @@ const CSS = `${GEAR_CSS}
 .h-me.low .h-hpf{background:linear-gradient(180deg,#ff9a72,#cf3b24 48%,#8f1f14)}
 .h-yr i{background:linear-gradient(180deg,#c9a2ff,#7a4ac0 50%,#4f2c8c)}
 .h-hp span,.h-yr span{position:absolute;inset:0;display:grid;place-items:center;font:700 11.5px/1 var(--fb);color:#fff;text-shadow:0 1px 2px #000,0 0 2px #000;font-variant-numeric:tabular-nums}
-.h-yr span{font-size:10.5px}
+.h-yr span{font-size:11px}
 .h-goal.on{color:#ffe08a}
 .h-sks{display:grid;grid-template-columns:repeat(2,var(--sw));grid-auto-rows:var(--ch);gap:4px;align-content:center}
 .h-sw{position:relative}
@@ -225,7 +210,7 @@ const CSS = `${GEAR_CSS}
 .h-sec{position:absolute;inset:0;display:grid;place-items:center;font:700 20px/1 var(--fh);color:#fff6dd;text-shadow:0 1px 4px #000,0 0 3px #000;pointer-events:none;font-variant-numeric:tabular-nums}
 .h-nb{position:absolute;right:0;bottom:0;min-width:15px;padding:1px 3px 0;background:rgba(10,7,4,.82);color:#ffe08a;font:700 12px/14px var(--fb);text-align:center;text-decoration:none;font-variant-numeric:tabular-nums}
 .h-sc kbd{display:none;position:absolute;left:3px;top:2px;font:11px/1 var(--fb);color:#fff;opacity:.6}
-.h-pls{position:absolute;z-index:2;right:-5px;top:-7px;width:36px;height:34px;display:grid;place-items:start end}
+.h-pls{position:absolute;z-index:2;right:-6px;top:-10px;width:40px;height:40px;padding:3px 1px 0 0;display:grid;place-items:start end}
 .h-pls i{display:grid;place-items:center;width:23px;height:23px;border:1px solid #5a3a10;background:${GOLD};color:#2a1c0d;font:700 21px/1 var(--fh);box-shadow:0 0 0 1px #150f09,0 0 11px rgba(255,205,100,.9);animation:h-plus 1.3s ease-in-out infinite}
 .h-eqs{display:grid;grid-template-columns:repeat(3,var(--gw));grid-auto-rows:var(--ch);gap:4px;align-content:center}
 .h-eq{width:100%;height:100%}
@@ -265,6 +250,15 @@ const CSS = `${GEAR_CSS}
 .h-stn .h-lac::before{clip-path:none;border:2px solid #8d6a2c;border-color:#d8ae5c #7d5b26 #5c4119 #a57a34;box-shadow:0 0 0 1px #120c07,inset 0 1px 0 rgba(255,245,215,.3)}
 .h-stn .h-lac::after{display:none}
 .h-pi b,.h-boss b{color:var(--g2)}
+
+/* 보스의 말. 명령판과 그 위의 줄(전직, 도전) 바로 위에 얼굴과 함께 떠요. 알림 줄은 저절로 이 위로 올라가요 */
+.h-vo{display:none;align-items:center;gap:10px;min-height:60px;padding:8px 13px 8px 9px;pointer-events:none;transition:opacity .2s}
+.h-vo.on{display:flex}
+.h-vo.bye{opacity:0}
+.h-vf{flex:none;width:46px;height:46px;--gc:#d8ae5c}
+.h-vt{flex:1;min-width:0;text-align:left}
+.h-vt b{display:block;overflow:hidden;font-size:14.5px;line-height:1.3;white-space:nowrap;text-overflow:ellipsis;color:var(--g2)}
+.h-vt span{display:block;font-size:15.5px;line-height:1.32;color:#fff;text-shadow:0 1px 2px #000}
 
 /* 왼쪽에 한 줄씩 쌓였다 사라지는 알림. 새 줄이 맨 아래예요 */
 .h-logs{position:absolute;left:calc(var(--sl) + 8px);right:calc(var(--sr) + 60px);bottom:100%;padding-bottom:8px;display:flex;flex-direction:column;align-items:flex-start;gap:1px}
@@ -332,7 +326,7 @@ const CSS = `${GEAR_CSS}
 .h-sp b{font-size:18px;line-height:1.1;font-variant-numeric:tabular-nums}
 .h-x{flex:none;width:48px;height:48px;padding:13px;margin-right:-10px}
 .h-scroll{flex:0 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;margin:0 -6px;padding:0 6px calc(var(--sb) + 14px);scrollbar-width:thin;scrollbar-color:rgba(42,33,25,.3) transparent}
-.h-mu.max{font-size:14.5px}
+.h-mr .h-mu.max{font-size:14.5px}
 
 /* 스테이지 고르기: 위에 지역 탭 여섯, 아래에 스테이지 다섯 줄 */
 .h-zts{flex:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:2px 0 9px}
@@ -355,7 +349,7 @@ const CSS = `${GEAR_CSS}
 .h-kd.elite{background:#6a2f8c;color:#f8e6ff;box-shadow:inset 0 0 0 1px #d59bff}
 .h-cd1{font-size:13px;line-height:1.5}
 .h-cl{font-size:13px;line-height:1.35;color:rgba(244,239,226,.76)}
-.h-c2{flex:none;max-width:92px;text-align:right;font-size:12.5px;line-height:1.35;color:rgba(244,239,226,.76)}
+.h-c2{flex:none;max-width:74px;text-align:right;font-size:12.5px;line-height:1.35;color:rgba(244,239,226,.76)}
 .h-c2 b{display:block;font:700 14px/1.35 var(--fb);color:#fff;font-variant-numeric:tabular-nums}
 .h-cell.own .h-cg{color:#ffb84a}
 .h-cp.can{color:#a8e88a}
@@ -510,7 +504,7 @@ const CSS = `${GEAR_CSS}
 /* 가로 화면과 PC: 창은 오른쪽에 뜨고 아래 단추는 오른쪽 아래에 모여요 */
 @media (orientation:landscape),(min-width:901px){
 .h-bot{left:auto;right:0;width:calc(420px + var(--sr));max-width:none;margin:0;padding:0 calc(var(--sr) + 14px) calc(var(--sb) + 14px) 0}
-.h-logs{left:0}
+.h-logs{left:auto;right:100%;bottom:calc(var(--sb) + 14px);width:calc(100vw - 432px - var(--sl) - var(--sr))} /* 왼쪽 아래 빈 자리에 쌓여요 */
 .h-sh2{height:190px}
 .h-boss{top:calc(var(--st) + 12px);left:calc(var(--sl) + 226px);right:calc(var(--sr) + 200px);max-width:460px}
 .h-root.boss .h-toasts{top:calc(var(--st) + 78px)}
@@ -530,12 +524,14 @@ const CSS = `${GEAR_CSS}
 /* 세로가 짧은 폰(높이 780px 아래): 창을 토스 단추 자리(맨 위 54px) 바로 아래까지 올리고 줄 높이를 줄여요 */
 @media (orientation:portrait) and (max-width:900px) and (max-height:780px){.h-sheet{max-height:calc(100% - var(--st) - 54px);padding-top:10px}.h-hd{min-height:44px}.h-mr{padding:7px 0}.h-ft{padding-top:8px}.h-ft .h-big{height:46px}.h-pk{padding:8px 10px 9px}.h-pkb{padding:6px 0 4px}.h-pc>b{font-size:20px}.h-pcl{height:21px}.h-say{padding-bottom:5px;font-size:14px}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pick.up .h-say{display:none}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}.h-db{margin-top:7px}.h-pick .h-big{height:46px}.h-cell{min-height:64px}.h-zt{height:44px}.h-win .h-big{height:46px}.h-win .h-list{margin:8px 0 10px}.h-win .h-list li{min-height:30px;padding:2px 0}}
 @media (max-width:380px){.h-tl{padding-right:17px}.h-purse{padding:0 11px 0 9px}.h-cmd{--sw:50px;--gw:42px;--fw:40px;gap:7px 7px;padding:9px 8px 8px}.h-jb{font-size:12.5px}.h-lvn{font-size:14.5px}.h-ab{gap:4px}.h-ab b{font-size:14.5px}.h-cell{gap:7px;padding-right:7px}.h-sheet.h-stn{padding-left:13px;padding-right:13px}.h-pcl i{width:27px}.h-pcl s{font-size:12.5px}}
-@media (max-height:480px){.h-cmd{--ch:38px;gap:5px 8px;padding:8px}.h-fc{height:40px}.h-ab{height:40px}.h-stk{right:calc(var(--sr) + 440px)}.h-row{min-height:46px}.h-bot{gap:4px}.h-logo{top:calc(var(--st) + 5vh)}.h-start{bottom:calc(var(--sb) + 6vh)}.h-pk{max-height:calc(100vh - 12px);overflow-y:auto;touch-action:pan-y;padding:8px 14px 9px}.h-pkb{padding:5px 0 3px}.h-pcl{height:20px}.h-pick .h-big{height:44px}.h-db{margin-top:6px}}
+@media (max-height:480px){.h-cmd{--ch:38px;gap:5px 8px;padding:8px}.h-fc{height:40px}.h-ab{height:40px}.h-root .h-stk,.h-root.boss .h-stk{left:calc(var(--sl) + 14px);right:auto;top:calc(var(--st) + 76px);text-align:left}.h-stk p{justify-content:flex-start;transform-origin:0 50%}.h-row{min-height:46px}.h-bot{gap:4px}.h-logo{top:calc(var(--st) + 5vh)}.h-start{bottom:calc(var(--sb) + 6vh)}.h-pk{max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;padding:8px 14px 9px}.h-pkb{padding:5px 0 3px}.h-pcl{height:20px}.h-pick .h-big{height:44px}.h-db{margin-top:6px}.h-pc>b{font-size:20px}.h-pick.up .h-pkt{font-size:17px}.h-pick.up .h-say{display:none}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}
+.h-away{width:min(420px,calc(100% - 32px));max-height:calc(100% - 16px - var(--st) - var(--sb));padding:12px 22px}.h-away .h-seal{top:12px}.h-away .h-list{margin:6px 0 8px}.h-away .h-list li{min-height:30px;padding:2px 0}.h-away .h-big{height:42px}.h-wgs{margin-top:5px}.h-wc{width:50px;height:50px;margin-bottom:3px}}
+@media (orientation:portrait) and (min-height:781px){.h-scrim.on~.h-toasts{top:calc(var(--st) + 66px)}} /* 창이 열리면 알림이 창의 머리를 가리지 않게 올려요 */
 @media (hover:hover) and (pointer:fine){.h-ab kbd,.h-sc kbd{display:block}.h-b:hover:not(.h-plate):not(.no){filter:brightness(1.1)}}
 @media (prefers-reduced-motion:reduce){.h-root *,.h-root *::after{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important}}
 .h-root:not([data-m=field]) .h-boss{display:none}
 .h-low .h-go::after,.h-low .h-start b,.h-low .h-job::before,.h-low .h-pls i,.h-low .h-stk i,.h-low .h-sc::after{animation:none!important}
-`;
+${MINI_CSS}`;
 
 // ───────── 뼈대 ─────────
 const rowHTML = (c, go, mk = '') => `<button class="h-b h-row ${c} h-lac" type="button" hidden><i class="h-mk">${mk}</i><span class="h-rt"><b></b><em></em></span><i class="h-go">${go}</i></button>`;
@@ -549,7 +545,7 @@ const HTML = `
 <div class="h-stk"><p><i>${FLAME}</i><b></b></p><span>연속 처치</span></div>
 <div class="h-tr"><div class="h-purse h-lac" aria-label="은자"><span class="h-cn"><i>${COIN}</i><b></b></span></div><button class="h-b h-mute h-lac" type="button">${IC.snd}</button></div>
 <div class="h-boss h-lac" role="img" aria-label="보스 체력"><p><b></b><span></span></p><div class="h-bh"><i class="g"></i><i class="f"></i></div></div>
-<div class="h-bot"><div class="h-logs"></div>${rowHTML('h-job', '전직', IC.job)}${rowHTML('h-next', '도전')}
+<div class="h-bot"><div class="h-logs"></div><div class="h-vo h-stn"><i class="h-cel h-vf"></i><span class="h-vt"><b></b><span></span></span></div>${rowHTML('h-job', '전직', IC.job)}${rowHTML('h-next', '도전')}
 <div class="h-cmd h-stn"><button class="h-b h-me" type="button" aria-label="스킬"><i class="h-cel h-fc"></i><span class="h-lv"><b class="h-jb"></b><b class="h-lvn"></b></span><span class="h-hp"><i class="h-hpg"></i><i class="h-hpf"></i><span></span></span><span class="h-yr"><i></i><span class="h-goal"></span></span></button>
 <div class="h-sks">${FOUR.map(skillBtn).join('')}</div>
 <div class="h-eqs">${SLOT_IDS.map((k) => `<button class="h-b h-cel h-eq" data-s="${k}" type="button"><i class="h-pc0"></i><s class="h-nb"></s></button>`).join('')}</div>
@@ -674,8 +670,8 @@ export function makeUi(ctx) {
   function higher() { const i = Math.min(S.top, STAGES.length - 1); return S.beaten > 0 && i > S.stage ? STAGES[i] : null; } // 갈 수 있는 더 높은 스테이지
   // 다음에 할 일 한 줄. 고른 스테이지의 보스고, 이긴 보스가 다시 나오길 기다리는 동안에는 더 높은 스테이지예요. 싸우는 동안에는 치우고 위쪽 체력 줄만 보여요
   function drawNext() {
-    const b = bossNow(), m = b.D, toll = m.stage === undefined, wait = b.state === 'wait', up = wait ? higher() : null, beat = !toll && m.stage < S.top;
-    const hide = b.state === 'meet' || b.state === 'fight' || (beat && capped()), ok = !!up || !wait; // 전직만 남았으면 전직 줄 하나만 보여요. 레벨이 모자라도 도전은 늘 할 수 있어요
+    const b = bossNow(), m = b.D, toll = m.stage === undefined, wait = b.state === 'wait', beat = !toll && m.stage < S.top, done = beat && capped(), up = wait || done ? higher() : null;
+    const hide = b.state === 'meet' || b.state === 'fight' || (done && !up), ok = !!up || !wait; // 전직을 미루고 있으면 이긴 보스 대신 다음 스테이지로 가는 줄이에요. 레벨이 모자라도 도전은 늘 할 수 있어요
     const who = up ? up.name : masterTitle(m), sub = up ? `다음 스테이지 | ${up.K.name}` : wait ? '재등장 대기 중' : toll ? `Lv.${m.lv}` : `권장 전투력 ${fmtNum(STAGES[m.stage].need)}`;
     put(nx.go, up ? '이동' : wait ? `${Math.max(1, Math.ceil(b.wait))}초` : '도전'); nx.up = up;
     const key = `${who}|${sub}|${hide}|${ok}`; if (key === nx.key) return;
@@ -697,7 +693,7 @@ export function makeUi(ctx) {
       const g = S.gear[o.k], key = `${S.way}|${g.s}|${g.g}`; put(o.up, g.up ? `+${g.up}` : ''); if (o.key === key) continue;
       const first = !o.key; o.key = key; o.pic.innerHTML = pic(o.k, g.s); o.e.style.setProperty('--gc', g.s ? GRADE[g.g].color : '#6d6455'); tog(o.e, 'nil', !g.s); tog(o.e, 'leg', g.g > 3); o.e.setAttribute('aria-label', gearName(o.k)); if (!first) anim(o.e, POP, 420);
     }
-    const f = `${S.way}|${S.job}|${S.gear.hat.s}|${S.gear.robe.s}`; if (f === faceKey) return; faceKey = f; D.face.innerHTML = facePic(); R.style.setProperty('--pc', tint());
+    const f = `${S.way}|${S.job}`; if (f === faceKey) return; const was = faceKey; faceKey = f; try { D.face.innerHTML = heroPic(S.way, S.job); } catch (x) { report(x, '영웅 초상'); } R.style.setProperty('--pc', tint()); if (was) anim(D.face, POP, 520); // 갈래와 전직 단계마다 다른 얼굴
   }
   let skKey = '';
   function cast(i) { if (field('press', i) === false) anim(sk[i].b, NOPE, 220); }
@@ -727,7 +723,7 @@ export function makeUi(ctx) {
   const bb = { n: q('b', D.boss), p: q('span', D.boss), g: q('.g', D.boss), f: q('.f', D.boss), on: false, k: 1, w: 1 };
   function bossHp(r) {
     const b = field('bossBar') || null;
-    if (!!b !== bb.on) { bb.on = !!b; tog(D.boss, 'on', bb.on); tog(R, 'boss', bb.on); if (b) bb.k = bb.w = b.k; }
+    if (!!b !== bb.on) { bb.on = !!b; dirty = true; tog(D.boss, 'on', bb.on); tog(R, 'boss', bb.on); if (b) bb.k = bb.w = b.k; }
     if (!b) return;
     bb.k = Math.abs(b.k - bb.k) < 0.002 ? b.k : damp(bb.k, b.k, 18, r); bb.w = Math.max(bb.k, damp(bb.w, bb.k, 3.2, r));
     put(bb.n, `${b.name} Lv.${b.lv}`); put(bb.p, `${Math.ceil(clamp(b.k, 0, 1) * 100)}%`); setX(bb.f, clamp(bb.k, 0, 1)); setX(bb.g, clamp(bb.w, 0, 1));
@@ -857,8 +853,8 @@ export function makeUi(ctx) {
   let winNext = false, winJob = 0, winText = '';
   function win(D0, r, secs) {
     if (!D0 || !r) return; const name = masterTitle(D0), toll = D0.stage === undefined;
-    if (!r.first) { // 다시 잡은 보스는 창 없이 한 줄로만 알려요
-      toast(`${name} 격파`); for (const g of r.gears) { gear(g); if (g.done) log('한 벌 완성', setName(g.s), '#f3d48a'); } log('은자 획득', '', '', `+${fmtNum(r.coin)}`); refresh(); setTimeout(() => call('winDone', false), 0); return;
+    if (!r.first) { // 다시 잡은 보스는 창 없이 왼쪽 알림으로만 알려요. '보스 처치'는 field.js가 벌써 띄웠어요
+      for (const g of r.gears) { gear(g); if (g.done) log('한 벌 완성', setName(g.s), '#f3d48a'); } log('은자 획득', '', '', `+${fmtNum(r.coin)}`); refresh(); setTimeout(() => call('winDone', false), 0); return;
     }
     close(); const next = toll ? STAGES[0] : STAGES[D0.stage + 1], L = [];
     for (const g of r.gears) if (g.done) L.push(li(IC.gear, '한 벌 완성', setName(g.s)));
@@ -972,6 +968,7 @@ export function makeUi(ctx) {
     dirty = false;
     lim.top = D.tl.offsetTop; lim.hudR = D.tl.offsetWidth; lim.hudB = D.tl.offsetTop + D.tl.offsetHeight;
     lim.trL = D.tr.offsetLeft; lim.trB = D.tr.offsetTop + D.tr.offsetHeight; lim.bot = D.bot.offsetTop; lim.botL = D.bot.offsetLeft;
+    if (mini && mini.el.offsetHeight) { lim.trL = Math.min(lim.trL, mini.el.offsetLeft); lim.trB = Math.max(lim.trB, mini.el.offsetTop + mini.el.offsetHeight); } // 이름표가 미니맵도 비켜요
   }
   const plateP = [], bubP = [], _w = V(), _s = { x: 0, y: 0, behind: false };
   let plateList = null, bubN = 0;
@@ -1035,12 +1032,33 @@ export function makeUi(ctx) {
       place(o, _s.x, _s.y, false);
     }
   }
+  // ───────── 보스의 말 ─────────
+  // 얼굴, 이름, 말 한마디. 새 말이 오면 바로 바꾸고, 창이 열려 있는 동안에는 숨어요. D가 없으면 치워요
+  const vo = { e: q('.h-vo'), f: q('.h-vf'), n: q('.h-vt b'), t: q('.h-vt span'), left: 0, on: false, bad: false };
+  function voShow(on) { if (vo.on === on) return; vo.on = on; tog(vo.e, 'on', on); dirty = true; }
+  function voBad(x) { vo.bad = true; vo.left = 0; vo.e.hidden = true; report(x, '보스 대사 창'); }
+  function voice(m, text, secs = 2.8) {
+    if (vo.bad) return;
+    try {
+      if (!m || !text || cur !== 'field') { vo.left = 0; voShow(false); return; }
+      putH(vo.f, maskPic(m.fig && m.fig.mask)); put(vo.n, masterTitle(m)); put(vo.t, text); vo.left = secs; tog(vo.e, 'bye', false); dirty = true; // 줄 수가 달라지면 아래 판의 키도 달라져요
+      voShow(!sheet && !busy()); if (vo.on) anim(vo.e, [{ transform: 'translateY(12px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
+    } catch (x) { voBad(x); }
+  }
+  function voStep(r) {
+    if (vo.bad || (vo.left <= 0 && !vo.on)) return;
+    try { vo.left -= r; tog(vo.e, 'bye', vo.left < 0.2); voShow(vo.left > 0 && !sheet && !busy()); } catch (x) { voBad(x); }
+  }
   function clearLive() { // 들판을 떠날 때 글자를 모두 치워요
-    plateList = null; for (const o of plateP) { o.d = null; if (o.on) { o.on = false; o.e.classList.remove('on'); } }
+    voice(null); plateList = null; for (const o of plateP) { o.d = null; if (o.on) { o.on = false; o.e.classList.remove('on'); } }
     bubN = 0; for (const o of bubP) { o.on = false; o.obj = null; o.e.classList.remove('on'); }
     streak(0); drawStreak(1); for (const o of [...logs, ...toasts]) { o.on = false; tog(o.e, 'on', false); tog(o.e, 'bye', false); }
     zoneT = 0; tog(D.zone, 'on', false);
   }
+
+  // ───────── 미니맵과 처치 수판은 minimap.js에 있어요 ─────────
+  let mini = null;
+  try { mini = makeMini(ctx, D.tr); press(mini.el, () => { if (!D.acts.hidden) open('map'); }); } catch (e) { report(e, '미니맵 만들기'); }
 
   // ───────── 다시 쓰기와 모드 ─────────
   let nick = null, jobWas = -1, topWas = -1;
@@ -1087,7 +1105,8 @@ export function makeUi(ctx) {
     if (dirty) measure();
     roll(r); hpBar(r); coolDown(); bossHp(r);
     if (logQ.length && (gearT -= r) <= 0) { gearT = 0.24; log(...logQ.shift()); }
-    drawStreak(r); fade(logs, r, 0.3); fade(toasts, r, 0.21);
+    drawStreak(r); voStep(r); fade(logs, r, 0.3); fade(toasts, r, 0.21);
+    if (mini) mini.update(r, !!sheet || awayOn || winOn || endOn);
     if (zoneT > 0 && (zoneT -= r) <= 0) tog(D.zone, 'on', false);
     if (ctx.cam) {
       if ((plateList && plateList.length) || bubN) ctx.cam.updateMatrixWorld(); // 카메라가 방금 옮겨 간 자리로 맞춰요. 안 그러면 한 박자 늦게 따라와요
@@ -1096,5 +1115,5 @@ export function makeUi(ctx) {
   }
 
   mode(ctx.mode || 'title');
-  return { mode, refresh, toast, log, streak, gear, zone, bubble, plates, away, end, win, pick, closePick, open, closeAll, get anyOpen() { return !!sheet || awayOn || winOn || endOn; }, get blocking() { return awayOn || winOn || endOn; }, update };
+  return { mode, refresh, toast, log, streak, gear, zone, bubble, voice, plates, away, end, win, pick, closePick, open, closeAll, get anyOpen() { return !!sheet || awayOn || winOn || endOn; }, get blocking() { return awayOn || winOn || endOn; }, update };
 }

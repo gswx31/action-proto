@@ -125,7 +125,7 @@ const DRAW = { sword: swordPic, robe: robePic, hat: hatPic, glove: glovePic, sho
 export const pic = (slot, s, way) => svg(DRAW[slot](itemLook(slot, s, way), s), BOX); // 장비 하나의 그림. s는 몇 번째 벌인지(data.js의 SETS), way는 무기의 모양을 정하는 캐릭터
 
 // ───────── 영웅 초상 ─────────
-// 얼굴과 갓. 검은 짙은 눈썹과 수염, 독은 푸르스름한 낯과 눈 밑 무늬, 암기는 복면과 흉터. 단계가 오를수록 뒤의 빛과 머리 모양과 뜬 것이 늘어요
+// 명령판 왼쪽 칸에 들어가요. 얼굴과 갓. 검은 짙은 눈썹과 수염, 독은 푸르스름한 낯과 눈 밑 무늬, 암기는 복면과 흉터. 단계가 오를수록 뒤의 빛과 머리 모양과 뜬 것이 늘어요
 const WAY = {
   sword: { c: '#7fbcff', deep: '#16294a', skin: '#e2b48c', hair: ['#241a14', '#241a14', '#2a2422', '#5a5a62', '#aeb8c4', '#f1f5fb'] },
   poison: { c: '#a6e05a', deep: '#17331a', skin: '#cfc79a', hair: ['#1e2a1c', '#1e2a1c', '#2c1f38', '#3f2358', '#1f5a3a', '#dff7a8'] },
@@ -149,7 +149,7 @@ ${P('M20.8 31Q20 16 32 15.5Q44 16 43.2 31Q41 25 36.5 24L32 26L27.5 24Q23 25 20.8
 ${both(P('M23.8 36.3Q27 33.3 30.3 37Q27 38.7 23.8 36.3Z', eye) + (n > 3 ? '' : '<circle cx="27.3" cy="36.3" r="1.3" fill="#1a120c"/>') + L(id === 'sword' ? 'M23.3 33.3L30 34.6' : 'M23.5 33L30 34.8', n > 3 && id === 'sword' ? hair : mix(hair, DK, 0.3), id === 'sword' ? 2 : 1.4))}${L('M32 37.5L31 41.3H33', mix(W.skin, DK, 0.35), 1)}
 ${id === 'dart' ? P('M22.3 39.3Q32 37 41.7 39.3L41 43Q38.5 49.5 32 52Q25.5 49.5 23 43Z', n > 4 ? '#2a2018' : mix(r.robe2, DK, 0.35), rimOf(r.robe2, 0.3)) + L('M25 43Q32 41.5 39 43M26.5 46.5Q32 45 37.5 46.5', mix(r.robe2, LT, 0.25), 0.9) + L('M38.5 31L35.5 39', '#a8472f', 1.2) : L('M29 44.3Q32 45.3 35 44.3', '#7d3a2a', 1.3)}
 ${id === 'poison' ? both(P(n > 1 ? 'M23.5 38.5L27.5 39.5L24.8 45Z' : 'M24 39L27 39.7L25.2 42.5Z', n > 2 ? '#7d3fae' : '#5f8f3a')) + (n > 1 ? P('M32 46.5L33.3 50.5H30.7Z', '#7d3fae') : '') : ''}${id === 'sword' && n > 1 ? both(L('M31 43Q28 42.7 26.5 45.5', hair, 1.3)) + P(n > 3 ? 'M28.5 47.5Q32 49 35.5 47.5L32 60Z' : 'M29.8 48Q32 49 34.2 48L32 53.5Z', hair) : ''}
-${kind === 'satgat' ? L('M20 30Q22.5 46 32 51.5Q41.5 46 44 30', look.hat.color2, 1.2) : ''}${worn(h.on)}${n > 3 ? star(51, 11, 3.6, '#ffffff') + star(12, 14, 2.6, mix(glow, '#ffffff', 0.6)) : ''}`, '3 2 58 58');
+${kind === 'satgat' ? L('M20 30Q22.5 46 32 51.5Q41.5 46 44 30', look.hat.color2, 1.2) : ''}${worn(h.on)}${n > 3 ? star(51, 11, 3.6, '#ffffff') + star(12, 14, 2.6, mix(glow, '#ffffff', 0.6)) : ''}`, '3 2 58 58').replace('<svg ', '<svg preserveAspectRatio="xMidYMin slice" '); // 세로로 긴 칸도 꽉 채워요
 }
 
 // 스킬 그림(40×24). 그림은 mu.js에 스킬마다 하나씩 있어요

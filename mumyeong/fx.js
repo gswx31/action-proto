@@ -1169,7 +1169,7 @@ export function makeFx(ctx) {
   // ───────── 스킬 그림: 꽃잎, 독 안개, 초승달, 나는 검, 맞은 번쩍임, 검풍, 독 물보라, 솟는 빛 ─────────
   // 몇 개씩만 만들어 두고 돌려 써요. 모자라면 가장 오래된 것을 다시 써요. 자리는 받을 때 베껴 둬요
   const UP = V(0, 1, 0), SIDE = [-1, 1];
-  const shine = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }); // 빛으로만 그려요. 어두워지면 사라져요
+  const shine = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, fog: false }); // 빛으로만 그려요. 어두워지면 사라져요. 앞뒤를 한 번에 그려야 매 프레임 재질을 새로 엮지 않아요
   const few = (n, more) => Array.from({ length: n }, () => ({ on: false, t: 0, life: 1, x: 0, y: 0, z: 0, r: 1, seed: 0, c: WHITE, ...(more ? more() : null) }));
   function again(list, p, secs, color) { // 하나 꺼내 p에 놓아요. 자리를 못 읽으면 null
     if (!at(p, _a)) return null;

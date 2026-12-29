@@ -1055,7 +1055,7 @@ void main() { float t = texture2D( uMap, vQ ).a; if ( t < 0.004 ) discard; gl_Fr
     const maple = (x, z) => { const s = Math.min(rr(0.85, 1.35), tallest(x, z) / 4.5); return s < 0.4 ? null : { x, y: landY(x, z) - 0.05, z, ry: rr(0, TAU), sx: s, sy: s, sz: s, c: tint('#ffffff', '#ffb070', R()) }; };
     const many = low ? 0.6 : 1, spike = shardGeo();
     spread(spike, M.ice, sow(34 * many, -8, -33, 2.5, spire('#8fd0f2', '#d8f2ff', 1.25)), { cast: true, recv: true, hide: 3, dark: M.manyDark, only: 3 });
-    spread(new Bag({ ao: 0 }).blob(0, 0, 0, 1, 1, 1, '#c3d2e0', 31, 1, 0, 0.16).bake(), M.many, sow(46 * many, -7, -34, 1.1, (x, z) => { const s = rr(0.7, 1.5); return { x, y: landY(x, z) - 0.04, z, ry: rr(0, TAU), sx: s, sy: s * rr(0.2, 0.32), sz: s * rr(0.6, 0.9) }; }), { recv: true, only: 3 }); // 쌓인 눈
+    spread(new Bag({ ao: 0 }).blob(0, 0, 0, 1, 1, 1, '#c3d2e0', 31, 1, 0, 0.16).bake(), M.many, sow(46 * many, -7, -34, 1.1, (x, z) => { const s = rr(0.7, 1.5); return { x, y: landY(x, z) - 0.04, z, ry: rr(0, TAU), sx: s, sy: s * rr(0.2, 0.32), sz: s * rr(0.6, 0.9), c: col('#ffffff') }; }), { recv: true, only: 3 }); // 쌓인 눈
     spread(mapleGeo(), M.many, sow(40 * many, -37, -62, 0.8, maple), { cast: true, recv: true, hide: 5, dark: M.manyDark, only: 4 });
     spread(spike, M.coal, sow(30 * many, -70, -95, 1.5, spire('#4a2c34', '#a03a26', 1.2)), { cast: true, recv: true, hide: 3, dark: M.manyDark, only: 5 });
   }

@@ -122,7 +122,7 @@ export const LINES = {
       [{ name: '독우', act: 'rain', cool: 18, n: { k: 0.7, hits: 14, tox: 6, r: 5, wide: 5.2 }, say: '하늘에서 독 비 내리기', val: hitTox, icon: rain(4) },
         { name: '만독우', act: 'rain', cool: 19, n: { k: 0.9, hits: 18, tox: 9, r: 5, wide: 5.8 }, say: '더 넓게 독 비 내리기', val: hitTox, icon: rain(5) },
         { name: '만천독우', act: 'rain', cool: 20, n: { k: 1.5, hits: 24, tox: 12, r: 5.4, wide: 6.6 }, say: '온 사방에 독 비 퍼붓기', val: hitTox, icon: rain(7) },
-        { name: '독충난무', act: 'orbit', cool: 20, n: { k: 1.7, hits: 22, count: 16, tox: 16, secs: 7, r: 4.6, wide: 4.4, skin: 'bug', c: '#c79bf0' }, say: '독충 떼를 풀어 주변의 적을 물기', val: hitTox, icon: ART.독충난무 },
+        { name: '독충난무', act: 'orbit', cool: 20, n: { k: 2.1, hits: 22, count: 16, tox: 16, secs: 7, r: 4.6, wide: 4.4, skin: 'bug', c: '#c79bf0' }, say: '독충 떼를 풀어 주변의 적을 물기', val: hitTox, icon: ART.독충난무 },
         { name: '독룡강림', act: 'dragon', cool: 20, n: { k: 5.6, hits: 10, tox: 20, r: 6, long: 11, wide: 3, skin: 'dragon', c: '#4fe0a0' }, say: '독룡을 불러 적을 휩쓸기', val: hitTox, icon: ART.독룡강림 },
         { name: '만독천하', act: 'giant', cool: 21, n: { k: 29, hits: 3, count: 1, tox: 40, r: 7, wide: 8, tall: 6.5, skin: 'orb', c: '#c4ff6a' }, say: '하늘에서 거대한 독 구슬 떨어뜨리기', val: hitTox, icon: ART.만독천하 }],
     ],

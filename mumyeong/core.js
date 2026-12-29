@@ -31,7 +31,7 @@ export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const fitDist = (fov, aspect, w, h) => { const t = Math.tan((fov * Math.PI) / 360); return Math.max(h / (2 * t), w / (2 * t * aspect)); };
 
 // ───────── 화면과 시각(main.js가 채워요) ─────────
-export const view = { w: 390, h: 844, dpr: 1, aspect: 0.46, portrait: true, low: false, touch: false };
+export const view = { w: 390, h: 844, dpr: 1, aspect: 0.46, portrait: true, low: false, few: false, touch: false };
 export const time = {
   t: 0, dt: 0, raw: 0, scale: 1, // t: 게임 시각(초), dt: 느려짐이 들어간 프레임 시간, raw: 진짜 프레임 시간
   _to: 0, _k: 1,
@@ -117,12 +117,13 @@ export function load() {
   let raw = null;
   try { raw = localStorage.getItem(KEY); } catch (e) { raw = mem; }
   const far = window.MM_PLATFORM && window.MM_PLATFORM.saved; // 토스가 간직한 기록. 더 나중 것을 써요
+  try { if (raw) JSON.parse(raw); } catch (e) { raw = null; } // 글이 깨졌으면 토스의 기록이라도 써요
   if (far) { try { if (!raw || (JSON.parse(far).at || 0) > (JSON.parse(raw).at || 0)) raw = far; } catch (e) { /* 깨진 기록은 버려요 */ } }
   if (!raw) return false;
   try {
     const d = JSON.parse(raw), f = fresh();
     if (!d || d.v !== 1) return false;
-    for (const k in f) if (d[k] !== undefined && typeof d[k] === typeof f[k]) S[k] = d[k];
+    for (const k in f) if (d[k] !== undefined && d[k] !== null && typeof d[k] === typeof f[k]) S[k] = d[k];
     if (d.job === undefined) { S.beaten = Math.min(S.beaten, 1); S.way = ''; } // v9까지의 기록: 레벨과 장비와 은자는 그대로 두고, 캐릭터는 다시 고르고, 스킬 포인트는 다 돌려주고, 스테이지는 처음부터 올라가요
     if (!['', 'sword', 'poison', 'dart'].includes(S.way)) S.way = '';
     S.job = clamp(Math.floor(S.job) || 0, 0, JOB_MAX); S.lv = Math.max(1, S.lv || 1); if (S.job < JOB_MAX) S.lv = Math.min(S.lv, JOB_LV);
@@ -138,7 +139,7 @@ export function load() {
     }
     S.own = f.own.map((n, i) => Math.floor(Array.isArray(S.own) && +S.own[i]) & 63);
     return true;
-  } catch (e) { return false; }
+  } catch (e) { Object.assign(S, fresh()); return false; } // 읽다가 깨진 데가 나오면 반쯤 읽은 것을 버리고 처음부터예요
 }
 export function save() {
   S.at = Date.now();
