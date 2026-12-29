@@ -120,7 +120,7 @@ export const MASTERS = [
       { clip: ['spin'], winds: [1.0], dmg: [1.3] },
       { clip: ['slashR', 'slashL', 'slashR'], winds: [0.8, 0.4, 0.4], dmg: [0.55, 0.55, 0.7] },
     ],
-    intro: '졸개들을 쓰러뜨린 놈이 너냐? 대숲을 지나갈 생각은 버려라.', half: '내 쌍겸을 막아 내다니!', win: '졌다... 이 발도술은 네가 가져라.', lose: '고작 이 정도냐. 더 수련하고 와라.',
+    intro: '졸개들을 쓰러뜨린 놈이 너냐? 대숲을 지나갈 생각은 버려라.', half: '내 쌍겸을 버텨 내다니!', win: '졌다... 이 발도술은 네가 가져라.', lose: '고작 이 정도냐. 더 수련하고 와라.',
     prize: { nick: '죽림검', mu: 'bal', gear: ['robe', 2] },
   },
   {
@@ -131,8 +131,8 @@ export const MASTERS = [
       { clip: ['spin', 'overhead'], winds: [1.05, 0.72], dmg: [0.95, 1.1] },
       { clip: ['overhead'], winds: [1.85], dmg: [2.0] },
     ],
-    intro: '이 다리를 건너려면 나부터 쓰러뜨려야 할 걸세.', half: '허허, 내가 밀리다니!', win: '내가 졌네. 자네에게 장풍을 전수하지.', lose: '아직 멀었군. 힘을 더 기르고 오게.',
-    prize: { nick: '철벽검', mu: 'jang', gear: ['hat', 3] },
+    intro: '이 다리를 건너려면 나부터 쓰러뜨려야 할 걸세.', half: '허허, 내가 밀리다니!', win: '내가 졌네. 내가 익힌 암기술을 자네에게 전수하지.', lose: '아직 멀었군. 힘을 더 기르고 오게.',
+    prize: { nick: '철벽검', mu: 'mancheon', gear: ['hat', 3] },
   },
   {
     name: '곽산', nick: '귀면방주', lv: 19, hp: 5200, atk: 82,
@@ -165,7 +165,7 @@ const RIVALS = [
     intro: '소문은 들었소. 한 수 가르쳐 주시오.', half: '과연 대단하시오!', win: '내가 졌소. 이것을 받으시오.', lose: '좋은 승부였소. 다음에 또 겨룹시다.' },
   { name: '연이', call: '내 창 한번 받아 볼래?', nick: '장창수', fig: { robe: '#3f6f6a', robe2: '#24403e', sash: '#e6b45a', hat: 'topknot', mask: 'red', weapon: 'spear', size: 1, bulk: 0.86 },
     moves: [{ clip: ['thrust', 'thrust'], winds: [0.78, 0.42], dmg: [0.7, 0.7] }, { clip: ['spin'], winds: [0.92], dmg: [1.15] }, { clip: ['thrust', 'overhead'], winds: [0.76, 0.66], dmg: [0.6, 0.95] }],
-    intro: '내 창을 피한 사람은 아직 없어. 간다!', half: '내 창을 막았어?', win: '졌다, 졌어. 자, 받아.', lose: '아직 멀었어. 다음에 또 와!' },
+    intro: '내 창을 피한 사람은 아직 없어. 간다!', half: '내 창을 버텼어?', win: '졌다, 졌어. 자, 받아.', lose: '아직 멀었어. 다음에 또 와!' },
   { name: '막손', call: '그 칼, 좀 보여 다오.', nick: '대장장이', fig: { robe: '#4b4650', robe2: '#a5632c', sash: '#2b2220', hat: 'dugeon', hatColor: '#2e2a30', mask: 'ghost', weapon: 'dao', size: 1.1, bulk: 1.25, short: true },
     moves: [{ clip: ['slashR', 'overhead'], winds: [0.92, 0.7], dmg: [0.75, 1] }, { clip: ['slashL'], winds: [0.88], dmg: [1.1] }, { clip: ['spin', 'slashR'], winds: [0.98, 0.5], dmg: [0.8, 0.8] }],
     intro: '내가 직접 만든 칼이다. 네 칼이 버티는지 보자!', half: '내 칼에 이가 나가다니!', win: '훌륭한 솜씨다. 내가 만든 물건을 주마.', lose: '칼부터 손보고 오너라!' },
@@ -225,7 +225,7 @@ export function upgrade(d) {
   const G = [0, 0, 1, 1, 2, 3, 4], K = [0, 2.6, 5.3, 8.7, 13.2, 19.4, 28.5], of = (o, k) => clamp(Math.floor((o && o[k]) || 0), 0, 99); let left = 0;
   for (const s of SLOT_IDS) { const o = d.gear && d.gear[s], i = Math.min(6, of(o, 'i')); S.gear[s] = { g: G[i], p: K[i], up: Math.min(UP_MAX, of(o, 'up')) }; }
   for (const id of MU_IDS) { const m = d.mu && d.mu[id]; left += of(m, 'p'); S.mu[id] = { l: Math.min(MU_MAX, of(m, 'l')) }; }
-  for (const id of ['heup', 'ungi', 'tonap', 'yeon']) learn(id);
+  for (const id of ['dokchim', 'ungi', 'tonap', 'yeon']) learn(id);
   for (const it of Array.isArray(d.bag) ? d.bag : []) S.coin += sellOf(G[Math.min(6, of(it, 'i'))], K[Math.min(6, of(it, 'i'))]);
   S.bonus = Math.max(0, spent() - (level() - 1)) + Math.ceil(left / 4);
   S.nick = { '이름 없는 검객': '무명검객', '공짜손님': '강호초출', '대숲검': '죽림검' }[S.nick] || S.nick;

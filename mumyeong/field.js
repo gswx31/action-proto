@@ -64,7 +64,7 @@ const FOE = {
   drop: 0.42,       // 눈에 보이는 곳에 나타날 때 대나무 위에서 뛰어내리는 시간(초)
 };
 // 끼운 무공이 들판에서 하는 일. 심법은 늘, 절기는 몇 번 벨 때마다 저절로 나와요
-const PERK = { artEvery: 11, artFast: 7, yeon: 0.55, bal: 2.6, jang: 1.5, jangR: 3.1, crit: 0.25, critK: 2.2, parry: 0.5, back: 0.9, iron: 0.5, regen: 1.7, psn: 0.13, psnMax: 8, psnTick: 0.5 };
+const PERK = { artEvery: 11, artFast: 7, yeon: 0.55, bal: 2.6, rain: 1.5, rainR: 3.1, crit: 0.25, critK: 2.2, dart: 0.4, dartK: 0.8, sword: 0.25, regen: 1.7, psn: 0.13, psnMax: 8, psnTick: 0.5 };
 const RICH = { p: 0.07, hp: 2, first: 12, coin: 3, exp: 2, min: 2 }; // 정예. 희귀(2) 이상 장비를 꼭 줘요
 const RIVAL = { first: 30, every: [40, 70], near: 7, far: 12, away: 7, stay: 100, talk: 3.5 }; // 떠돌이 고수(초, m)
 const MEET = { gap: 3.4, wait: 0.35 };   // 고수 앞에 서는 거리(m)와 마주 보고 뜸 들이는 시간(초)
@@ -607,7 +607,9 @@ export function makeField(ctx) {
     fx('num', V(me.x, me.y + me.fig.height + 0.42, me.z), MU[id].name, { cls: 'gold' }); fx('ring', V(me.x, me.y + 0.06, me.z), { color: MU[id].color, size: 2, secs: 0.35, flat: true });
     if (id === 'yeon') { flurry = 4; cd = 0; return; }
     if (id === 'bal') { me.fig.play('draw', { wind: 0.12, hold: 0.12 }); snd('draw', { gain: 0.6 }); shove(me, Math.sin(me.yaw) * 0.5, Math.cos(me.yaw) * 0.5); later(0.12, () => { snd('swingBig', { gain: 0.7 }); sweep(2.7, stat.atk * PERK.bal * HERO.dmg * k, 0.3, '#bfe4ff'); }); return; }
-    me.fig.play('palm', { wind: 0.16, hold: 0.14 }); later(0.16, () => { snd('palm', { gain: 0.8 }); fx('ring', V(me.x, me.y + 0.5, me.z), { color: '#ffc27a', size: PERK.jangR * 2, secs: 0.4, flat: true }); fx('dust', V(me.x, me.y + 0.05, me.z), { n: 10, size: 1.2 }); sweep(PERK.jangR, stat.atk * PERK.jang * HERO.dmg * k, 1.1, ''); });
+    me.fig.play('throw', { wind: 0.14, hold: 0.16 }); snd('swingBig', { gain: 0.6, rate: 1.3 }); // 만천화우: 둘레의 졸개 머리 위로 암기가 쏟아져요
+    for (const o of foes) if (o && o.alive && o.drop <= 0 && gapOf(o, me) <= PERK.rainR) for (let i = 0; i < 4; i++) later(0.04 * i, () => fx('dart', V(o.x + rnd(-0.6, 0.6), o.y + 3.2, o.z + rnd(-0.6, 0.6)), V(o.x, o.y + 0.9, o.z), { secs: 0.18, color: '#ffd79a', off: 0.25 }));
+    later(0.24, () => sweep(PERK.rainR, stat.atk * PERK.rain * HERO.dmg * k, 0.4, ''));
   }
   function sweep(r, dmg, push, color) { // 둘레의 졸개를 한꺼번에
     if (!active || !me) return; shake(0.02);
@@ -616,7 +618,7 @@ export function makeField(ctx) {
   function swing(f, hand, k = 1) {
     let q = null; for (let i = 0; i < swings.length; i++) if (!swings[i].on) { q = swings[i]; break; }
     if (!q) return;
-    const crit = simPow('siman') > 0 && chance(PERK.crit), dmg = stat.atk * HERO.dmg * rnd(0.9, 1.12) * (hand ? HAND.dmg : 1) * k * (crit ? PERK.critK * simPow('siman') : 1), last = f.hp - f.due <= dmg;
+    const crit = simPow('siman') > 0 && chance(PERK.crit), dmg = stat.atk * HERO.dmg * rnd(0.9, 1.12) * (hand ? HAND.dmg : 1) * k * (crit ? PERK.critK * simPow('siman') : 1) * (1 + PERK.sword * simPow('geomsim')), last = f.hp - f.due <= dmg;
     const spin = last && (crowd(2.2) > 1 || (!hand && lastClip === 'slashL')), clip = spin ? 'spin' : lastClip === 'slashR' ? 'slashL' : 'slashR';
     const K = hand ? HAND : HERO, wind = spin ? K.windSpin : last ? K.windLast : K.wind;
     lastClip = clip;
@@ -629,6 +631,9 @@ export function makeField(ctx) {
     if (step > 0.02) shove(me, (dx / d) * step, (dz / d) * step);
     snd(last ? 'swingBig' : 'swing', { gain: last ? 0.8 : hand ? 0.45 : 0.6, rate: rnd(0.95, 1.1) });
     if (!hand) cd = HERO.every + (last ? 0.08 : 0);
+    if (!hand && !last && simPow('tucheok') && chance(PERK.dart)) { // 연속 투척: 베는 사이에 단검이 하나 더 날아가요
+      fx('dart', me.fig.palm, V(f.x, f.y + f.fig.height * 0.6, f.z), { secs: 0.14 }); later(0.14, () => { if (f.alive && f.drop <= 0) strike(f, stat.atk * HERO.dmg * PERK.dartK * simPow('tucheok'), false, false, clip, false); });
+    }
   }
   function assist() { // 손으로 거드는 베기
     if (!foe || !foe.alive) return;
@@ -857,11 +862,7 @@ export function makeField(ctx) {
     }
   }
   function hurtHero(f) {
-    if (simPow('myeong') && chance(PERK.parry)) { // 명경심법: 받아쳐서 돌려줘요
-      me.fig.play('parry', { wind: 0.04 }); fx('spark', P.set((me.x + f.x) / 2, me.y + 1, (me.z + f.z) / 2), { n: 12, color: '#ffe3a8' }); snd('clang', { gain: 0.35, rate: rnd(1, 1.12) });
-      strike(f, stat.atk * PERK.back * simPow('myeong'), false, false, 'slashL', true); return;
-    }
-    const dmg = f.st.atk * rnd(0.85, 1.15) * (simPow('cheolpo') ? PERK.iron : 1);
+    const dmg = f.st.atk * rnd(0.85, 1.15);
     ctx.heroHp = Math.max(1, ctx.heroHp - dmg); // 들판에서는 지지 않아요
     fx('spark', P.set(me.x + (f.x - me.x) * 0.35, me.y + me.fig.height * 0.62, me.z + (f.z - me.z) * 0.35), { n: 5, power: 0.5 });
     fx('num', V(me.x + rnd(-0.15, 0.15), me.y + me.fig.height + 0.12, me.z), fmtNum(Math.max(1, dmg)), { cls: 'hurt' });

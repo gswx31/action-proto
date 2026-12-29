@@ -6,46 +6,45 @@ export const KIND_NAME = { cho: '스킬', sim: '패시브', jeol: '필살기' };
 export const MU_MAX = 10;
 // 빌드 이름. 같은 결의 스킬이 둘 이상이면 그 이름으로 불러요
 export const TAGS = {
-  counter: { name: '반격', color: '#ffcf6b' },
-  poison: { name: '중독', color: '#a6d977' },
-  crit: { name: '치명타', color: '#ff9f78' },
-  shield: { name: '보호막', color: '#93c9ee' },
+  sword: { name: '검법', color: '#bfe4ff' },
+  poison: { name: '독공', color: '#a6d977' },
+  dart: { name: '암기', color: '#ffcf6b' },
   rush: { name: '필살기', color: '#ffe2a6' },
 };
 const I = (d, w = 2.6) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
 const P = (v) => Math.round(v * 100);
-// zone: 해금되는 때(LOCK). cool: 다시 쓰기까지 걸리는 턴. tag: 대결 카드의 짧은 이름표. how(p): 세기가 p일 때의 효과. sign: 필살기를 쓰는 손짓(signs.js)
+// zone: 해금되는 때(LOCK). cool: 다시 쓰기까지 걸리는 턴. tag: 대결 카드의 짧은 이름표. how(p): 세기가 p일 때의 효과.
 // how의 숫자는 duel.js의 N과 짝이에요. 한쪽을 고치면 같이 고쳐요
 export const MU = {
   // ── 스킬 ──
-  heup: { kind: 'cho', name: '흡기', tags: ['shield'], zone: 0, cool: 3, tag: '체력 흡수', how: (p) => `누르는 동안 초당 공격력 ${P(0.83 * p)}% 흡수`, icon: I('M36 12a16 10 0 1 1-6-7.6M28 12a8 5 0 1 1-4-4.4') + '<circle cx="20" cy="12" r="2.4" fill="currentColor"/>' },
-  ungi: { kind: 'cho', name: '운기조식', tags: ['rush'], zone: 0, cool: 2, tag: '내공 회복', how: (p) => `내공 +2, 체력 ${P(0.06 * p)}% 회복, 다음 피해 50% 감소`, icon: I('M4 8q8-7 16 0t16 0M4 17q8-7 16 0t16 0') },
-  samyeon: { kind: 'cho', name: '삼연참', tags: ['crit', 'poison'], zone: 0, cool: 2, tag: '3연속 공격', how: (p) => `공격력 ${P(0.46 * p)}% 피해 3회`, icon: I('M4 20Q16 17 20 3M13 21Q25 18 29 4M22 21Q34 18 38 5') },
-  dokjang: { kind: 'cho', name: '독장', tags: ['poison'], zone: 1, cool: 3, tag: '중독', how: (p) => `공격력 ${P(0.5 * p)}% 피해, 중독 ${Math.round(5 * p)}`, icon: I('M20 2c6 7 9 10 9 14a9 7 0 0 1-18 0c0-4 3-7 9-14z') + '<circle cx="17" cy="16" r="1.7" fill="currentColor"/><circle cx="23" cy="13" r="1.4" fill="currentColor"/>' },
-  geup: { kind: 'cho', name: '급소 찌르기', tags: ['crit'], zone: 1, cool: 2, tag: '치명타', how: (p) => `정확히 맞히면 공격력 ${P(2.1 * p)}% 치명타`, icon: I('M3 12h26M24 6l10 6-10 6M36 4v16') },
-  jeom: { kind: 'cho', name: '점혈', tags: ['counter'], zone: 2, cool: 4, tag: '둔화', how: (p) => `공격력 ${P(0.4 * p)}% 피해, 다음 적 공격 둔화`, icon: I('M4 19l15-7M19 12l4-1.6') + '<circle cx="30" cy="8" r="2.6" fill="currentColor"/>' + I('M30 1.6v1.2M36 8h1.4M34.6 3.4l1-1M34.6 12.6l1 1', 2) },
-  hosin: { kind: 'cho', name: '호신강기', tags: ['shield'], zone: 2, cool: 3, tag: '보호막', how: (p) => `최대 체력 ${P(0.22 * p)}% 보호막`, icon: I('M20 2l12 4v6c0 5-5 8.6-12 10.6C13 20.6 8 17 8 12V6z') },
-  sarang: { kind: 'cho', name: '사량발천근', tags: ['counter'], zone: 2, cool: 3, tag: '반격 강화', how: (p) => `다음 반격 피해 ${P(2.4 * p)}%`, icon: I('M8 5h14a7 7 0 0 1 0 14H10M14 14l-5 5 5 4') },
+  kwae: { kind: 'cho', name: '쾌검', tags: ['sword'], zone: 0, cool: 2, tag: '3연속 베기', how: (p) => `공격력 ${P(0.5 * p)}% 베기 3회`, icon: I('M4 20Q16 17 20 3M13 21Q25 18 29 4M22 21Q34 18 38 5') },
+  dokchim: { kind: 'cho', name: '독침', tags: ['poison', 'dart'], zone: 0, cool: 2, tag: '투척, 중독', how: (p) => `독침 2개, 개당 공격력 ${P(0.4 * p)}%, 중독 ${Math.round(3 * p)}`, icon: I('M4 9L27 4M10 19L33 14', 2.2) + '<path d="M27 1l9 1.500-7.500 5zM33 11l6.500 1.500-5.500 4.500z" fill="currentColor"/>' },
+  ungi: { kind: 'cho', name: '운기조식', tags: ['rush'], zone: 0, cool: 3, tag: '내공, 체력 회복', how: (p) => `내공 +2, 체력 ${P(0.14 * p)}% 회복`, icon: I('M4 8q8-7 16 0t16 0M4 17q8-7 16 0t16 0') },
+  maehwa: { kind: 'cho', name: '매화검', tags: ['sword'], zone: 1, cool: 3, tag: '5연속 베기', how: (p) => `공격력 ${P(0.4 * p)}% 베기 5회`, icon: [0, 1, 2, 3, 4].map((k) => `<circle cx="${(20 + 6.2 * Math.sin(k * 1.2566)).toFixed(1)}" cy="${(12 - 6.2 * Math.cos(k * 1.2566)).toFixed(1)}" r="4.300" fill="currentColor"/>`).join('') + '<circle cx="20" cy="12" r="2.300" fill="#241a12"/>' },
+  dokjang: { kind: 'cho', name: '독장', tags: ['poison'], zone: 1, cool: 3, tag: '강한 중독', how: (p) => `공격력 ${P(0.6 * p)}% 피해, 중독 ${Math.round(6 * p)}`, icon: I('M20 2c6 7 9 10 9 14a9 7 0 0 1-18 0c0-4 3-7 9-14z') + '<circle cx="17" cy="16" r="1.7" fill="currentColor"/><circle cx="23" cy="13" r="1.4" fill="currentColor"/>' },
+  bido: { kind: 'cho', name: '비도', tags: ['dart'], zone: 1, cool: 2, tag: '단검 투척', how: (p) => `단검 3개, 개당 공격력 ${P(0.55 * p)}%`, icon: '<path d="M38 12L20 8.500 15 12l5 3.500z" fill="currentColor"/>' + I('M15 12H4M15 7.500v9', 2.4) },
+  sangong: { kind: 'cho', name: '산공독', tags: ['poison'], zone: 2, cool: 3, tag: '공격력 감소', how: (p) => `중독 ${Math.round(4 * p)}, 다음 적 공격 피해 ${P(Math.min(0.65, 0.4 * p))}% 감소`, icon: I('M8 20q-5-1-4-5.500 1-4 5.500-3.500Q11 4 18 5q5 .5 6.500 5 6-1.500 7.500 3 1 5-4 7z', 2.4) + '<circle cx="14" cy="14" r="1.700" fill="currentColor"/><circle cx="21" cy="15.500" r="1.700" fill="currentColor"/>' },
+  jeomhyeol: { kind: 'cho', name: '점혈침', tags: ['dart'], zone: 2, cool: 4, tag: '받는 피해 증가', how: (p) => `공격력 ${P(0.6 * p)}% 피해, 2턴간 적이 받는 피해 +50%`, icon: I('M4 19l15-7M19 12l4-1.6') + '<circle cx="30" cy="8" r="2.6" fill="currentColor"/>' + I('M30 1.6v1.2M36 8h1.4M34.6 3.4l1-1M34.6 12.6l1 1', 2) },
   // ── 패시브 ──
   tonap: { kind: 'sim', name: '토납법', tags: [], zone: 0, how: (p) => `매 턴 체력 ${(3 * p).toFixed(1).replace('.0', '')}% 회복` },
   sojucheon: { kind: 'sim', name: '소주천', tags: ['rush'], zone: 0, how: (p) => `필살기 피해 +${P(0.2 * p)}%, 사용 후 내공 +1` },
   mandok: { kind: 'sim', name: '만독심법', tags: ['poison'], zone: 1, how: (p) => `공격 시 중독, 중독 피해 +${P(0.2 * p)}%` },
-  siman: { kind: 'sim', name: '심안', tags: ['crit'], zone: 1, how: (p) => `치명타 피해 +${P(0.6 * p)}%, 치명타 시 내공 +1` },
-  cheolpo: { kind: 'sim', name: '철포삼', tags: ['shield'], zone: 2, how: (p) => `초과 회복은 보호막으로, 보호막 중 피해 +${P(0.3 * p)}%` },
-  myeong: { kind: 'sim', name: '명경심법', tags: ['counter'], zone: 2, how: (p) => `반격 피해 +${P(1.2 * p)}%` },
+  siman: { kind: 'sim', name: '심안', tags: ['sword'], zone: 1, how: (p) => `치명타 피해 +${P(0.6 * p)}%, 치명타 시 내공 +1` },
+  geomsim: { kind: 'sim', name: '검심', tags: ['sword'], zone: 2, how: (p) => `검 공격 피해 +${P(0.25 * p)}%` },
+  tucheok: { kind: 'sim', name: '연속 투척', tags: ['dart'], zone: 2, how: (p) => `매 턴 단검 추가 투척, 공격력 ${P(0.4 * p)}%` },
   // ── 필살기 ──
-  yeon: { kind: 'jeol', name: '연환베기', tags: ['poison', 'rush'], zone: 0, how: (p) => `공격력 ${P(0.4 * p)}% 연속 베기`, sign: 'tap', color: '#ffe2a6' },
-  bal: { kind: 'jeol', name: '발도', tags: ['counter', 'crit'], zone: 1, how: (p) => `공격력 ${P(0.85 * p)}% 베기, 최대 9회`, sign: 'swipe', color: '#bfe4ff' },
-  jang: { kind: 'jeol', name: '장풍', tags: ['shield', 'rush'], zone: 2, how: (p) => `공격력 최대 ${P(2.7 * p)}% 장풍 3회`, sign: 'hold', color: '#ffc27a' },
+  yeon: { kind: 'jeol', name: '연환검', tags: ['sword', 'rush'], zone: 0, how: (p) => `공격력 ${P(0.5 * p)}% 베기 12회, 마지막 ${P(1.5 * p)}%`, color: '#ffe2a6' },
+  bal: { kind: 'jeol', name: '발도', tags: ['sword'], zone: 1, how: (p) => `공격력 ${P(p)}% 베기 8회`, color: '#bfe4ff' },
+  mancheon: { kind: 'jeol', name: '만천화우', tags: ['dart', 'poison'], zone: 2, how: (p) => `암기 18개, 개당 공격력 ${P(0.45 * p)}%, 중독 ${Math.round(6 * p)}`, color: '#ffc27a' },
 };
 export const MU_IDS = Object.keys(MU);
 export const idsOf = (kind) => MU_IDS.filter((id) => MU[id].kind === kind);
 
 // ───────── 처음에 고르는 빌드 셋. id는 TAGS와 같아요 ─────────
 export const WAYS = [
+  { id: 'sword', mu: ['kwae', 'geomsim'], cho: ['kwae', 'ungi'], text: '빠르고 강한 연속 베기' },
   { id: 'poison', mu: ['dokjang', 'mandok'], cho: ['dokjang', 'ungi'], text: '공격할수록 독 피해 누적' },
-  { id: 'counter', mu: ['sarang', 'myeong'], cho: ['sarang', 'ungi'], text: '막아내면 강력한 반격' },
-  { id: 'shield', mu: ['hosin', 'cheolpo'], cho: ['hosin', 'heup'], text: '보호막으로 피해 흡수' },
+  { id: 'dart', mu: ['bido', 'tucheok'], cho: ['bido', 'dokchim'], text: '매 턴 추가로 날아가는 단검' },
 ];
 export const wayOf = (id) => WAYS.find((w) => w.id === id);
 export const wayBuild = (w, jeol = 'yeon') => ({ cho: w.cho.slice(), sim: w.mu[1], jeol });
@@ -77,7 +76,7 @@ export const suits = (id) => { const t = buildTag() || S.way; return MU[id].tags
 
 // ───────── 스킬 포인트 ─────────
 const LOCK = [1, 5, 12]; // zone마다 해금되는 레벨
-const BASE = ['heup', 'ungi', 'tonap', 'yeon'], GIFT = { bal: [2, '막도'], jang: [3, '우공'] }; // 처음부터 가진 것, 고수를 이기면 전수받는 것
+const BASE = ['dokchim', 'ungi', 'tonap', 'yeon'], GIFT = { bal: [2, '막도'], mancheon: [3, '우공'] }; // 처음부터 가진 것, 고수를 이기면 전수받는 것
 const gratis = (id) => { const w = wayOf(S.way); return BASE.includes(id) || (!!w && w.mu.includes(id)) || (!!GIFT[id] && S.beaten >= GIFT[id][0]); }; // 포인트 없이 배운 것
 export function lockText(id) { // 아직 못 배우는 까닭. 배울 수 있으면 빈 글
   if (lvOf(id) > 0 || gratis(id)) return '';
@@ -105,6 +104,19 @@ export const redoCost = () => 50 + 20 * spent(); // 스킬 초기화 값(은자)
 export function redoWay(id) { // 은자를 내고 처음부터 다시. 쓴 포인트는 다 돌아오고, 고른 빌드의 두 스킬은 그대로 받아요
   const w = wayOf(id), c = redoCost(); if (!w || S.coin < c) return false;
   S.coin -= c; S.way = id; for (const q of MU_IDS) S.mu[q] = { l: gratis(q) ? 1 : 0 };
-  for (const b of S.sets) { if (lvOf(b.sim) < 1) b.sim = 'tonap'; if (lvOf(b.jeol) < 1) b.jeol = 'yeon'; b.cho = b.cho.map((q) => (lvOf(q) < 1 ? '' : q)); for (let k = 0; k < 2; k++) if (!b.cho[k]) b.cho[k] = b.cho[1 - k] === 'heup' ? 'ungi' : 'heup'; }
+  for (const b of S.sets) { if (lvOf(b.sim) < 1) b.sim = 'tonap'; if (lvOf(b.jeol) < 1) b.jeol = 'yeon'; b.cho = b.cho.map((q) => (lvOf(q) < 1 ? '' : q)); for (let k = 0; k < 2; k++) if (!b.cho[k]) b.cho[k] = b.cho[1 - k] === 'dokchim' ? 'ungi' : 'dokchim'; }
   S.sets[S.si] = wayBuild(w, cur().jeol); return true;
+}
+
+// ───────── v8까지의 스킬 이름을 지금 것으로 옮겨요. 레벨은 그대로예요 ─────────
+const WAS = { heup: 'dokchim', samyeon: 'kwae', geup: 'maehwa', jeom: 'jeomhyeol', hosin: 'sangong', sarang: 'bido', cheolpo: 'geomsim', myeong: 'tucheok', jang: 'mancheon' };
+export function renameMu(d) { // 옮긴 것이 있으면 참. 두 번 불러도 괜찮아요
+  let n = 0; const to = (id) => { if (!WAS[id]) return id; n++; return WAS[id]; };
+  if (d.mu) for (const id in WAS) if (d.mu[id]) { d.mu[WAS[id]] = d.mu[id]; delete d.mu[id]; n++; }
+  for (const b of Array.isArray(d.sets) ? d.sets : []) if (b) { b.sim = to(b.sim); b.jeol = to(b.jeol); if (Array.isArray(b.cho)) b.cho = b.cho.map(to); }
+  if (d.way === 'counter') { d.way = 'dart'; n++; } else if (d.way === 'shield') { d.way = 'sword'; n++; }
+  return n > 0;
+}
+export function settleMu() { // 옮긴 뒤: 고른 빌드의 두 스킬은 꼭 갖고, 이미 올린 것 때문에 포인트가 모자라지 않게 해요
+  const w = wayOf(S.way); if (w) w.mu.forEach(learn); S.bonus = Math.max(S.bonus, spent() - (level() - 1));
 }

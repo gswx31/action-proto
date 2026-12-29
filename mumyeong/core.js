@@ -79,9 +79,9 @@ const fresh = () => ({
   lv: 1, // 레벨. 소수점은 다음 레벨까지 찬 경험치
   coin: 0, // 은자
   gear: { sword: { g: 0, p: 0, up: 0 }, robe: { g: 0, p: 0, up: 0 }, hat: { g: 0, p: 0, up: 0 } }, // g: 등급, p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로)
-  mu: { heup: { l: 1 }, ungi: { l: 1 }, tonap: { l: 1 }, yeon: { l: 1 } }, // 스킬마다 레벨. 표는 mu.js
+  mu: { dokchim: { l: 1 }, ungi: { l: 1 }, tonap: { l: 1 }, yeon: { l: 1 } }, // 스킬마다 레벨. 표는 mu.js
   bonus: 0, // 레벨 말고 따로 받은 스킬 포인트
-  sets: [0, 1, 2].map(() => ({ cho: ['heup', 'ungi'], sim: 'tonap', jeol: 'yeon' })), si: 0, // 빌드. 셋을 다 쓰는 것은 ?all뿐이에요
+  sets: [0, 1, 2].map(() => ({ cho: ['dokchim', 'ungi'], sim: 'tonap', jeol: 'yeon' })), si: 0, // 빌드. 셋을 다 쓰는 것은 ?all뿐이에요
   way: '', // 처음에 고른 빌드(mu.js의 WAYS). 비어 있으면 첫 상대를 이긴 뒤 골라요
   beaten: 0, // 이긴 고수 수(0~4). 다음 상대는 MASTERS[beaten]
   nick: '무명검객', // 칭호

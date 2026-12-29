@@ -1,7 +1,7 @@
 // 무명검객 본체: 그림판과 카메라, 들판과 대결 사이를 오가기, 저장, 누르기, 토스 틀과 말 주고받기
 import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, report, load, takeOld, save, level, pf, track, Q, ALL } from './core.js';
 import { MASTERS, PARTNER, lookOf, heroStats, offline, upgrade } from './data.js';
-import { MU_IDS, spent, wayOf } from './mu.js';
+import { MU_IDS, spent, wayOf, renameMu, settleMu } from './mu.js';
 import { makeFigure, setRim } from './figure.js';
 import { makeFx } from './fx.js';
 import { makeSnd } from './audio.js';
@@ -258,17 +258,18 @@ window.MM_GAME = {
 
 // ───────── 처음 ─────────
 function preview() { // ?all: 스킬을 다 배운 채로 빌드 셋을 바로 견줘 보는 판. 기록은 따로 남아요
-  Object.assign(S, { beaten: 3, lv: 14, coin: 4000, nick: '철벽검', way: 'poison', bonus: 0 });
+  Object.assign(S, { beaten: 3, lv: 14, coin: 4000, nick: '철벽검', way: 'sword', bonus: 0 });
   for (const id of MU_IDS) S.mu[id] = { l: 4 };
   S.gear = { sword: { g: 2, p: 14, up: 3 }, robe: { g: 2, p: 14, up: 3 }, hat: { g: 1, p: 11, up: 2 } };
-  S.sets = [{ cho: ['dokjang', 'samyeon'], sim: 'mandok', jeol: 'yeon' }, { cho: ['sarang', 'jeom'], sim: 'myeong', jeol: 'bal' }, { cho: ['hosin', 'heup'], sim: 'cheolpo', jeol: 'jang' }]; S.si = 0;
+  S.sets = [{ cho: ['kwae', 'maehwa'], sim: 'geomsim', jeol: 'bal' }, { cho: ['dokjang', 'sangong'], sim: 'mandok', jeol: 'yeon' }, { cho: ['bido', 'jeomhyeol'], sim: 'tucheok', jeol: 'mancheon' }]; S.si = 0;
   S.bonus = Math.max(0, spent() - (level() - 1)) + 6;
 }
 async function boot() {
   const P = window.MM_PLATFORM;
   if (P && P.ready) await Promise.race([Promise.resolve(P.ready).catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]);
-  const had = load(), old = takeOld(); if (ALL && (!had || old)) preview(); else if (old) upgrade(old); // old: 네 번째 시안까지의 기록
+  const had = load(), old = takeOld(), moved = renameMu(S); if (old) renameMu(old); if (ALL && (!had || old)) preview(); else if (old) upgrade(old); // old: 네 번째 시안까지의 기록
   if (S.way && !wayOf(S.way)) S.way = '';
+  if (moved) settleMu(); // v8까지의 스킬을 지금 것으로 옮긴 기록
   build('snd', () => makeSnd()); if (ctx.snd) ctx.snd.setMute(S.mute);
   build('fx', () => makeFx(ctx)); if (ctx.fx) ctx.fx.leaves(true);
   await place();

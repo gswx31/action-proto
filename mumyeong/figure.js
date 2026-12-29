@@ -450,6 +450,8 @@ const CLIPS = {
     F: pz({ hip: [0, 0.2], spine: [0.1, 0.2], chest: [0, 0.2], head: [0, -0.5], armR: [-1.3, 0.8], foreR: [-0.25], handR: [0.05], armL: [-0.8, 0.6, 0.3], foreL: [-0.6], ...FRONT, yaw: TAU + 0.3 }) },
   palm: { ts: 0.1, trail: false, A: pz({ hip: [0, 0.3], spine: [0, 0.2], chest: [0, 0.3], head: [0, -0.7], armL: [0.4, 0, 0.25], foreL: [-1.95], armR: [-0.1, -0.1, -0.25], foreR: [-0.4], handR: [1.3], ...FRONT }),
     C: pz({ hip: [0, -0.25], spine: [0.1, -0.15], chest: [0, -0.25], head: [0, 0.62], armL: [-1.52, 0.6], foreL: [-0.05], handL: [0.7], armR: [0.1, -0.2, -0.35], foreR: [-0.4], handR: [1.3], legL: [-0.6, 0, 0.05], shinL: [0.55], legR: [0.5, 0, -0.06], shinR: [0.15], hz: 0.1 }) },
+  throw: { ts: 0.1, trail: false, A: pz({ hip: [0, 0.35], spine: [-0.05, 0.25], chest: [0, 0.35], head: [0, -0.8], armL: [-2.2, 0.1, 0.5], foreL: [-1.7], armR: [-0.1, -0.1, -0.25], foreR: [-0.4], handR: [1.3], ...FRONT }),
+    C: pz({ hip: [0, -0.3], spine: [0.12, -0.2], chest: [0.04, -0.3], head: [0, 0.7], armL: [-1.45, 0.45], foreL: [-0.08], handL: [0.3], armR: [0.15, -0.2, -0.35], foreR: [-0.4], handR: [1.3], legL: [-0.55, 0, 0.05], shinL: [0.5], legR: [0.45, 0, -0.06], shinR: [0.2], hz: 0.06 }) },
   draw: { ts: 0.09, A: null, C: null, F: pz({ hip: [0, -0.35], spine: [0.1, -0.3], chest: [0, -0.35], head: [0, 0.9], armR: [-1.4, -1.15], foreR: [-0.1], handR: [0.05], armL: [-0.3, 0.2, 0.5], foreL: [-0.7], legR: [-0.8, 0, -0.04], shinR: [0.8], legL: [0.6, 0, 0.06], shinL: [0.25], hz: 0.12 }) },
   parry: { quick: true, hold: 0.06, C: pz({ hip: [0, 0.05], spine: [0, 0], chest: [0, -0.05], armR: [-1.5, 0.35], foreR: [-0.8], handR: [-0.8], armL: [-0.7, -0.3], foreL: [-1.3], legR: [-0.42, 0, -0.04], shinR: [0.4], legL: [0.36, 0, 0.06], shinL: [0.3] }),
     F: pz({ hip: [0, -0.2], spine: [-0.03, -0.15], chest: [0, -0.2], head: [0, 0.5], armR: [-1.75, -0.45], foreR: [-0.55], handR: [-0.6], armL: [-0.9, -0.4], foreL: [-1.2], legR: [-0.42, 0, -0.04], shinR: [0.4], legL: [0.4, 0, 0.06], shinL: [0.35] }) },
@@ -462,7 +464,7 @@ const CLIPS = {
 };
 const READY = pz({ hip: [0, 0.5], spine: [0.16, 0.2], chest: [0.08, 0.32], head: [-0.12, -0.95], armR: [-0.25, 1.05], foreR: [-0.9], handR: [-0.2], armL: [-0.35, 0, 0.12], foreL: [-1.15], legR: [-0.75, 0, -0.04], shinR: [0.95], legL: [0.55, 0, 0.06], shinL: [0.5] });
 CLIPS.draw.A = READY; CLIPS.draw.C = CLIPS.slashL.C;
-for (const k of ['thrust', 'palm', 'block', 'hit', 'fall', 'bow', 'cheer', 'taunt']) if (!CLIPS[k].F) CLIPS[k].F = CLIPS[k].C;
+for (const k of ['thrust', 'palm', 'throw', 'block', 'hit', 'fall', 'bow', 'cheer', 'taunt']) if (!CLIPS[k].F) CLIPS[k].F = CLIPS[k].C;
 
 // 무기를 들고 다니는 모양
 const CARRY = { sword: 'trail', sickle: 'low', sickles: 'low', spear: 'up', club: 'shoulder', dao: 'shoulder', maul: 'shoulder', none: 'low' };

@@ -763,6 +763,24 @@ export function makeFx(ctx) {
     }
   }
 
+  // ───────── 날아가는 암기(단검, 침) ─────────
+  const blade = new THREE.ConeGeometry(0.03, 0.34, 4); blade.rotateX(Math.PI / 2); blade.scale(1, 0.4, 1); // 뾰족한 쪽이 앞(+z)
+  const dartMesh = swarm(blade, new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), 40), AHEAD = V(0, 0, 1), STEEL = new THREE.Color('#dfe8ee');
+  const DT = pool(40, () => ({ a: V(), b: V(), t: 0, secs: 1, s: 1, c: GOLD }));
+  function dart(from, to, o) { // secs초 뒤에 to에 닿아요. off: 맞는 자리가 흩어지는 폭
+    const { secs = 0.16, color = '#e8f1ff', size = 1, off = 0.1 } = o || {}; if (!at(from, _a) || !at(to, _b)) return;
+    const d = DT.take(); d.a.copy(_a); d.b.set(_b.x + rnd(-off, off), _b.y + rnd(-off, off), _b.z); d.t = 0; d.secs = Math.max(0.03, secs); d.s = size * reach(_a); d.c = colorOf(color);
+  }
+  function moveDarts(dt) {
+    for (let i = DT.n - 1; i >= 0; i--) { const d = DT.a[i]; d.t += dt; if (d.t >= d.secs) DT.drop(i); }
+    for (let i = 0; i < DT.n; i++) {
+      const d = DT.a[i], k = d.t / d.secs; _c.copy(d.b).sub(d.a); if (_c.lengthSq() < 1e-6) _c.copy(AHEAD); _c.normalize(); _q.setFromUnitVectors(AHEAD, _c);
+      const x = lerp(d.a.x, d.b.x, k), y = lerp(d.a.y, d.b.y, k), z = lerp(d.a.z, d.b.z, k), l = 0.55 * d.s * Math.min(1, k * 4);
+      put(dartMesh, i, x, y, z, d.s, STEEL, 1); glow(x, y, z, 0.03 * d.s, _c.x * l, _c.y * l, _c.z * l, 0, d.c, 0.8, 0, 0.5, 0.8, 0.35);
+    }
+    show(dartMesh, DT.n);
+  }
+
   const coinMesh = swarm(coinGeo(), new THREE.MeshMatcapMaterial({ matcap: coinCap(), toneMapped: false, fog: false }), 48);
   function coins(p, to, o) {
     const { n = 5, onEnd = null } = o || {}, goal = to || p;
@@ -1115,7 +1133,7 @@ export function makeFx(ctx) {
     uH.value = view.h || 844;
     const f = scene.fog; uAmb.value = f && f.color ? clamp(0.46 + (f.color.r * 0.3 + f.color.g * 0.59 + f.color.b * 0.11) * 1.2, 0.5, 1) : 1; // 밤에는 연기가 하얗게 뜨지 않게
     part('불티', moveSparks, dt);
-    part('따라가기', moveJobs, dt); part('기운', moveFlow, dt); part('엽전', moveCoins, dt); part('도착', closeJobs, dt);
+    part('따라가기', moveJobs, dt); part('기운', moveFlow, dt); part('엽전', moveCoins, dt); part('암기', moveDarts, dt); part('도착', closeJobs, dt);
     part('조각', moveShards, dt); part('부스러기', moveChips, dt);
     part('빛점', moveMotes, dt); part('반짝', moveStars, dt); part('오라', moveAura, dt);
     part('연기', movePuffs, dt); part('고리', moveRings, dt); part('베기', moveCuts, dt); part('댓잎', moveLeaves, dt);
@@ -1129,5 +1147,5 @@ export function makeFx(ctx) {
     if (warm > 0) warm--;
   }
 
-  return { spark, chips, dust, smoke, ring, slash, flow, coins, shards, glint, aura, num, word, vignette, leaves, update };
+  return { spark, chips, dust, smoke, ring, slash, flow, dart, coins, shards, glint, aura, num, word, vignette, leaves, update };
 }
