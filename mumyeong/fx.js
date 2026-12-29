@@ -1,0 +1,1133 @@
+// 무명검객 효과: 쇠 불티, 나무 부스러기, 먼지와 연기, 붓 자국, 기운, 엽전, 쪼개진 가면, 떠오르는 글자, 댓잎.
+// 알갱이는 만들 때 잡아 둔 자리를 돌려 쓰고, 종류마다 한 번에 그려요(빛, 연기, 고리, 베기, 부스러기, 엽전, 댓잎).
+// 움직임은 time.dt(느려짐 포함)를, 글자는 time.raw를 따라가요.
+import { THREE, TAU, clamp, lerp, smooth, damp, rnd, rint, chance, ease, V, view, time, toScreen, canvasTex, fmtNum, report } from './core.js';
+
+// ───────── 무늬 ─────────
+// 이어 붙여도 티가 안 나는 잡음. 가로 px칸, 세로 py칸마다 되풀이돼요(u, v는 0~1)
+function noise2(px, py) {
+  const a = new Float32Array(px * py);
+  for (let i = 0; i < a.length; i++) a[i] = Math.random();
+  return (u, v) => {
+    const x = u * px, y = v * py, ix = Math.floor(x), iy = Math.floor(y);
+    let fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const x0 = ix % px, x1 = (ix + 1) % px, y0 = (iy % py) * px, y1 = ((iy + 1) % py) * px;
+    return lerp(lerp(a[y0 + x0], a[y0 + x1], fx), lerp(a[y1 + x0], a[y1 + x1], fx), fy);
+  };
+}
+// 붓 결. 빨강은 길게 뻗은 붓털 자국, 초록은 종이에 번지는 잔결
+function brushTex() {
+  const a = noise2(3, 26), b = noise2(5, 61), c = noise2(9, 113), d = noise2(16, 16), e = noise2(48, 40);
+  return canvasTex(256, 128, (g, w, h) => {
+    const im = g.createImageData(w, h), p = im.data;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+      const u = x / w, v = y / h;
+      const s = a(u, v) * 0.5 + b(u, v) * 0.32 + c(u, v) * 0.18, r = d(u, v) * 0.6 + e(u, v) * 0.4;
+      p[i] = clamp((s - 0.5) * 2 + 0.5, 0, 1) * 255; p[i + 1] = clamp((r - 0.5) * 1.7 + 0.5, 0, 1) * 255; p[i + 2] = 0; p[i + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+  }, { data: true, repeat: [1, 1] });
+}
+// 뭉게뭉게 네 가지. 빨강은 짙기, 초록은 왼쪽 위에서 받는 빛
+function puffTex() {
+  return canvasTex(256, 256, (g, w, h) => {
+    const im = g.createImageData(w, h), p = im.data, N = 128, f = new Float32Array(N * N);
+    for (let cell = 0; cell < 4; cell++) {
+      const a = noise2(4, 4), b = noise2(8, 8), c = noise2(17, 17), ox = (cell % 2) * N, oy = (cell >> 1) * N;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) f[y * N + x] = a(x / N, y / N) * 0.52 + b(x / N, y / N) * 0.31 + c(x / N, y / N) * 0.17;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const X = ((x + 0.5) / N) * 2 - 1, Y = ((y + 0.5) / N) * 2 - 1, r = Math.sqrt(X * X + Y * Y);
+        const den = clamp(1.1 - r * 1.2 + (f[y * N + x] - 0.5) * 1.5, 0, 1) * clamp((1 - r) * 5, 0, 1);
+        const lit = f[Math.min(N - 1, y + 5) * N + Math.min(N - 1, x + 5)] - f[Math.max(0, y - 5) * N + Math.max(0, x - 5)];
+        const i = ((oy + y) * w + ox + x) * 4;
+        p[i] = den * 255; p[i + 1] = clamp(0.56 + lit * 1.4 - Y * 0.22 - X * 0.08, 0, 1) * 255; p[i + 2] = 0; p[i + 3] = 255;
+      }
+    }
+    g.putImageData(im, 0, 0);
+  }, { data: true });
+}
+// 엽전에 비치는 빛. 돌 때마다 번쩍거리게 밝은 곳과 어두운 곳을 크게 벌려요
+function coinCap() {
+  return canvasTex(96, 96, (g, w, h) => {
+    g.fillStyle = '#4a2a0d'; g.fillRect(0, 0, w, h);
+    const a = g.createRadialGradient(36, 30, 3, 48, 48, 50);
+    a.addColorStop(0, '#fff6cf'); a.addColorStop(0.2, '#ffdd84'); a.addColorStop(0.5, '#dda23c'); a.addColorStop(0.78, '#94611f'); a.addColorStop(1, '#4a2a0d');
+    g.fillStyle = a; g.fillRect(0, 0, w, h);
+    const b = g.createRadialGradient(70, 76, 0, 70, 76, 26);
+    b.addColorStop(0, 'rgba(255,196,110,.65)'); b.addColorStop(1, 'rgba(255,196,110,0)');
+    g.fillStyle = b; g.fillRect(0, 0, w, h);
+  });
+}
+// 붓글씨 뒤에 까는 먹 얼룩(그림 주소로 돌려줘요)
+function inkBlot() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 240;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 26; i++) { // 종이에 번진 자리
+    const x = 256 + rnd(-178, 178), y = 120 + rnd(-30, 30), r = rnd(44, 86), s = g.createRadialGradient(x, y, 0, x, y, r);
+    s.addColorStop(0, 'rgba(18,12,8,.34)'); s.addColorStop(0.55, 'rgba(18,12,8,.2)'); s.addColorStop(1, 'rgba(18,12,8,0)');
+    g.fillStyle = s; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  g.lineCap = 'round';
+  for (let i = 0; i < 76; i++) { // 붓이 지나간 결. 양 끝은 갈라져요
+    const k = i / 75, mid = 1 - Math.abs(k - 0.5) * 2, y = lerp(56, 186, k) + rnd(-3, 3);
+    g.strokeStyle = `rgba(14,9,6,${rnd(0.26, 0.7).toFixed(2)})`; g.lineWidth = rnd(1.5, 6.5);
+    g.beginPath(); g.moveTo(lerp(96, 28, mid) + rnd(-18, 34), y + rnd(-4, 4));
+    g.quadraticCurveTo(256, y - 13 + rnd(-6, 6), lerp(408, 486, mid) + rnd(-62, 14), y + rnd(-7, 7)); g.stroke();
+  }
+  g.fillStyle = 'rgba(14,9,6,.78)';
+  for (let i = 0; i < 22; i++) { // 튄 먹물
+    const right = chance(0.6), x = right ? rnd(420, 504) : rnd(8, 90), y = rnd(34, 206), r = rnd(1, 4.6);
+    g.beginPath(); g.ellipse(x, y, r * rnd(1, 1.7), r, 0, 0, TAU); g.fill();
+  }
+  return c.toDataURL('image/png');
+}
+
+// ───────── 모양 ─────────
+// 삼각형을 (ox, oy, oz) 쪽이 겉이 되도록 스스로 뒤집어 쌓아요
+function tri(P, a, b, c, ox, oy, oz) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  const back = (uy * vz - uz * vy) * ox + (uz * vx - ux * vz) * oy + (ux * vy - uy * vx) * oz < 0;
+  const p = back ? c : b, q = back ? b : c;
+  P.push(a[0], a[1], a[2], p[0], p[1], p[2], q[0], q[1], q[2]);
+}
+function four(P, a, b, c, d, ox, oy, oz) { tri(P, a, b, c, ox, oy, oz); tri(P, a, c, d, ox, oy, oz); }
+function solid(P) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.computeVertexNormals(); // 꼭짓점을 나눠 쓰지 않아서 면마다 각이 져요
+  return g;
+}
+function chipGeo() { // 모서리가 어긋난 납작한 나무 조각. 길이 1
+  const P = [], h = 0.09;
+  const t = [[-0.5, h, -0.2], [0.46, h, -0.3], [0.54, h, 0.16], [-0.3, h, 0.3]];
+  const b = [[-0.44, -h, -0.26], [0.52, -h, -0.22], [0.4, -h, 0.24], [-0.4, -h, 0.22]];
+  four(P, t[0], t[1], t[2], t[3], 0, 1, 0); four(P, b[0], b[1], b[2], b[3], 0, -1, 0);
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; four(P, t[i], t[j], b[j], b[i], t[i][0] + t[j][0], 0, t[i][2] + t[j][2]); }
+  return solid(P);
+}
+function coinGeo() { // 엽전. 반지름 1, 가운데 네모 구멍, 바깥과 구멍 둘레는 도톰해요
+  const P = [], N = 16;
+  const at = (k, a, up) => {
+    const hole = 0.34 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+    const r = k === 0 ? hole : k === 1 ? hole + 0.09 : k === 2 ? hole + 0.12 : k === 3 ? 0.8 : k === 4 ? 0.84 : 1;
+    return [Math.cos(a) * r, up * (k === 2 || k === 3 ? 0.065 : 0.12), Math.sin(a) * r];
+  };
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * TAU, b = ((i + 1) / N) * TAU, m = (a + b) / 2, cx = Math.cos(m), cz = Math.sin(m);
+    for (const up of [1, -1]) for (let k = 0; k < 5; k++) four(P, at(k, a, up), at(k + 1, a, up), at(k + 1, b, up), at(k, b, up), 0, up, 0);
+    four(P, at(5, a, 1), at(5, b, 1), at(5, b, -1), at(5, a, -1), cx, 0, cz);
+    four(P, at(0, a, 1), at(0, b, 1), at(0, b, -1), at(0, a, -1), -cx, 0, -cz);
+  }
+  return solid(P);
+}
+function leafGeo() { // 가운데가 접힌 댓잎. 길이 1(z 방향)
+  const P = [], A = [0, 0, -0.5], C1 = [0, -0.012, -0.2], C2 = [0, 0, 0.12], E = [0, -0.06, 0.5];
+  for (const s of [-1, 1]) {
+    const e1 = [0.085 * s, 0.03, -0.22], e2 = [0.07 * s, 0.036, 0.12];
+    tri(P, A, C1, e1, 0, 1, 0); four(P, C1, C2, e2, e1, 0, 1, 0); tri(P, C2, E, e2, 0, 1, 0);
+  }
+  return solid(P);
+}
+function quadGeo() { // x -1~1, y 0~1
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  return g;
+}
+function stripGeo(n) { // 긋는 방향으로 n칸 나눈 띠. x가 처음에서 끝(0~1), y가 바깥에서 안(0~1)
+  const p = [], ix = [];
+  for (let i = 0; i <= n; i++) {
+    p.push(i / n, 0, 0, i / n, 1, 0);
+    if (i < n) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix);
+  return g;
+}
+
+// ───────── 셰이더 ─────────
+// pull: 화면에 보이는 자리와 크기는 그대로 두고 깊이만 m미터 카메라 쪽으로 당겨요(몸이나 땅에 파묻히지 않게)
+const PULL = `
+vec4 pull(vec4 mv, float m) {
+  vec4 c = projectionMatrix * mv;
+  float n = projectionMatrix[3][2] / (projectionMatrix[2][2] - 1.0);
+  vec4 d = projectionMatrix * vec4(mv.xy, min(mv.z + m, -n * 1.1), 1.0);
+  c.z = d.z / d.w * c.w;
+  return c;
+}
+`;
+const OUT = `
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  gl_FragColor.rgb *= gl_FragColor.a;
+`;
+// 빛 알갱이. aP 자리와 반지름, aV 꼬리와 종류(0 줄기, 1 둥근 번짐, 2 별빛), aC 색과 짙기, aX 돌림, 빛 더하기, 가운데 밝기, 당김
+const GLOW_V = `
+attribute vec4 aP;
+attribute vec4 aV;
+attribute vec4 aC;
+attribute vec4 aX;
+uniform float uH;
+varying vec2 vQ;
+varying float vL;
+varying vec4 vC;
+varying vec3 vK;
+${PULL}
+void main() {
+  vec3 h = (viewMatrix * vec4(aP.xyz, 1.0)).xyz;
+  vec3 mv;
+  float px = 2.0 * max(0.05, -h.z) / (projectionMatrix[1][1] * uH);
+  float s = aP.w > 0.0 ? max(aP.w, px * 1.25) : 0.0;
+  float x = position.x;
+  float y = position.y;
+  if (aV.w < 0.5) {
+    vec3 tl = (viewMatrix * vec4(aP.xyz - aV.xyz, 1.0)).xyz;
+    vec3 vd = normalize(h);
+    vec3 sd = cross(h - tl, vd);
+    float sl = length(sd);
+    sd = sl > 1e-4 ? sd / sl : vec3(1.0, 0.0, 0.0);
+    vec3 fw = cross(vd, sd);
+    mv = mix(tl, h, y) + fw * ((y * 2.0 - 1.0) * s) + sd * (x * s);
+    vL = sl / max(s, 1e-4);
+    vQ = vec2(x, mix(-1.0, vL + 1.0, y));
+  } else {
+    float c = cos(aX.x);
+    float n = sin(aX.x);
+    float z = y * 2.0 - 1.0;
+    mv = h + vec3(x * c - z * n, x * n + z * c, 0.0) * s;
+    vL = 0.0;
+    vQ = vec2(x, z);
+  }
+  vC = aC;
+  vK = vec3(aV.w, aX.y, aX.z);
+  gl_Position = pull(vec4(mv, 1.0), aX.w);
+}
+`;
+const GLOW_F = `
+varying vec2 vQ;
+varying float vL;
+varying vec4 vC;
+varying vec3 vK;
+void main() {
+  vec3 c = vC.rgb;
+  vec3 hot = vec3(1.0, 0.95, 0.84);
+  float a = 0.0;
+  if (vK.x < 0.5) {
+    float t = vL > 0.05 ? clamp(vQ.y / vL, 0.0, 1.0) : 1.0;
+    float w = mix(0.2, 1.0, t * t);
+    float dy = vQ.y < 0.0 ? vQ.y : max(0.0, vQ.y - vL);
+    float d = length(vec2(vQ.x / w, dy));
+    float core = 1.0 - smoothstep(0.12, 0.62, d);
+    float halo = max(0.0, 1.0 - d);
+    a = (core + halo * halo * 0.6) * mix(0.06, 1.0, t);
+    c = mix(c, hot, core * t * vK.z);
+  } else if (vK.x < 1.5) {
+    float d = length(vQ);
+    float f = max(0.0, 1.0 - d);
+    a = f * f * (1.6 - 0.6 * f);
+    c = mix(c, hot, (1.0 - smoothstep(0.0, 0.5, d)) * vK.z);
+  } else {
+    vec2 q = abs(vQ);
+    vec2 r = max(vec2(0.0), vec2(1.0) - q);
+    r *= r;
+    float f = max(0.0, 1.0 - length(vQ) * 2.4);
+    a = r.x * (1.0 - smoothstep(0.0, 0.02 + 0.15 * r.x, q.y)) + r.y * (1.0 - smoothstep(0.0, 0.02 + 0.15 * r.y, q.x)) + f * f;
+    c = mix(c, hot, clamp(a, 0.0, 1.0) * vK.z);
+  }
+  gl_FragColor = vec4(c, clamp(a, 0.0, 1.0) * vC.a);
+  ${OUT}
+  gl_FragColor.a *= 1.0 - vK.y;
+}
+`;
+// 먼지와 연기. aP 자리와 크기, aC 색과 짙기, aX 돌림, 삭은 정도, 무늬 번호, 당김
+const PUFF_V = `
+attribute vec4 aP;
+attribute vec4 aC;
+attribute vec4 aX;
+varying vec2 vT;
+varying vec4 vC;
+varying float vE;
+${PULL}
+void main() {
+  vec2 q = vec2(position.x, position.y * 2.0 - 1.0);
+  vec2 o = vec2(mod(aX.z, 2.0), floor(aX.z * 0.5));
+  float c = cos(aX.x);
+  float n = sin(aX.x);
+  vT = (o + q * 0.48 + 0.5) * 0.5;
+  vC = aC;
+  vE = aX.y;
+  vec4 mv = viewMatrix * vec4(aP.xyz, 1.0);
+  mv.xy += vec2(q.x * c - q.y * n, q.x * n + q.y * c) * aP.w;
+  gl_Position = pull(mv, aX.w);
+}
+`;
+const PUFF_F = `
+uniform sampler2D uTex;
+uniform float uAmb;
+varying vec2 vT;
+varying vec4 vC;
+varying float vE;
+void main() {
+  vec4 t = texture2D(uTex, vT);
+  float a = smoothstep(vE, vE + 0.3, t.r);
+  float rim = a * (1.0 - smoothstep(vE + 0.16, vE + 0.5, t.r));
+  vec3 c = vC.rgb * mix(0.62, 1.12, t.g) * uAmb;
+  c = mix(c, c * vec3(0.46, 0.43, 0.42), rim * 0.55);
+  gl_FragColor = vec4(c, a * vC.a);
+  ${OUT}
+}
+`;
+// 붓으로 한 바퀴 돌린 고리. aP 자리와 반지름, aC 색과 짙기, aX 흐른 정도, 씨앗, 눕기, 당김, aY 두께, 빛 더하기, 종류(1이면 땅에 깔리는 빛)
+const RING_V = `
+attribute vec4 aP;
+attribute vec4 aC;
+attribute vec4 aX;
+attribute vec4 aY;
+varying vec2 vQ;
+varying vec4 vC;
+varying vec4 vR;
+varying float vA;
+${PULL}
+void main() {
+  vec2 q = vec2(position.x, position.y * 2.0 - 1.0);
+  vec4 mv;
+  if (aX.z > 0.5) {
+    mv = viewMatrix * vec4(aP.xyz + vec3(q.x, 0.0, -q.y) * aP.w, 1.0);
+  } else {
+    mv = viewMatrix * vec4(aP.xyz, 1.0);
+    mv.xy += q * aP.w;
+  }
+  vQ = q;
+  vC = aC;
+  vR = vec4(aX.x, aX.y, max(aY.x, 0.001), aY.z);
+  vA = aY.y;
+  gl_Position = pull(mv, aX.w);
+}
+`;
+const RING_F = `
+uniform sampler2D uTex;
+varying vec2 vQ;
+varying vec4 vC;
+varying vec4 vR;
+varying float vA;
+void main() {
+  float d = length(vQ);
+  vec3 c = vC.rgb;
+  float a = max(0.0, 1.0 - d);
+  if (vR.w > 0.5) {
+    a *= a;
+  } else {
+    float o = fract(atan(vQ.y, vQ.x + 1e-5) * 0.15915494 + vR.y);
+    float b = texture2D(uTex, vec2(o * 2.0, d * 0.9 + vR.y)).r;
+    float e = abs(d - 0.66) / (vR.z * mix(1.2, 0.5, o)) + (0.5 - b) * 0.8;
+    a = 1.0 - smoothstep(0.5, 1.0, e);
+    a *= smoothstep(0.0, 0.04, o) * (1.0 - smoothstep(0.92, 1.0, o));
+    a *= smoothstep(vR.x * 0.9 - 0.2, vR.x * 0.9 + 0.12, b);
+    c = mix(c, c * vec3(1.0, 0.7, 0.34), smoothstep(0.3, 0.95, e));
+  }
+  gl_FragColor = vec4(c, a * vC.a);
+  ${OUT}
+  gl_FragColor.a *= 1.0 - vA;
+}
+`;
+// 베기 자국. aP 자리와 크기, aA 각도, 두께, 휜 쪽, 흐른 정도(1이면 빛이 다 지워지고 1.45면 먹까지 사라져요), aC 색과 짙기, aX 씨앗, 당김, 먹 짙기, 휜 가운데가 맞은 자리에서 비켜난 정도
+const CUT_V = `
+attribute vec4 aP;
+attribute vec4 aA;
+attribute vec4 aC;
+attribute vec4 aX;
+varying vec4 vC;
+varying vec4 vS;
+varying float vI;
+${PULL}
+void main() {
+  float u = position.x;
+  float v = mix(-0.34, 1.22, position.y);
+  float th = (u - 0.5) * 2.4;
+  float R = aP.w * 0.54;
+  float k = 2.62 * pow(max(u, 1e-4), 0.55) * pow(max(1.0 - u, 1e-4), 0.9);
+  float r = R - aP.w * (0.012 + 0.165 * aA.y * k) * v;
+  vec2 q = vec2(sin(th) * r, (cos(th) * r - R * aX.w) * 0.84 * aA.z);
+  float c = cos(aA.x);
+  float n = sin(aA.x);
+  vec4 mv = viewMatrix * vec4(aP.xyz, 1.0);
+  mv.xyz += vec3(q.x * c - q.y * n, q.x * n + q.y * c, (1.0 - cos(th)) * aP.w * 0.4);
+  vC = aC;
+  vS = vec4(u, v, aA.w, aX.x);
+  vI = aX.z;
+  gl_Position = pull(mv, aX.y);
+}
+`;
+// head는 붓이 지나간 데까지, dry는 붓이 마른 정도. a가 크림빛 획이고 k가 그 밑에 남는 먹이에요
+const CUT_F = `
+uniform sampler2D uTex;
+varying vec4 vC;
+varying vec4 vS;
+varying float vI;
+void main() {
+  float u = vS.x;
+  float v = vS.y;
+  float t = vS.z;
+  float sd = vS.w;
+  float b = texture2D(uTex, vec2(u * 0.85 + sd, v * 0.4 + sd * 3.7)).r;
+  float g = texture2D(uTex, vec2(u * 3.0 - sd, v * 0.5 + sd)).g;
+  float x = 1.0 - clamp(t / 0.42, 0.0, 1.0);
+  float y = clamp((t - 0.36) / 0.64, 0.0, 1.0);
+  float z = clamp((t - 0.5) / 0.95, 0.0, 1.0);
+  float head = 1.27 * (1.0 - x * x * x);
+  float lead = smoothstep(0.0, 0.06, head - u - (1.0 - b) * 0.2);
+  float dry = smoothstep(0.28, 1.0, u) * 0.56 + t * 0.16;
+  float a = lead * smoothstep(0.0, 0.16, u - mix(-0.3, 1.25, y * y) + (b - 0.35) * 0.34);
+  a *= smoothstep(-0.07, 0.05, v + (g - 0.5) * 0.12) * (1.0 - smoothstep(0.5, 0.97, v + (0.5 - b) * 0.5));
+  a *= smoothstep(dry - 0.14, dry + 0.12, b);
+  float k = lead * smoothstep(0.0, 0.2, u - mix(-0.34, 1.3, z * z) + (b - 0.35) * 0.4);
+  k *= smoothstep(-0.3, -0.05, v + (g - 0.5) * 0.12) * (1.0 - smoothstep(0.7, 1.0, v + (0.5 - b) * 0.4));
+  k *= smoothstep(dry - 0.02, dry + 0.26, b) * vI;
+  float mid = smoothstep(0.0, 0.26, v) * (1.0 - smoothstep(0.42, 0.9, v));
+  vec3 rim = mix(vec3(1.0, 0.62, 0.2), vC.rgb, 0.3);
+  vec3 cl = mix(rim, vC.rgb, clamp(mid * 1.3, 0.0, 1.0));
+  cl = mix(cl, vec3(1.0, 0.97, 0.9), (1.0 - smoothstep(0.0, 0.22, head - u)) * x);
+  a *= vC.a;
+  k *= vC.a * (1.0 - a);
+  float al = a + k;
+  gl_FragColor = vec4((cl * a + vec3(0.012, 0.008, 0.005) * k) / max(al, 1e-4), al);
+  ${OUT}
+  gl_FragColor.a *= 1.0 - 0.22 * a;
+}
+`;
+
+// ───────── 화면 글자 모양 ─────────
+const EDGE = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].map((d) => `${(d[0] * 0.075).toFixed(3)}em ${(d[1] * 0.075).toFixed(3)}em 0 #17120d`).join(',');
+const CSS = `
+.f-layer{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;-webkit-user-select:none;user-select:none}
+.f-vig{position:absolute;inset:0;opacity:0;--f-vc:#17120d;background:radial-gradient(ellipse 62% 58% at 50% 48%,transparent 45%,var(--f-vc) 116%);will-change:opacity}
+.f-num,.f-word{position:absolute;left:0;top:0;white-space:nowrap;opacity:0;visibility:hidden;isolation:isolate;will-change:transform,opacity;font-family:var(--fh,serif);line-height:1;color:#fff3d6}
+.f-num{font-size:28px;text-shadow:${EDGE},0 .12em .16em rgba(0,0,0,.55)}
+.f-n-gold{color:#f5c964}.f-n-heal{color:#bdf08d}.f-n-hurt{color:#ff7d55}.f-n-big{color:#ffd65c}.f-n-big.f-n-heal{color:#bdf08d}.f-n-big.f-n-hurt{color:#ff7d55}
+.f-word{font-size:58px;text-shadow:0 .035em 0 rgba(0,0,0,.6),0 0 .14em rgba(0,0,0,.45)}
+.f-word b{display:block;font-weight:inherit;letter-spacing:.02em}
+.f-word i{position:absolute;z-index:-1;left:-1.15em;right:-1.15em;top:50%;height:2.5em;margin-top:-1.25em;background:var(--f-ink) center/100% 100% no-repeat}
+.f-w-gold,.f-w-big{color:#ffd65c}.f-w-heal{color:#c6f29b}.f-w-hurt{color:#ff8d66}
+`;
+const tags = (cls, head) => (cls ? String(cls).trim().split(/\s+/).map((c) => ' ' + head + c).join('') : '');
+
+// ───────── 자리 돌려 쓰기 ─────────
+// cap개를 미리 만들어 두는 통. 살아 있는 것은 늘 앞쪽 n개에 모여 있고, 꽉 차면 있던 것을 차례로 덮어써요
+function pool(cap, make) {
+  const a = []; for (let i = 0; i < cap; i++) a.push(make());
+  let turn = 0;
+  const p = {
+    a, cap, n: 0,
+    take() { if (p.n < cap) return a[p.n++]; turn = (turn + 1) % cap; return a[turn]; },
+    drop(i) { const l = --p.n, t = a[i]; a[i] = a[l]; a[l] = t; }, // 뒤에서 앞으로 훑을 때만 불러요
+  };
+  return p;
+}
+
+export function makeFx(ctx) {
+  const scene = ctx.scene, cam = ctx.cam;
+  const GOLD = new THREE.Color('#ffd98a'), INK = new THREE.Color('#1d140c'), WHITE = new THREE.Color(1, 1, 1);
+  const _a = V(), _b = V(), _c = V(), _r = V(), _f = V(), _p = V(), _s = V(), _o = { x: 0, y: 0, behind: false };
+  const _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _m = new THREE.Matrix4();
+  const RN = new Float32Array(64); for (let i = 0; i < 64; i++) RN[i] = Math.random();
+  const uH = { value: 844 }, uAmb = { value: 1 }, uBrush = { value: brushTex() }, uPuff = { value: puffTex() };
+  let T = rnd(50); // 효과 시각
+  let clock = 0; // 글자 시각
+  let warm = 4; // 처음 몇 프레임은 빈 것도 한 번씩 그려서, 첫 타격 때 셰이더를 엮느라 멈칫하지 않게 해요
+
+  // ───────── 도우미 ─────────
+  const paints = new Map();
+  function colorOf(c) {
+    if (c && c.isColor) return c;
+    let k = paints.get(c);
+    if (!k) { k = new THREE.Color(c); paints.set(c, k); }
+    return k;
+  }
+  // Vector3, Object3D, 인형(root가 있는 것), {x, y, z}를 모두 세계 좌표로 바꿔요. 없으면 null
+  function at(o, out) {
+    if (!o) return null;
+    if (o.isVector3) return out.copy(o);
+    if (o.isObject3D) return o.getWorldPosition(out);
+    if (o.root && o.root.isObject3D) return o.root.getWorldPosition(out);
+    return out.set(o.x || 0, o.y || 0, o.z || 0);
+  }
+  const moves = (o) => (o && (o.isObject3D || (o.root && o.root.isObject3D)) ? o : null); // 따라다녀야 하는 것만
+  function floorAt(x, z) {
+    const w = ctx.world;
+    if (w && w.groundY) { try { const y = w.groundY(x, z); if (Number.isFinite(y)) return y; } catch (e) { /* 아직 덜 만들어졌으면 0 */ } }
+    return 0;
+  }
+  // 들판 카메라는 20미터 넘게 떨어져 있어서, 먼 알갱이는 조금 키워야 눈에 보여요. 대결 거리에서는 1
+  function reach(p) { const d = cam.position.distanceTo(p); return Number.isFinite(d) ? Math.pow(clamp(d / 8, 1, 3.2), 0.7) : 1; }
+  const count = (n) => (n > 0 ? Math.min(60, Math.max(1, Math.round(view.low ? n / 2 : n))) : 0);
+  const doneQ = []; // 도착을 알릴 함수들. update 끝에 한꺼번에 불러요
+  function fire(cb) { if (typeof cb === 'function') doneQ.push(cb); }
+
+  // ───────── 그리는 묶음 ─────────
+  const noRay = () => {};
+  function still(m, order) {
+    m.frustumCulled = false; m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = false;
+    m.visible = false; m.renderOrder = order; m.raycast = noRay;
+    scene.add(m); return m;
+  }
+  function upload(attr, len) { // 쓴 만큼만 올려요
+    const r = attr._span || (attr._span = { start: 0, count: 0 });
+    r.start = 0; r.count = len;
+    attr.updateRanges.length = 0; attr.updateRanges.push(r); attr.needsUpdate = true;
+  }
+  const paint = (vertexShader, fragmentShader, uniforms) => new THREE.ShaderMaterial({
+    vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, toneMapped: false, fog: false,
+  });
+  // 모양 하나를 cap번까지 찍는 묶음. parts는 [이름, 칸 수]이고 한 프레임에 한 번만 올려요
+  function batch(geo, cap, parts, mat, order) {
+    let stride = 0; for (const p of parts) stride += p[1];
+    const data = new Float32Array(cap * stride), ib = new THREE.InstancedInterleavedBuffer(data, stride, 1), g = new THREE.InstancedBufferGeometry();
+    ib.setUsage(THREE.DynamicDrawUsage);
+    g.setIndex(geo.index); g.setAttribute('position', geo.getAttribute('position'));
+    let off = 0; for (const p of parts) { g.setAttribute(p[0], new THREE.InterleavedBufferAttribute(ib, p[1], off)); off += p[1]; }
+    g.instanceCount = 0;
+    const mesh = still(new THREE.Mesh(g, mat), order);
+    const b = {
+      data, n: 0,
+      next() { return b.n < cap ? b.n++ * stride : -1; },
+      end() {
+        let n = b.n; b.n = 0;
+        if (!n && warm > 0) { data.fill(0, 0, stride); n = 1; }
+        g.instanceCount = n; mesh.visible = n > 0;
+        if (n) upload(ib, n * stride);
+      },
+    };
+    return b;
+  }
+  const quad = quadGeo();
+  const PF = batch(quad, 84, [['aP', 4], ['aC', 4], ['aX', 4]], paint(PUFF_V, PUFF_F, { uTex: uPuff, uAmb }), 10);
+  const RB = batch(quad, 40, [['aP', 4], ['aC', 4], ['aX', 4], ['aY', 4]], paint(RING_V, RING_F, { uTex: uBrush }), 11);
+  const CB = batch(stripGeo(40), 14, [['aP', 4], ['aA', 4], ['aC', 4], ['aX', 4]], paint(CUT_V, CUT_F, { uTex: uBrush }), 12);
+  const GB = batch(quad, 576, [['aP', 4], ['aV', 4], ['aC', 4], ['aX', 4]], paint(GLOW_V, GLOW_F, { uH }), 13);
+
+  // 메시를 여러 번 찍는 묶음(부스러기, 엽전, 댓잎)
+  function swarm(geo, mat, cap) {
+    const m = new THREE.InstancedMesh(geo, mat, cap);
+    m.setColorAt(0, WHITE); // 색 칸을 미리 만들어요
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    m.count = 0;
+    return still(m, 0);
+  }
+  function put(m, i, x, y, z, s, c, l) { // 돌림은 _q에 넣어 두고 불러요
+    _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s)).toArray(m.instanceMatrix.array, i * 16);
+    const a = m.instanceColor.array; a[i * 3] = c.r * l; a[i * 3 + 1] = c.g * l; a[i * 3 + 2] = c.b * l;
+  }
+  function show(m, n) {
+    if (!n && warm > 0) { m.instanceMatrix.array.fill(0, 0, 16); m.instanceMatrix.array[15] = 1; n = 1; }
+    m.count = n; m.visible = n > 0;
+    if (n) { upload(m.instanceMatrix, n * 16); upload(m.instanceColor, n * 3); }
+  }
+
+  // 빛 알갱이 하나 적기. kind 0은 (tx, ty, tz)만큼 꼬리가 달린 줄기, 1은 둥근 번짐, 2는 별빛. add가 1에 가까울수록 빛처럼 더해져요
+  function glow(x, y, z, s, tx, ty, tz, kind, c, a, rot, add, core, near) {
+    const o = GB.next(); if (o < 0) return;
+    const d = GB.data;
+    d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = s;
+    d[o + 4] = tx; d[o + 5] = ty; d[o + 6] = tz; d[o + 7] = kind;
+    d[o + 8] = c.r; d[o + 9] = c.g; d[o + 10] = c.b; d[o + 11] = a;
+    d[o + 12] = rot; d[o + 13] = add; d[o + 14] = core; d[o + 15] = near;
+  }
+  // 고리 하나 적기. disc가 1이면 고리 대신 둥글게 깔리는 빛
+  function halo(x, y, z, r, k, seed, flat, c, a, th, add, disc, near) {
+    const o = RB.next(); if (o < 0) return;
+    const d = RB.data;
+    d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = disc ? r : r / 0.66;
+    d[o + 4] = c.r; d[o + 5] = c.g; d[o + 6] = c.b; d[o + 7] = a;
+    d[o + 8] = k; d[o + 9] = seed; d[o + 10] = flat; d[o + 11] = near;
+    d[o + 12] = th; d[o + 13] = add; d[o + 14] = disc; d[o + 15] = 0;
+  }
+
+  // ───────── 쇠 불티 ─────────
+  const SP = pool(150, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s: 0, fl: 0, add: 0, hot: 0, c: GOLD }));
+  function fleck(x, y, z, vx, vy, vz, s, life, fl, c, add, hot, wait) {
+    const p = SP.take();
+    p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.t = -wait; p.life = life; p.s = s; p.fl = fl; p.c = c; p.add = add; p.hot = hot;
+  }
+  function spark(p, o) {
+    const { n = 14, color = '#ffd9a0', power = 1 } = o || {};
+    if (!at(p, _a)) return;
+    const x = _a.x, y = _a.y, z = _a.z, k = reach(_a), c = colorOf(color), pw = Math.pow(clamp(power, 0.2, 4), 0.6), fl = floorAt(x, z);
+    for (let i = count(n); i > 0; i--) {
+      const a = rnd(TAU), u = rnd(-0.35, 1), h = Math.sqrt(1 - u * u), v = rnd(2.4, 7) * pw;
+      fleck(x, y, z, Math.cos(a) * h * v, u * v * 0.8 + 1.1, Math.sin(a) * h * v, rnd(0.008, 0.017) * k, rnd(0.25, 0.45), fl, c, 0.65, 1, 0);
+    }
+    star(null, x, y, z, 0.2 * pw * k, 0.13, c, 0.5); // 부딪힌 자리에 짧은 별빛
+  }
+  function moveSparks(dt) {
+    const dr = Math.exp(-1.8 * dt);
+    for (let i = SP.n - 1; i >= 0; i--) {
+      const s = SP.a[i]; s.t += dt;
+      if (s.t < 0) continue;
+      const k = s.t / s.life;
+      if (k >= 1) { SP.drop(i); continue; }
+      s.vx *= dr; s.vz *= dr; s.vy = s.vy * dr - 12 * dt;
+      s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+      if (s.y < s.fl + 0.02 && s.vy < 0) { s.y = s.fl + 0.02; s.vy *= -0.4; s.vx *= 0.6; s.vz *= 0.6; }
+      const e = Math.min(s.t, 0.05) * (1 - k * 0.4);
+      glow(s.x, s.y, s.z, s.s * (1 - k * 0.5), s.vx * e, s.vy * e, s.vz * e, 0, s.c, Math.pow(1 - k, 0.7), 0, s.add, s.hot * (1 - k), 0.3);
+    }
+  }
+
+  // ───────── 작은 빛 점: 기운이 닿은 자리, 가면 조각 뒤에 흩날리는 금빛 ─────────
+  const MO = pool(90, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s: 0, a: 1, grow: 0, c: GOLD }));
+  function mote(x, y, z, vx, vy, vz, s, life, c, a, grow) {
+    const m = MO.take();
+    m.x = x; m.y = y; m.z = z; m.vx = vx; m.vy = vy; m.vz = vz; m.t = 0; m.life = life; m.s = s; m.c = c; m.a = a; m.grow = grow;
+  }
+  function moveMotes(dt) {
+    const dr = Math.exp(-2.6 * dt);
+    for (let i = MO.n - 1; i >= 0; i--) {
+      const m = MO.a[i]; m.t += dt;
+      const k = m.t / m.life;
+      if (k >= 1) { MO.drop(i); continue; }
+      m.vx *= dr; m.vy *= dr; m.vz *= dr;
+      m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
+      glow(m.x, m.y, m.z, m.s * (1 + m.grow * k), 0, 0, 0, 1, m.c, m.a * (1 - k) * (1 - k), 0, 0.65, 0.8, 0.45);
+    }
+  }
+
+  // ───────── 반짝 ─────────
+  const ST = pool(12, () => ({ o: null, p: V(), t: 0, life: 1, s: 0, rot: 0, near: 0, c: GOLD }));
+  function star(o, x, y, z, s, secs, c, near) {
+    const g = ST.take();
+    g.o = o; g.p.set(x, y, z); g.t = 0; g.life = Math.max(0.03, secs); g.s = s; g.c = c; g.near = near; g.rot = rnd(-0.35, 0.35);
+  }
+  function glint(target, o) {
+    const { secs = 0.3, size = 0.5, color = '#ffe9b0' } = o || {};
+    if (!at(target, _a)) return;
+    star(moves(target), _a.x, _a.y, _a.z, size * 0.62 * (1 + (reach(_a) - 1) * 0.35), secs, colorOf(color), 1.4);
+  }
+  function moveStars(dt) {
+    for (let i = ST.n - 1; i >= 0; i--) {
+      const s = ST.a[i]; s.t += dt;
+      const k = s.t / s.life;
+      if (k >= 1) { s.o = null; ST.drop(i); continue; }
+      if (s.o) at(s.o, s.p);
+      const e = Math.sin(Math.PI * Math.pow(k, 0.55)), z = s.s * (0.35 + 0.65 * e), p = s.p;
+      glow(p.x, p.y, p.z, z * 0.6, 0, 0, 0, 1, s.c, e * 0.45, 0, 0.75, 0.2, s.near);
+      glow(p.x, p.y, p.z, z * 0.6, 0, 0, 0, 2, s.c, e * 0.7, s.rot + 0.785 - k * 0.6, 0.5, 0.8, s.near);
+      glow(p.x, p.y, p.z, z, 0, 0, 0, 2, s.c, e, s.rot + k * 0.9, 0.35, 1, s.near);
+    }
+  }
+
+  // ───────── 먼지와 연기 ─────────
+  const PU = pool(80, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 0, s1: 0, rot: 0, w: 0, cell: 0, a: 1, drag: 3, c: WHITE }));
+  function puff(x, y, z, vx, vy, vz, s0, s1, life, c, a, drag) {
+    const p = PU.take();
+    p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.t = 0; p.life = life; p.s0 = s0; p.s1 = s1; p.c = c; p.a = a; p.drag = drag;
+    p.rot = rnd(-0.6, 0.6); p.w = rnd(-0.6, 0.6); p.cell = rint(0, 3);
+  }
+  function dust(p, o) {
+    const { n = 8, size = 1, color = '#b9a98a' } = o || {};
+    if (!at(p, _a)) return;
+    const x = _a.x, z = _a.z, y = Math.max(_a.y, floorAt(x, z)), k = size * reach(_a), c = colorOf(color), off = rnd(TAU), m = count(n);
+    for (let i = 0; i < m; i++) {
+      const a = off + ((i + rnd(0.7)) / m) * TAU, v = rnd(0.7, 1.8) * size, s = rnd(0.75, 1.2) * k;
+      puff(x + Math.cos(a) * 0.1 * size, y + 0.08 * k, z + Math.sin(a) * 0.1 * size, Math.cos(a) * v, rnd(0.2, 0.75) * size, Math.sin(a) * v, 0.1 * s, 0.3 * s, rnd(0.42, 0.75), c, 0.62, 3.4);
+    }
+  }
+  function smoke(p, o) {
+    const { n = 14, color = '#f1ece0' } = o || {};
+    if (!at(p, _a)) return;
+    const x = _a.x, z = _a.z, fl = floorAt(x, z), y = _a.y - fl < 0.45 ? fl + 0.8 : _a.y; // 발밑을 받으면 몸 가운데로 올려요
+    const k = 1 + (reach(_a) - 1) * 0.25, c = colorOf(color);
+    for (let i = count(n); i > 0; i--) {
+      const a = rnd(TAU), u = rnd(-0.6, 0.8), h = Math.sqrt(1 - u * u), v = rnd(1.1, 2.6), cx = Math.cos(a) * h, cz = Math.sin(a) * h;
+      puff(x + cx * 0.16, Math.max(fl + 0.14, y + u * 0.55), z + cz * 0.16, cx * v, u * v * 0.7 + 0.4, cz * v, rnd(0.2, 0.3) * k, rnd(0.44, 0.7) * k, rnd(0.5, 0.88), c, 0.9, 4.6);
+    }
+    gust(x, y, z, 2.8, 2.4);
+  }
+  function movePuffs(dt) {
+    const d = PF.data;
+    for (let i = PU.n - 1; i >= 0; i--) {
+      const p = PU.a[i]; p.t += dt;
+      const k = p.t / p.life;
+      if (k >= 1) { PU.drop(i); continue; }
+      const dr = Math.exp(-p.drag * dt);
+      p.vx *= dr; p.vz *= dr; p.vy = p.vy * dr + 0.5 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.w * dt;
+      const o = PF.next(); if (o < 0) continue;
+      const s = lerp(p.s0, p.s1, ease.out3(k));
+      d[o] = p.x; d[o + 1] = p.y; d[o + 2] = p.z; d[o + 3] = s;
+      d[o + 4] = p.c.r; d[o + 5] = p.c.g; d[o + 6] = p.c.b; d[o + 7] = p.a * Math.min(1, p.t * 24) * (1 - k * k * k);
+      d[o + 8] = p.rot; d[o + 9] = 0.04 + 0.74 * Math.pow(k, 1.5); d[o + 10] = p.cell; d[o + 11] = 0.12 + s * 0.4;
+    }
+  }
+
+  // ───────── 고리 ─────────
+  const RG = pool(18, () => ({ x: 0, y: 0, z: 0, r: 1, t: 0, life: 1, seed: 0, flat: 0, c: GOLD }));
+  function ring(p, o) {
+    const { color = '#fff2cc', size = 1.6, secs = 0.35, flat = false } = o || {};
+    if (!at(p, _a)) return;
+    const r = RG.take();
+    r.x = _a.x; r.z = _a.z; r.y = flat ? floorAt(_a.x, _a.z) + 0.035 : _a.y;
+    r.r = size / 2; r.t = 0; r.life = Math.max(0.05, secs); r.seed = Math.random(); r.flat = flat ? 1 : 0; r.c = colorOf(color);
+    if (size > 1.2) gust(r.x, r.y + 0.3, r.z, size, size);
+  }
+  function moveRings(dt) {
+    for (let i = RG.n - 1; i >= 0; i--) {
+      const r = RG.a[i]; r.t += dt;
+      const k = r.t / r.life;
+      if (k >= 1) { RG.drop(i); continue; }
+      const e = ease.out3(k);
+      halo(r.x, r.y, r.z, r.r * (0.2 + 0.8 * e), k, r.seed, r.flat, r.c, 1 - k * k * k, lerp(0.2, 0.07, e), 0.3, 0, r.flat ? 0.3 : 0.6);
+    }
+  }
+
+  // ───────── 베기 자국 ─────────
+  const CT = pool(14, () => ({ x: 0, y: 0, z: 0, ang: 0, size: 1, w: 1, flip: 1, t: 0, life: 1, seed: 0, c: WHITE }));
+  function slash(p, o) {
+    const { angle = 0, size = 1.7, color = '#fff6dd', secs = 0.22, width = 1 } = o || {};
+    if (!at(p, _a)) return;
+    const c = CT.take(), x = _a.x, y = _a.y, z = _a.z, k = reach(_a), cs = Math.cos(angle), sn = Math.sin(angle);
+    c.x = x; c.y = y; c.z = z; c.ang = angle; c.size = size; c.w = width; c.t = 0; c.life = Math.max(0.05, secs); c.seed = Math.random(); c.c = colorOf(color);
+    c.flip = cs < -1e-6 ? -1 : 1; // 오른쪽에서 왼쪽으로 그어도 호는 위로 휘어요
+    // 붓끝에서 튀는 먹물 몇 방울. 긋는 쪽(화면 기준)으로 날아가요
+    const m = cam.matrixWorld.elements, dx = m[0] * cs + m[4] * sn, dy = m[1] * cs + m[5] * sn, dz = m[2] * cs + m[6] * sn, fl = floorAt(x, z);
+    for (let i = count(4); i > 0; i--) {
+      const r = size * rnd(0.2, 0.46), v = size * rnd(1.5, 3);
+      fleck(x + dx * r, y + dy * r + rnd(-0.06, 0.1), z + dz * r, dx * v + rnd(-0.5, 0.5), dy * v + rnd(-0.2, 0.9), dz * v + rnd(-0.5, 0.5), rnd(0.009, 0.018) * k, rnd(0.24, 0.4), fl, INK, 0, 0, secs * 0.25);
+    }
+    gust(x, y, z, size * 1.5, size * 1.5);
+  }
+  function moveCuts(dt) {
+    const d = CB.data, across = 2 * Math.tan((cam.fov * Math.PI) / 360) * Math.min(cam.aspect, 0.8); // 1미터 앞에서 보이는 폭
+    for (let i = CT.n - 1; i >= 0; i--) {
+      const c = CT.a[i]; c.t += dt;
+      const k = c.t / c.life;
+      if (k >= 1.45) { CT.drop(i); continue; }
+      const o = CB.next(); if (o < 0) continue;
+      // 카메라가 바짝 다가와도 획이 화면 폭의 4분의 1을 넘지 않게 굵기를 눌러요. 아주 큰 획은 비켜 휘지 않고 맞은 자리를 곧장 지나가요
+      const dist = _a.set(c.x, c.y, c.z).distanceTo(cam.position), thick = Math.min(0.012 + 0.165 * c.w, (0.347 * dist * across) / Math.max(0.1, c.size));
+      d[o] = c.x; d[o + 1] = c.y; d[o + 2] = c.z; d[o + 3] = c.size * (0.92 + 0.1 * Math.min(1, k * 2.2));
+      d[o + 4] = c.ang; d[o + 5] = Math.max(0.05, (thick - 0.012) / 0.165); d[o + 6] = c.flip; d[o + 7] = k;
+      d[o + 8] = c.c.r; d[o + 9] = c.c.g; d[o + 10] = c.c.b; d[o + 11] = 1;
+      d[o + 12] = c.seed; d[o + 13] = 0.7; d[o + 14] = 0.62; d[o + 15] = lerp(0.74, 1 - 0.694 * thick, smooth(2.4, 3.2, c.size));
+    }
+  }
+
+  // ───────── 기운과 엽전이 따라가는 곳 ─────────
+  // 한 번 부를 때마다 하나. 출발지와 도착지를 프레임마다 한 번만 재고, 다 닿으면 onEnd를 불러요
+  const JB = pool(48, () => ({ from: null, to: null, fp: V(), tp: V(), t: 0, end: 0, cb: null }));
+  const FL = pool(200, () => ({ j: null, dx: 0, dy: 0, dz: 0, r: 0, d: 0, u: 1, s: 0, qx: 0, qy: 0, qz: 0, fresh: true, c: GOLD }));
+  const CN = pool(48, () => ({ j: null, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sx: 0, sy: 0, sz: 0, ax: V(1, 0, 0), ang: 0, w: 0, t: 0, tb: 0, tf: 1, s: 0, fl: 0 }));
+  function job(from, to, end, cb) {
+    if (JB.n >= JB.cap) endJob(0);
+    const j = JB.take();
+    j.from = moves(from); j.to = moves(to); at(from, j.fp); at(to, j.tp); j.t = 0; j.end = end; j.cb = cb;
+    return j;
+  }
+  function endJob(i) {
+    const j = JB.a[i];
+    for (let k = FL.n - 1; k >= 0; k--) if (FL.a[k].j === j) FL.drop(k);
+    for (let k = CN.n - 1; k >= 0; k--) if (CN.a[k].j === j) CN.drop(k);
+    fire(j.cb); j.cb = null; j.from = null; j.to = null;
+    JB.drop(i);
+  }
+  function moveJobs(dt) { for (let i = 0; i < JB.n; i++) { const j = JB.a[i]; j.t += dt; if (j.from) at(j.from, j.fp); if (j.to) at(j.to, j.tp); } }
+  function closeJobs() { for (let i = JB.n - 1; i >= 0; i--) if (JB.a[i].t >= JB.a[i].end) endJob(i); }
+
+  function flow(from, to, o) {
+    const { n = 10, color = '#ffe08a', secs = 0.7, onEnd = null } = o || {};
+    if (!at(from, _a) || !at(to, _b)) { fire(onEnd); return; }
+    const len = Math.max(0.12, secs), j = job(from, to, len, onEnd), k = reach(_a), c = colorOf(color), m = count(n), off = rnd(TAU);
+    for (let i = 0; i < m; i++) {
+      const f = FL.take(), u = 1 - (2 * (i + 0.5)) / m, a = off + i * 2.39996, h = Math.sqrt(1 - u * u), last = i === m - 1;
+      f.j = j; f.c = c; f.fresh = true;
+      f.dx = Math.cos(a) * h; f.dy = u * 0.8 + 0.25; f.dz = Math.sin(a) * h; // 둥글게 고루 퍼져요
+      f.r = rnd(0.32, 0.6) * (0.55 + 0.45 * k); f.s = rnd(0.02, 0.036) * k;
+      f.d = (last ? 0.28 : rnd(0.28)) * len; f.u = (last ? 0.72 : rnd(0.62, 0.72)) * len; // 하나둘 차례로 닿고, 마지막 하나가 딱 secs에 닿아요
+    }
+  }
+  function moveFlow(dt) {
+    const lag = 1 - Math.exp(-20 * dt);
+    for (let i = FL.n - 1; i >= 0; i--) {
+      const f = FL.a[i], j = f.j, t = (j.t - f.d) / f.u, A = j.fp, Z = j.tp;
+      if (t <= 0) continue;
+      if (t >= 1) { mote(Z.x, Z.y, Z.z, 0, 0, 0, f.s * 3, 0.17, f.c, 0.5, 0.6); FL.drop(i); continue; }
+      // 앞쪽에서는 동그랗게 퍼지고(b), 뒤쪽에서는 휘어 돌며 점점 빠르게 빨려 들어가요(k)
+      const b = t < 0.42 ? 1 - Math.pow(1 - t / 0.42, 3) : 1, k = t < 0.2 ? 0 : Math.pow((t - 0.2) / 0.8, 1.6), m = 1 - k;
+      const w0 = m * m, w1 = 2 * m * k, w2 = k * k, r = f.r * (b * w0 + 2.1 * w1), s = w0 + w1;
+      const x = A.x * s + f.dx * r + Z.x * w2, y = A.y * s + f.dy * r + f.r * 0.6 * w1 + Z.y * w2, z = A.z * s + f.dz * r + Z.z * w2;
+      if (f.fresh) { f.fresh = false; f.qx = x; f.qy = y; f.qz = z; }
+      f.qx += (x - f.qx) * lag; f.qy += (y - f.qy) * lag; f.qz += (z - f.qz) * lag;
+      let tx = x - f.qx, ty = y - f.qy, tz = z - f.qz;
+      const tl = Math.sqrt(tx * tx + ty * ty + tz * tz), top = f.s * 20;
+      if (tl > top) { const q = top / tl; tx *= q; ty *= q; tz *= q; }
+      glow(x, y, z, f.s * (0.75 + 0.5 * Math.sin(t * Math.PI)), tx, ty, tz, 0, f.c, Math.min(1, t * 9), 0, 0.5, 0.9, 0.35);
+    }
+  }
+
+  const coinMesh = swarm(coinGeo(), new THREE.MeshMatcapMaterial({ matcap: coinCap(), toneMapped: false, fog: false }), 48);
+  function coins(p, to, o) {
+    const { n = 5, onEnd = null } = o || {}, goal = to || p;
+    if (!at(p, _a) || !at(goal, _b)) { fire(onEnd); return; }
+    const j = job(p, goal, 0, onEnd), x = _a.x, y = _a.y, z = _a.z, k = reach(_a), fl = floorAt(x, z), m = Math.min(24, count(n));
+    for (let i = 0; i < m; i++) {
+      const c = CN.take(), a = rnd(TAU), v = rnd(0.5, 1.4) * (0.6 + 0.4 * k), b = rnd(TAU);
+      c.j = j; c.x = c.sx = x; c.y = c.sy = y; c.z = c.sz = z;
+      c.vx = Math.cos(a) * v; c.vz = Math.sin(a) * v; c.vy = rnd(2.7, 4.1) * (0.75 + 0.25 * k);
+      c.ax.set(Math.cos(b), rnd(-0.35, 0.35), Math.sin(b)).normalize(); c.ang = rnd(TAU); c.w = rnd(12, 22);
+      c.s = rnd(0.054, 0.064) * k; c.fl = fl;
+      c.t = -i * 0.02; c.tb = rnd(0.36, 0.5) + i * 0.03; c.tf = rnd(0.3, 0.38); // tb까지 튀어 오르고, 그 뒤 tf초 동안 날아가요
+      j.end = Math.max(j.end, i * 0.02 + c.tb + c.tf);
+    }
+  }
+  function moveCoins(dt) {
+    for (let i = CN.n - 1; i >= 0; i--) {
+      const c = CN.a[i]; c.t += dt; c.ang += c.w * dt;
+      if (c.t < 0) continue;
+      if (c.t < c.tb) {
+        c.vy -= 13 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
+        if (c.y < c.fl + c.s && c.vy < 0) { c.y = c.fl + c.s; c.vy *= -0.5; c.vx *= 0.6; c.vz *= 0.6; }
+        c.sx = c.x; c.sy = c.y; c.sz = c.z;
+      } else {
+        const q = (c.t - c.tb) / c.tf, Z = c.j.tp;
+        if (q >= 1) { mote(Z.x, Z.y, Z.z, 0, 0, 0, c.s * 1.9, 0.2, GOLD, 0.7, 0.5); CN.drop(i); continue; }
+        const k = Math.pow(q, 1.5), m = 1 - k, w0 = m * m, w1 = 2 * m * k, w2 = k * k;
+        c.x = c.sx * (w0 + w1) + c.vx * 0.3 * w1 + Z.x * w2; c.y = c.sy * (w0 + w1) + 0.7 * w1 + Z.y * w2; c.z = c.sz * (w0 + w1) + c.vz * 0.3 * w1 + Z.z * w2;
+      }
+    }
+    for (let i = 0; i < CN.n; i++) {
+      const c = CN.a[i], s = c.t < 0 ? 0 : c.t < c.tb ? c.s * Math.min(1, 0.4 + c.t * 8) : c.s * (1 - 0.4 * clamp((c.t - c.tb) / c.tf, 0, 1));
+      _q.setFromAxisAngle(c.ax, c.ang); put(coinMesh, i, c.x, c.y, c.z, s, WHITE, 1);
+    }
+    show(coinMesh, CN.n);
+  }
+
+  // ───────── 나무 부스러기 ─────────
+  const CH = pool(90, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ax: V(1, 0, 0), ang: 0, w: 0, t: 0, life: 1, s: 0, fl: 0, hit: 0, l: 1, c: GOLD }));
+  const chipMesh = swarm(chipGeo(), new THREE.MeshLambertMaterial({ emissive: '#2a1a0c', emissiveIntensity: 0.7, fog: false }), 90);
+  function chips(p, o) {
+    const { n = 8, color = '#a8814f', power = 1 } = o || {};
+    if (!at(p, _a)) return;
+    const x = _a.x, y = _a.y, z = _a.z, k = reach(_a), c = colorOf(color), pw = Math.pow(clamp(power, 0.2, 4), 0.6), fl = floorAt(x, z);
+    for (let i = count(n); i > 0; i--) {
+      const h = CH.take(), a = rnd(TAU), v = rnd(0.8, 2.9) * pw;
+      h.x = x + rnd(-0.05, 0.05); h.y = y + rnd(-0.05, 0.05); h.z = z + rnd(-0.05, 0.05);
+      h.vx = Math.cos(a) * v; h.vz = Math.sin(a) * v; h.vy = rnd(1.2, 3.6) * pw;
+      h.ax.set(rnd(-1, 1), rnd(-0.6, 0.6), rnd(-1, 1)); if (h.ax.lengthSq() < 0.01) h.ax.set(1, 0, 0); h.ax.normalize();
+      h.ang = rnd(TAU); h.w = rnd(9, 21); h.t = 0; h.life = rnd(0.85, 1.25); h.s = rnd(0.05, 0.1) * k; h.fl = fl; h.hit = 0; h.c = c; h.l = rnd(0.72, 1.3);
+    }
+  }
+  function moveChips(dt) {
+    for (let i = CH.n - 1; i >= 0; i--) {
+      const h = CH.a[i]; h.t += dt;
+      if (h.t >= h.life) { CH.drop(i); continue; }
+      if (h.hit > 1) continue; // 바닥에 누웠어요
+      h.vy -= 10.5 * dt; h.x += h.vx * dt; h.y += h.vy * dt; h.z += h.vz * dt; h.ang += h.w * dt;
+      const lo = h.fl + h.s * 0.12;
+      if (h.y < lo && h.vy < 0) {
+        h.y = lo; h.hit++;
+        if (h.hit > 1) h.ax.set(0, 1, 0);
+        else { h.vy *= -0.38; h.vx *= 0.5; h.vz *= 0.5; h.w *= 0.55; }
+      }
+    }
+    for (let i = 0; i < CH.n; i++) {
+      const h = CH.a[i];
+      _q.setFromAxisAngle(h.ax, h.ang); put(chipMesh, i, h.x, h.y, h.z, h.s * (1 - smooth(0.7, 1, h.t / h.life)), h.c, h.l);
+    }
+    show(chipMesh, CH.n);
+  }
+
+  // ───────── 쪼개진 조각 던지기 ─────────
+  const SH = pool(48, () => ({ m: null, c: V(), v: V(), ax: V(0, 0, 1), lc: V(), s0: V(1, 1, 1), w: 0, rad: 0.1, big: 1, fl: 0, t: 0, tick: 0, hits: 0, trail: false }));
+  const fresh = []; // 이번에 던질 것들
+  function shards(meshes, o) {
+    const { p = null, power = 1 } = o || {};
+    if (!meshes || !meshes.length) return;
+    fresh.length = 0; _c.set(0, 0, 0);
+    for (let i = 0; i < meshes.length; i++) {
+      const m = meshes[i]; if (!m || !m.isObject3D) continue;
+      if (SH.n >= SH.cap) dropShard(0);
+      const s = SH.take(), g = m.geometry;
+      if (!m.matrixAutoUpdate) { m.matrix.decompose(m.position, m.quaternion, m.scale); m.matrixAutoUpdate = true; }
+      if (m.parent) scene.attach(m); else scene.add(m);
+      m.visible = true;
+      s.m = m; s.s0.copy(m.scale); s.t = 0; s.tick = 0; s.hits = 0; s.lc.set(0, 0, 0); s.rad = 0.12;
+      if (g) { // 메시의 원점이 아니라 조각의 한가운데를 축으로 돌아야 자연스러워요
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        s.lc.copy(g.boundingSphere.center); s.rad = clamp(g.boundingSphere.radius * Math.max(Math.abs(m.scale.x), Math.abs(m.scale.y), Math.abs(m.scale.z)), 0.02, 0.8);
+      }
+      s.c.copy(s.lc).multiply(m.scale).applyQuaternion(m.quaternion).add(m.position);
+      s.fl = floorAt(s.c.x, s.c.z); _c.add(s.c); fresh.push(s);
+    }
+    const n = fresh.length; if (!n) return;
+    if (!at(p, _a)) _a.copy(_c).multiplyScalar(1 / n);
+    cam.updateMatrixWorld();
+    _r.setFromMatrixColumn(cam.matrixWorld, 0); _f.setFromMatrixColumn(cam.matrixWorld, 2); // 화면 오른쪽, 카메라 쪽
+    _b.set(cam.position.x - _a.x, 0, cam.position.z - _a.z); if (_b.lengthSq() < 1e-4) _b.set(0, 0, 1); _b.normalize();
+    const pw = Math.pow(clamp(power, 0.2, 4), 0.6), k = reach(_a);
+    if (n === 2) {
+      // 가면 두 쪽: 화면 양옆으로 갈라지며 돌고 카메라 쪽으로 조금 날아와요. 갈라진 틈에서는 금빛 가루가 터져요
+      const dist = cam.position.distanceTo(_a), wide = dist * Math.tan((cam.fov * Math.PI) / 360) * cam.aspect, side = clamp(wide * 0.85, 1.1, 2.3) * pw;
+      const gap = _c.copy(fresh[0].c).sub(fresh[1].c).dot(_r), first = gap > 0.004 ? 1 : -1;
+      for (let i = 0; i < 2; i++) {
+        const s = fresh[i], d = i ? -first : first;
+        s.v.copy(_r).multiplyScalar(d * side * rnd(0.92, 1.08)).addScaledVector(_b, Math.min(2, dist * 0.26) * pw * rnd(0.85, 1.1)); s.v.y += rnd(2.5, 3) * Math.sqrt(pw);
+        s.ax.copy(_f).multiplyScalar(-d).addScaledVector(_r, rnd(-0.45, 0.45)); s.ax.y += rnd(-0.35, 0.35); s.ax.normalize();
+        s.w = rnd(7.5, 10.5); s.trail = true; s.big = 1 + (k - 1) * 0.55; s.rad *= s.big; // 멀리서 볼 때는 날아오르며 커져요
+      }
+      for (let i = count(12); i > 0; i--) { const a = rnd(TAU), v = rnd(0.5, 1.9) * pw, h = Math.cos(a) * v; mote(_a.x, _a.y, _a.z, _r.x * h, Math.sin(a) * v + 0.5, _r.z * h, rnd(0.016, 0.034) * k, rnd(0.35, 0.75), GOLD, 0.9, -0.4); }
+    } else {
+      for (let i = 0; i < n; i++) {
+        const s = fresh[i], v = rnd(1.2, 2.6) * pw;
+        _c.copy(s.c).sub(_a); if (_c.lengthSq() < 1e-5) _c.set(rnd(-1, 1), rnd(0.1, 1), rnd(-1, 1)); _c.normalize();
+        s.v.set(_c.x * v + rnd(-0.5, 0.5), rnd(1.7, 3.3) * pw + Math.max(0, _c.y) * 0.8, _c.z * v + rnd(-0.5, 0.5)).addScaledVector(_b, 0.5 * pw);
+        s.ax.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)); if (s.ax.lengthSq() < 0.01) s.ax.set(1, 0, 0); s.ax.normalize();
+        s.w = rnd(5, 13); s.trail = false; s.big = 1 + (k - 1) * 0.25; s.rad *= s.big;
+      }
+    }
+    fresh.length = 0;
+  }
+  function free(o) {
+    if (o.geometry) o.geometry.dispose();
+    const t = o.material; if (Array.isArray(t)) { for (const x of t) x.dispose(); } else if (t) t.dispose();
+  }
+  function dropShard(i) {
+    const s = SH.a[i], m = s.m; s.m = null; SH.drop(i);
+    if (!m) return;
+    scene.remove(m); if (!(m.userData && m.userData.shared)) m.traverse(free);
+  }
+  // 가면 두 쪽은 화면 옆으로 새어 나가지 않아요. 던진 뒤에 카메라가 바짝 다가와도, 가장자리에 가까울수록 스르르 느려져요
+  function leash(s, dt) {
+    const e = cam.matrixWorld.elements, v = s.v, x = s.c.x - e[12], y = s.c.y - e[13], z = s.c.z - e[14], far = -(x * e[8] + y * e[9] + z * e[10]);
+    if (!(far > 0.3)) return;
+    const soft = 1 - Math.exp(-20 * dt), lim = far * Math.tan((cam.fov * Math.PI) / 360) * cam.aspect * 0.72;
+    const off = x * e[0] + y * e[1] + z * e[2], d = off < 0 ? -1 : 1, out = ((v.x * e[0] + v.z * e[2]) * d - (lim - off * d) * 5) * soft;
+    if (out > 0) { v.x -= e[0] * d * out; v.z -= e[2] * d * out; }
+    const h = Math.max(0.01, Math.sqrt(x * x + z * z)), fast = (-(v.x * x + v.z * z) / h - far * 0.3) * soft; // 카메라로 다가오는 빠르기도 눌러요
+    if (fast > 0) { v.x += (x / h) * fast; v.z += (z / h) * fast; }
+  }
+  function moveShards(dt) {
+    for (let i = SH.n - 1; i >= 0; i--) {
+      const s = SH.a[i], m = s.m; s.t += dt;
+      if (!m || s.t >= 1.8) { dropShard(i); continue; }
+      s.v.y -= 11.5 * dt; if (s.trail && !s.hits) leash(s, dt);
+      s.c.addScaledVector(s.v, dt);
+      const lo = s.fl + s.rad * 0.45;
+      if (s.c.y < lo && s.v.y < 0) {
+        s.c.y = lo;
+        if (s.v.y < -0.9) {
+          s.v.y *= s.hits++ ? -0.36 : -0.48; s.v.x *= 0.6; s.v.z *= 0.6; s.w *= 0.62;
+          if (s.trail && s.hits === 1) for (let k = 0; k < 2; k++) puff(s.c.x + rnd(-0.08, 0.08), s.fl + 0.08, s.c.z + rnd(-0.08, 0.08), rnd(-0.6, 0.6), 0.3, rnd(-0.6, 0.6), 0.07, 0.24, 0.45, colorOf('#b9a98a'), 0.5, 3.4);
+        } else { s.v.set(0, 0, 0); s.w = 0; }
+      }
+      if (s.w) m.quaternion.premultiply(_q.setFromAxisAngle(s.ax, s.w * dt));
+      // 튀어나올 때 잠깐 커졌다가, 끝에서 작아지며 사라져요
+      const k = lerp(1, s.big, smooth(0, 0.16, s.t)) * (s.t < 0.24 ? 1 + 0.2 * Math.sin((s.t / 0.24) * Math.PI) : 1) * (1 - smooth(1.25, 1.8, s.t));
+      // 날아오르는 가면은 큰 붓 자국에 가려지면 안 돼요. 보이는 자리와 크기는 그대로 두고 카메라 쪽으로 1미터쯤 당겨 그려요
+      const near = s.trail ? 1.05 * (1 - smooth(0.3, 0.7, s.t)) : 0, f = near > 0 ? Math.max(0.5, 1 - near / Math.max(0.1, s.c.distanceTo(cam.position))) : 1;
+      m.scale.copy(s.s0).multiplyScalar(Math.max(0.001, k * f));
+      _p.copy(s.c).sub(cam.position).multiplyScalar(f).add(cam.position);
+      m.position.copy(s.lc).multiply(m.scale).applyQuaternion(m.quaternion).negate().add(_p);
+      if (s.trail && s.t < 0.85) {
+        s.tick += dt;
+        if (s.tick > (view.low ? 0.09 : 0.045)) { s.tick = 0; mote(s.c.x + rnd(-0.06, 0.06), s.c.y + rnd(-0.06, 0.06), s.c.z + rnd(-0.06, 0.06), rnd(-0.25, 0.25), rnd(0, 0.5), rnd(-0.25, 0.25), rnd(0.02, 0.042) * reach(s.c), rnd(0.3, 0.55), GOLD, 0.85, -0.5); }
+      }
+    }
+  }
+
+  // ───────── 발밑에서 피어오르는 기운 ─────────
+  const AU = []; for (let i = 0; i < 6; i++) AU.push({ o: null, off: false, id: 0, c: GOLD, r: 0.5, k: 0, t: 0, p: V() });
+  let auTurn = 0;
+  function aura(obj, o) {
+    const { color = '#9fd8ff', r = 0.5 } = o || {}, target = obj && !obj.isObject3D ? obj.root : obj;
+    if (!target || !target.isObject3D) return { stop() {} };
+    let a = null; for (let i = 0; i < AU.length && !a; i++) if (!AU[i].o) a = AU[i];
+    if (!a) { auTurn = (auTurn + 1) % AU.length; a = AU[auTurn]; }
+    a.o = target; a.off = false; a.c = colorOf(color); a.r = r; a.k = 0; a.t = rnd(10);
+    const id = ++a.id;
+    return { stop() { if (a.id === id) a.off = true; } };
+  }
+  function moveAura(dt) {
+    const n = view.low ? 8 : 16;
+    for (let i = 0; i < AU.length; i++) {
+      const a = AU[i]; if (!a.o) continue;
+      let q = a.o, seen = true; while (q && q !== scene) { if (!q.visible) seen = false; q = q.parent; }
+      if (!q) a.off = true; // 장면에서 빠졌으면 스스로 꺼져요
+      a.t += dt; a.k = damp(a.k, a.off ? 0 : 1, a.off ? 7 : 5, dt);
+      if (a.off && a.k < 0.02) { a.o = null; continue; }
+      if (!seen) continue;
+      const p = a.o.getWorldPosition(a.p), k = reach(p), tall = 0.9 + 0.9 * a.r;
+      for (let w = 0; w < n; w++) {
+        const h1 = RN[w * 4], h2 = RN[w * 4 + 1], h3 = RN[w * 4 + 2], h4 = RN[w * 4 + 3];
+        const f = (a.t * (0.6 + 0.5 * h1) + h2) % 1, g = h3 * TAU + a.t * (0.7 + 0.6 * h4) + f * 1.7, cs = Math.cos(g), sn = Math.sin(g);
+        const r = a.r * (0.7 + 0.45 * h1) * (1 - f * 0.4), len = 0.1 + 0.24 * (1 - f);
+        glow(p.x + cs * r, p.y + 0.05 + f * (0.6 + h4) * tall, p.z + sn * r, 0.021 * k * (1.1 - f * 0.6), -sn * 0.06, len, cs * 0.06, 0, a.c, Math.sin(Math.PI * Math.pow(f, 0.7)) * 0.8 * a.k, 0, 0.55, 0.35, 0.2);
+      }
+      for (let w = 0; w < 2; w++) { const f = (a.t * 0.9 + w * 0.5) % 1; halo(p.x, p.y + 0.035, p.z, a.r * (0.5 + 0.8 * f), f * 0.7, RN[w + i * 2], 1, a.c, (1 - f) * Math.min(1, f * 6) * 0.6 * a.k, 0.13, 0.5, 0, 0.12); }
+      halo(p.x, p.y + 0.03, p.z, a.r * 1.7, 0, 0, 1, a.c, (0.34 + 0.06 * Math.sin(a.t * 5)) * a.k, 0.1, 0.8, 1, 0.1);
+    }
+  }
+
+  // ───────── 바람에 날리는 댓잎 ─────────
+  const LEAF = 40, LV = [], TINT = ['#86a95a', '#6f9a4e', '#5f8a4c', '#a3b465', '#c2b063', '#a57d42'];
+  for (let i = 0; i < LEAF; i++) LV.push({ x: rnd(-30, 30), y: rnd(-30, 30), z: rnd(-30, 30), vx: 0, vy: 0, vz: 0, s: rnd(0.2, 0.31), k: rnd(0.7, 1.35), f: rnd(1.1, 2.4), h: rnd(TAU), w: rnd(1.6, 4.2) * (chance(0.5) ? 1 : -1), c: colorOf(TINT[i % TINT.length]) });
+  const leafMesh = swarm(leafGeo(), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, emissive: '#1c2410', emissiveIntensity: 0.6, fog: false }), LEAF);
+  let leafOn = false, leafK = 0;
+  function leaves(on) { leafOn = !!on; }
+  // 칼바람. 가까운 잎을 바깥으로 밀어요
+  function gust(x, y, z, r, pow) {
+    if (leafK < 0.05) return;
+    for (let i = 0; i < LEAF; i++) {
+      const l = LV[i], dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz;
+      if (!(d2 < r * r)) continue;
+      const d = Math.sqrt(d2) + 0.15, k = ((1 - d / (r + 0.15)) * pow * 1.6) / d;
+      l.vx += dx * k; l.vy += dy * k + pow * 0.2; l.vz += dz * k;
+    }
+  }
+  function moveLeaves(dt) {
+    leafK = damp(leafK, leafOn ? 1 : 0, 2.4, dt);
+    const duel = ctx.mode === 'duel', n = leafK < 0.02 ? 0 : Math.round((view.low ? LEAF / 2 : LEAF) * (duel ? 0.6 : 1));
+    if (!n) { show(leafMesh, 0); return; }
+    // 카메라 앞에 상자를 하나 두고, 벗어난 잎은 반대쪽에서 다시 들어와요. 상자 크기는 보이는 넓이에 맞춰요
+    const hero = ctx.hero && ctx.hero.root, far = clamp(hero ? cam.position.distanceTo(hero.position) : 12, 3, 28), e = cam.matrixWorld.elements;
+    const lo = Math.max(2, far * 0.4), hi = far * 1.15 + 3, mid = (lo + hi) / 2, Hf = (hi - lo) / 2;
+    const tn = Math.tan((cam.fov * Math.PI) / 360) * 1.08, Hu = hi * tn + 0.3, Hr = hi * tn * cam.aspect + 0.3;
+    const cx = cam.position.x - e[8] * mid, cy = cam.position.y - e[9] * mid, cz = cam.position.z - e[10] * mid;
+    const g = 0.8 + 0.35 * Math.sin(T * 0.31) + 0.25 * Math.sin(T * 0.83), dr = Math.exp(-2.4 * dt), len = clamp(far / 16, 0.5, 1.3);
+    for (let i = 0; i < n; i++) {
+      const l = LV[i]; l.vx *= dr; l.vy *= dr; l.vz *= dr;
+      const rx = l.x + (1.05 * g * l.k + Math.sin(T * l.f + l.h) * 0.45 + l.vx) * dt - cx;
+      const ry = l.y + (-0.42 * l.k + Math.sin(T * l.f * 1.7 + l.h) * 0.22 + l.vy) * dt - cy;
+      const rz = l.z + (0.4 * g * l.k + Math.cos(T * l.f * 0.8 + l.h) * 0.35 + l.vz) * dt - cz;
+      let a = rx * e[0] + ry * e[1] + rz * e[2], b = rx * e[4] + ry * e[5] + rz * e[6], c = -(rx * e[8] + ry * e[9] + rz * e[10]);
+      a -= 2 * Hr * Math.round(a / (2 * Hr)); b -= 2 * Hu * Math.round(b / (2 * Hu)); c -= 2 * Hf * Math.round(c / (2 * Hf));
+      l.x = cx + e[0] * a + e[4] * b - e[8] * c; l.y = cy + e[1] * a + e[5] * b - e[9] * c; l.z = cz + e[2] * a + e[6] * b - e[10] * c;
+      const edge = clamp(Math.min((1 - Math.abs(a) / Hr) * 7, (1 - Math.abs(b) / Hu) * 7, (1 - Math.abs(c) / Hf) * 5, (l.y + 0.05) * 3), 0, 1);
+      _e.set(Math.sin(T * l.f + l.h) * 0.7, l.h * 3 + T * 0.35 * l.k, T * l.w + l.h, 'YXZ'); _q.setFromEuler(_e);
+      put(leafMesh, i, l.x, l.y, l.z, l.s * len * edge * leafK, l.c, 1);
+    }
+    show(leafMesh, n);
+  }
+
+  // ───────── 화면 글자 ─────────
+  const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);
+  const root = ctx.root || document.body, layer = document.createElement('div');
+  layer.className = 'f-layer'; layer.setAttribute('aria-hidden', 'true'); layer.style.setProperty('--f-ink', `url(${inkBlot()})`);
+  root.insertBefore(layer, root.firstChild); // 맨 앞에 넣어서 창과 단추보다 아래에 깔려요
+  const vig = document.createElement('div'); vig.className = 'f-vig'; layer.appendChild(vig);
+  const NM = [], WD = [], NX = [0, -1, 1, -0.5, 0.55, -1.3, 1.25];
+  for (let i = 0; i < 24; i++) { const el = document.createElement('div'); el.className = 'f-num'; layer.appendChild(el); NM.push({ el, on: false, t: 0, life: 1, p: V(), dx: 0, dy: 0, fs: 28, half: 28 }); }
+  for (let i = 0; i < 4; i++) {
+    const el = document.createElement('div'), ink = document.createElement('i'), tx = document.createElement('b');
+    el.className = 'f-word'; el.append(ink, tx); layer.appendChild(el);
+    WD.push({ el, ink, tx, on: false, t: 0, hold: 1, o: null, held: false, p: V(), fs: 58, rot: 0, flip: 1, half: 100 });
+  }
+  let nmAt = 0, nmSeq = 0, nmLast = -9, wdAt = 0;
+  function wideOf(s) { let w = 0; for (let i = 0; i < s.length; i++) w += s.charCodeAt(i) > 255 ? 1 : 0.58; return w; } // 글자 폭 어림(em)
+
+  function num(p, text, o) {
+    const { cls = '' } = o || {}, s = typeof text === 'number' ? fmtNum(text) : String(text == null ? '' : text);
+    if (!s || !at(p, _a)) return;
+    const n = NM[nmAt]; nmAt = (nmAt + 1) % NM.length;
+    const big = String(cls).includes('big');
+    if (clock - nmLast > 0.55) nmSeq = 0; // 한참 만이면 다시 가운데부터
+    nmLast = clock;
+    const k = nmSeq++ % NX.length;
+    n.on = true; n.t = 0; n.life = big ? 1.05 : 0.85; n.p.copy(_a);
+    n.fs = clamp(view.w * 0.07, 26, 34) * (ctx.mode === 'duel' ? 1.15 : 1) * (big ? 1.5 : 1);
+    n.dx = NX[k] * n.fs * 1.05; n.dy = -(k % 3) * n.fs * 0.3; n.half = Math.min(view.w / 2, (wideOf(s) * n.fs) / 2 + 6);
+    n.el.className = 'f-num' + tags(cls, 'f-n-');
+    n.el.textContent = s;
+    n.el.style.fontSize = n.fs.toFixed(1) + 'px'; n.el.style.visibility = 'visible';
+    drawNum(n);
+  }
+  function drawNum(n) {
+    toScreen(n.p, cam, _o);
+    const t = n.t, left = n.life - t, r = ease.out3(clamp(t / 0.36, 0, 1));
+    const sc = t < 0.08 ? lerp(0.55, 1.3, t / 0.08) : t < 0.2 ? lerp(1.3, 1, ease.out2((t - 0.08) / 0.12)) : 1;
+    const x = clamp(_o.x + n.dx * r, n.half, view.w - n.half), y = Math.max(n.fs * 1.6, _o.y + n.dy - n.fs * (0.2 + 1.35 * r) - t * 14);
+    n.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%) scale(${sc.toFixed(3)})`;
+    n.el.style.opacity = _o.behind ? '0' : left < 0.26 ? Math.max(0, left / 0.26).toFixed(2) : '1';
+  }
+
+  function word(text, o) {
+    const { p = null, cls = '', secs = 0.8 } = o || {}, s = String(text == null ? '' : text);
+    if (!s) return;
+    const held = !!at(p, _a);
+    if (!held) for (let i = 0; i < WD.length; i++) { const w = WD[i]; if (w.on && !w.held) w.t = Math.max(w.t, w.hold + 0.1); } // 가운데에는 하나만. 앞엣것은 얼른 비켜요
+    const w = WD[wdAt]; wdAt = (wdAt + 1) % WD.length;
+    w.on = true; w.t = 0; w.hold = Math.max(0.2, secs); w.held = held; w.o = moves(p); if (held) w.p.copy(_a);
+    w.rot = rnd(-4.5, 2.5); w.flip = chance(0.5) ? -1 : 1;
+    w.fs = Math.min(clamp(view.w * 0.15, 44, 96) * (String(cls).includes('big') ? 1.2 : 1), (view.w * 0.84) / Math.max(1, wideOf(s))); // 긴 말도 화면 안에 들어오게
+    w.half = Math.min(view.w / 2, (wideOf(s) * w.fs) / 2 + 10);
+    w.el.className = 'f-word' + tags(cls, 'f-w-'); w.tx.textContent = s;
+    w.el.style.fontSize = w.fs.toFixed(1) + 'px'; w.el.style.visibility = 'visible';
+    drawWord(w);
+  }
+  function drawWord(w) {
+    const t = w.t, out = clamp((t - w.hold) / 0.22, 0, 1);
+    let x = view.w / 2, y = view.h * 0.27, a = 1;
+    if (w.held) {
+      if (w.o) at(w.o, w.p);
+      toScreen(w.p, cam, _o); if (_o.behind) a = 0;
+      x = clamp(_o.x, w.half, view.w - w.half); y = clamp(_o.y, w.fs * 1.3, view.h - w.fs * 1.3);
+    }
+    // 도장처럼 쿵 내려앉고, 살짝 눌렸다 펴지고, 머물다 옅어져요
+    const sc = t < 0.12 ? lerp(1.35, 1, ease.in2(t / 0.12)) : t < 0.25 ? 1 - 0.045 * Math.sin(((t - 0.12) / 0.13) * Math.PI) : 1 + 0.05 * out;
+    a *= Math.min(1, t / 0.05) * (1 - out);
+    w.el.style.transform = `translate3d(${x.toFixed(1)}px,${(y - 8 * out).toFixed(1)}px,0) translate(-50%,-50%) rotate(${w.rot.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+    w.el.style.opacity = a.toFixed(2);
+    // 먹은 글자가 닿는 때에 퍼지고, 그 뒤로도 천천히 번져요
+    const k = ease.out3(clamp((t - 0.05) / 0.16, 0, 1)), sp = 0.55 + 0.45 * k + 0.06 * Math.min(1, t);
+    w.ink.style.transform = `scale(${(sp * w.flip).toFixed(3)},${sp.toFixed(3)})`; w.ink.style.opacity = (0.92 * k).toFixed(2);
+  }
+
+  let vigTo = 0, vigK = 0, vigSeen = 0, vigColor = '';
+  function vignette(color, k) {
+    vigTo = clamp(+k || 0, 0, 1);
+    if (!vigTo || !color) return; // 옅어질 때는 있던 색 그대로
+    const c = colorOf(color);
+    if (c.r * 0.3 + c.g * 0.59 + c.b * 0.11 > 0.6) vigTo *= 0.45; // 하얗게 번쩍이지 않게 밝은 색은 눌러요
+    if (color !== vigColor) { vigColor = color; vig.style.setProperty('--f-vc', color.isColor ? color.getStyle() : color); }
+  }
+  function moveText(raw) {
+    clock += raw;
+    for (let i = 0; i < NM.length; i++) {
+      const n = NM[i]; if (!n.on) continue;
+      n.t += raw;
+      if (n.t >= n.life) { n.on = false; n.el.style.visibility = 'hidden'; n.el.style.opacity = '0'; } else drawNum(n);
+    }
+    for (let i = 0; i < WD.length; i++) {
+      const w = WD[i]; if (!w.on) continue;
+      w.t += raw;
+      if (w.t >= w.hold + 0.22) { w.on = false; w.o = null; w.el.style.visibility = 'hidden'; w.el.style.opacity = '0'; } else drawWord(w);
+    }
+    vigK = Math.abs(vigTo - vigK) < 0.004 ? vigTo : damp(vigK, vigTo, 10, raw);
+    if (vigK !== vigSeen) { vigSeen = vigK; vig.style.opacity = vigK.toFixed(3); }
+  }
+
+  // ───────── 매 프레임 ─────────
+  const bad = {};
+  function part(name, f, dt) { // 한 군데가 터져도 나머지 효과와 게임은 계속 돌아요
+    try { f(dt); } catch (e) { if (!bad[name]) { bad[name] = true; report(e, 'fx ' + name); } }
+  }
+  function update(dt) {
+    dt = clamp(dt || 0, 0, 0.1); T += dt;
+    cam.updateMatrixWorld(); // 카메라가 막 움직였어도 글자가 한 프레임 늦지 않게
+    uH.value = view.h || 844;
+    const f = scene.fog; uAmb.value = f && f.color ? clamp(0.46 + (f.color.r * 0.3 + f.color.g * 0.59 + f.color.b * 0.11) * 1.2, 0.5, 1) : 1; // 밤에는 연기가 하얗게 뜨지 않게
+    part('불티', moveSparks, dt);
+    part('따라가기', moveJobs, dt); part('기운', moveFlow, dt); part('엽전', moveCoins, dt); part('도착', closeJobs, dt);
+    part('조각', moveShards, dt); part('부스러기', moveChips, dt);
+    part('빛점', moveMotes, dt); part('반짝', moveStars, dt); part('오라', moveAura, dt);
+    part('연기', movePuffs, dt); part('고리', moveRings, dt); part('베기', moveCuts, dt); part('댓잎', moveLeaves, dt);
+    PF.end(); RB.end(); CB.end(); GB.end();
+    part('글자', moveText, clamp(time.raw > 0 ? time.raw : dt, 0, 0.1));
+    if (doneQ.length) { // 여기서 다시 효과를 불러도 엉키지 않아요
+      const n = doneQ.length;
+      for (let i = 0; i < n; i++) { try { doneQ[i](); } catch (e) { report(e, 'fx onEnd'); } }
+      doneQ.splice(0, n);
+    }
+    if (warm > 0) warm--;
+  }
+
+  return { spark, chips, dust, smoke, ring, slash, flow, coins, shards, glint, aura, num, word, vignette, leaves, update };
+}
