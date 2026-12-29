@@ -157,7 +157,7 @@ export function makeWorld(ctx) {
   const addProp = (x, z, kind) => {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rnd(TAU);
     if (kind === 'jar') { const j = new THREE.Mesh(jarG, jarM); j.castShadow = !view.low; g.add(j); } else { g.rotation.y = 0; box(0.72, 0.4, 0.46, wood2, 0, 0.2, 0, g); const lid = box(0.76, 0.16, 0.5, wood, 0, 0.47, 0, g); g.userData.lid = lid; box(0.14, 0.16, 0.04, lit, 0, 0.38, 0.25, g); }
-    root.add(g); props.push({ x, z, kind, broken: false, y: 0 }); pm.push(g);
+    root.add(g); props.push({ x, z, kind, broken: false, kept: false, y: 0 }); pm.push(g);
   };
   for (const [x, z] of [[-3.7, 4.4], [-3.3, 5.3], [5.2, 6.6], [4.2, 11.4], [-13.4, -12.2], [-13.6, -16], [13.4, -10.6], [3.9, -17], [-14.6, -26.4], [14.6, -27], [-3.6, -31.4], [-14.2, -44], [14.4, -47], [-6.4, -52.6], [9.6, -59], [-12.8, -76], [4.3, -76.4], [16, -84]]) addProp(x, z, 'jar');
   for (const [x, z] of [[-14.8, -23], [-16.2, -55.6], [16.4, -80]]) addProp(x, z, 'chest');
@@ -197,6 +197,7 @@ export function makeWorld(ctx) {
       if (f !== flip) {
         flip = f; root.scale.x = f; root.updateMatrix(); root.updateMatrixWorld(true); rev++;
         const over = (p) => { p.x = p.x ? -p.x : 0; }; masters.forEach(over); props.forEach(over); over(inn); for (const z of zones) z.spots.forEach(over); lights[0].position.x *= -1;
+        props.forEach((p, i) => { const was = p.broken, g = pm[i]; p.broken = p.kept; p.kept = was; if (p.broken === was) return; if (p.kind === 'jar') { g.visible = !p.broken; return; } const l = g.userData.lid; l.rotation.x = p.broken ? -1.9 : 0; l.position.set(0, p.broken ? 0.62 : 0.47, p.broken ? -0.32 : 0); }); // 깨진 것은 앞 땅과 뒤 땅이 따로 기억해요
       }
       for (const m in DYED) { const c = DYED[m].color.copy(OWN[m]); if (q) { c.r *= q[m][0]; c.g *= q[m][1]; c.b *= q[m][2]; } }
       setMood(moodAt);
