@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta name="build" content="5">
+<meta name="build" content="6">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>무명검객 시안</title>
+<title>떠돌이 검객 키우기 시안</title>
 <meta name="description" content="가면 쓴 산적을 베고 고수에게 도전하는 무협 RPG">
-<meta property="og:title" content="무명검객 시안">
+<meta property="og:title" content="떠돌이 검객 키우기 시안">
 <meta property="og:description" content="가면 쓴 산적을 베고 고수에게 도전하는 무협 RPG">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#17120d">
@@ -14,18 +14,18 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Song+Myung&family=Gowun+Dodum&display=swap" media="print" onload="this.media='all'">
-<script type="importmap">{"imports":{"./audio.js":"./audio.js?v=12291459","./core.js":"./core.js?v=12291459","./data.js":"./data.js?v=12291459","./duel.js":"./duel.js?v=12291459","./field.js":"./field.js?v=12291459","./figure.js":"./figure.js?v=12291459","./fx.js":"./fx.js?v=12291459","./main.js":"./main.js?v=12291459","./mu.js":"./mu.js?v=12291459","./screen.js":"./screen.js?v=12291459","./signs.js":"./signs.js?v=12291459","./world.js":"./world.js?v=12291459","./world_lite.js":"./world_lite.js?v=12291459"}}</script>
-<link rel="modulepreload" href="./audio.js?v=12291459">
-<link rel="modulepreload" href="./core.js?v=12291459">
-<link rel="modulepreload" href="./data.js?v=12291459">
-<link rel="modulepreload" href="./duel.js?v=12291459">
-<link rel="modulepreload" href="./field.js?v=12291459">
-<link rel="modulepreload" href="./figure.js?v=12291459">
-<link rel="modulepreload" href="./fx.js?v=12291459">
-<link rel="modulepreload" href="./mu.js?v=12291459">
-<link rel="modulepreload" href="./screen.js?v=12291459">
-<link rel="modulepreload" href="./signs.js?v=12291459">
-<link rel="modulepreload" href="./world.js?v=12291459">
+<script type="importmap">{"imports":{"./audio.js":"./audio.js?v=12291632","./core.js":"./core.js?v=12291632","./data.js":"./data.js?v=12291632","./duel.js":"./duel.js?v=12291632","./field.js":"./field.js?v=12291632","./figure.js":"./figure.js?v=12291632","./fx.js":"./fx.js?v=12291632","./main.js":"./main.js?v=12291632","./mu.js":"./mu.js?v=12291632","./screen.js":"./screen.js?v=12291632","./signs.js":"./signs.js?v=12291632","./world.js":"./world.js?v=12291632","./world_lite.js":"./world_lite.js?v=12291632"}}</script>
+<link rel="modulepreload" href="./audio.js?v=12291632">
+<link rel="modulepreload" href="./core.js?v=12291632">
+<link rel="modulepreload" href="./data.js?v=12291632">
+<link rel="modulepreload" href="./duel.js?v=12291632">
+<link rel="modulepreload" href="./field.js?v=12291632">
+<link rel="modulepreload" href="./figure.js?v=12291632">
+<link rel="modulepreload" href="./fx.js?v=12291632">
+<link rel="modulepreload" href="./mu.js?v=12291632">
+<link rel="modulepreload" href="./screen.js?v=12291632">
+<link rel="modulepreload" href="./signs.js?v=12291632">
+<link rel="modulepreload" href="./world.js?v=12291632">
 <link rel="modulepreload" href="../shared/vendor/three-0.187.0/three.module.min.js">
 <style>
   :root {
@@ -45,18 +45,18 @@
   #veil { position: fixed; inset: 0; z-index: 6; background: #0c0806; opacity: 0; pointer-events: none; transition: opacity .22s ease-out; }
   #veil.on { opacity: 1; pointer-events: auto; }
   #load { position: fixed; inset: 0; z-index: 7; display: grid; place-content: center; text-align: center; background: var(--lac); transition: opacity .5s; }
-  #load b { font: 400 34px/1.2 var(--fh); letter-spacing: .04em; }
+  #load b { font: 400 clamp(24px, 8.6vw, 34px)/1.2 var(--fh); letter-spacing: .04em; }
   #load span { margin-top: 10px; font-size: 14px; opacity: .72; }
   #load.off { opacity: 0; pointer-events: none; }
   button { font-family: inherit; }
 </style>
 </head>
 <body>
-<canvas id="cv" aria-label="무명검객 게임 화면"></canvas>
+<canvas id="cv" aria-label="떠돌이 검객 키우기 게임 화면"></canvas>
 <div id="ui"></div>
 <div id="veil"></div>
-<div id="load"><b>무명검객</b><span>불러오는 중</span></div>
+<div id="load"><b>떠돌이 검객 키우기</b><span>불러오는 중</span></div>
 <script src="../shared/playtest.js"></script>
-<script type="module" src="./main.js?v=12291459"></script>
+<script type="module" src="./main.js?v=12291632"></script>
 </body>
 </html>

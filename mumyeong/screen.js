@@ -135,6 +135,18 @@ function sealIn(nick) {
 }
 const TILT = [[-2, 1.05], [1.6, 0.97], [-1.2, 1.06], [2, 1]]; // 붓글씨처럼 글자마다 기울기와 크기를 조금씩 달리해요
 const vert = (t) => [...t].map((c, i) => `<i style="--r:${TILT[i % 4][0]}deg;--z:${TILT[i % 4][1]};--d:${i}">${c}</i>`).join('');
+const GAME = '떠돌이 검객 키우기'; // 게임 이름. 제목 화면에 써요. index.html에 적힌 이름과 같게 맞춰요(스토어판은 build.mjs가 이 줄을 바꿔요)
+// 제목 화면의 이름. 네 글자까지는 세로 한 줄 그대로 써요. 더 길면 글자를 줄여서 세우고, 띄어 쓴 이름은 마지막 낱말을 큰 줄 아래에 작게 가로로 놓아요
+function titleHTML(name) {
+  const safe = name.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`), words = name.trim().split(/\s+/), all = [...words.join('')];
+  if (all.length <= 4) return `<h1 class="h-v" aria-label="${safe}">${vert(all.join(''))}</h1>`;
+  const sub = words.length > 1 ? words.pop() : '', last = Math.max(1, all.length - 1);
+  let k = 0; // 글자가 나타나는 차례. 이름이 길어도 네 글자 이름과 같은 시간 안에 다 나와요
+  const glyphs = (w) => [...w].map((c) => { const [r, z] = TILT[k % 4]; return `<i style="--r:${r}deg;--z:${z};--d:${r2((k++ * 3) / last)}">${c}</i>`; }).join('');
+  const rows = [...words.join('')].length + (words.length - 1) * 0.4; // 큰 줄의 높이: 글자 수에 낱말 사이 틈을 더해요
+  const f = r2(Math.min(1, (sub ? 3.47 : 4) / rows)); // 큰 줄의 글자 크기. 작은 줄이 있으면 그 자리(.62em)만큼 큰 줄이 짧아져요
+  return `<h1 class="h-v2${sub ? ' two' : ''}" aria-label="${safe}"><span class="h-v h-vm" style="font-size:${f}em${sub ? `;bottom:${r2(0.62 / f)}em` : ''}">${words.map(glyphs).join('<u></u>')}</span>${sub ? `<span class="h-vs">${glyphs(sub)}</span>` : ''}</h1>`;
+}
 
 // ───────── 그림판으로 그리는 바탕: 한지와 붓 자국 ─────────
 function hanji() {
@@ -450,13 +462,19 @@ const CSS = `
 .h-logo canvas{position:absolute;inset:0;width:100%;height:100%}
 .h-logo h1{position:absolute;left:0;right:0;top:.3em;height:4.3em;font-size:inherit;color:#f8efd9;text-shadow:0 .03em .1em rgba(0,0,0,.55)}
 .h-logo .h-seal{position:absolute;left:-1.25em;bottom:1.1em;font-size:.27em}
+.h-v u{display:block;flex:none;width:1em;height:.4em} /* 낱말 사이 틈 */
+.h-logo h1.h-v2{font-family:var(--fh);font-weight:700} /* 긴 이름: 큰 줄은 세로로, 마지막 낱말은 그 아래에 작게 가로로 놓아요 */
+.h-v2 .h-vm{position:absolute;left:0;right:0;top:0;bottom:0;justify-content:center}
+.h-v2 .h-vs{position:absolute;left:50%;bottom:0;display:flex;transform:translateX(-50%);font-size:.36em;color:var(--gold)}
+.h-vs i{display:block;flex:none;width:1.16em;height:1.06em;line-height:1.06em;text-align:center;transform:rotate(var(--r)) scale(var(--z))}
+.h-logo .h-v2.two~.h-seal{bottom:2.9em} /* 도장은 작은 줄 위로 올려요 */
 .h-start{position:absolute;left:0;right:0;bottom:calc(var(--sb) + 10.5vh);text-align:center;text-shadow:0 1px 5px rgba(0,0,0,.75)}
 .h-start em{display:block;margin-bottom:5px;font-size:17px;color:var(--g2)}
 .h-start em:empty{display:none}
 .h-start b{display:block;font-size:23px;line-height:1.3;color:#f8efd9}
 .h-root[data-m=title] .h-start b{animation:h-breath 3.4s ease-in-out infinite}
 .h-title.go canvas{animation:h-down .75s .1s cubic-bezier(.45,.1,.3,1) both}
-.h-title.go .h-v i{animation:h-ltr .5s calc(.38s + var(--d)*.13s) cubic-bezier(.2,.8,.2,1) both}
+.h-title.go .h-v i,.h-title.go .h-vs i{animation:h-ltr .5s calc(.38s + var(--d)*.13s) cubic-bezier(.2,.8,.2,1) both}
 .h-title.go .h-seal,.h-end.on .h-seal{animation:h-stamp .3s 1.05s cubic-bezier(.3,.7,.4,1) both}
 .h-title.go .h-start{animation:h-fade .6s 1.1s both}
 
@@ -542,9 +560,9 @@ ${SLOT_IDS.map((s) => `<div class="h-g" data-s="${s}">${trayHTML()}<div class="h
 <div class="h-db"><button class="h-b h-big h-eq h-lac" type="button"></button><button class="h-b h-big h-row2 h-lvup h-gold h-lac" type="button"><b></b><span></span></button></div></div></div>
 <div class="h-ft"><button class="h-b h-big h-spread h-lac" type="button">자동 분배</button><button class="h-b h-big h-row2 h-redo h-lac" type="button"><b></b><span><i class="h-ci">${COIN}</i><em></em></span></button></div></section>
 <section class="h-away h-pap" role="dialog" aria-label="방치 보상"><h2>방치 보상</h2><span class="h-seal"></span><p class="h-awt"></p><ul class="h-list"></ul><button class="h-b h-big h-ok h-gold h-lac" type="button">받기</button></section>
-<div class="h-title"><div class="h-logo"><h1 class="h-v" aria-label="무명검객">${vert('무명검객')}</h1><span class="h-seal"></span></div><div class="h-start"><em></em><b></b></div></div>
+<div class="h-title"><div class="h-logo">${titleHTML(GAME)}<span class="h-seal"></span></div><div class="h-start"><em></em><b></b></div></div>
 <div class="h-end" role="dialog" aria-label="격파 기록"><div class="h-ebox"><div class="h-roll"><i class="h-rod"></i><div class="h-rp"><div class="h-v"></div><span class="h-seal"></span></div><i class="h-rod b"></i></div>
-<div class="h-etx"><p class="h-from"></p><ul class="h-list"></ul><p class="h-note">시안은 여기까지입니다</p><button class="h-b h-big h-more h-gold h-lac" type="button">계속하기</button><button class="h-b h-big h-wipe h-lac" type="button"><span></span></button></div></div></div>
+<div class="h-etx"><p class="h-from"></p><ul class="h-list"></ul><p class="h-note">다음 지역은 업데이트 예정입니다</p><button class="h-b h-big h-more h-gold h-lac" type="button">계속하기</button><button class="h-b h-big h-wipe h-lac" type="button"><span></span></button></div></div></div>
 <div class="h-toasts" role="status"></div>`;
 
 const WIPE = ['처음부터 다시 시작', '한 번 더 누르면 초기화'];
