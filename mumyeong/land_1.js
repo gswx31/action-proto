@@ -185,7 +185,7 @@ const market = {
     // 서쪽 끝은 옹기전, 동쪽 끝은 국밥 끓이는 가마솥과 평상
     for (const a of [-2.3, -1.95, -1.6, -1.25, -0.9]) K.jugs(-15 + Math.sin(a) * 7.1, -27 + Math.cos(a) * 7.1, { n: 3, s: rr(1.35, 1.7) });
     K.cauldron(21.9, -24.7); K.cauldron(22.4, -27.8, { s: 1.12 }); K.cauldron(21.8, -30.8); K.stamp('l1_table', table, 19.7, -20.9, { ry: 0.6 }); K.stamp('l1_table', table, 17.1, -19.5, { ry: 0.1 }); K.stamp('l1_table', table, 21, -33.8, { ry: 1.5 }); K.sacks(24.1, -26.6, { ry: 1.6 });
-    // 북쪽 두 채: 장터 곳간과 주막. 가운데 길목에는 장승
+    // 북쪽 두 채: 장터 곳간과 찻집. 가운데 길목에는 장승
     K.hall(-8.2, -38.9, { w: 6.4, d: 3.6, h: 2.4, plaster: '#ecdcb6', post: '#94402e' }); K.pavilion(8.4, -39, { w: 4, h: 2.5, light: 1 }); K.jugs(4.75, -38.6, { n: 2, s: 1.4 }); K.barrel(12.2, -37); K.barrel(12.9, -37.8, { s: 0.9 });
     for (const d of [-1, 1]) { totem(K.at(d * 4.05, -36.6, d * -0.3), d < 0 ? '#3a4f8a' : '#9a3528'); K.round(d * 4.05, -36.6, 0.3); K.flag(d * 4.1, -40.7, { h: 3.1, l: 1.5, c: d < 0 ? '#3f8f6a' : '#e8ae38', c2: '#fff4d8', mark: 'ring' }); }
     K.hay(6.6, -43.2); K.hay(8, -42.6, { s: 0.85 }); K.logs(-6.9, -43, { ry: 0.3 });

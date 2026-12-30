@@ -346,7 +346,7 @@ function paintArt(g, k) { // k배로 또렷하게
   box(ART.ghost, '#241812', '#a4311f'); word('귀면방', 640, 303, 88, '#f0c874');
   box(ART.plaque, '#3a271b', null); mask(530, 444, 0.56);
   box(ART.drum, '#e2cda0', null); g.strokeStyle = '#a4311f'; g.lineWidth = 7; g.beginPath(); g.arc(680, 440, 56, 0, TAU); g.stroke(); mask(680, 444, 0.4);
-  box(ART.wine, '#a8352a', null); word('술', 805, 417, 68, '#f6e6c0'); box(ART.way, '#c9a468', null); planks(ART.way, '#a88450'); word('대숲 가는 길', 888, 42, 44, '#2a1a10');
+  box(ART.wine, '#a8352a', null); word('차', 805, 417, 68, '#f6e6c0'); box(ART.way, '#c9a468', null); planks(ART.way, '#a88450'); word('대숲 가는 길', 888, 42, 44, '#2a1a10');
   box([856, 366, 48, 128], '#f4ecd8', null);
 }
 

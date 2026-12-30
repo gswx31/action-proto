@@ -289,7 +289,7 @@ export const FAR = [
       { name: '삿대', call: '오늘 배는 끊겼소, 손님.', nick: '밤 뱃사공', fig: { robe: '#3a4478', robe2: '#8a6f42', sash: '#ffc06a', hat: 'satgat', hatColor: '#a08a58', hatColor2: '#2a3460', mask: 'wood', weapon: 'spear', size: 1.1, bulk: 1, cape: 'straw' },
         moves: [{ clip: ['thrust', 'thrust'], winds: [0.8, 0.46], dmg: [0.7, 0.8], size: 1.45, from: 6.5 }, { clip: ['slashR', 'thrust'], winds: [0.82, 0.5], dmg: [0.6, 0.9], size: 1.35 }, { clip: ['spin'], winds: [0.95], dmg: [1.2], size: 1.3 }],
         sign: { clip: ['thrust', 'thrust', 'spin'], winds: [0.86, 0.46, 0.56], dmg: [0.7, 0.8, 1], fan: 3, size: 1.45, from: 6.5 }, run: 3.9, every: 1, arm: 2.9,
-        intro: '이 비에 강을 건너시겠다? 뱃삯은 가진 짐 전부요.', half: '손님, 보통 분이 아니시구려.', win: '타시오. 건너편까지 그냥 모시겠소.', lose: '젖은 채로 있지 말고 주막에서 몸이나 말리시오.' },
+        intro: '이 비에 강을 건너시겠다? 뱃삯은 가진 짐 전부요.', half: '손님, 보통 분이 아니시구려.', win: '타시오. 건너편까지 그냥 모시겠소.', lose: '젖은 채로 있지 말고 객잔에서 몸이나 말리시오.' },
       // 느리고 큰 한 방
       { name: '메기', call: '갈대밭에서 부스럭댄 게 너냐?', nick: '수적 두목', fig: { robe: '#46507f', robe2: '#5a4426', sash: '#ffb04a', hat: 'none', mask: 'sea', weapon: 'maul', size: 1.27, bulk: 1.6, short: true },
         moves: [{ clip: ['overhead'], winds: [1.3], dmg: [2.2], size: 2, from: 5 }, { clip: ['slashR', 'slashL'], winds: [1, 0.6], dmg: [0.8, 0.9], size: 1.45 }, { clip: ['overhead'], winds: [1.2], dmg: [1.2], many: 4, size: 1.3, from: 6.5 }],
