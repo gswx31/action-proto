@@ -6,8 +6,7 @@ import { UNIQ, uniqSay } from './uniq.js';
 import { WARE, WORD } from './names.js';
 import { FAR } from './far.js';
 import { addGrow, growKey, qiV, bagMax, restH } from './grow.js';
-import { spear } from './way_spear.js';
-import { dao } from './way_dao.js';
+import { WAYS, wayMap } from './ways.js';
 export { SLOT_IDS };
 
 // ───────── 장비 ─────────
@@ -69,7 +68,7 @@ export const SETS = [
 ];
 export const SLOT_NAME = { sword: '무기', robe: '갑옷', hat: '투구', glove: '장갑', shoe: '신발', charm: '목걸이' };
 export const SLOT_STAT = { sword: '공격력', robe: '체력', hat: '방어력', glove: '공격 속도', shoe: '이동 속도', charm: '치명타' };
-const NOUN = { sword: '검', poison: '권갑', dart: '비도', spear: spear.noun, dao: dao.noun }, KIT = { sword: 'sword', poison: 'claw', dart: 'daggers', spear: spear.kind, dao: dao.kind }; // 무기 이름과 모양은 캐릭터를 따라가요
+const NOUN = { sword: '검', poison: '권갑', dart: '비도', ...wayMap('noun') }, KIT = { sword: 'sword', poison: 'claw', dart: 'daggers', ...wayMap('kind') }, TAIL = wayMap('tail'); // 무기 이름과 모양은 캐릭터를 따라가요. TAIL은 고유 무기의 이름 뒤에 붙는 말이고, 없으면 NOUN을 써요
 // 전설부터는 칸마다 정해진 특수 효과가 하나 붙어요. 무기는 스테이지마다 다른 고유 무기라서 uniq.js에 따로 있어요. v, odds, k가 그 세기이고(field.js가 써요) 신화는 1.25배, 불멸은 1.5배예요. say는 그 배수를 받아 설명을 써요
 const pc = (v) => `${+(v * 100).toFixed(1)}%`;
 export const LEGEND = {
@@ -83,7 +82,7 @@ export const legK = (g) => [0, 0, 0, 0, 1, 1.25, 1.5][g] || 0; // 등급마다 �
 export const legendOn = (slot) => legK(S.gear[slot].g);
 // 고유 무기: 무기 칸의 전설 이상은 모두 그 스테이지의 고유 무기예요. 몇째 것인지 돌려주고, 아니면 -1이에요
 export const uniqOf = (slot, it) => (slot === 'sword' && it.g > 3 && it.s > 0 ? it.s - 1 : -1);
-export const uniqName = (i, way = S.way) => `${UNIQ[i].n}${NOUN[way] || '검'}`;
+export const uniqName = (i, way = S.way) => `${UNIQ[i].n}${TAIL[way] || NOUN[way] || '검'}`;
 export const powerOf = (slot, it) => { const k = legK(it.g), u = uniqOf(slot, it); return !k ? '' : u >= 0 ? uniqSay(u, k) : LEGEND[slot] ? LEGEND[slot].say(k) : ''; }; // 그 장비의 특수 효과를 적은 글. 없으면 빈 글
 
 // ───────── 장비 효과 ─────────
@@ -147,7 +146,7 @@ const COAT = {
     { robe: '#1a1430', robe2: '#8a6fe0', sash: '#d8c8ff', cloak: '#2a1d52', trim: '#a890ff', pads: '#6a52c0' },
     { robe: '#f6e6b8', robe2: '#17151d', sash: '#ff8a3a', cloak: '#c9962f', trim: '#fff2c8', pads: '#ffcf6b' },
   ],
-  spear: spear.coat, dao: dao.coat,
+  ...wayMap('coat'),
 };
 // 한 벌의 모습. 창에 그리는 그림과 몸에 입히는 옷이 같은 값을 써요. 장갑과 신발은 color 하나, 목걸이는 줄(color)과 구슬(gem)
 export function itemLook(slot, s = S.gear[slot].s, way = S.way, uq = -1) { // uq: 고유 무기면 몇째 것인지. 날이 더 길고 넓고, 저마다의 빛깔로 빛나요
@@ -164,7 +163,7 @@ export function lookOf(slot) { // 지금 입은 것. 갑옷은 캐릭터의 옷 
   if (slot !== 'robe' || !COAT[S.way]) return look;
   const mine = { ...look, ...COAT[S.way][S.job] }; for (const k of ['trim', 'pads']) if (look[k]) mine[k] = look[k]; return mine;
 }
-export const classLook = (id, job) => ({ sword: itemLook('sword', job * PER + 3, id), robe: { ...itemLook('robe', 3), ...COAT[id][job] }, hat: itemLook('hat', job ? job * PER + PER : { sword: 3, poison: 9, dart: 5, spear: spear.hat, dao: dao.hat }[id]), glove: itemLook('glove', job * PER + 3), shoe: itemLook('shoe', job * PER + 3) }); // 캐릭터 고르는 화면에 서 있는 모습
+export const classLook = (id, job) => ({ sword: itemLook('sword', job * PER + 3, id), robe: { ...itemLook('robe', 3), ...COAT[id][job] }, hat: itemLook('hat', job ? job * PER + PER : WAYS[id] ? WAYS[id].hat : { sword: 3, poison: 9, dart: 5 }[id]), glove: itemLook('glove', job * PER + 3), shoe: itemLook('shoe', job * PER + 3) }); // 캐릭터 고르는 화면에 서 있는 모습
 // 장비 이름. wareName은 짧은 이름(청강검, 맹호 전포), gearName은 효과까지 붙은 이름(화염의 추혼 청강검). 재련해서 효과가 바뀌면 이름도 바뀌어요
 export const wareName = (slot, s, way = S.way) => (slot === 'sword' ? `${WARE[s][0]}${NOUN[way] || '검'}` : WARE[s][SLOT_IDS.indexOf(slot)]);
 export function gearName(slot, g = S.gear[slot], way = S.way) {

@@ -1,10 +1,9 @@
 // 무명검객 본체: 그림판과 카메라, 캐릭터 고르기와 전직, 지역 이동, 보스전 앞뒤, 저장, 누르기, 토스 틀과 말 주고받기
-import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, toScreen, report, load, save, level, capped, pf, track, Q, ALL, TRY, GO, RE, JOB_LV, JOB_MAX, PER, fmtNum, SLOT_IDS, land, zoneAt, newDecks } from './core.js';
+import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, toScreen, report, load, save, level, capped, pf, track, Q, ALL, TRY, GO, RE, WHO, JOB_LV, JOB_MAX, PER, fmtNum, SLOT_IDS, land, zoneAt, newDecks } from './core.js';
 import { STAGES, UP_MAX, BOOK_ALL, gearP, lookOf, classLook, heroStats, offline, stageNow, stageLock, givePrize, rivalPrize, giveGear, rollOpts, fillOpts, masterTitle } from './data.js';
 import { LINES, LINE_IDS, jobName, takeWay, takeJob, reborn, skillOf, autoSpend, tint } from './mu.js';
 import { wayOpen, canReborn, RE_TOP, speed, autoBoss } from './grow.js';
-import { spear } from './way_spear.js';
-import { dao } from './way_dao.js';
+import { WAYS, wayMix } from './ways.js';
 import { skPic } from './pics.js';
 import { makeFigure, setRim } from './figure.js';
 import { makeFx } from './fx.js';
@@ -230,12 +229,21 @@ function heroDown(D, left = 0, secs = 0, drop = false) { // 잃는 것 없이 �
 }
 
 // ───────── 캐릭터 고르기, 전직, 환생 ─────────
-// 객잔 앞에 고를 수 있는 캐릭터들이 나란히 서고(처음에는 셋, 내공 상점에서 열면 창과 도까지 다섯), 고른 캐릭터가 가운데로 나와 자기 무공을 되풀이해 보여요
+// 객잔 앞에 고를 수 있는 캐릭터들이 나란히 서고(처음에는 셋, 내공 상점에서 열면 열까지. 고른 캐릭터의 양옆 둘씩만 세워요), 고른 캐릭터가 가운데로 나와 자기 무공을 되풀이해 보여요
 const SHOW = { sword: ['slashR', 'slashL', 'spin'], poison: ['palm'], dart: ['throw'] }, SIDE = { x: 0.663, z: -0.748 }, BACK = { x: -0.748, z: -0.663 };
-const WAYS = { spear, dao }; // 시범과 새 스킬의 그림을 제 파일에 갖고 있는 갈래
+const SEEN = 2; // 양옆으로 이만큼만 세워요. 열이 다 서면 좁은 화면을 벗어나고 폰이 버거워요
 const crew = []; let order = LINE_IDS.slice(0, 3), pickJob = -1, again = false, chosen = LINE_IDS[0], showT = 0, showN = 0, wasAt = 0; // order: 지금 고를 수 있는 갈래들. pickJob: 고르는 직업 단계. 고르는 중이 아니면 -1. again: 환생하러 고르는 중인지. wasAt: 고르러 오기 전에 있던 땅
 const slotOf = (i) => { const n = Math.max(3, order.length), side = Math.floor((n - 1) / 2); return ((i - order.indexOf(chosen) + n + side) % n) - side; }; // 가운데가 0, 양옆이 -1과 1, 그 바깥이 -2와 2
 function spotOf(i, out) { const h = ctx.world.start, k = slotOf(i), b = k ? 0.2 + Math.abs(k) * 0.4 : -0.55, w = k * (Math.abs(k) > 1 ? 0.8 : 0.85); out.x = h.x + SIDE.x * w + BACK.x * b; out.z = h.z + SIDE.z * w + BACK.z * b; return out; }
+function castCrew() { // 보일 자리에 드는 캐릭터만 인형으로 세우고, 벗어난 것은 치워요
+  order.forEach((id, i) => {
+    const on = Math.abs(slotOf(i)) <= SEEN, n = crew.findIndex((c) => c.id === id);
+    if (!on && n >= 0) { const c = crew.splice(n, 1)[0]; scene.remove(c.fig.root); c.fig.dispose(); }
+    if (!on || n >= 0) return;
+    const fig = makeFigure({ hero: true, mask: null, weapon: 'sword', hat: 'band' }), at = spotOf(i, {}), job = pickJob; fig.setGear(classLook(id, job)); if (fig.halo) fig.halo(id, job);
+    fig.root.position.set(at.x, ctx.world.groundY(at.x, at.z), at.z); fig.root.rotation.y = 0.845; fig.loop('idle'); scene.add(fig.root); crew.push({ id, fig });
+  });
+}
 function clearCrew() { for (const c of crew.splice(0, crew.length)) { scene.remove(c.fig.root); c.fig.dispose(); } }
 function openPick(job = S.job + 1, re = false) { // re면 환생이에요. 레벨 1의 첫 직업을 골라요
   if (pickJob >= 0 || veiling || ctx.mode === 'end') return false;
@@ -245,10 +253,7 @@ function openPick(job = S.job + 1, re = false) { // re면 환생이에요. 레�
   if (ctx.field.owed) return false; // 막 이긴 보스의 상이 먼저예요. 이긴 창이 고르는 화면 위에 뜨지 않게
   return veil(() => {
     ctx.ui.closeAll(); ctx.field.leave(); bossOff(); wasAt = Math.max(0, landed); settle(0); pickJob = job; again = re; order = LINE_IDS.filter((id) => wayOpen(id)); chosen = order.includes(S.way) ? S.way : order[0]; showT = 0.7; showN = 0; ctx.hero.root.visible = false;
-    order.forEach((id, i) => {
-      const fig = makeFigure({ hero: true, mask: null, weapon: 'sword', hat: 'band' }), at = spotOf(i, {}); fig.setGear(classLook(id, job)); if (fig.halo) fig.halo(id, job);
-      fig.root.position.set(at.x, ctx.world.groundY(at.x, at.z), at.z); fig.root.rotation.y = 0.845; fig.loop('idle'); scene.add(fig.root); crew.push({ id, fig });
-    });
+    castCrew();
     setMode('pick'); blend = 0; mood = -1; pickCover = coverTo = ctx.ui.pick(job, chosen, re) || 0.55;
     if (ctx.snd && (job > 0 || re)) ctx.snd.play('gong', { gain: 0.5 }); setTimeout(() => { if (ctx.mode === 'pick') hail(); }, 350);
   }, job > 0 || re);
@@ -256,13 +261,13 @@ function openPick(job = S.job + 1, re = false) { // re면 환생이에요. 레�
 function hail() { const at = spotOf(order.indexOf(chosen), {}); if (ctx.fx) ctx.fx.burst(V(at.x, ctx.world.groundY(at.x, at.z) + 0.05, at.z), { color: LINES[chosen].color, size: 1.8, secs: 0.7 }); } // 고른 캐릭터의 발밑에서 빛이 솟아요
 function choose(id) {
   if (ctx.mode !== 'pick' || !order.includes(id) || id === chosen) return;
-  chosen = id; showT = 0.45; showN = 0; if (ctx.snd) ctx.snd.play('page', { gain: 0.6 }); coverTo = ctx.ui.pick(pickJob, id, again) || coverTo; hail();
+  chosen = id; showT = 0.45; showN = 0; castCrew(); if (ctx.snd) ctx.snd.play('page', { gain: 0.6 }); coverTo = ctx.ui.pick(pickJob, id, again) || coverTo; hail();
 }
 const spot = { x: 0, z: 0 };
 function pickStep(dt) {
   pickCover = damp(pickCover, coverTo, 7, dt);
-  crew.forEach((c, i) => {
-    const r = c.fig.root, at = spotOf(i, spot); r.position.x = damp(r.position.x, at.x, 9, dt); r.position.z = damp(r.position.z, at.z, 9, dt); r.position.y = ctx.world.groundY(r.position.x, r.position.z);
+  crew.forEach((c) => {
+    const r = c.fig.root, at = spotOf(order.indexOf(c.id), spot); r.position.x = damp(r.position.x, at.x, 9, dt); r.position.z = damp(r.position.z, at.z, 9, dt); r.position.y = ctx.world.groundY(r.position.x, r.position.z);
     r.rotation.y = damp(r.rotation.y, Math.atan2(cam.position.x - r.position.x, cam.position.z - r.position.z), 8, dt);
     c.fig.loop(c.id === chosen ? 'ready' : 'idle'); c.fig.speed = 0;
   });
@@ -392,7 +397,10 @@ function turnRite(R) { // 빛이 터지는 순간
     setTimeout(() => { if (rite !== R) return; ctx.shake(0.07); if (ctx.snd) { ctx.snd.play('boom', { gain: 1 }); ctx.snd.play('quake', { gain: 0.6 }); } }, 550);
   }
 }
-function omen(R, j, c, y) { // 창과 도의 3차부터: 둘레에 꽂히는 번개 창, 둘레에 솟는 불기둥, 하늘에서 떨어지는 큰 것
+function omen(R, j, c, y) { // 내공 상점 캐릭터의 3차부터. 제 파일에 omen이 있으면 그것을 쓰고, 창과 도는 여기 있어요: 둘레에 꽂히는 번개 창, 둘레에 솟는 불기둥, 하늘에서 떨어지는 큰 것
+  if (WAYS[R.id].omen) {
+    WAYS[R.id].omen({ can, snd: (n, g, r = 1) => { if (ctx.snd) ctx.snd.play(n, { gain: g, rate: r }); }, after: (ms, fn) => setTimeout(() => { if (rite === R) try { fn(); } catch (e) { report(e, '전직 연출'); } }, ms), shake: (k) => ctx.shake(k), job: j, color: c, root: ctx.hero.root, foot: V(rp.x, y, rp.z), sky: V(rp.x - 0.3, y, rp.z - 2.1), ring: (i, N, d, h) => V(rp.x + Math.sin((i * 6.2832) / N) * d, y + h, rp.z + Math.cos((i * 6.2832) / N) * d) }); return;
+  }
   const pike = R.id === 'spear', N = 4 + j, ring = (i, d, h) => V(rp.x + Math.sin((i * 6.2832) / N) * d, y + h, rp.z + Math.cos((i * 6.2832) / N) * d), snd = (n, g, r = 1) => { if (ctx.snd) ctx.snd.play(n, { gain: g, rate: r }); };
   for (let i = 0; i < N; i++) setTimeout(() => { if (rite !== R) return; if (pike) { can('lance', ring(i, 1.8, 5.5), ring(i, 1.8, 0.4), { color: c, size: 1.5, secs: 0.16, kind: 'pike' }); can('bolt', ring(i, 1.8, 0.9), ring(i + 1, 1.8, 0.9), { color: '#ffffff', secs: 0.35, width: 1.1 }); } else { can('splash', ring(i, 1.8, 0.05), { color: c, size: 2, secs: 0.6 }); can('burst', ring(i, 1.8, 0), { color: c, size: 1.4, secs: 0.6 }); } if (i % 2 === 0) snd(pike ? 'zap' : 'boom', pike ? 0.5 : 0.3, 1 + i * 0.05); }, i * 55);
   if (!pike) can('vortex', rp, { r: 2.4, secs: 0.9, color: c, turns: 2 });
@@ -402,7 +410,8 @@ function omen(R, j, c, y) { // 창과 도의 3차부터: 둘레에 꽂히는 번
     setTimeout(() => { if (rite !== R) return; ctx.shake(0.07); can('burst', sky, { color: c, size: 4, secs: 0.8 }); can('ring', sky, { color: c, size: 6, secs: 0.5, flat: true }); snd('boom', 1); snd('quake', 0.6); }, 520);
   }
 }
-const LOOK = { // 창과 도의 동작을 보여 줄 때 빌려 쓰는 그림. 여기 없으면 그 파일의 kin에 적힌 것이에요
+const LOOK = { // 내공 상점 캐릭터의 동작을 보여 줄 때 빌려 쓰는 그림. 창과 도는 여기, 나머지는 제 파일의 look에 있어요. 없으면 그 파일의 kin에 적힌 것이에요
+  ...wayMix('look'),
   spPierce: 'lance', spFlurry: 'lance', spTrident: 'lance', spMarch: 'lance', spBeam: 'lance', spHurl: 'lance', spCharge: 'dash', spCross: 'blink', spLeap: 'sky', spHeaven: 'sky', spStorm: 'sky', spForest: 'sky', spWing: 'storm', spArmor: 'storm', spSweep: 'storm', spChain: 'storm', spField: 'storm', spErupt: 'sky',
   daCleave: 'cuts', daTriple: 'cuts', daRift: 'blast', daRoll: 'burst', daLeap: 'blast', daSever: 'mind', daWave: 'wave', daCharge: 'dash', daBrand: 'bomb', daWyrm: 'dragon', daFell: 'mind', daRing: 'burst', daWhirl: 'burst', daStorm: 'burst', daMeteor: 'bomb', daQuake: 'blast', daVolcano: 'blast', daErupt: 'blast', daCage: 'curse', daScorch: 'curse',
 };
@@ -565,7 +574,7 @@ function outfit(job, lv, at = -1) { // 맛보기 판(?all, ?job=3): 그 전직 �
   const top = at >= 0 ? at : job * PER + (lv >= JOB_LV ? PER - 1 : 0), from = Math.max(0, top - 1), L = (from + 1) * (JOB_LV / PER), up = Math.min(UP_MAX, Math.max(5 + job * 3, Math.round(2 + L / 12))); // 바로 앞 스테이지에서 맞춘 차림
   Object.assign(S, { beaten: 1, job, lv, top, stage: top, coin: Math.round(3000 * 3 ** job), kl: lv >= JOB_LV && at < 0 ? Object.fromEntries([0, 1, 2, 3].map((i) => [job * 4 + i, 8])) : {}, decks: newDecks(job), dk: 0, ptop: Math.min(top, job * PER) });
   SLOT_IDS.forEach((k, i) => { const g = i % 3 ? 2 : 3; S.gear[k] = { g, p: gearP(L, g), up, s: from + 1, o: rollOpts(k, g) }; }); const low = S.low; S.bag = []; S.low = 0; for (const [i, g] of [[0, 4], [5, 6], [1, 5], [2, 4], [3, 3], [4, 2], [5, 1], [0, 5]]) giveGear(SLOT_IDS[i], STAGES[Math.max(0, i ? top : top - 1)], g); S.low = low; // 인벤토리에 등급마다 하나씩 넣어 둬요
-  S.own = S.own.map((n, i) => (i < top - 1 ? BOOK_ALL : n)); S.uq = S.uq.map((n, i) => (i < top - 1 && i % 2 ? 4 : n)); S.seen.p11 = 1; if (!S.way) S.way = LINE_IDS[0]; if (at >= 0) autoSpend();
+  S.own = S.own.map((n, i) => (i < top - 1 ? BOOK_ALL : n)); S.uq = S.uq.map((n, i) => (i < top - 1 && i % 2 ? 4 : n)); S.seen.p11 = 1; if (!S.way) S.way = WHO || LINE_IDS[0]; if (at >= 0) autoSpend();
 }
 const step = (k) => new Promise((ok) => { if (window.LOAD) window.LOAD(k); requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 120); }); // 불러오는 막대를 채우고, 그것이 그려질 틈을 한 번 줘요
 async function boot() {

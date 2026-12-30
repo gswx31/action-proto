@@ -1,6 +1,7 @@
 // 전설 무기 백 자루의 생김새. i = 0~99가 스테이지 차례예요. 앞의 서른(1-1 ~ 6-5)은 저마다 그렸고, 뒤의 일흔은 맨 아래 LIKE에서 뜻이 닿는 윤곽을 골라 제 빛깔로 물들이고 매무새를 바꿔요. 윤곽은 점으로 한 번만 적고, 장비 칸의 그림(pics.js)과 손에 든 모양(figure.js)이 같이 써요. three는 쓰지 않아요.
 // 날(b)의 자리는 [가로, 세로]예요. 가로는 날 폭의 반이 1, 세로는 밑이 0이고 끝이 1. at이 있으면 그 자리를 가운데로 삼고 가로세로 모두 날 폭의 반으로 재요.
-// 코등이(g)는 64칸 그림의 한 칸이 1이고 날 끝 쪽이 +y예요. 다섯 무기(sword claw daggers pike broad)는 같은 윤곽을 늘이고 줄이고 휘어 써요. 권갑의 발톱은 t가 있으면 그것을 써요.
+// 코등이(g)는 64칸 그림의 한 칸이 1이고 날 끝 쪽이 +y예요. 열 무기(sword claw daggers pike broad pair fist bow fan staff)는 같은 윤곽을 늘이고 줄이고 휘어 써요.
+// 권갑의 발톱, 수투의 손등, 부챗살의 끝처럼 작게 들어가는 데는 t가 있으면 그것을 써요. 짧은 검(pair)은 날 둘, 활(bow)은 활대의 두 끝, 부채(fan)는 살 다섯의 끝, 석장(staff)은 머리가 이 윤곽이에요.
 import { UNIQ as NAMED } from './uniq.js'; // 이름과 빛깔
 const TAU = Math.PI * 2, LT = '#fff4dc', DK = '#120c07';
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -239,7 +240,7 @@ function kin(i) { // 닮은 윤곽 하나를 i번의 것으로
 for (let i = UNIQ.length; i < NAMED.length && LIKE[i - 30]; i++) UNIQ.push(kin(i));
 
 // ───────── 놓기 ─────────
-const KNEE = { claw: 0.9, broad: 1.3, daggers: 1.3, pike: 1.4 }, REACH = { claw: 1.45, broad: 2.4, daggers: 2.6, pike: 3 }; // 가지가 이만큼을 넘으면 그 밖을 눌러요. 검은 그대로
+const KNEE = { claw: 0.9, broad: 1.3, daggers: 1.3, pike: 1.4, pair: 1.4, fist: 1, bow: 1.2, fan: 0.9, staff: 1.4 }, REACH = { claw: 1.45, broad: 2.4, daggers: 2.6, pike: 3, pair: 2.8, fist: 1.8, bow: 2.1, fan: 1.5, staff: 2.8 }; // 가지가 이만큼을 넘으면 그 밖을 눌러요. 검은 그대로
 const hump = (y) => (y < 0.68 ? Math.max(0, y) / 0.68 : Math.max(0, 1 - y) / 0.32);
 function bendOf(kind, list) { // 무기마다 휘는 법. 도는 배가 부르고 끝이 뒤로 젖혀지고, 발톱은 살짝 굽어요
   const knee = KNEE[kind], lim = REACH[kind]; let far = 0; if (!knee) return null;
@@ -264,7 +265,7 @@ function lay(list, W, L, bend) { // 조각들을 실제 크기로. W: 날 폭의
     return q;
   });
 }
-const blades = (u, kind) => (kind === 'claw' ? u.t || [u.b[0]] : u.b);
+const SMALL = ['claw', 'fist', 'fan'], blades = (u, kind) => (SMALL.includes(kind) ? u.t || [u.b[0]] : u.b); // 작게 들어가는 데는 꾸밈을 덜어요
 const laid = (u, kind, L, W) => { const b = blades(u, kind); return lay(b, W, L, bendOf(kind, b)); };
 const tone = (u, k) => u[k] || k; // 빛깔 이름(c m k h d q r)이나 색 글자
 const mids = (a) => a.l.map((p, i) => [(p[0] + a.r[i][0]) / 2, (p[1] + a.r[i][1]) / 2]);
@@ -294,8 +295,8 @@ function limb(u, kind, L, W) { // 빛을 두른 날 하나. 밑이 (0,0)이고 �
   return `<g fill="none" stroke="${u.c}" stroke-linejoin="round"><path d="${d}" stroke-width="8" opacity=".2"/><path d="${d}" stroke-width="3.8" opacity=".45"/></g>${layers(list, u, false)}`;
 }
 const crest = (u, k) => layers(lay(u.g, k, k), u, true);
-const SIZE = { sword: [43, 5, 1], broad: [42, 6.2, 0.92], pike: [27, 5, 0.8], daggers: [31, 4.6, 0.6], claw: [26, 4, 0.76] }; // 64칸 그림에서 날의 길이, 폭의 반, 코등이의 크기
-const FAR = { sword: 1.3, broad: 1.1, pike: 1.16, daggers: 1.12, claw: 1.1 }, FAT = { sword: 1.7, broad: 1.25, pike: 1.5, daggers: 1.4, claw: 1.2 }; // 길이와 폭을 얼마까지 키울지
+const SIZE = { sword: [43, 5, 1], broad: [42, 6.2, 0.92], pike: [27, 5, 0.8], daggers: [31, 4.6, 0.6], claw: [26, 4, 0.76], pair: [37, 4.5, 0.68], fist: [21, 5, 0.86], bow: [13.5, 3.5, 0.56], fan: [15, 3.3, 0.6], staff: [22, 4.6, 0.72] }; // 64칸 그림에서 날의 길이, 폭의 반, 코등이의 크기
+const FAR = { sword: 1.3, broad: 1.1, pike: 1.16, daggers: 1.12, claw: 1.1, pair: 1.12, fist: 1.12, bow: 1.1, fan: 1.08, staff: 1.14 }, FAT = { sword: 1.7, broad: 1.25, pike: 1.5, daggers: 1.4, claw: 1.2, pair: 1.5, fist: 1.35, bow: 1.3, fan: 1.25, staff: 1.5 }; // 길이와 폭을 얼마까지 키울지
 const reach = (u, kind) => Math.min(u.len, FAR[kind]), girth = (u, kind) => Math.min(u.wide, FAT[kind]) * (kind === 'broad' ? u.wb : 1);
 // 전설 무기 하나의 그림. 64칸 안에 그린 SVG 조각들을 글자로 돌려줘요
 export function uniqSvg(i, kind) {
@@ -315,6 +316,27 @@ export function uniqSvg(i, kind) {
   if (K === 'pike') { // 비스듬히 선 자루 끝에 날과 술
     const y = r1(L - 37);
     return `${back}<g transform="translate(32 32) rotate(45)"><path d="M-1.7 ${y}H1.7V35.5H-1.7Z" fill="${mix(G, LT, 0.22)}"/><path d="M0 ${y}H1.7V35.5H0Z" fill="${G}"/><path d="M-2 14H2M-2 17H2M-2.4 34.5H2.4" stroke="${u.r}" stroke-width="1.5"/><g transform="translate(0 ${y})"><path d="M-2 2L-6.6 12L-2.6 10.5L0 14L2.6 10.5L6.6 12L2 2Z" fill="${mix(u.c, DK, 0.12)}" stroke="${J}" stroke-width=".6"/>${limb(u, K, L, W)}${crest(u, g0)}</g></g>${twinkle}`;
+  }
+  if (K === 'pair') { // 짧은 검 둘이 날 아래에서 엇갈려요
+    const one = `${limb(u, K, L, W)}${stick(1.5, 12.5, 2.1)}${crest(u, g0)}<ellipse cy="14" rx="3" ry="2.3" fill="${u.d}" stroke="${u.r}" stroke-width=".8"/>`;
+    return `${back}<g transform="translate(32 33.5) rotate(-42) scale(-1 1) translate(0 11.5)">${one}</g><g transform="translate(32 33.5) rotate(42) translate(0 11.5)">${one}</g>${twinkle}`;
+  }
+  if (K === 'fist') { // 주먹을 세운 수투. 손등에 얹은 윤곽이 마디 위로 솟아요
+    const knob = [-10.2, -3.4, 3.4, 10.2], fingers = knob.map((x) => `<rect x="${r1(28.8 + x)}" y="${r1(24.5 + Math.abs(x) * 0.16)}" width="6.4" height="13" rx="2.8" fill="${G}" stroke="${H}" stroke-width=".7"/>`).join(''), studs = knob.map((x) => `<circle cx="${r1(32 + x)}" cy="${r1(28.6 + Math.abs(x) * 0.16)}" r="2.3" fill="${u.h}" stroke="${u.q}" stroke-width=".8"/>`).join('');
+    return `${back}<g transform="rotate(10 32 36)"><g transform="translate(32 32)">${limb(u, K, L, W)}</g>${fingers}${studs}<path d="M17.6 37Q14.4 40 16.4 45.5L20.5 47V36Z" fill="${G}" stroke="${H}" stroke-width=".7"/><path d="M18.6 34Q32 30.5 45.4 34L43.6 49Q32 52.5 20.4 49Z" fill="${mix(u.q, DK, 0.1)}" stroke="${u.r}" stroke-width=".9"/><path d="M21.6 50.5Q32 54 42.4 50.5L45 60Q32 64 19 60Z" fill="${G}" stroke="${H}" stroke-width=".7"/><path d="M20.8 53.6Q32 57.2 43.2 53.6" fill="none" stroke="${u.c}" stroke-width="1.7"/><path d="M19.8 57.4Q32 61.2 44.2 57.4" fill="none" stroke="${H}" stroke-width="1.4"/><g transform="translate(32 41.5)">${crest(u, g0)}</g></g>${twinkle}`;
+  }
+  if (K === 'bow') { // 비스듬히 선 활. 활대의 두 끝이 윤곽이고 화살 하나를 메겨요
+    const tip = `<g transform="translate(3.4 -15.5) rotate(9)">${limb(u, K, L, W)}</g>`, stave = 'M3.6 -16.5C-1.5 -14.5 -10.5 -9.5 -10.5 0C-10.5 9.5 -1.5 14.5 3.6 16.5';
+    return `${back}<g transform="translate(33 33) rotate(38)"><path d="M5 -20V20" stroke="${mix(u.c, '#ffffff', 0.55)}" stroke-width="1" fill="none"/><path d="M5 0H-19" stroke="${mix(G, LT, 0.45)}" stroke-width="1.5" fill="none"/><path d="M-25.5 0L-18 -3.1L-19.6 0L-18 3.1Z" fill="${u.h}" stroke="${u.k}" stroke-width=".6"/><path d="M5.5 0L9.5 -2.9H4L0 0L4 2.9H9.5Z" fill="${u.c}"/><path d="${stave}" fill="none" stroke="${u.c}" stroke-width="8" opacity=".2"/><path d="${stave}" fill="none" stroke="${u.d}" stroke-width="5" stroke-linecap="round"/><path d="${stave}" fill="none" stroke="${u.q}" stroke-width="2" stroke-linecap="round"/>${tip}<g transform="scale(1 -1)">${tip}</g><path d="M-10 -5.4V5.4" stroke="${G}" stroke-width="5.4" fill="none"/><path d="M-12.8 -5.6H-7M-12.8 5.6H-7" stroke="${H}" stroke-width="1.4" fill="none"/><g transform="translate(-10.4 0) rotate(-90)">${crest(u, g0)}</g></g>${twinkle}`;
+  }
+  if (K === 'fan') { // 활짝 편 부채. 살 다섯의 끝이 윤곽이에요
+    const px = 32, py = 54.5, r0 = 24, on = (r, a) => `${r1(px + Math.sin(a) * r)} ${r1(py - Math.cos(a) * r)}`, A = 0.86, ring = (a, b) => `M${on(a, -A)}A${a} ${a} 0 0 1 ${on(a, A)}L${on(b, A)}A${b} ${b} 0 0 0 ${on(b, -A)}Z`, turnOf = [-1, -0.5, 0, 0.5, 1].map((q) => q * A);
+    const folds = Array.from({ length: 8 }, (_, n) => { const a = lerp(-A, A, n / 8), b = lerp(-A, A, (n + 0.5) / 8); return `M${on(11, a)}L${on(r0 + 2, a)}L${on(r0 + 2, b)}L${on(11, b)}Z`; }).join('');
+    return `${back}${tassel(33.5, 56)}${turnOf.map((a) => `<g transform="translate(${px} ${py}) rotate(${r1((a * 180) / Math.PI)}) translate(0 ${-r0})">${limb(u, K, L, W)}</g>`).join('')}<path d="${ring(11, r0 + 2)}" fill="${mix(u.m, u.c, 0.3)}" stroke="${H}" stroke-width=".8" stroke-linejoin="round"/><path d="${folds}" fill="${u.k}" opacity=".45"/><path d="${ring(r0 - 3, r0 - 0.5)}" fill="${u.c}"/><path d="${turnOf.map((a) => `M${px} ${py}L${on(r0 + 2, a)}`).join('')}" stroke="${G}" stroke-width="1.6" fill="none"/><g transform="translate(${px} ${py - 12.5})">${crest(u, g0)}</g><circle cx="${px}" cy="${py}" r="3" fill="${u.d}" stroke="${u.r}" stroke-width="1"/>${twinkle}`;
+  }
+  if (K === 'staff') { // 비스듬히 선 석장. 고리를 건 둥근 머리에서 윤곽이 솟아요
+    const y = r1(L - 37), hoop = [[-9.6, -6], [9.6, -6], [-8.4, 0.6], [8.4, 0.6]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="3" fill="none" stroke="${J}" stroke-width="1.3"/>`).join('');
+    return `${back}<g transform="translate(32 32) rotate(45)"><path d="M-1.7 ${y}H1.7V35.5H-1.7Z" fill="${mix(G, LT, 0.22)}"/><path d="M0 ${y}H1.7V35.5H0Z" fill="${G}"/><path d="M-2 17H2M-2 20H2M-2.4 34.5H2.4" stroke="${u.r}" stroke-width="1.5"/><g transform="translate(0 ${y})"><path d="M-1.4 4.6L-5.4 5.8L-6.4 15L-2.6 14Z" fill="#ffd95a" stroke="#b0302a" stroke-width=".6"/><path d="M1.4 4.6L5.4 5.8L6.4 15L2.6 14Z" fill="#ffd95a" stroke="#b0302a" stroke-width=".6"/><circle cy="-6" r="9.2" fill="none" stroke="${u.c}" stroke-width="6" opacity=".22"/><circle cy="-6" r="9.2" fill="none" stroke="${u.q}" stroke-width="3.6"/><circle cy="-6" r="9.2" fill="none" stroke="${u.r}" stroke-width="1.8"/>${hoop}${limb(u, K, L, W)}${crest(u, g0)}</g></g>${twinkle}`;
   }
   const up = (L - 17) / 2, k = Math.min(1.12, 68 / (L + 17)), e = k * (17 + up) * 0.7071, big = K === 'broad';
   return `${back}${tassel(32 - e, 31.5 + e)}<g transform="translate(32 31.5) rotate(45) scale(${r1(k * 10) / 10}) translate(${big ? u.sh + 2.5 : u.sh} ${r1(up)})">${limb(u, K, L, W)}${stick(2, 15, big ? 2.9 : 2.5)}${crest(u, g0)}${big ? `<circle cy="17.6" r="3.2" fill="none" stroke="${u.r}" stroke-width="2"/>` : `<ellipse cy="16.6" rx="3.6" ry="2.7" fill="${u.d}" stroke="${u.r}" stroke-width=".8"/>`}</g>${twinkle}`;
@@ -371,10 +393,11 @@ function build(list, u, g, th, thin, smooth, cap) { // 세모가 cap을 넘으�
 const uniqOf = (i) => UNIQ[i] || UNIQ[0];
 // 무기마다 다른 길이와 폭의 배수
 export const uniqScale = (i, kind) => { const u = uniqOf(i), k = SIZE[kind] ? kind : 'sword'; return [reach(u, k), girth(u, k)]; };
+const LIGHT = ['claw', 'daggers', 'pair', 'fist', 'bow', 'fan']; // 날이 여럿이거나 작은 무기. 가장자리를 잘게 나누지 않고 둘레에 도는 것도 작아요
 // 날. L: 길이, W: 폭의 반, th: 두께의 반(모두 미터)
-export function uniqBlade(i, kind, L, W, th, cap = 400) { const u = uniqOf(i), thin = kind === 'claw'; return build(laid(u, kind, L, W), u, false, th * u.th, thin, !thin && kind !== 'daggers', cap); }
-// 코등이. k: 그림 한 칸의 크기(미터). 권갑은 손등에 붙으니 앞쪽만 지어요
-export function uniqCrest(i, kind, k, cap = 240) { const u = uniqOf(i); return build(lay(u.g, k, k), u, true, k * 2, kind === 'claw', false, cap); }
+export function uniqBlade(i, kind, L, W, th, cap = 400) { const u = uniqOf(i), thin = kind === 'claw'; return build(laid(u, kind, L, W), u, false, th * u.th, thin, !thin && !LIGHT.includes(kind), cap); }
+// 코등이. k: 그림 한 칸의 크기(미터). 권갑과 수투는 손등에 붙으니 앞쪽만 지어요
+export function uniqCrest(i, kind, k, cap = 240) { const u = uniqOf(i); return build(lay(u.g, k, k), u, true, k * 2, kind === 'claw' || kind === 'fist', false, cap); }
 // 날을 감싸는 빛의 고리들 [y, 가로 반지름, 두께 반지름, 가운데 x]와 날 끝의 x
 export function uniqGlow(i, kind, L, W, th) {
   const u = uniqOf(i), list = laid(u, kind, L, W).filter((a) => a.l && !a.tw && !a.on && !a.shut), span = (y) => { let a = 1e9, b = -1e9; for (const q of list) for (const p of [q.l, q.r]) for (let j = 0; j < p.length - 1; j++) { const f = p[j], g = p[j + 1]; if (f[1] === g[1] || (f[1] - y) * (g[1] - y) > 0) continue; const x = lerp(f[0], g[0], (y - f[1]) / (g[1] - f[1])); a = Math.min(a, x); b = Math.max(b, x); } return b < a ? [0, 0] : [a, b]; };
@@ -389,7 +412,7 @@ const MOTE = {
 export function uniqMotes(i, kind, L, W) {
   const u = uniqOf(i); if (!u.o) return null; const [name, n, spin] = u.o, s = { P: [], C: [], M: [] };
   if (name === 'halo') { const r = W * 2.7; for (let j = 0; j < n; j++) { const p = leaf({}, (j / n) * TAU, r * 1.14, r * (j % 2 ? 1.42 : 1.66), r * 0.1).p, c = [(p[0][0] + p[2][0]) / 2, (p[0][1] + p[2][1]) / 2]; p.forEach((a, q) => { const b = p[(q + 1) % p.length]; tri(s, [...a, 0], [...b, 0], [...c, 0.008]); tri(s, [...b, 0], [...a, 0], [...c, -0.008]); }); } return { P: s.P, spin, flat: true, y: L * 0.26 }; }
-  const [size, shape] = MOTE[name], r = W * 1.7 + 0.045, k = size * (kind === 'claw' || kind === 'daggers' ? 0.72 : 1);
+  const [size, shape] = MOTE[name], r = W * 1.7 + 0.045, k = size * (LIGHT.includes(kind) ? 0.72 : 1);
   for (let j = 0; j < n; j++) {
     const a = (j / n) * TAU, y = L * (0.16 + 0.7 * ((j * 0.618 + 0.3) % 1)), v = (p, d) => { const x = p[0] * k, z = r + d * k; return [Math.cos(a) * x + Math.sin(a) * z, y + p[1] * k, Math.cos(a) * z - Math.sin(a) * x]; };
     shape.forEach((p, q) => { const b = shape[(q + 1) % shape.length]; tri(s, v(p, 0), v(b, 0), v([0, 0], 0.35)); tri(s, v(b, 0), v(p, 0), v([0, 0], -0.35)); });

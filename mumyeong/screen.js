@@ -378,7 +378,7 @@ const CSS = `${GEAR_CSS}
 .h-mus .h-mi{clip-path:none;border:2px solid #a57a34;box-shadow:0 0 0 1px #120c07,inset 0 3px 7px rgba(0,0,0,.6);color:var(--pc,#f3d48a)}
 .h-mus .h-mu::before{clip-path:none}.h-mus .h-mu::after{display:none}
 
-/* 캐릭터 고르기와 전직. 뒤에 3D 인형 셋이 서 있어서 창 바깥은 비워 둬요 */
+/* 캐릭터 고르기와 전직. 뒤에 3D 인형들이 서 있어서 창 바깥은 비워 둬요. 카드는 옆으로 밀어 봐요 */
 .h-pick{position:absolute;z-index:34;left:0;right:0;bottom:0;display:none;padding:0 calc(var(--sr) + 8px) calc(var(--sb) + 8px) calc(var(--sl) + 8px)}
 .h-pick.on{display:block;animation:h-fade .3s both}
 .h-pk{max-width:520px;margin:0 auto;padding:12px 12px 13px;pointer-events:auto;--pc:#bfe4ff}
@@ -393,6 +393,7 @@ const CSS = `${GEAR_CSS}
 .h-pcl i{flex:none;width:31px;height:19px;color:var(--pc)}
 .h-pcl s{min-width:0;overflow:hidden;text-decoration:none;font-size:13px;letter-spacing:-.4px;white-space:nowrap}
 .h-pc.on{border-color:var(--pc);background:linear-gradient(180deg,rgba(255,240,205,.24),rgba(255,240,205,.05));box-shadow:0 0 0 1px #120c07,0 0 13px var(--pc),inset 0 0 12px rgba(0,0,0,.4);color:#fff}
+.h-pc.lk{order:1} /* 잠긴 캐릭터는 뒤로 보내요 */
 .h-pc.lk>:not(em){opacity:.4}
 .h-pc.lk>em{background:#57503f}
 .h-pc>em.nw{background:#2f7d3a}
@@ -1004,7 +1005,7 @@ export function makeUi(ctx) {
   press(wn.go, () => closeWin(true)); press(wn.keep, () => closeWin(false)); press(wn.share, () => { pf('share', winText); });
 
   // ───────── 캐릭터 고르기와 전직 ─────────
-  // job이 0이면 처음 고르기, 1부터 5는 전직, re면 환생이에요. 카드 다섯에 갈래마다 될 직업과 스킬 넷이 보이고(잠긴 것은 여는 조건이 붙어요), 전직이면 그 아래에 지금 스킬이 무엇으로 바뀌는지 나란히 보여요
+  // job이 0이면 처음 고르기, 1부터 5는 전직, re면 환생이에요. 카드 열에 갈래마다 될 직업과 스킬 넷이 보이고(잠긴 것은 여는 조건이 붙어요), 전직이면 그 아래에 지금 스킬이 무엇으로 바뀌는지 나란히 보여요
   let pickJob = 0, pickId = 'sword', pickRe = false, sayT = 0; // sayT: 이 시각까지는 잠긴 캐릭터의 조건을 그대로 보여요
   const pk = { box: q('.h-pk'), t: q('.h-pkt'), tabs: qa('.h-pc').map((e) => ({ e, id: e.dataset.id, now: q('em', e), n: q('b', e), sk: qa('.h-pcl', e).map((x) => ({ ic: q('i', x), n: q('s', x) })) })), say: q('.h-say'), sk: qa('.h-pks li').map((e) => ({ e, o: q('.o', e), n: q('.n', e), was: q('s', e), name: q('b', e) })), d: qa('.h-pkd p:not(.k)').map((e) => ({ a: q('s', e), b: q('b', e) })), gain: q('.h-pkr b'), go: q('.h-pg'), late: q('.h-pl') }, pkRail = railOf(q('.h-pkb'));
   function pick(job, id, re = false) {

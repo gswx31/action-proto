@@ -2,7 +2,7 @@
 // 은자를 쓰는 곳은 다섯이에요: 강화와 재련은 장비 창, 장비 상자와 영약과 수련은 상점 창. 상자와 재련의 셈은 장비를 다루는 data.js에 있어요.
 // 환생하면 레벨, 전직, 스킬, 장비, 강화, 스테이지가 처음으로 돌아가고 내공력을 얻어요. 은자, 도감, 수련, 내공은 그대로예요. 내공력은 환생으로만 얻어요.
 // 여기서는 core.js만 가져와요. data.js와 mu.js가 이 파일을 가져가요.
-import { S, full, PER, ALL, TRY, GO, bareGear } from './core.js';
+import { S, full, PER, ALL, TRY, GO, bareGear, MORE_WAYS } from './core.js';
 
 const P = (v) => `${+(v * 100).toFixed(1)}%`;
 let turn = 0; // 여기 것이 바뀔 때마다 하나씩 올라가요. data.js가 셈을 다시 할 때를 알아채는 데 써요
@@ -89,10 +89,9 @@ export const QI = {
   forge: grown('강화 비용 감소', 5, 1.2, 20, (n) => 0.03 * n, less),
   start: steps('환생 시작 레벨', [30, 90, 200, 400], (n) => 5 * n, (v) => `Lv.${1 + v}`),
   // 캐릭터
-  spear: once('창', 30),
-  dao: once('도', 150),
+  spear: once('창', 30), twin: once('쌍검', 60), fist: once('권', 100), dao: once('도', 150), bow: once('활', 200), fan: once('부채', 300), beast: once('소환', 500),
 };
-export const HEROES = ['spear', 'dao']; // 내공력으로 여는 캐릭터. 값이 싼 것부터
+export const HEROES = MORE_WAYS; // 내공력으로 여는 캐릭터
 export const QI_TABS = [ // 상점의 탭과 거기 놓는 것
   ['atk', '공격', ['atk', 'boss', 'skill', 'elem', 'crit', 'critK', 'haste', 'cool']],
   ['def', '방어', ['hp', 'def', 'dodge', 'leech', 'move']],

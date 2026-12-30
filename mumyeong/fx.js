@@ -4,6 +4,7 @@
 // 움직임은 time.dt(느려짐 포함)를, 글자는 time.raw를 따라가요.
 import { THREE, TAU, clamp, lerp, smooth, damp, rnd, rint, chance, ease, V, view, time, toScreen, canvasTex, fmtNum, report } from './core.js';
 import { makeBig, DEEP } from './fx_big.js';
+import { makeWay } from './fx_way.js';
 
 // ───────── 무늬 ─────────
 // 이어 붙여도 티가 안 나는 잡음. 가로 px칸, 세로 py칸마다 되풀이돼요(u, v는 0~1)
@@ -1508,10 +1509,14 @@ export function makeFx(ctx) {
 
   // ───────── 큰 것: fx_big.js ─────────
   const idle = () => {};
+  const KIT = { ctx, scene, cam, at, colorOf, floorAt, reach, count, glow, halo, puff, mote, gust, swarm, put, put3, show, lit, few, again, flowOf, shine, hue, still, upload, ring, impact, splash, dust, spark, star, chips, bolt, V, uDay, warm: () => warm, T: () => T }; // 따로 둔 파일에 빌려주는 도구
   let big = { api: { orbit: () => ({ stop() {} }), pool: idle, giant: idle, dragon: idle }, update: idle }; // 못 만들면 큰 그림만 빠져요
   try {
-    big = makeBig({ ctx, scene, cam, at, colorOf, floorAt, reach, count, glow, halo, puff, mote, gust, swarm, put, put3, show, lit, few, again, flowOf, shine, hue, still, upload, ring, impact, splash, dust, spark, star, chips, bolt, V, uDay, warm: () => warm, T: () => T });
+    big = makeBig(KIT);
   } catch (e) { report(e, 'fx_big'); }
+  // ───────── 새 캐릭터 다섯의 그림: fx_way.js(바람결, 회오리, 화살, 주먹, 결정, 영물, 문양) ─────────
+  let way = { api: {}, update: idle }; // 못 만들면 이 그림들만 빠져요
+  try { way = makeWay(KIT); } catch (e) { report(e, 'fx_way'); }
 
   // ───────── 화면 글자 ─────────
   const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);
@@ -1636,7 +1641,7 @@ export function makeFx(ctx) {
   function part(name, f, dt) { // 한 군데가 터져도 나머지 효과와 게임은 계속 돌아요
     try { f(dt); } catch (e) { if (!bad[name]) { bad[name] = true; report(e, 'fx ' + name); } }
   }
-  const bigStep = (dt) => big.update(dt);
+  const bigStep = (dt) => big.update(dt), wayStep = (dt) => way.update(dt);
   function update(dt) {
     dt = clamp(dt || 0, 0, 0.1); T += dt;
     cam.updateMatrixWorld(); // 카메라가 막 움직였어도 글자가 한 프레임 늦지 않게
@@ -1650,7 +1655,7 @@ export function makeFx(ctx) {
     part('연기', movePuffs, dt); part('고리', moveRings, dt); part('베기', moveCuts, dt); part('댓잎', moveLeaves, dt);
     part('꽃잎', movePetals, dt); part('안개', moveClouds, dt); part('검기', moveMoons, dt); part('나는 검', moveSwords, dt);
     part('맞은 자리', moveImpacts, dt); part('검풍', moveWinds, dt); part('물보라', moveSplash, dt); part('솟는 빛', moveBursts, dt);
-    part('뱀', moveSnakes, dt); part('잔상', moveShades, dt); part('번개', moveBolts, dt); part('비도', moveLances, dt); part('큰 그림', bigStep, dt);
+    part('뱀', moveSnakes, dt); part('잔상', moveShades, dt); part('번개', moveBolts, dt); part('비도', moveLances, dt); part('큰 그림', bigStep, dt); part('새 그림', wayStep, dt);
     PF.end(); RB.end(); CB.end(); GB.end();
     part('글자', moveText, clamp(time.raw > 0 ? time.raw : dt, 0, 0.1));
     if (doneQ.length) { // 여기서 다시 효과를 불러도 엉키지 않아요
@@ -1664,6 +1669,6 @@ export function makeFx(ctx) {
   return {
     spark, chips, dust, smoke, ring, slash, flow, dart, coins, shards, glint, aura, num, word, vignette, leaves, update,
     petals, cloud, crescent, sword, impact, vortex, splash, burst, // 스킬마다 다른 그림
-    snake, shade, bolt, lance, ...big.api,
+    snake, shade, bolt, lance, ...big.api, ...way.api,
   };
 }

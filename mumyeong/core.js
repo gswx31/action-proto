@@ -72,11 +72,13 @@ export function pf(name, ...a) {
 export const track = (name, params = {}) => { pf('log', name, params); }; // 콘솔 분석에 보이는 행동 이름
 
 // ───────── 저장 ─────────
-export const ALL = Q.has('all'); // Lv.30에서 시작하고, 전직할 때마다 다시 Lv.30이라 5차 전직까지 이어서 해 보는 판
+export const MORE_WAYS = ['spear', 'twin', 'fist', 'dao', 'bow', 'fan', 'beast']; // 내공 상점에서 여는 캐릭터(ways.js). 값이 싼 것부터
+export const WHO = ['sword', 'poison', 'dart', ...MORE_WAYS].find((id) => id === Q.get('way')) || ''; // ?way=bow면 활로 시작하는 맛보기 판. ?job, ?zone과 같이 써도 되고, 혼자 쓰면 ?all처럼 이어져요
+export const ALL = Q.has('all') || (!!WHO && !Q.has('job') && !Q.has('zone')); // Lv.30에서 시작하고, 전직할 때마다 다시 Lv.30이라 5차 전직까지 이어서 해 보는 판
 export const TRY = Q.has('job') ? clamp(Math.floor(+Q.get('job')) || 1, 1, 5) : 0; // ?job=3이면 3차 전직 바로 앞(2차 직업 Lv.30)에서 시작하는 판
 export const GO = Q.has('zone') ? clamp(Math.floor(+Q.get('zone')) || 1, 1, 20) : 0; // ?zone=9면 9지역에 막 들어선 모습으로 시작하는 판
 export const RE = Q.has('re') ? clamp(Math.floor(+Q.get('re')) || 0, 0, 9) : -1; // ?re면 첫 환생 바로 앞, ?re=2면 두 번 환생한 모습으로 시작하는 판
-const KEY = RE >= 0 ? `mumyeong:re${RE}` : ALL ? 'mumyeong:all' : GO ? `mumyeong:zone${GO}` : TRY ? `mumyeong:job${TRY}` : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1'; // 맛보기 판과 ?new(열 때마다 처음부터)는 기록을 따로 둬요
+const KEY0 = RE >= 0 ? `mumyeong:re${RE}` : ALL ? 'mumyeong:all' : GO ? `mumyeong:zone${GO}` : TRY ? `mumyeong:job${TRY}` : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1', KEY = KEY0 + (WHO ? `:${WHO}` : ''); // 맛보기 판과 ?new(열 때마다 처음부터)는 기록을 따로 둬요
 export const JOB_LV = 30, JOB_MAX = 5; // 이 레벨에 전직해요. 전직은 다섯 번이고, 마지막 직업은 레벨에 끝이 없어요
 export const PER = 5, ZONE_N = 20, STAGE_N = ZONE_N * PER; // 지역마다 스테이지 다섯, 지역 스물이라 모두 백이에요. 앞의 여섯 지역은 전직 단계와 짝이고, 그 뒤는 마지막 직업으로 올라가요
 export const SLOT_IDS = ['sword', 'robe', 'hat', 'glove', 'shoe', 'charm']; // 장비 여섯 칸: 무기, 갑옷, 투구, 장갑, 신발, 목걸이
@@ -90,7 +92,7 @@ const fresh = () => ({
   v: 1,
   lv: 1, // 레벨(1~30). 소수점은 다음 레벨까지 찬 경험치
   job: 0, // 전직 단계(0~5). 전직하면 캐릭터를 다시 고르고 lv는 1로 돌아가요
-  way: '', // 지금 캐릭터(mu.js의 LINES): sword, poison, dart, 그리고 환생하면 열리는 spear, dao. 비어 있으면 맨 처음에 골라요
+  way: '', // 지금 캐릭터(mu.js의 LINES): sword, poison, dart와 MORE_WAYS. 비어 있으면 맨 처음에 골라요
   kl: {}, decks: newDecks(0), dk: 0, // 스킬 번호마다의 레벨(안 올린 것은 비어 있어요), 프리셋 셋, 지금 쓰는 프리셋. 전직하면 레벨은 처음부터예요
   ptop: 0, // 지금 직업을 시작할 때 이겨 둔 스테이지 수. 그 뒤에 이긴 보스만 스킬 포인트를 줘요(mu.js)
   per: PER, // 지역마다 스테이지 수. v10까지의 기록(셋)을 알아보고 옮겨 줘요
@@ -147,7 +149,7 @@ export function load() {
     if (!d || d.v !== 1) return false;
     for (const k in f) if (d[k] !== undefined && d[k] !== null && typeof d[k] === typeof f[k]) S[k] = d[k];
     if (d.job === undefined) { S.beaten = Math.min(S.beaten, 1); S.way = ''; } // v9까지의 기록: 레벨과 장비와 은자는 그대로 두고, 캐릭터는 다시 고르고, 스킬 포인트는 다 돌려주고, 스테이지는 처음부터 올라가요
-    if (!['', 'sword', 'poison', 'dart', 'spear', 'dao'].includes(S.way)) S.way = '';
+    if (!['', 'sword', 'poison', 'dart', ...MORE_WAYS].includes(S.way)) S.way = '';
     S.job = clamp(Math.floor(S.job) || 0, 0, JOB_MAX); S.lv = Math.max(1, S.lv || 1); if (S.job < JOB_MAX) S.lv = Math.min(S.lv, JOB_LV);
     if (d.per === undefined) { // v10까지는 지역마다 스테이지가 셋이었어요. 이긴 데까지를 다섯짜리 자리로 옮겨요
       const t = Math.max(0, Math.floor(S.top) || 0), n = Math.max(0, Math.floor(S.stage) || 0);

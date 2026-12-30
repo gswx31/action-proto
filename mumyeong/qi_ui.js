@@ -4,6 +4,7 @@
 import { S, save, fmtNum } from './core.js';
 import { STAGES } from './data.js';
 import { QI, QI_TABS, HEROES, qiLv, qiSay, qiCost, canLearn, learn, qiGain, canReborn, RE_TOP, RE_EXP } from './grow.js';
+import { LINES } from './mu.js';
 import { put, putH, tog, anim, POP, GLOW, headHTML, holdOf, svg, IC } from './ui_kit.js';
 import { pic } from './pics.js';
 import { ICON } from './shop_ui.js';
@@ -35,9 +36,9 @@ const ART = { // 항목마다의 빛깔과 그림
   brew: ['#ff9a7a', svg(solid('M9.200 1.500H14.800V4H13.800V8Q19.800 10 19.800 15.300A7.800 7 0 0 1 4.200 15.300Q4.200 10 10.200 8V4H9.200Z') + etch('M6.300 14.200Q9.200 12.600 12 14.200T17.700 14.200', 1.5))],
   forge: ['#ffc27a', svg(solid('M2.500 6L8 2.500H16L20.500 6.500V10.500H9.500L2.500 9ZM11 10.500H15V22.500H11Z'))],
   start: ['#c9e6a8', svg(solid('M2 22V17.500H8V13H14V8.500H22V22Z') + solid('M7.500 1L12 6.500H9.200V10H5.800V6.500H3Z'))],
-  spear: ['#7fd8e8', ''], dao: ['#e8b07f', ''],
+  ...Object.fromEntries(HEROES.map((id) => [id, [LINES[id].color, '']])), // 캐릭터는 그 무기 그림을 나중에 넣어요
 };
-const NOTE = { auto: '권장 전투력 달성 시 보스 자동 도전' }, noteOf = (id) => NOTE[id] || (HEROES.includes(id) ? '전직, 환생할 때 선택 가능' : ''); // 한 번만 사는 것에 붙는 설명
+const NOTE = { auto: '권장 전투력 달성 시 보스 자동 도전' }, noteOf = (id) => NOTE[id] || (HEROES.includes(id) ? LINES[id].say[0] : ''); // 한 번만 사는 것에 붙는 설명. 캐릭터는 첫 직업의 소개예요
 const ORB = '<i class="qi-o"></i>'; // 내공력을 나타내는 푸른 구슬
 
 export const QI_CSS = `
@@ -63,6 +64,7 @@ export const QI_CSS = `
 .qi-tab.on{border-color:#ffe08a;background:linear-gradient(180deg,#f4d996,#d9aa52 52%,#bf8a36);color:#2a1c0d;box-shadow:0 0 0 1px #120c07,0 0 9px rgba(255,205,100,.45)}
 .qi-tab .h-red{right:-3px;top:-4px;width:12px;height:12px}
 .qi-list{display:grid;gap:6px}
+.qi-tip{padding:0 2px 1px;font-size:14px;line-height:1.35;color:rgba(244,239,226,.72)}
 .qi-row{--qc:#9fdcff;display:flex;align-items:center;gap:10px;min-height:62px;padding:6px 8px 6px 9px;border:2px solid #7d5b26;background:linear-gradient(180deg,rgba(20,15,10,.5),rgba(20,15,10,.78));box-shadow:0 0 0 1px #120c07,inset 0 2px 6px rgba(0,0,0,.5)}
 .qi-row.has{border-color:color-mix(in srgb,var(--qc) 62%,#6f4f1e)}
 .qi-i{flex:none;width:46px;height:46px;padding:8px;border-radius:50%;color:var(--qc);background:radial-gradient(circle,color-mix(in srgb,var(--qc) 34%,#1a130d),#130e0a 78%);box-shadow:inset 0 0 0 1.5px var(--qc),0 0 9px color-mix(in srgb,var(--qc) 34%,transparent)}
@@ -89,7 +91,7 @@ export const QI_HTML = `<section class="h-sheet h-qi h-stn" role="dialog" aria-l
 <ul class="qi-l"><li><em>획득</em><span class="g"></span></li><li><em>초기화</em><span class="r">레벨, 전직, 스킬, 장비, 스테이지</span></li><li><em>유지</em><span class="k">은자, 도감, 수련, 내공</span></li></ul>
 <button class="h-b h-big qi-go h-gold h-lac" type="button"></button></div>
 <div class="qi-tabs">${QI_TABS.map(([id, name]) => `<button class="h-b qi-tab" data-t="${id}" type="button"><b>${name}</b><span class="h-red" hidden></span></button>`).join('')}</div>
-${QI_TABS.map(([tab, , ids]) => `<div class="qi-list" data-p="${tab}" hidden>${ids.map((id) => `<div class="qi-row" data-q="${id}" style="--qc:${ART[id][0]}"><i class="qi-i">${ART[id][1]}</i><div class="qi-t"><p class="qi-n"><b>${QI[id].name}</b><i></i></p><p class="qi-v"></p></div><button class="h-b qi-buy h-lac" type="button"><b></b><span>${ORB}<em></em></span></button></div>`).join('')}</div>`).join('')}</div></section>`;
+${QI_TABS.map(([tab, , ids]) => `<div class="qi-list" data-p="${tab}" hidden>${tab === 'way' ? '<p class="qi-tip">전직, 환생할 때 선택 가능</p>' : ''}${ids.map((id) => `<div class="qi-row" data-q="${id}" style="--qc:${ART[id][0]}"><i class="qi-i">${ART[id][1]}</i><div class="qi-t"><p class="qi-n"><b>${QI[id].name}</b><i></i></p><p class="qi-v"></p></div><button class="h-b qi-buy h-lac" type="button"><b></b><span>${ORB}<em></em></span></button></div>`).join('')}</div>`).join('')}</div></section>`;
 
 export function makeQiUi(U, sheet) {
   const { q, qa, press, play, poor, call } = U;

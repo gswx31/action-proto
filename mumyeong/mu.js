@@ -1,4 +1,4 @@
-// 직업과 스킬. 캐릭터는 검, 독, 암기 셋에 환생하면 열리는 창과 도(way_spear.js, way_dao.js)까지 다섯이고 저마다 스킬이 딱 넷이에요: 빠르게 쓰는 것, 넓게 쓰는 것, 특별한 것(돌진, 끌기, 강화, 소환 같은 것), 필살기. 패시브는 없어요.
+// 직업과 스킬. 캐릭터는 검, 독, 암기 셋에 내공 상점에서 여는 일곱(ways.js)까지 열이고 저마다 스킬이 딱 넷이에요: 빠르게 쓰는 것, 넓게 쓰는 것, 특별한 것(돌진, 끌기, 강화, 소환 같은 것), 필살기. 패시브는 없어요.
 // 스킬은 레벨을 올려 받는 스킬 포인트로만 세져요. 은자로는 못 올리고, 은자를 내면 다시 찍을 수는 있어요.
 // 레벨 30에서 전직하면 캐릭터를 다시 고르고 레벨 1부터 시작해요. 그때 새 스킬 넷이 더 생기고, 스킬 레벨과 포인트는 처음부터예요. 전직은 다섯 번이라 많게는 스물넷이에요.
 // 배운 스킬 가운데 넷을 골라 칸에 끼워요. 그 묶음이 프리셋이고 셋까지 만들어 둬요. 쿨타임이 긴 것만 골라도 되고 갈래가 겹쳐도 돼요.
@@ -6,14 +6,13 @@
 // 스킬 포인트는 셈해서 구해요: (레벨 - 1) + 이 직업에서 이긴 보스가 준 것(gift) - 여태 쓴 것. 한 번 올리는 데 늘 1이에요.
 import { S, level, full, capped, stagePt, ALL, JOB_LV, JOB_MAX, SK_MAX, SK_TOP, FORCE, powAt, newDecks } from './core.js';
 import { wayOpen, canReborn, turnOver, qiV } from './grow.js';
-import { spear } from './way_spear.js';
-import { dao } from './way_dao.js';
+import { WAY_LIST, WAY_KIN, wayMap, wayMix } from './ways.js';
 
 export const GREAT = [10, 20, 60]; // 이 레벨마다 스킬이 진화해요. 마지막 것은 마지막 직업만 닿아요
 const RANK = ['', '진', '극', '신'];
 // 스킬 창에 보이는 갈래
 const ROLE = { cuts: '근접', bloom: '주변', nova: '사방', giant: '낙하', blink: '연속 이동', wave: '직선', fly: '추적', orbit: '지속', ground: '장판', needles: '원거리', palm: '근접', bounce: '연쇄', blast: '폭발', knives: '원거리', clone: '분신', lance: '관통', point: '기절', dragon: '관통', dash: '돌진', pull: '끌어모으기', rage: '강화', bomb: '폭탄', pet: '소환', drain: '회복', curse: '약화', mind: '일격', stab: '암살', storm: '회오리' };
-Object.assign(ROLE, spear.role, dao.role);
+Object.assign(ROLE, wayMix('role'));
 export const roleOf = (code) => { const m = skillC(code); return code % 4 === 3 ? '필살기' : m.act === 'mist' ? (m.n.cut ? '약화' : '주변') : ROLE[m.act] || '공격'; };
 const P = (v) => `${Math.round(v * 100)}%`;
 const I = (d, w = 2.6) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -169,13 +168,13 @@ export const LINES = {
     ],
   },
 };
-for (const W of [spear, dao]) LINES[W.id] = { ...W.line, grow: W.grow, fin: W.fin }; // 환생하면 열리는 둘
+for (const W of WAY_LIST) LINES[W.id] = { ...W.line, grow: W.grow, fin: W.fin }; // 내공 상점에서 여는 일곱
 export const LINE_IDS = Object.keys(LINES);
 // 전직 단계마다 스킬의 배수에 곱하는 몫이에요. 위의 표는 스킬끼리의 비율이고, 화면에 보이는 숫자는 여기를 거친 거예요. 전체를 세게, 약하게 할 때는 여기만 고쳐요(data.js의 FORCE와 같이)
 const TRIM = [0.74, 0.62, 0.44, 0.375, 0.34, 0.31], by5 = (v) => Math.max(1, Math.round(v * 20)) / 20;
 for (const id of LINE_IDS) for (const slot of [0, 1, 2, 3]) LINES[id].sk[slot].forEach((m, job) => { if (m.n.k) m.n.k = by5(m.n.k * TRIM[job]); if (m.act === 'blast') m.n.more = by5(m.n.more * TRIM[job]); });
 // 전직 단계마다 공격의 빛깔. 스킬의 c와 맞춰 두었어요
-const TINT = { sword: ['#bfe4ff', '#ffc4d4', '#bfe4ff', '#cfdcff', '#7fbcff', '#fff0b0'], poison: ['#9ad05f', '#9ad05f', '#a6d977', '#c79bf0', '#4fe0a0', '#c4ff6a'], dart: ['#ffcf6b', '#ffcf6b', '#ffe08a', '#ff8a5a', '#b89cff', '#ffd35a'], spear: spear.tint, dao: dao.tint };
+const TINT = { sword: ['#bfe4ff', '#ffc4d4', '#bfe4ff', '#cfdcff', '#7fbcff', '#fff0b0'], poison: ['#9ad05f', '#9ad05f', '#a6d977', '#c79bf0', '#4fe0a0', '#c4ff6a'], dart: ['#ffcf6b', '#ffcf6b', '#ffe08a', '#ff8a5a', '#b89cff', '#ffd35a'], ...wayMap('tint') };
 export const tint = (id = S.way, job = S.job) => (TINT[id] || TINT.sword)[job];
 
 // ───────── 지금 캐릭터 ─────────
@@ -195,7 +194,7 @@ export const skillOf = (slot, id, job) => (id === undefined ? skillC(codeOf(slot
 // 20에서 '극', 마지막 직업은 60에서 '신'이 붙어요. 그때마다 빛깔이 바뀌고 마무리가 하나씩 더 이어져요
 const rankAt = (l) => GREAT.filter((v) => l >= v).length;
 export const rankC = (code) => rankAt(lvOf(code)), rankOf = (slot) => rankC(codeOf(slot)); // 진화한 횟수(0~3)
-const HUE = { sword: ['', '', '#7fe0ff', '#ff8ad0'], poison: ['', '', '#ff7ad8', '#fff07a'], dart: ['', '', '#ff7a5a', '#9ae8ff'], spear: ['', '', '#ffe45a', '#ff9af0'], dao: ['', '', '#6fc8ff', '#ffb0f0'] }, hueOf = (id, r) => (HUE[id] || ['', '', '#ffd76a', '#ffffff'])[r] || ''; // 극과 신의 빛깔
+const HUE = { sword: ['', '', '#7fe0ff', '#ff8ad0'], poison: ['', '', '#ff7ad8', '#fff07a'], dart: ['', '', '#ff7a5a', '#9ae8ff'], spear: ['', '', '#ffe45a', '#ff9af0'], dao: ['', '', '#6fc8ff', '#ffb0f0'], twin: ['', '', '#c79bff', '#fff0a8'], fist: ['', '', '#ffd24a', '#8fd8ff'], bow: ['', '', '#ffe45a', '#ff9ad0'], fan: ['', '', '#8fe4ff', '#ffe08a'], beast: ['', '', '#7fffd0', '#ffb05a'] }, hueOf = (id, r) => (HUE[id] || ['', '', '#ffd76a', '#ffffff'])[r] || ''; // 극과 신의 빛깔
 const by1 = (v) => Math.max(1, Math.round(v)), by01 = (v) => Math.round(v * 10) / 10;
 const GROW = {
   cuts: (n) => ({ hits: n.hits + 2 }), flurry: (n) => ({ hits: n.hits + 6 }), bloom: (n) => ({ hits: n.hits + 3, wide: by01(n.wide * 1.25) }), burst: (n) => ({ hits: n.hits + 4, wide: by01(n.wide * 1.2) }), storm: (n) => ({ hits: n.hits + 5, wide: by01(n.wide * 1.25), secs: n.secs + 1.5 }),
@@ -213,19 +212,24 @@ const FIN = {
   dart: [{ act: 'bounce', n: { hits: 8, r: 8, skin: 'knife' }, say: '튕기는 비도' }, { act: 'ground', n: { hits: 8, count: 12, secs: 4, r: 8, wide: 3.4, skin: 'spikes' }, say: '쇠 가시' }, { act: 'bomb', n: { hits: 3, r: 8, wide: 2.8 }, say: '폭탄 3개' }, { act: 'dragon', n: { hits: 6, r: 8, long: 10, wide: 2.2, skin: 'wheel' }, say: '거대한 표창' }],
 };
 const total = (n) => (n.k || 0) * (n.hits || 1), greats = {};
+const calm = (act) => act === 'rage' || WAY_KIN[act] === 'rage'; // 강화 스킬
 function great(slot, rank = 1, id = S.way, job = S.job) {
   if (!LINES[id]) id = 'sword'; const key = `${id}${slot}${job}${rank}`; if (greats[key]) return greats[key];
   const m = baseSkill(slot, id, job), a = m.n, L = LINES[id], n = { ...a, ...((L.grow && L.grow[m.act]) || GROW[m.act] || ((v) => ({ hits: by1((v.hits || 1) * 1.4) })))(a) }, hue = hueOf(id, rank), list = L.fin || FIN[id], ends = [0, 1, 2, 3].map((i) => list[(slot + i) % 4]).filter((e) => e.act !== m.act).slice(0, rank); let say = m.say; if (hue) n.c = hue;
   for (const k of ['hits', 'count', 'secs']) if (a[k] && a[k] !== n[k]) say = say.replace(new RegExp(`(^|[^0-9])${a[k]}(번|개|자루|초)`), `$1${n[k]}$2`); // 글 속의 수도 같이 바꿔요
   for (const k of ['heal', 'more']) if (a[k] && a[k] !== n[k]) say = say.replace(P(a[k]), P(n[k]));
-  const sum = total(a) || total(baseSkill(0, id, job).n), end = ends.map((e) => e.say).join(', ');
+  const sum = (calm(m.act) ? 0 : total(a)) || total(baseSkill(0, id, job).n), end = ends.map((e) => e.say).join(', ');
   return (greats[key] = { ...m, great: true, rank, name: `${RANK[rank]} ${m.name}`, n, say: `${say}, 마지막에 ${end}`, plain: say, end, fins: ends.map((e) => ({ act: e.act, say: e.say, n: { c: hue || a.c || tint(id, job), ...e.n, k: by5((sum * (slot === 3 ? 0.35 : 0.5)) / (e.n.hits || 1)) } })) });
 }
 export const skTop = () => (S.job < JOB_MAX ? SK_MAX : SK_TOP);
 export const nextC = (code) => { const r = rankC(code) + 1; return GREAT[r - 1] <= skTop() ? { ...great(code % 4, r, S.way, stageOf(code)), at: GREAT[r - 1] } : null; }; // 다음에 진화할 모습과 그 레벨(at). 스킬 창이 미리 보여 줘요. 더 없으면 null
-const lift = (code) => (skillC(code, 1).act === 'rage' ? 1 : (FORCE[S.job] / FORCE[stageOf(code)]) ** 0.9 * (1 + qiV('skill'))); // 앞 단계에서 배운 스킬도 지금 직업의 세기를 거의 따라가고, 내공의 스킬 피해량이 붙어요. 강화 스킬은 그대로예요
-export const powOf = (slot) => powAt(lvOf(codeOf(slot))) * lift(codeOf(slot));
-export const valC = (code, more = 0) => { const l = lvOf(code) + more; return ((m) => m.val(powAt(l) * lift(code), m.n))(skillC(code, l)); };
+const lift = (code) => (FORCE[S.job] / FORCE[stageOf(code)]) ** 0.9 * (1 + qiV('skill')); // 앞 단계에서 배운 스킬도 지금 직업의 세기를 거의 따라가고, 내공의 스킬 피해량이 붙어요
+const calmC = (code) => calm(skillC(code, 1).act), powC = (code, l) => powAt(l) * (calmC(code) ? 1 : lift(code)); // 강화 스킬의 공격력 증가는 스킬 레벨만 따라요
+const numC = (code, n) => (n.k && calmC(code) ? { ...n, k: n.k * lift(code) } : n); // 강화 스킬에 딸린 피해(같이 싸우는 영물, 몸에서 이는 불길)는 다른 스킬처럼 따라 올라요
+export const powOf = (slot) => powC(codeOf(slot), lvOf(codeOf(slot)));
+export const numOf = (slot) => numC(codeOf(slot), skillOf(slot).n);
+export const endPow = (slot) => powAt(lvOf(codeOf(slot))) * lift(codeOf(slot)); // 진화한 스킬의 마무리
+export const valC = (code, more = 0) => { const l = lvOf(code) + more, m = skillC(code, l); return m.val(powC(code, l), numC(code, m.n)); };
 // ───────── 스킬 포인트와 프리셋 ─────────
 export const spent = () => Object.values(S.kl).reduce((n, l) => n + l - 1, 0);
 const gift = () => { let n = 0; for (let i = S.ptop; i < S.top; i++) n += stagePt(i); return n; }; // 이 직업에서 이긴 보스들이 준 포인트
