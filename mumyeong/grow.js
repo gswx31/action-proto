@@ -2,7 +2,7 @@
 // 은자를 쓰는 곳은 다섯이에요: 강화와 재련은 장비 창, 장비 상자와 영약과 수련은 상점 창. 상자와 재련의 셈은 장비를 다루는 data.js에 있어요.
 // 환생하면 레벨, 전직, 스킬, 장비, 강화, 스테이지가 처음으로 돌아가고 내공력을 얻어요. 은자, 도감, 수련, 내공은 그대로예요. 내공력은 환생으로만 얻어요.
 // 여기서는 core.js만 가져와요. data.js와 mu.js가 이 파일을 가져가요.
-import { S, full, PER, ALL, TRY, GO, STAGE_N, bareGear } from './core.js';
+import { S, full, PER, ALL, TRY, GO, bareGear } from './core.js';
 
 const P = (v) => `${+(v * 100).toFixed(1)}%`;
 let turn = 0; // 여기 것이 바뀔 때마다 하나씩 올라가요. data.js가 셈을 다시 할 때를 알아채는 데 써요
@@ -45,7 +45,7 @@ export const wayNeed = (id) => (id === 'spear' || id === 'dao' ? '내공 상점�
 export const wayOpen = (id) => ALL || TRY > 0 || GO > 0 || !wayNeed(id) || qiLv(id) > 0;
 export function turnOver() { // 내공력을 받고 레벨과 전직과 장비와 스테이지를 처음으로 돌려요. 스킬과 캐릭터는 mu.js의 reborn이 바꿔요
   const got = qiGain(); S.best = Math.max(S.best, S.top); S.qi += got; S.re++; S.lv = 1; S.job = 0; S.top = S.stage = S.ptop = 0; S.hush = {};
-  S.gear = bareGear(); S.bag = []; S.dryG = 0; S.kc = Array(STAGE_N).fill(0); turn++; return got;
+  S.gear = bareGear(); S.bag = []; S.dryG = 0; S.fell = 0; turn++; return got;
 }
 
 // ───────── 내공 상점: 내공력으로 사요. 환생해도 그대로예요 ─────────
@@ -61,7 +61,7 @@ export const QI = {
   drop: grown('장비 드롭률', 4, 1.16, 30, (n) => 0.15 * n, (v) => `+${P(v)}`),
   coin: grown('은자 획득량', 4, 1.16, 30, (n) => 0.2 * n, (v) => `+${P(v)}`),
   speed: { name: '게임 배속', max: 4, cost: (n) => [10, 100, 300, 1000][n], v: (n) => 1 + 0.5 * n, say: (v) => `×${v}` },
-  auto: { name: '보스 자동 진행', max: 1, cost: () => 20, v: (n) => n, say: (v) => (v ? '해금' : '미해금') },
+  auto: { name: '보스 자동 진행', max: 1, cost: () => 100, v: (n) => n, say: (v) => (v ? '해금' : '미해금') },
   spear: { name: '신규 캐릭터: 창', max: 1, cost: () => 30, v: (n) => n, say: (v) => (v ? '해금' : '미해금') },
   dao: { name: '신규 캐릭터: 도', max: 1, cost: () => 150, v: (n) => n, say: (v) => (v ? '해금' : '미해금') },
 };

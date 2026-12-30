@@ -486,17 +486,18 @@ const PACK = [ // 스테이지마다 나오는 졸개. 되풀이한 만큼 자�
   ['mmusa', 'mmusa', 'mchang'], ['mmusa', 'mmusa', 'mja'], ['mja', 'msul', 'mchang'], ['mho', 'mgeo'], ['mho', 'mja', 'mmusa'],
   ...FAR.flatMap((r) => r.pack),
 ];
-// 지역의 다섯 스테이지마다: 보스와 싸우는 시간 어림(초), 보스의 공격력. 정예와 지역의 마지막 보스는 벽이라, 거기서 레벨과 장비와 강화를 쌓고 가야 해요
-const SECS = [14, 17, 20, 26, 36], BITE = [1, 1, 1, 1.1, 1.2];
+// 지역의 다섯 스테이지마다: 보스와 싸우는 시간 어림(초), 보스의 공격력. 도전은 언제든 할 수 있고 막는 것은 보스의 세기뿐이에요
+// 어느 보스든 바로 앞 보스보다 세게 맞췄어요. 정예와 지역의 마지막 보스는 더 큰 벽이라, 거기서 레벨과 장비와 강화를 쌓고 가야 해요. 맨 처음 보스(1-1)만 가벼워요
+const SECS = [20, 22, 25, 30, 40], BITE = [1.15, 1.15, 1.15, 1.2, 1.25];
 const round3 = (n) => { const u = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1); return Math.round(n / u) * u; }; // 권장 전투력은 앞의 두 자리만 남겨요
 export const lvShow = (zone, lv) => lv + Math.max(0, zone - JOB_MAX) * JOB_LV; // 화면에 적는 적의 레벨. 7지역부터는 마지막 직업의 레벨처럼 서른을 넘어서 이어져요
 export const STAGES = WHO.map((D, i) => {
-  const zone = Math.floor(i / PER), n = i % PER, lv = STEP_LV * (n + 1), L = zone * JOB_LV + lv, kind = PLAN[n], h = due(L), sk = skillK(zone);
+  const zone = Math.floor(i / PER), n = i % PER, lv = STEP_LV * (n + 1), L = zone * JOB_LV + lv, kind = PLAN[n], h = due(L), sk = skillK(zone), secs = i ? SECS[n] : 14, bite = i ? BITE[n] : 1;
   return {
     i, zone, n, kind, K: KIND[kind], no: `${zone + 1}-${n + 1}`, name: PLACE[zone][n], lv: [lv - STEP_LV + 1, lv], foes: PACK[i], land: FAR[zone - 6] ? FAR[zone - 6].land[n] : null, // land: 7지역부터의 하늘과 바람, 땅이 없을 때 빌려 쓸 땅(like)
    
-    set: i + 1, ilv: L, need: round3(h.power * Math.sqrt((SECS[n] / 20) * BITE[n]) * wall(zone) ** 0.875 * 1.15), // 여기서 나오는 벌, 그 장비의 레벨, 권장 전투력
-    boss: { ...D, stage: i, big: n === PER - 1, lv: lvShow(zone, lv), full: L, hp: Math.round(h.atk * (1.5 * h.haste + sk * 1.35) * 0.55 * SECS[n] * wall(zone)), atk: h.hp * (1 + h.def / DEF) * 0.06 * BITE[n] * wallA(zone) },
+    set: i + 1, ilv: L, need: round3(h.power * Math.sqrt((secs / 20) * bite) * wall(zone) ** 0.875 * 1.15), // 여기서 나오는 벌, 그 장비의 레벨, 권장 전투력
+    boss: { ...D, stage: i, big: n === PER - 1, lv: lvShow(zone, lv), full: L, hp: Math.round(h.atk * (1.5 * h.haste + sk * 1.35) * 0.55 * secs * wall(zone)), atk: h.hp * (1 + h.def / DEF) * 0.06 * bite * wallA(zone) },
   };
 });
 export const stageHome = () => STAGES[clamp(S.stage, 0, STAGES.length - 1)], stageNow = () => arena.st || stageHome(); // Home은 고른 스테이지, Now는 지금 싸우는 곳. 던전과 탑에서는 가짜 스테이지예요
@@ -511,9 +512,6 @@ export function foeLv(st) {
   if (st.i === 0) return clamp(lvIn(0) + rint(-1, 1), st.lv[0], st.lv[1]);
   const top = st.i === LAST ? Math.max(st.lv[1], lvIn(st.zone)) : st.lv[1]; return rint(top - 2, top);
 }
-// 보스에게 도전하려면 그 스테이지에서 잡아야 하는 수: 거기서 여섯 레벨을 올리는 데 드는 수의 절반. 지난 생에 이겨 본 보스는 열에 하나만 잡으면 돼요
-export const killNeed = (i) => { let n = 0; for (let k = 1; k <= STEP_LV; k++) n += killsAt(i * STEP_LV + k); return Math.max(10, Math.round((n * (i < S.best ? 0.1 : 0.5)) / STAGES[i].K.w / 10) * 10); };
-export const killsLeft = (i) => (i < S.top ? 0 : Math.max(0, killNeed(i) - S.kc[i])); // 도전까지 남은 수. 이번 생에 이긴 보스는 언제든 다시 잡아요
 export const ilvOf = (st) => (st.i === LAST ? Math.max(st.ilv, full()) : st.ilv);
 
 // ───────── 얻는 것 ─────────
@@ -637,7 +635,7 @@ export function setLine(slot, line, q) { S.gear[slot].o[line] = q; rev++; }
 export function offline(ms) {
   const h = Math.min(12, ms / 3600000); if (h < 1 / 60 || S.beaten < 1) return null;
   const st = stageHome(), K = st.K, L = st.zone * JOB_LV + foeLv(st), from = level(), lv0 = S.lv, o = allSum(S.gear, false), n = 1000 * h ** 0.65; // n: 보통 졸개로 친 수
-  const e = gainKills(n * (1 + o.exp) * expGap(L) * (K.exp / K.w / KIND.norm.exp)), coin0 = S.coin, gear = [], kills = Math.round(n / K.w); S.masks += kills; S.kc[st.i] += kills;
+  const e = gainKills(n * (1 + o.exp) * expGap(L) * (K.exp / K.w / KIND.norm.exp)), coin0 = S.coin, gear = [], kills = Math.round(n / K.w); S.masks += kills;
   gainCoin(h ** 0.65 * (60 + 40 * L) * (1 + o.coin) * rnd(0.9, 1.1));
   for (let k = 0; k < Math.min(5, Math.floor(h * K.meter[2])); k++) { const g = rollGrade(K.odds), d = giveGear(slotFor(st), st, g); if (d.better || d.u >= 0) gear.push(d); }
   S.hunt[st.i] = Math.max(S.hunt[st.i], Math.min(UQ_SURE * 0.9, S.hunt[st.i] + kills * K.w));

@@ -93,7 +93,6 @@ const fresh = () => ({
   way: '', // 지금 캐릭터(mu.js의 LINES): sword, poison, dart, 그리고 환생하면 열리는 spear, dao. 비어 있으면 맨 처음에 골라요
   kl: {}, decks: newDecks(0), dk: 0, // 스킬 번호마다의 레벨(안 올린 것은 비어 있어요), 프리셋 셋, 지금 쓰는 프리셋. 전직하면 레벨은 처음부터예요
   ptop: 0, // 지금 직업을 시작할 때 이겨 둔 스테이지 수. 그 뒤에 이긴 보스만 스킬 포인트를 줘요(mu.js)
-  kc: Array(STAGE_N).fill(0), // 스테이지마다 이번 생에 잡은 수. 정해진 만큼 잡아야 보스에게 도전할 수 있어요(data.js의 killNeed)
   per: PER, // 지역마다 스테이지 수. v10까지의 기록(셋)을 알아보고 옮겨 줘요
   top: 0, stage: 0, // 보스를 이긴 스테이지 수(0~100), 지금 고른 스테이지(0~99). 표는 data.js의 STAGES
   own: Array(STAGE_N).fill(0), // 스테이지마다 모은 장비. SLOT_IDS 차례로 한 자리씩 켜져서 여섯을 다 모으면 63이에요
@@ -114,6 +113,7 @@ const fresh = () => ({
   tr: {}, br: {}, // 수련마다 올린 횟수, 영약마다 남은 초(grow.js)
   re: 0, qi: 0, qk: {}, // 환생 횟수, 남은 내공력, 내공마다의 레벨(grow.js)
   best: 0, // 지난 생까지 가장 많이 이긴 스테이지 수
+  fell: 0, // 보스 자동 진행 중에 거듭 쓰러져 물러났을 때의 전투력. 그보다 세지면 가장 높은 스테이지로 돌아가요. 0이면 물러나 있지 않아요
   tower: 0, keys: 3, // 무한의 탑에서 오른 층, 던전 열쇠(trial.js). 환생해도 그대로예요
   seen: {}, // 한 번씩만 보여 준 것
   at: 0, // 마지막으로 저장한 때
@@ -161,7 +161,7 @@ export function load() {
       S.decks = Array.isArray(d.decks) && d.decks.length === 3 && d.decks.every(good) ? d.decks.map((a) => a.slice()) : newDecks(S.job); S.dk = clamp(Math.floor(S.dk) || 0, 0, 2);
       S.ptop = d.ptop === undefined ? Math.min(S.top, S.job * PER) : clamp(Math.floor(S.ptop) || 0, 0, S.top);
     }
-    S.kc = f.kc.map((n, i) => Math.max(0, Math.floor(Array.isArray(S.kc) && +S.kc[i]) || 0)); S.spd = clamp(Math.floor(S.spd) || 0, 0, 4); if (d.still === undefined) S.still = S.mute;
+    S.fell = Math.max(0, +S.fell || 0); S.spd = clamp(Math.floor(S.spd) || 0, 0, 4); if (d.still === undefined) S.still = S.mute;
     const bal = d.bal === undefined ? 12 : Math.floor(+d.bal) || 0; S.bal = f.bal;
     const force = (p, gr) => (bal > 13 ? p : (p / K13[Math.min(gr, 4)]) * K14[gr]); // 등급이 다섯이던 때의 세기를 지금 셈으로
     for (const k of SLOT_IDS) {
