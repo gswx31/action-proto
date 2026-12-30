@@ -15,7 +15,7 @@ const TABS = [
   ['brew', '영약', svg('<circle cx="12" cy="12" r="8.800" fill="#c8452e"/><path d="M3.600 13.800Q12 18.200 20.400 13.800" fill="none" stroke="#f0c860" stroke-width="2.200"/><ellipse cx="9" cy="8" rx="2.700" ry="1.700" fill="#ffd9c4" opacity=".85"/>')],
   ['train', '수련', svg('<path d="M9.300 2.500H14.700V21.500H9.300Z" fill="#b98350"/><path d="M14 7L20.500 5.500M14 11L20.500 12.500M10 8.500L3.500 7.500M10 15L4 17.500" stroke="#e6bd86" stroke-width="2.300" stroke-linecap="round"/><path d="M5.500 21.600H18.500" stroke="#8a5a30" stroke-width="2.200" stroke-linecap="round"/>')],
 ];
-const ICON = { // 수련 여덟 가지의 그림
+export const ICON = { // 수련 여덟 가지의 그림. 내공 상점도 같이 써요
   atk: IC.gear, exp: IC.chi, coin: COIN, drop: CHEST,
   hp: svg('<path d="M12 20.800Q2.500 14 2.500 8.200A4.900 4.900 0 0 1 12 6.600A4.900 4.900 0 0 1 21.500 8.200Q21.500 14 12 20.800Z" fill="currentColor"/>'),
   def: svg('<path d="M12 2L20.500 5V11.500Q20.500 18.500 12 22Q3.500 18.500 3.500 11.500V5Z" fill="currentColor"/><path d="M12 5.300V18.600M6.800 10.500H17.200" stroke="#2a1c0d" stroke-width="1.500"/>'),

@@ -1,20 +1,20 @@
 // 직업과 스킬. 캐릭터는 검, 독, 암기 셋에 환생하면 열리는 창과 도(way_spear.js, way_dao.js)까지 다섯이고 저마다 스킬이 딱 넷이에요: 빠르게 쓰는 것, 넓게 쓰는 것, 특별한 것(돌진, 끌기, 강화, 소환 같은 것), 필살기. 패시브는 없어요.
-// 스킬은 레벨을 올려 받는 스킬 포인트로만 세져요. 은자로는 못 올려요.
-// 레벨 30에서 전직하면 캐릭터를 다시 고르고 레벨 1부터 시작해요. 그때 스킬 넷이 통째로 더 센 것으로 바뀌어요. 전직은 다섯 번이라 스킬마다 여섯 단계예요.
-// 스킬 포인트는 셈해서 구해요: (레벨 - 1) + 보스가 준 것(gift) - 여태 쓴 것. 한 번 올리는 데 늘 1이에요.
-import { S, level, capped, stagePt, ALL, JOB_LV, JOB_MAX, PER } from './core.js';
+// 스킬은 레벨을 올려 받는 스킬 포인트로만 세져요. 은자로는 못 올리고, 은자를 내면 다시 찍을 수는 있어요.
+// 레벨 30에서 전직하면 캐릭터를 다시 고르고 레벨 1부터 시작해요. 그때 새 스킬 넷이 더 생기고, 스킬 레벨과 포인트는 처음부터예요. 전직은 다섯 번이라 많게는 스물넷이에요.
+// 배운 스킬 가운데 넷을 골라 칸에 끼워요. 그 묶음이 프리셋이고 셋까지 만들어 둬요. 쿨타임이 긴 것만 골라도 되고 갈래가 겹쳐도 돼요.
+// 스킬의 번호(code)는 전직 단계 × 4 + 갈래. 갈래는 0 빠른 것, 1 넓은 것, 2 특별한 것, 3 필살기예요.
+// 스킬 포인트는 셈해서 구해요: (레벨 - 1) + 이 직업에서 이긴 보스가 준 것(gift) - 여태 쓴 것. 한 번 올리는 데 늘 1이에요.
+import { S, level, full, capped, stagePt, ALL, JOB_LV, JOB_MAX, SK_MAX, SK_TOP, FORCE, powAt, newDecks } from './core.js';
 import { wayOpen, canReborn, turnOver } from './grow.js';
 import { spear } from './way_spear.js';
 import { dao } from './way_dao.js';
 
-export const SK_MAX = 10, SK_TOP = 150; // 스킬의 최고 레벨. 전직하기 전에는 10까지, 마지막 직업은 150까지예요. core.js의 load에도 같은 수가 있어요
-export const GREAT = [SK_MAX, 50, 100]; // 이 레벨마다 스킬이 진화해요. 뒤의 둘은 마지막 직업만 닿아요
+export const GREAT = [10, 20, 60]; // 이 레벨마다 스킬이 진화해요. 마지막 것은 마지막 직업만 닿아요
 const RANK = ['', '진', '극', '신'];
-export const skTop = () => (S.job < JOB_MAX ? SK_MAX : SK_TOP);
 // 스킬 창에 보이는 갈래
 const ROLE = { cuts: '근접', bloom: '주변', nova: '사방', giant: '낙하', blink: '연속 이동', wave: '직선', fly: '추적', orbit: '지속', ground: '장판', needles: '원거리', palm: '근접', bounce: '연쇄', blast: '폭발', knives: '원거리', clone: '분신', lance: '관통', point: '기절', dragon: '관통', dash: '돌진', pull: '끌어모으기', rage: '강화', bomb: '폭탄', pet: '소환', drain: '회복', curse: '약화', mind: '일격', stab: '암살', storm: '회오리' };
 Object.assign(ROLE, spear.role, dao.role);
-export const roleOf = (slot) => { const m = skillOf(slot); return slot === 3 ? '필살기' : m.act === 'mist' ? (m.n.cut ? '약화' : '주변') : ROLE[m.act] || '공격'; };
+export const roleOf = (code) => { const m = skillC(code); return code % 4 === 3 ? '필살기' : m.act === 'mist' ? (m.n.cut ? '약화' : '주변') : ROLE[m.act] || '공격'; };
 const P = (v) => `${Math.round(v * 100)}%`;
 const I = (d, w = 2.6) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
 const F = (d) => `<path d="${d}" fill="currentColor"/>`, O = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor"/>`;
@@ -183,13 +183,18 @@ export const line = () => LINES[S.way] || LINES.sword;
 export const styleOf = () => (LINES[S.way] ? S.way : 'sword'); // 기본 공격의 결
 export const jobName = (id = S.way, job = S.job) => (LINES[id] ? LINES[id].jobs[job] : '떠돌이');
 export const baseSkill = (slot, id = S.way, job = S.job) => (LINES[id] || LINES.sword).sk[slot][job]; // 그 캐릭터의 slot째 스킬
-export const skillOf = (slot, id, job) => { const r = id === undefined ? rankOf(slot) : 0; return r ? great(slot, r) : baseSkill(slot, id, job); }; // 지금 쓰는 스킬. 캐릭터를 적어 주면 처음 배울 때의 모습이에요
+const deck = () => S.decks[S.dk], stageOf = (code) => Math.floor(code / 4); // 지금 프리셋, 그 스킬을 배운 전직 단계
+export const codeOf = (slot) => deck()[slot], kindOf = (slot) => deck()[slot] % 4; // 그 칸에 낀 스킬의 번호와 갈래
+export const lvOf = (code) => S.kl[code] || 1;
+export const pool = () => Array.from({ length: (S.job + 1) * 4 }, (_, i) => i).reverse(); // 배운 스킬들. 새로 배운 것부터
+export const skillC = (code, l = lvOf(code)) => { const r = rankAt(l), z = stageOf(code); return r ? great(code % 4, r, S.way, z) : baseSkill(code % 4, S.way, z); }; // 번호로 찾은 스킬의 지금 모습
+export const skillOf = (slot, id, job) => (id === undefined ? skillC(codeOf(slot)) : baseSkill(slot, id, job)); // 칸에 낀 스킬. 캐릭터를 적어 주면 처음 배울 때의 모습이에요
 
 // ───────── 스킬의 진화 ─────────
-// 1차 전직부터는 스킬이 레벨 10에 닿으면 이름 앞에 '진'이 붙어요. 수와 폭이 커지고, 스킬 끝에 마무리가 한 번 더 나와요
-// 마지막 직업은 50에서 '극', 100에서 '신'이 붙어요. 그때마다 빛깔이 바뀌고 마무리가 하나씩 더 이어져요
-export const rankOf = (slot, l = S.sk[slot]) => (S.job > 0 ? GREAT.filter((v) => l >= v).length : 0); // 진화한 횟수(0~3)
-export const isGreat = (slot, l = S.sk[slot]) => rankOf(slot, l) > 0;
+// 스킬이 레벨 10에 닿으면 이름 앞에 '진'이 붙어요. 수와 폭이 커지고, 스킬 끝에 마무리가 한 번 더 나와요
+// 20에서 '극', 마지막 직업은 60에서 '신'이 붙어요. 그때마다 빛깔이 바뀌고 마무리가 하나씩 더 이어져요
+const rankAt = (l) => GREAT.filter((v) => l >= v).length;
+export const rankC = (code) => rankAt(lvOf(code)), rankOf = (slot) => rankC(codeOf(slot)); // 진화한 횟수(0~3)
 const HUE = { sword: ['', '', '#7fe0ff', '#ff8ad0'], poison: ['', '', '#ff7ad8', '#fff07a'], dart: ['', '', '#ff7a5a', '#9ae8ff'], spear: ['', '', '#ffe45a', '#ff9af0'], dao: ['', '', '#6fc8ff', '#ffb0f0'] }, hueOf = (id, r) => (HUE[id] || ['', '', '#ffd76a', '#ffffff'])[r] || ''; // 극과 신의 빛깔
 const by1 = (v) => Math.max(1, Math.round(v)), by01 = (v) => Math.round(v * 10) / 10;
 const GROW = {
@@ -216,27 +221,33 @@ function great(slot, rank = 1, id = S.way, job = S.job) {
   const sum = total(a) || total(baseSkill(0, id, job).n), end = ends.map((e) => e.say).join(', ');
   return (greats[key] = { ...m, great: true, rank, name: `${RANK[rank]} ${m.name}`, n, say: `${say}, 마지막에 ${end}`, plain: say, end, fins: ends.map((e) => ({ act: e.act, say: e.say, n: { c: hue || a.c || tint(id, job), ...e.n, k: by5((sum * (slot === 3 ? 0.35 : 0.5)) / (e.n.hits || 1)) } })) });
 }
-export const nextOf = (slot) => { const r = rankOf(slot) + 1; return S.job > 0 && GREAT[r - 1] <= skTop() ? { ...great(slot, r), at: GREAT[r - 1] } : null; }; // 다음에 진화할 모습과 그 레벨(at). 스킬 창이 미리 보여 줘요. 더 없으면 null
-export const powAt = (l) => 1 + 0.06 * Math.min(SK_MAX - 1, Math.max(0, l - 1)) + 0.01 * Math.max(0, l - SK_MAX); // 레벨 10까지는 하나에 6%, 그 뒤로는 1%
-export const powOf = (slot) => powAt(S.sk[slot]);
-export const valOf = (slot, more = 0) => { const l = S.sk[slot] + more, r = rankOf(slot, l), m = r ? great(slot, r) : baseSkill(slot); return m.val(powAt(l), m.n); };
-// ───────── 스킬 포인트 ─────────
-export const spent = () => S.sk.reduce((n, l) => n + l - 1, 0);
-const gift = () => { let n = 0; for (let i = S.job * PER; i < S.top; i++) n += stagePt(i); return n; }; // 지금 전직 단계의 지역부터 이긴 보스들이 준 포인트. 먼저 이겨 둔 보스의 것도 전직하면 그대로 받아요
+export const skTop = () => (S.job < JOB_MAX ? SK_MAX : SK_TOP);
+export const nextC = (code) => { const r = rankC(code) + 1; return GREAT[r - 1] <= skTop() ? { ...great(code % 4, r, S.way, stageOf(code)), at: GREAT[r - 1] } : null; }; // 다음에 진화할 모습과 그 레벨(at). 스킬 창이 미리 보여 줘요. 더 없으면 null
+const lift = (code) => (skillC(code, 1).act === 'rage' ? 1 : (FORCE[S.job] / FORCE[stageOf(code)]) ** 0.9); // 앞 단계에서 배운 스킬도 지금 직업의 세기를 거의 따라가요. 강화 스킬은 그대로예요
+export const powOf = (slot) => powAt(lvOf(codeOf(slot))) * lift(codeOf(slot));
+export const valC = (code, more = 0) => { const l = lvOf(code) + more; return ((m) => m.val(powAt(l) * lift(code), m.n))(skillC(code, l)); };
+// ───────── 스킬 포인트와 프리셋 ─────────
+export const spent = () => Object.values(S.kl).reduce((n, l) => n + l - 1, 0);
+const gift = () => { let n = 0; for (let i = S.ptop; i < S.top; i++) n += stagePt(i); return n; }; // 이 직업에서 이긴 보스들이 준 포인트
 export const pts = () => Math.max(0, level() - 1 + gift() - spent());
-export const canUp = (slot) => S.sk[slot] < skTop() && pts() > 0;
-export function raise(slot) { if (!canUp(slot)) return false; S.sk[slot]++; return true; }
-export function autoSpend() { // 돌려주는 값은 올린 횟수. 처음 직업은 고르게, 1차 전직부터는 다음 진화가 가까운 것부터 하나씩 몰아 올려요
-  let left = pts(), n = 0; const top = skTop();
-  for (; left > 0; left--, n++) { const can = [0, 3, 1, 2].filter((k) => S.sk[k] < top).sort((a, b) => (S.job ? rankOf(a) - rankOf(b) || S.sk[b] - S.sk[a] : S.sk[a] - S.sk[b])); if (!can.length) break; S.sk[can[0]]++; } return n;
+export const canUp = (code) => lvOf(code) < skTop() && pts() > 0;
+export function raise(code) { if (!canUp(code)) return false; S.kl[code] = lvOf(code) + 1; return true; }
+export function autoSpend() { // 지금 프리셋의 스킬 넷을 다음 진화가 가까운 것부터 하나씩 몰아 올려요. 돌려주는 값은 올린 횟수
+  let n = 0; for (let left = pts(); left > 0; left--, n++) { const can = [0, 3, 1, 2].map(codeOf).filter((c) => lvOf(c) < skTop()).sort((a, b) => rankC(a) - rankC(b) || lvOf(b) - lvOf(a)); if (!can.length) break; S.kl[can[0]] = lvOf(can[0]) + 1; } return n;
 }
+export function setSlot(slot, code) { // 칸에 스킬을 끼워요. 이미 다른 칸에 있으면 자리를 맞바꿔요
+  const d = deck(), was = d.indexOf(code); if (was === slot || code < 0 || code >= (S.job + 1) * 4) return false; if (was >= 0) d[was] = d[slot]; d[slot] = code; return true;
+}
+export const usePreset = (i) => { if (i === S.dk || !S.decks[i]) return false; S.dk = i; return true; };
+export const resetCost = () => (3 + full()) * 20; // 스킬 초기화 값(은자)
+export function resetSkills() { if (!spent() || S.coin < resetCost()) return false; S.coin -= resetCost(); S.kl = {}; return true; }
 
 // ───────── 캐릭터 고르기와 전직 ─────────
-const newSkills = () => { S.sk = [1, 1, 1, 1]; };
-export function takeWay(id) { if (!LINES[id]) return false; S.way = id; newSkills(); return true; } // 맨 처음 고르기
-export function takeJob(id) { // 레벨 30에서 전직. 레벨 1과 새 스킬 넷으로 시작해요. 장비와 은자는 그대로예요
+const newSkills = () => { S.kl = {}; S.ptop = S.top; S.decks[S.dk] = newDecks(S.job)[0]; }; // 스킬 레벨과 포인트를 처음으로 돌리고, 새로 배운 넷을 지금 프리셋에 끼워요
+export function takeWay(id) { if (!LINES[id]) return false; S.way = id; S.decks = newDecks(S.job); newSkills(); return true; } // 맨 처음 고르기
+export function takeJob(id) { // 레벨 30에서 전직. 레벨 1과 새 스킬 넷으로 시작해요. 스킬 포인트는 처음부터고, 장비와 은자는 그대로예요
   if (!LINES[id] || !capped()) return false; S.job++; S.lv = ALL ? JOB_LV : 1; S.way = id; newSkills(); return true;
 }
 export function reborn(id) { // 환생. 고른 캐릭터로 레벨 1부터 다시 시작해요. 돌려주는 값은 얻은 내공력이고, 못 하면 0이에요
-  if (!LINES[id] || !wayOpen(id, 1) || !canReborn()) return 0; const got = turnOver(); S.way = id; newSkills(); return got;
+  if (!LINES[id] || !wayOpen(id) || !canReborn()) return 0; const got = turnOver(); S.way = id; S.decks = newDecks(0); S.dk = 0; newSkills(); return got;
 }

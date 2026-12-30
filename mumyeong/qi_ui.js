@@ -1,23 +1,22 @@
-// 내공 창: 위에는 환생, 아래에는 내공력으로 배우는 내공 여덟 가지예요. 스테이지 3-5를 이기면 열려요.
+// 내공 창: 위에는 환생, 아래에는 내공력으로 사는 것 열둘이에요(능력치 여덟, 배속, 보스 자동 진행, 새 캐릭터 둘). 스테이지 2-5를 이기면 열려요.
 // 환생을 누르면 캐릭터 고르는 화면으로 가요(main.js의 rebirth). 셈은 전부 grow.js에 있어요. 클래스는 qi-로 시작해요.
 // screen.js가 QI_CSS와 QI_HTML을 자기 것에 끼워 넣고, makeQiUi가 돌려준 draw를 창이 열려 있는 동안 불러요.
 import { S, save, fmtNum } from './core.js';
 import { STAGES } from './data.js';
-import { QI, QI_IDS, qiLv, qiSay, qiNum, qiCost, canLearn, learn, qiGain, canReborn, reNeed, RE_EXP, WAY_AT } from './grow.js';
-import { LINES } from './mu.js';
-import { put, putH, tog, anim, POP, GLOW, headHTML, holdOf, svg } from './ui_kit.js';
+import { QI, QI_IDS, qiLv, qiSay, qiCost, canLearn, learn, qiGain, canReborn, RE_TOP, RE_EXP } from './grow.js';
+import { put, putH, tog, anim, POP, GLOW, headHTML, holdOf, svg, IC } from './ui_kit.js';
+import { pic } from './pics.js';
+import { ICON } from './shop_ui.js';
 
 const line = (d, w = 2) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`, solid = (d) => `<path d="${d}" fill="currentColor"/>`;
-const ART = { // 내공마다의 그림과 빛깔
-  step: ['#ffb45a', svg(`${solid('M9 2.500H14.500V10.500Q19.500 11.500 20 15H9Z')}${line('M5.500 18.300Q12.500 15.800 20 18.300M2.800 21.300Q12.500 17.600 21.800 21.300', 1.700)}`)],
-  bolt: ['#ffe45a', svg(solid('M14.500 1.500L4.500 13.500H10.800L8 22.500L19.500 9.300H12.800Z'))],
-  sword: ['#9fdcff', svg(`${solid('M12 1.200L13.600 4.200V13H10.400V4.200ZM8.700 13.200H15.300V14.900H8.700ZM11.200 15H12.800V18.300H11.200Z')}${line('M5.300 8Q1.200 12.800 5 17.300Q8.300 21.500 13 20.900M18.700 8Q22.800 12.800 19 17.300', 1.600)}`)],
-  chain: ['#ff9ad0', svg(`${line('M10.200 14.300A4.200 4.200 0 0 1 4.300 14.300A4.200 4.200 0 0 1 4.300 8.400L6.800 5.900A4.200 4.200 0 0 1 12.700 5.900', 2.300)}${line('M13.800 9.700A4.200 4.200 0 0 1 19.700 9.700A4.200 4.200 0 0 1 19.700 15.600L17.200 18.100A4.200 4.200 0 0 1 11.300 18.100', 2.300)}${line('M9 15L15 9', 2)}`)],
-  again: ['#ff7a5a', svg(`${solid('M12 21.500Q3 15.500 3 9.800A4.700 4.700 0 0 1 12 8.200A4.700 4.700 0 0 1 21 9.800Q21 15.500 12 21.500Z')}<path d="M12 18V11.500M9 14L12 11L15 14" fill="none" stroke="#2a1208" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"/>${line('M8.500 3.800L9.300 1.800M12 3.800V1.400M15.500 3.800L14.700 1.800', 1.600)}`)],
-  breath: ['#8fe0a0', svg(`${line('M2.500 8.500H13.500A3 3 0 1 0 10.800 4.200', 2)}${line('M2.500 12.500H18.300A3.200 3.200 0 1 1 15.600 17.400', 2)}${line('M4.500 16.500H9.800A2.500 2.500 0 1 1 7.700 20.300', 2)}`)],
-  root: ['#ffd976', svg(`<circle cx="12" cy="12" r="4.800" fill="currentColor"/>${line('M12 1.600V4.400M12 19.600V22.400M1.600 12H4.400M19.600 12H22.400M4.700 4.700L6.600 6.600M17.400 17.400L19.300 19.300M4.700 19.300L6.600 17.400M17.400 6.600L19.300 4.700', 1.900)}`)],
-  warp: ['#c0a8ff', svg(`${solid('M2.500 17.500L8 12L2.500 6.500H6.500L12 12L6.500 17.500ZM10 17.500L15.500 12L10 6.500H14L19.500 12L14 17.500Z')}${line('M21.500 5V19', 2)}`)],
+const ART = { // 항목마다의 빛깔과 그림
+  atk: ['#ffb45a', ICON.atk], hp: ['#ff7a5a', ICON.hp], boss: ['#ff9ad0', ICON.boss], critK: ['#ffd24a', ICON.critK],
+  cool: ['#ffe45a', svg(solid('M14.500 1.500L4.500 13.500H10.800L8 22.500L19.500 9.300H12.800Z'))],
+  exp: ['#7fc4ff', ICON.exp], drop: ['#8fe07a', ICON.drop], coin: ['#ffd976', ICON.coin],
+  speed: ['#c0a8ff', svg(`${solid('M2.500 17.500L8 12L2.500 6.500H6.500L12 12L6.500 17.500ZM10 17.500L15.500 12L10 6.500H14L19.500 12L14 17.500Z')}${line('M21.500 5V19', 2)}`)],
+  auto: ['#9fdcff', IC.lamp], spear: ['#7fd8e8', ''], dao: ['#e8b07f', ''],
 };
+const NOTE = { auto: '도전 조건을 채우면 보스전 자동 시작', spear: '전직, 환생할 때 선택 가능', dao: '전직, 환생할 때 선택 가능' }; // 한 번만 사는 것에 붙는 설명
 const ORB = '<i class="qi-o"></i>'; // 내공력을 나타내는 푸른 구슬
 
 export const QI_CSS = `
@@ -37,7 +36,7 @@ export const QI_CSS = `
 .h-qi .qi-go{height:48px;font-size:18px}
 .h-qi .qi-go.no{color:rgba(244,239,226,.72)}.h-qi .qi-go.no::before{background:linear-gradient(180deg,#403d3a,#272525)}
 .qi-list{display:grid;gap:6px}
-.qi-row{--qc:#9fdcff;display:flex;align-items:center;gap:10px;min-height:72px;padding:7px 8px 7px 9px;border:2px solid #7d5b26;background:linear-gradient(180deg,rgba(20,15,10,.5),rgba(20,15,10,.78));box-shadow:0 0 0 1px #120c07,inset 0 2px 6px rgba(0,0,0,.5)}
+.qi-row{--qc:#9fdcff;display:flex;align-items:center;gap:10px;min-height:62px;padding:6px 8px 6px 9px;border:2px solid #7d5b26;background:linear-gradient(180deg,rgba(20,15,10,.5),rgba(20,15,10,.78));box-shadow:0 0 0 1px #120c07,inset 0 2px 6px rgba(0,0,0,.5)}
 .qi-row.has{border-color:color-mix(in srgb,var(--qc) 62%,#6f4f1e)}
 .qi-i{flex:none;width:46px;height:46px;padding:8px;border-radius:50%;color:var(--qc);background:radial-gradient(circle,color-mix(in srgb,var(--qc) 34%,#1a130d),#130e0a 78%);box-shadow:inset 0 0 0 1.5px var(--qc),0 0 9px color-mix(in srgb,var(--qc) 34%,transparent)}
 .qi-row:not(.has) .qi-i{opacity:.5;filter:saturate(.3)}
@@ -60,31 +59,31 @@ export const QI_CSS = `
 `;
 export const QI_HTML = `<section class="h-sheet h-qi h-stn" role="dialog" aria-label="내공">${headHTML('내공', `<em>내공력</em>${ORB}<b></b>`)}
 <div class="h-scroll"><div class="qi-top"><p class="qi-h"><b>환생</b><i></i><em></em></p>
-<ul class="qi-l"><li><em>획득</em><span class="g"></span></li><li><em>초기화</em><span class="r">레벨, 전직, 스킬, 스테이지</span></li><li><em>유지</em><span class="k">장비, 강화, 은자, 도감, 수련, 내공</span></li></ul>
+<ul class="qi-l"><li><em>획득</em><span class="g"></span></li><li><em>초기화</em><span class="r">레벨, 전직, 스킬, 장비, 스테이지</span></li><li><em>유지</em><span class="k">은자, 도감, 수련, 내공</span></li></ul>
 <button class="h-b h-big qi-go h-gold h-lac" type="button"></button></div>
-<div class="qi-list">${QI_IDS.map((id) => `<div class="qi-row" data-q="${id}" style="--qc:${ART[id][0]}"><i class="qi-i">${ART[id][1]}</i><div class="qi-t"><p class="qi-n"><b>${QI[id].name}</b><i></i></p><p class="qi-s"></p><p class="qi-v"></p></div><button class="h-b qi-buy h-lac" type="button"><b></b><span>${ORB}<em></em></span></button></div>`).join('')}</div></div></section>`;
+<div class="qi-list">${QI_IDS.map((id) => `<div class="qi-row" data-q="${id}" style="--qc:${ART[id][0]}"><i class="qi-i">${ART[id][1]}</i><div class="qi-t"><p class="qi-n"><b>${QI[id].name}</b><i></i></p><p class="qi-v"></p></div><button class="h-b qi-buy h-lac" type="button"><b></b><span>${ORB}<em></em></span></button></div>`).join('')}</div></div></section>`;
 
 export function makeQiUi(U, sheet) {
   const { q, qa, press, play, poor, call } = U;
   const own = q('.h-sp b', sheet), top = q('.qi-top', sheet), times = q('.qi-h i', sheet), exp = q('.qi-h em', sheet), gain = q('.qi-l .g', sheet), go = q('.qi-go', sheet);
-  const why = () => (canReborn() ? '' : `스테이지 ${STAGES[Math.min(STAGES.length, reNeed()) - 1].no} 클리어 필요`);
+  const why = () => (canReborn() ? '' : `스테이지 ${STAGES[RE_TOP - 1].no} 클리어 필요`);
   press(go, () => { const w = why(); if (w) { poor(go, w); return; } call('rebirth'); });
   const rows = qa('.qi-row', sheet).map((e) => {
-    const id = e.dataset.q, o = { e, id, lv: q('.qi-n i', e), s: q('.qi-s', e), v: q('.qi-v', e), go: q('.qi-buy', e), t: q('.qi-buy>b', e), c: q('.qi-buy em', e), ic: q('.qi-i', e) };
+    const id = e.dataset.q, o = { e, id, lv: q('.qi-n i', e), v: q('.qi-v', e), go: q('.qi-buy', e), t: q('.qi-buy>b', e), c: q('.qi-buy em', e), ic: q('.qi-i', e) }; if (id === 'spear' || id === 'dao') o.ic.innerHTML = pic('sword', 6, id); // 새 캐릭터는 그 무기 그림이에요
     holdOf(press, o.go, (held) => {
-      if (!learn(id)) { if (!held) poor(o.go, qiLv(id) >= QI[id].max ? '최대 레벨입니다' : '내공력이 부족합니다'); return false; }
-      const first = qiLv(id) === 1; save(); U.refresh(); draw(); play('level', { gain: held ? 0.3 : 0.5 }); if (first) { play('gong', { gain: 0.45 }); U.log('내공 습득', QI[id].name, ART[id][0]); }
+      if (!learn(id)) { if (!held) poor(o.go, qiLv(id) >= QI[id].max ? (QI[id].max > 1 ? '최대 레벨입니다' : '이미 구매했습니다') : '내공력이 부족합니다'); return false; }
+      const first = qiLv(id) === 1; save(); U.refresh(); draw(); play('level', { gain: held ? 0.3 : 0.5 }); if (first) { play('gong', { gain: 0.45 }); U.log(QI[id].max > 1 ? '내공 강화' : '해금', QI[id].name, ART[id][0]); }
       anim(o.ic, first ? [{ transform: 'scale(1.9)', filter: 'brightness(3)' }, { transform: 'none', filter: 'none' }] : POP, first ? 620 : 300); anim(o.lv, GLOW, 480); return true;
     }); return o;
   });
   function draw() {
-    put(own, fmtNum(S.qi)); const can = canReborn(), next = Object.keys(WAY_AT).find((id) => WAY_AT[id] === S.re + 1);
+    put(own, fmtNum(S.qi)); const can = canReborn();
     put(times, S.re ? `${S.re}회` : ''); put(exp, S.re ? `경험치 획득 +${Math.round(RE_EXP * S.re * 100)}%` : '');
-    put(gain, `내공력 +${fmtNum(qiGain())}, 경험치 획득 +${Math.round(RE_EXP * 100)}%${next ? `, 신규 캐릭터 '${LINES[next].name}'` : ''}`);
+    put(gain, `내공력 +${fmtNum(qiGain())}, 경험치 획득 +${Math.round(RE_EXP * 100)}%`);
     put(go, can ? '환생' : why()); tog(go, 'no', !can); tog(top, 'can', can);
     for (const o of rows) {
-      const n = qiLv(o.id), m = QI[o.id], max = n >= m.max; put(o.lv, `Lv.${n}`); put(o.s, qiSay(o.id, n ? 0 : 1)); tog(o.e, 'has', n > 0);
-      putH(o.v, n && !max ? `${qiNum(o.id)} → <b>${qiNum(o.id, 1)}</b>` : ''); put(o.t, max ? '최대' : n ? '강화' : '습득'); tog(o.go, 'max', max); put(o.c, fmtNum(qiCost(o.id))); tog(o.go, 'no', !max && !canLearn(o.id));
+      const n = qiLv(o.id), m = QI[o.id], max = n >= m.max, one = m.max === 1; put(o.lv, one ? '' : `Lv.${n}`); tog(o.e, 'has', n > 0);
+      putH(o.v, NOTE[o.id] || `${qiSay(o.id)}${max ? '' : ` → <b>${qiSay(o.id, 1)}</b>`}`); put(o.t, max ? (one ? '보유 중' : '최대') : one ? '해금' : '강화'); tog(o.go, 'max', max); put(o.c, max ? '' : fmtNum(qiCost(o.id))); tog(o.go, 'no', !max && !canLearn(o.id));
     }
   }
   return { draw };

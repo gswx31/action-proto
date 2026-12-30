@@ -81,12 +81,19 @@ export const JOB_LV = 30, JOB_MAX = 5; // 이 레벨에 전직해요. 전직은 
 export const PER = 5, ZONE_N = 20, STAGE_N = ZONE_N * PER; // 지역마다 스테이지 다섯, 지역 스물이라 모두 백이에요. 앞의 여섯 지역은 전직 단계와 짝이고, 그 뒤는 마지막 직업으로 올라가요
 export const SLOT_IDS = ['sword', 'robe', 'hat', 'glove', 'shoe', 'charm']; // 장비 여섯 칸: 무기, 갑옷, 투구, 장갑, 신발, 목걸이
 export const stagePt = (i) => (i % PER === PER - 1 ? 2 : 1); // 그 스테이지의 보스를 처음 이기면 받는 스킬 포인트
+export const SK_MAX = 20, SK_TOP = 150; // 스킬의 최고 레벨. 전직하기 전에는 20까지, 마지막 직업은 150까지예요
+export const powAt = (l) => 1 + 0.08 * Math.min(SK_MAX - 1, Math.max(0, l - 1)) + 0.012 * Math.max(0, l - SK_MAX); // 스킬 레벨이 피해에 곱하는 값
+export const FORCE = [1.4, 1.75, 2.5, 3.3, 4.6, 5.8]; // 전직 단계마다 스킬 넷이 1초에 내는 몫(어림)
+export const newDecks = (job) => [0, 1, 2].map(() => [0, 1, 2, 3].map((k) => job * 4 + k)); // 스킬 프리셋 셋. 스킬의 번호는 전직 단계 × 4 + 갈래(0 빠른 것, 1 넓은 것, 2 특별한 것, 3 필살기)예요
+export const bareGear = () => Object.fromEntries(SLOT_IDS.map((k) => [k, { g: 0, p: 0, up: 0, s: 0, o: [] }])); // 처음 차림
 const fresh = () => ({
   v: 1,
   lv: 1, // 레벨(1~30). 소수점은 다음 레벨까지 찬 경험치
   job: 0, // 전직 단계(0~5). 전직하면 캐릭터를 다시 고르고 lv는 1로 돌아가요
   way: '', // 지금 캐릭터(mu.js의 LINES): sword, poison, dart, 그리고 환생하면 열리는 spear, dao. 비어 있으면 맨 처음에 골라요
-  sk: [1, 1, 1, 1], // 스킬 넷의 레벨. 전직하면 처음부터예요. 보스가 준 포인트는 이긴 스테이지로 셈해요(mu.js)
+  kl: {}, decks: newDecks(0), dk: 0, // 스킬 번호마다의 레벨(안 올린 것은 비어 있어요), 프리셋 셋, 지금 쓰는 프리셋. 전직하면 레벨은 처음부터예요
+  ptop: 0, // 지금 직업을 시작할 때 이겨 둔 스테이지 수. 그 뒤에 이긴 보스만 스킬 포인트를 줘요(mu.js)
+  kc: Array(STAGE_N).fill(0), // 스테이지마다 이번 생에 잡은 수. 정해진 만큼 잡아야 보스에게 도전할 수 있어요(data.js의 killNeed)
   per: PER, // 지역마다 스테이지 수. v10까지의 기록(셋)을 알아보고 옮겨 줘요
   top: 0, stage: 0, // 보스를 이긴 스테이지 수(0~100), 지금 고른 스테이지(0~99). 표는 data.js의 STAGES
   own: Array(STAGE_N).fill(0), // 스테이지마다 모은 장비. SLOT_IDS 차례로 한 자리씩 켜져서 여섯을 다 모으면 63이에요
@@ -94,18 +101,20 @@ const fresh = () => ({
   uq: Array(STAGE_N).fill(0), // 스테이지마다 얻은 고유 무기의 가장 좋은 등급(4~6). 0이면 아직 못 얻은 것
   hunt: Array(STAGE_N).fill(0), // 고유 무기를 마지막으로 얻은 뒤 그 스테이지에서 잡은 몫. 많이 쌓이면 꼭 나와요(data.js)
   hush: {}, // 더 좋은 장비 알림을 닫은 칸과 그 장비의 등급. 그보다 높은 등급이 나올 때까지 그 칸은 알리지 않아요
-  bal: 16, // 숫자 판. 없으면 v12까지의 기록이에요. 옛 기록이면 장비의 세기를 지금 셈으로 옮겨요(아래 load)
+  bal: 17, // 숫자 판. 없으면 v12까지의 기록이에요. 옛 기록이면 장비의 세기를 지금 셈으로 옮겨요(아래 load)
   dryG: 0, // 영웅 이상 장비 없이 잡은 마리 수. 많이 쌓이면 다음 장비가 꼭 영웅이에요(data.js)
   coin: 0, // 은자
-  gear: Object.fromEntries(SLOT_IDS.map((k) => [k, { g: 0, p: 0, up: 0, s: 0, o: [] }])), // g: 등급(0~6), p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로), s: 어느 벌인지(0은 처음 차림, 스테이지 번호 + 1). 잠근 장비에는 lock: 1(안 팔려요), 재련한 장비에는 rf: [바꾸는 줄, 횟수]가 붙어요
+  gear: bareGear(), // g: 등급(0~6), p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로), s: 어느 벌인지(0은 처음 차림, 스테이지 번호 + 1). 잠근 장비에는 lock: 1(안 팔려요), 재련한 장비에는 rf: [바꾸는 줄, 횟수]가 붙어요
   beaten: 0, // 0이면 객잔 앞을 막은 졸개를 아직 못 이긴 것, 1이면 이긴 것
   nick: '무명검객', // 칭호
   masks: 0, jars: 0, duels: 0, lost: 0, // 처치, 깬 항아리, 이긴 보스전, 진 보스전
   secs: 0, // 논 시간
-  auto: true, mute: false, // 자동 사냥, 소리 끔
+  auto: true, abo: false, spd: 0, // 자동 사냥, 보스까지 자동으로 도전하는지, 고른 배속(0이면 ×1, 하나에 0.5배씩). 뒤의 둘은 내공 상점에서 열어요
+  mute: false, still: false, // 소리 끔, 진동 끔
   tr: {}, br: {}, // 수련마다 올린 횟수, 영약마다 남은 초(grow.js)
   re: 0, qi: 0, qk: {}, // 환생 횟수, 남은 내공력, 내공마다의 레벨(grow.js)
-  best: 0, from: 0, // 지난 생까지 가장 많이 이긴 스테이지 수, 이번 생을 시작한 스테이지 수(축지)
+  best: 0, // 지난 생까지 가장 많이 이긴 스테이지 수
+  tower: 0, keys: 3, // 무한의 탑에서 오른 층, 던전 열쇠(trial.js). 환생해도 그대로예요
   seen: {}, // 한 번씩만 보여 준 것
   at: 0, // 마지막으로 저장한 때
 });
@@ -118,6 +127,7 @@ export const capped = () => S.job < JOB_MAX && level() >= JOB_LV; // 전직해�
 // 스테이지마다 제 땅이 하나씩 있어요(world.js의 setTheme). 첫 땅에만 객잔 마당이 딸려 있어요. 땅을 바꾸는 것은 main.js의 settle 한 곳에서만 해요
 export const EDGE = [-6, -35, -68]; // 옛 땅의 구역이 시작하는 z. 첫 값은 마당이 끝나는 자리예요
 export const land = { i: 0, zone: 0, yard: true }; // 지금 서 있는 땅: 몇째 스테이지의 것인지, 어느 지역인지, 마당이 딸렸는지
+export const arena = { on: '', st: null, left: 0, rich: 0 }; // 던전과 탑에 들어가 있을 때(trial_run.js). on: 무엇인지, st: 사냥터를 대신하는 가짜 스테이지, left: 아직 안 나온 적의 수, rich: 아직 안 나온 우두머리의 수
 export const zoneAt = (z) => (land.yard && z > EDGE[0] ? -1 : land.zone); // -1은 객잔 마당
 
 const opts = (a) => (Array.isArray(a) ? a.filter((q) => Array.isArray(q) && typeof q[0] === 'string' && +q[1] > 0).slice(0, 4).map((q) => [q[0], +q[1]]) : []); // 장비 효과: [이름, 크기]들
@@ -144,7 +154,14 @@ export function load() {
       S.top = Math.floor(t / 3) * PER + [0, 1, 3][t % 3]; S.stage = Math.floor(n / 3) * PER + [0, 2, 4][n % 3]; S.own = f.own;
     }
     S.per = PER; S.top = clamp(Math.floor(S.top) || 0, 0, STAGE_N); S.stage = clamp(Math.floor(S.stage) || 0, 0, Math.min(S.top, STAGE_N - 1));
-    if (!Array.isArray(S.sk) || S.sk.length !== 4) S.sk = f.sk; S.sk = S.sk.map((n) => clamp(Math.floor(n) || 1, 1, S.job < JOB_MAX ? 10 : 150));
+    { // 스킬 레벨과 프리셋. 옛 기록은 스킬 넷의 레벨만 있었어요
+      const n4 = S.job * 4 + 4, kl = d.kl && typeof d.kl === 'object' ? d.kl : Object.fromEntries((Array.isArray(d.sk) ? d.sk : []).slice(0, 4).map((n, i) => [S.job * 4 + i, n])); S.kl = {};
+      for (const c in kl) { const k = Math.floor(+c), l = clamp(Math.floor(+kl[c]) || 1, 1, S.job < JOB_MAX ? SK_MAX : SK_TOP); if (k >= 0 && k < n4 && l > 1) S.kl[k] = l; }
+      const good = (a) => Array.isArray(a) && a.length === 4 && new Set(a).size === 4 && a.every((c) => Number.isInteger(c) && c >= 0 && c < n4);
+      S.decks = Array.isArray(d.decks) && d.decks.length === 3 && d.decks.every(good) ? d.decks.map((a) => a.slice()) : newDecks(S.job); S.dk = clamp(Math.floor(S.dk) || 0, 0, 2);
+      S.ptop = d.ptop === undefined ? Math.min(S.top, S.job * PER) : clamp(Math.floor(S.ptop) || 0, 0, S.top);
+    }
+    S.kc = f.kc.map((n, i) => Math.max(0, Math.floor(Array.isArray(S.kc) && +S.kc[i]) || 0)); S.spd = clamp(Math.floor(S.spd) || 0, 0, 4); if (d.still === undefined) S.still = S.mute;
     const bal = d.bal === undefined ? 12 : Math.floor(+d.bal) || 0; S.bal = f.bal;
     const force = (p, gr) => (bal > 13 ? p : (p / K13[Math.min(gr, 4)]) * K14[gr]); // 등급이 다섯이던 때의 세기를 지금 셈으로
     for (const k of SLOT_IDS) {
@@ -156,8 +173,13 @@ export function load() {
     S.own = f.own.map((n, i) => Math.floor(Array.isArray(S.own) && +S.own[i]) & 63);
     S.uq = f.uq.map((n, i) => { const g = Math.floor(Array.isArray(S.uq) && +S.uq[i]) || 0; return g > 3 && g <= G_MAX ? g : 0; }); S.hunt = f.hunt.map((n, i) => Math.max(0, (Array.isArray(S.hunt) && +S.hunt[i]) || 0)); if (Array.isArray(S.hush)) S.hush = {};
     for (const it of [S.gear.sword, ...S.bag.filter((q) => q.k === 'sword')]) if (it.g > 3 && it.s > 0) S.uq[it.s - 1] = Math.max(S.uq[it.s - 1], it.g); // 가지고 있는 전설 이상의 무기는 그 스테이지의 고유 무기예요
-    for (const k of ['tr', 'br', 'qk']) { const o = S[k]; S[k] = {}; if (!Array.isArray(o)) for (const q in o) if (+o[q] > 0) S[k][q] = k === 'br' ? Math.min(3600, +o[q]) : Math.min(k === 'tr' || q === 'root' ? 100 : 10, Math.floor(+o[q])); }
-    for (const k of ['re', 'qi']) S[k] = Math.max(0, Math.floor(S[k]) || 0); for (const k of ['best', 'from']) S[k] = clamp(Math.floor(S[k]) || 0, 0, k === 'from' ? S.top : STAGE_N);
+    for (const k of ['tr', 'br', 'qk']) { const o = S[k]; S[k] = {}; if (!Array.isArray(o)) for (const q in o) if (+o[q] > 0) S[k][q] = k === 'br' ? Math.min(3600, +o[q]) : Math.min(100, Math.floor(+o[q])); }
+    for (const k of ['re', 'qi']) S[k] = Math.max(0, Math.floor(S[k]) || 0); S.best = clamp(Math.floor(S.best) || 0, 0, STAGE_N);
+    if (bal < 17) { // 내공을 새로 짰어요. 옛 내공에 쓴 내공력은 두 배로 돌려주고, 열어 둔 캐릭터는 그대로 열어 둬요
+      let paid = 0; for (const q in S.qk) { const n = S.qk[q]; paid += q === 'root' ? 3 * n + (n * (n - 1)) / 2 : 4 * n + 1.5 * n * (n - 1); }
+      S.qi += Math.round(paid * 2); S.qk = {}; if (S.re > 0 || S.way === 'spear') S.qk.spear = 1; if (S.re > 1 || S.way === 'dao') S.qk.dao = 1;
+    }
+    S.tower = Math.max(0, Math.floor(S.tower) || 0); S.keys = clamp(Math.floor(S.keys) || 0, 0, 99);
     return true;
   } catch (e) { Object.assign(S, fresh()); return false; } // 읽다가 깨진 데가 나오면 반쯤 읽은 것을 버리고 처음부터예요
 }
@@ -167,7 +189,7 @@ export function save() {
   try { localStorage.setItem(KEY, s); } catch (e) { /* 막혀 있으면 이번 판에서만 기억해요 */ }
   const n = performance.now(); if (n - farAt > 4000) { farAt = n; pf('save', s); } // 토스 쪽은 4초에 한 번까지만
 }
-export function wipe() { const f = fresh(); f.mute = S.mute; for (const k in f) S[k] = f[k]; save(); }
+export function wipe() { const f = fresh(); f.mute = S.mute; f.still = S.still; for (const k in f) S[k] = f[k]; save(); }
 
 // ───────── 글자 ─────────
 const cut1 = (v) => (v >= 1000 ? Math.floor(v).toLocaleString('ko-KR') : v.toFixed(1).replace(/\.0$/, ''));
@@ -192,7 +214,7 @@ export function dotTex() { // 가운데가 밝은 둥근 번짐
 // 진동. 토스 안에서는 토스 진동, 웹에서는 안드로이드만 돼요
 let lastBuzz = 0;
 export function buzz(ms = 8) {
-  const n = performance.now(), far = hasPf('haptic'); if (n - lastBuzz < (far ? 90 : 45) || S.mute) return; lastBuzz = n;
+  const n = performance.now(), far = hasPf('haptic'); if (n - lastBuzz < (far ? 90 : 45) || S.still) return; lastBuzz = n;
   if (far) { pf('haptic', ms < 12 ? 'tickWeak' : ms < 26 ? 'basicMedium' : 'success'); return; }
   try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* 없음 */ }
 }
