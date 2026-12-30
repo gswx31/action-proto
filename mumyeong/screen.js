@@ -12,7 +12,7 @@ import { GEAR_CSS, GEAR_HTML, makeGearUi } from './gear_ui.js';
 import { BOOK_CSS, BOOK_HTML, makeBookUi } from './book_ui.js';
 import { SHOP_CSS, SHOP_HTML, makeShopUi } from './shop_ui.js';
 import { QI_CSS, QI_HTML, makeQiUi } from './qi_ui.js';
-import { BREW, BREW_IDS, brewLeft, qiOpen, qiGain, canReborn, canLearn, QI_IDS, qiLv, speed, RE_EXP, RE_TOP, wayOpen, wayNeed } from './grow.js';
+import { BREW, BREW_IDS, brewLeft, qiOpen, qiGain, canReborn, canLearn, QI_IDS, qiLv, speed, restH, RE_EXP, RE_TOP, wayOpen, wayNeed } from './grow.js';
 import { UNIQ } from './uniq.js';
 import { MINI_CSS, makeMini } from './minimap.js';
 
@@ -947,7 +947,7 @@ export function makeUi(ctx) {
     for (const d of res.gear) L.push(li(trayHTML(pic(d.slot, d.s, S.way, d.u)), tagOf(d, d.name), d.better ? `전투력 +${fmtNum(d.up)}` : '인벤토리', inkOf(d)));
     putH(q('.h-list', D.away), L.join(''));
     res.gear.forEach((d, i) => { const t = qa('.h-tray', D.away)[i]; if (t) t.style.setProperty('--gc', inkOf(d)); });
-    put(q('.h-awt', D.away), `${res.name ? `${res.name} | ` : ''}${spanOf(res.hours * 3600)}${res.hours >= 12 ? ' (최대)' : ''}`);
+    put(q('.h-awt', D.away), `${res.name ? `${res.name} | ` : ''}${spanOf(res.hours * 3600)}${res.hours >= restH() ? ' (최대)' : ''}`);
     lv = res.lv0; coin = coinWas = Math.max(0, S.coin - res.coin); drawLv(); drawCoin(); // 창을 닫으면 위쪽 숫자가 여기서부터 올라가요
     awayOn = true; tog(D.away, 'on', true); scrim(); lock = performance.now() + 350; play('page');
   }

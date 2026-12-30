@@ -1,9 +1,9 @@
-// 상점 창: 은자를 쓰는 곳 셋을 탭으로 넘겨요. 장비 상자(고른 부위의 장비가 나와요), 영약(십 분 동안 강해져요), 수련(조금씩 영영 강해져요).
+// 상점 창: 은자를 쓰는 곳 셋을 탭으로 넘겨요. 장비 상자(고른 부위의 장비가 나와요), 영약(정해진 시간 동안 강해져요), 수련(조금씩 영영 강해져요).
 // 셈은 여기 없어요. 상자는 data.js, 영약과 수련은 grow.js에 있어요. 클래스는 sh-로 시작해요.
 // screen.js가 SHOP_CSS와 SHOP_HTML을 자기 것에 끼워 넣고, makeShopUi가 돌려준 draw를 창이 열려 있는 동안 불러요.
 import { S, save, fmtNum } from './core.js';
 import { GRADE, SLOT_IDS, SLOT_NAME, BOX, boxCost, openBox, stageNow, inkOf, gainOf } from './data.js';
-import { TRAIN, TRAIN_IDS, TR_MAX, trLv, trVal, trCost, train, BREW, BREW_IDS, brewLeft, brewCost, brewFull, drink } from './grow.js';
+import { TRAIN, TRAIN_IDS, TR_MAX, trLv, trVal, trCost, train, BREW, BREW_IDS, brewLeft, brewCost, brewSecs, brewFull, drink } from './grow.js';
 import { COIN } from './signs.js';
 import { put, putH, tog, anim, POP, GLOW, headHTML, holdOf, svg, IC } from './ui_kit.js';
 import { pic } from './pics.js';
@@ -88,7 +88,7 @@ export const SHOP_HTML = `<section class="h-sheet h-shop h-stn" role="dialog" ar
 <div class="sh-rs"><p></p><button class="h-b sh-fit h-gold h-lac" type="button" hidden>장착</button></div>
 <div class="sh-two">${[1, 10].map((n) => `<button class="h-b sh-open h-lac${n > 1 ? ' h-gold' : ''}" data-n="${n}" type="button"><b>${n}회${n > 1 ? '<small>영웅 이상 1개 확정</small>' : ''}</b>${price}</button>`).join('')}</div>
 <p class="sh-od">${BOX.map((v, g) => (v ? `<span style="color:${GRADE[g].color}">${GRADE[g].name} ${v}%</span>` : '')).join('')}</p></div>
-<div class="sh-p sh-list" data-p="brew" hidden>${BREW_IDS.map((id) => `<div class="sh-row" data-b="${id}" style="--bc:${BREW[id].color}"><i class="sh-pill"></i><div class="sh-t"><p class="sh-n"><b>${BREW[id].name}</b></p><p class="sh-v">${BREW[id].say}</p><p class="sh-v"><span></span></p></div><button class="h-b sh-buy h-lac" type="button"><b>10분</b>${price}</button></div>`).join('')}</div>
+<div class="sh-p sh-list" data-p="brew" hidden>${BREW_IDS.map((id) => `<div class="sh-row" data-b="${id}" style="--bc:${BREW[id].color}"><i class="sh-pill"></i><div class="sh-t"><p class="sh-n"><b>${BREW[id].name}</b></p><p class="sh-v">${BREW[id].say}</p><p class="sh-v"><span></span></p></div><button class="h-b sh-buy h-lac" type="button"><b></b>${price}</button></div>`).join('')}</div>
 <div class="sh-p sh-list" data-p="train" hidden>${TRAIN_IDS.map((id) => `<div class="sh-row" data-r="${id}"><i class="sh-i">${ICON[id]}</i><div class="sh-t"><p class="sh-n"><b>${TRAIN[id].name}</b><i></i></p><p class="sh-v"></p></div><button class="h-b sh-buy h-lac" type="button"><b>수련</b>${price}</button></div>`).join('')}</div>
 </div></section>`;
 
@@ -128,10 +128,10 @@ export function makeShopUi(U, sheet) {
 
   // ───────── 영약 ─────────
   const brews = qa('.sh-row[data-b]', sheet).map((e) => {
-    const id = e.dataset.b, o = { e, id, left: q('.sh-v span', e), go: q('.sh-buy', e), c: q('.sh-pr em', e), pill: q('.sh-pill', e) };
+    const id = e.dataset.b, o = { e, id, left: q('.sh-v span', e), go: q('.sh-buy', e), t: q('.sh-buy>b', e), c: q('.sh-pr em', e), pill: q('.sh-pill', e) };
     press(o.go, () => { if (brewFull(id)) { poor(o.go, '더 이상 사용할 수 없습니다'); return; } if (!drink(id)) { poor(o.go, NO); return; } save(); U.refresh(); draw(); play('skill', { gain: 0.5, rate: 0.9 }); play('level', { gain: 0.35 }); anim(o.pill, POP, 380); anim(o.left, GLOW, 620); U.log('영약 사용', BREW[id].name, BREW[id].color, BREW[id].say); }); return o;
   });
-  function drawBrew() { const c = brewCost(); for (const o of brews) { const s = brewLeft(o.id); put(o.left, s > 0 ? `남은 시간 ${clock(s)}` : '미사용'); tog(o.e, 'on', s > 0); put(o.c, fmtNum(c)); tog(o.go, 'no', S.coin < c || brewFull(o.id)); } }
+  function drawBrew() { const c = brewCost(), min = `${brewSecs() / 60}분`; for (const o of brews) { const s = brewLeft(o.id); put(o.t, min); put(o.left, s > 0 ? `남은 시간 ${clock(s)}` : '미사용'); tog(o.e, 'on', s > 0); put(o.c, fmtNum(c)); tog(o.go, 'no', S.coin < c || brewFull(o.id)); } }
 
   // ───────── 수련: 누르고 있으면 이어서 올라요 ─────────
   const rows = qa('.sh-row[data-r]', sheet).map((e) => {

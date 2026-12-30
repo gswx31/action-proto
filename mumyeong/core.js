@@ -169,11 +169,11 @@ export function load() {
       const s = g.s === undefined ? (p ? clamp(Math.round(was / (JOB_LV / PER)), 1, STAGE_N) : 0) : clamp(Math.floor(n(g.s)), 0, STAGE_N); // 옛 장비는 세기에 맞는 스테이지의 것으로 봐요
       S.gear[k] = { g: gr, p: p && bal < 13 ? (was + 7.5) * K14[gr] : force(p, gr), up: Math.floor(n(g.up)), s, o: opts(g.o), ...tags(g) };
     }
-    S.bag = (Array.isArray(S.bag) ? S.bag : []).filter((g) => g && SLOT_IDS.includes(g.k) && +g.p > 0).slice(0, 30).map((g) => { const gr = clamp(Math.floor(+g.g) || 0, 0, G_MAX); return { k: g.k, g: gr, p: force(+g.p, gr), s: clamp(Math.floor(+g.s) || 1, 1, STAGE_N), o: opts(g.o), n: g.n ? 1 : 0, ...tags(g) }; }); S.low = bal > 13 ? clamp(Math.floor(S.low) || 0, 0, 4) : 4;
+    S.bag = (Array.isArray(S.bag) ? S.bag : []).filter((g) => g && SLOT_IDS.includes(g.k) && +g.p > 0).slice(0, 60).map((g) => { const gr = clamp(Math.floor(+g.g) || 0, 0, G_MAX); return { k: g.k, g: gr, p: force(+g.p, gr), s: clamp(Math.floor(+g.s) || 1, 1, STAGE_N), o: opts(g.o), n: g.n ? 1 : 0, ...tags(g) }; }); S.low = bal > 13 ? clamp(Math.floor(S.low) || 0, 0, 4) : 4;
     S.own = f.own.map((n, i) => Math.floor(Array.isArray(S.own) && +S.own[i]) & 63);
     S.uq = f.uq.map((n, i) => { const g = Math.floor(Array.isArray(S.uq) && +S.uq[i]) || 0; return g > 3 && g <= G_MAX ? g : 0; }); S.hunt = f.hunt.map((n, i) => Math.max(0, (Array.isArray(S.hunt) && +S.hunt[i]) || 0)); if (Array.isArray(S.hush)) S.hush = {};
     for (const it of [S.gear.sword, ...S.bag.filter((q) => q.k === 'sword')]) if (it.g > 3 && it.s > 0) S.uq[it.s - 1] = Math.max(S.uq[it.s - 1], it.g); // 가지고 있는 전설 이상의 무기는 그 스테이지의 고유 무기예요
-    for (const k of ['tr', 'br', 'qk']) { const o = S[k]; S[k] = {}; if (!Array.isArray(o)) for (const q in o) if (+o[q] > 0) S[k][q] = k === 'br' ? Math.min(3600, +o[q]) : Math.min(100, Math.floor(+o[q])); }
+    for (const k of ['tr', 'br', 'qk']) { const o = S[k]; S[k] = {}; if (!Array.isArray(o)) for (const q in o) if (+o[q] > 0) S[k][q] = k === 'br' ? Math.min(7200, +o[q]) : Math.min(100, Math.floor(+o[q])); }
     for (const k of ['re', 'qi']) S[k] = Math.max(0, Math.floor(S[k]) || 0); S.best = clamp(Math.floor(S.best) || 0, 0, STAGE_N);
     if (bal < 17) { // 내공을 새로 짰어요. 옛 내공에 쓴 내공력은 두 배로 돌려주고, 열어 둔 캐릭터는 그대로 열어 둬요
       let paid = 0; for (const q in S.qk) { const n = S.qk[q]; paid += q === 'root' ? 3 * n + (n * (n - 1)) / 2 : 4 * n + 1.5 * n * (n - 1); }

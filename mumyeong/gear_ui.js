@@ -1,11 +1,12 @@
-// 장비 창: 위에 낀 장비 여섯 칸, 아래에 인벤토리 서른 칸이에요. 장비를 누르면 설명이 떠요.
+// 장비 창: 위에 낀 장비 여섯 칸, 아래에 인벤토리 서른 칸이에요(내공 상점에서 예순 칸까지 늘려요). 장비를 누르면 설명이 떠요.
 // 인벤토리의 것은 지금 낀 것과 나란히 세우고, 끼면 달라지는 능력치를 초록과 빨강으로 보여 줘요. '장착'을 누르거나 그 칸을 한 번 더 누르면 껴요. 강화는 칸에 남아서 갈아 껴도 그대로예요.
 // '일괄 판매'를 누르면 고르는 상태가 돼요. 약한 것은 미리 골라져 있고, 등급이나 칸을 눌러 더하고 빼요. 어느 등급이든 팔 수 있어요.
 // 자물쇠를 채운 장비는 자동 판매와 일괄 판매에서 빠져요. 사냥할 때만 끼는 장비를 갈아 껴도 팔리지 않게 하려는 거예요.
 // 낀 장비에는 '재련'이 있어요. 효과 한 줄을 골라 은자를 내면 새 효과 둘이 나오고, 지금 것까지 셋 가운데 하나를 골라요.
 // screen.js가 GEAR_CSS와 GEAR_HTML을 자기 것에 끼워 넣고, makeGearUi가 돌려준 draw를 창이 열려 있는 동안 불러요.
 import { S, save, fmtNum, rnd } from './core.js';
-import { GRADE, SLOT_IDS, SLOT_NAME, SLOT_STAT, inkOf, powerOf, uniqOf, gearName, baseOf, upCost, UP_MAX, upGear, canUpGear, power, heroStats, OPT, EL, elOf, BAG_MAX, wearing, gainOf, priceOf, wear, wearBest, sell, sweep, junk, lockIt, canReforge, reforgeLine, reforgeCost, reforge, setLine } from './data.js';
+import { GRADE, SLOT_IDS, SLOT_NAME, SLOT_STAT, inkOf, powerOf, uniqOf, gearName, baseOf, upCost, UP_MAX, upGear, canUpGear, power, heroStats, OPT, EL, elOf, wearing, gainOf, priceOf, wear, wearBest, sell, sweep, junk, lockIt, canReforge, reforgeLine, reforgeCost, reforge, setLine } from './data.js';
+import { BAG_TOP, bagMax } from './grow.js';
 import { COIN } from './signs.js';
 import { make, put, putH, tog, anim, POP, GLOW, headHTML, cut, ring, GOLD, IC } from './ui_kit.js';
 import { pic } from './pics.js';
@@ -210,7 +211,7 @@ export const GEAR_HTML = `<section class="h-sheet h-bag h-pap" role="dialog" ari
 <p class="h-pwr"><span>전투력</span><b></b></p><div class="h-scroll">
 <div class="h-dock"><div class="h-bd h-six">${SLOT_IDS.map((s) => `<button class="h-b h-sl" data-s="${s}" type="button" aria-label="${SLOT_NAME[s]}"><i class="h-gw"></i><i class="h-in"></i><i class="h-pic"></i><i class="h-su">${IC.up}</i><b class="h-sn"></b></button>`).join('')}</div>
 <div class="h-pop"><div class="h-tips"></div><p class="h-dif"></p><div class="h-vd"><p></p><button class="h-b h-up h-rfb h-lac" type="button"><b>재련</b></button><button class="h-b h-up h-sell h-lac" type="button"><b>판매</b><span><i class="h-ci">${COIN}</i><em></em></span></button><button class="h-b h-up h-act h-gold h-lac" type="button"><b></b><span><i class="h-ci">${COIN}</i><em></em></span></button></div><div class="rf" hidden><p class="rf-t"></p><div class="rf-l">${'<button class="h-b rf-o" type="button"><em></em><span></span></button>'.repeat(6)}</div><div class="rf-b"><button class="h-b h-up rf-x h-lac" type="button"><b>취소</b></button><button class="h-b h-up rf-go h-gold h-lac" type="button"><b>재련</b><span><i class="h-ci">${COIN}</i><em></em></span></button></div></div><button class="h-b h-lk" type="button" aria-label="잠금">${IC.lock}</button><button class="h-b h-px" type="button" aria-label="닫기">${IC.x}</button></div></div>
-<div class="h-bd h-inv"><p class="h-ih"><b>인벤토리</b><i></i></p><div class="h-ig">${Array.from({ length: BAG_MAX }, (_, n) => cell(n)).join('')}</div>
+<div class="h-bd h-inv"><p class="h-ih"><b>인벤토리</b><i></i></p><div class="h-ig">${Array.from({ length: BAG_TOP }, (_, n) => cell(n)).join('')}</div>
 <div class="h-ib"><button class="h-b h-big h-fits h-gold h-lac" type="button">자동 장착</button><button class="h-b h-big h-sells h-lac" type="button">일괄 판매</button></div>
 <div class="h-aut"><p><span></span><em></em></p><div class="h-chs h-cha">${chip(-1, '끄기', '#c9bfa8')}${GRADE.slice(0, 4).map((g, i) => chip(i, g.name, g.color)).join('')}</div><div class="h-chs h-chg" hidden>${GRADE.map((g, i) => chip(i, g.name, g.color)).join('')}</div></div></div>
 <button class="h-b h-big h-all h-gold h-lac" type="button"><span><b>모두 강화</b><i></i></span></button>
@@ -290,13 +291,15 @@ export function makeGearUi(U, sheet) {
       put(o.up, g.up ? `+${g.up}` : ''); tog(o.e, 'on', sel === slot); tog(o.e, 'up', canUpGear(slot));
     }
     let better = 0;
+    const room = bagMax();
     cells.forEach((o, n) => {
+      if (o.e.hidden !== n >= room) o.e.hidden = n >= room; if (n >= room) return; // 아직 안 늘린 칸
       const it = S.bag[n], el = it ? elOf(it) : '', key = it ? `${S.way}|${it.k}|${it.s}|${it.g}|${el}|${it.n}|${it.lock || 0}` : '';
       if (o.key !== key) { o.key = key; o.pic.innerHTML = it ? pic(it.k, it.s, S.way, uniqOf(it.k, it)) : ''; keep(o.e, it && it.lock); tog(o.e, 'has', !!it); if (it) { o.e.style.setProperty('--gc', inkOf(it)); o.e.dataset.g = it.g; } else { o.e.style.removeProperty('--gc'); delete o.e.dataset.g; } dot(o.e, el); const s = q('s', o.e); if (it && it.n) { if (!s) o.e.appendChild(document.createElement('s')); } else if (s) s.remove(); o.e.setAttribute('aria-label', it ? gearName(it.k, it) : '빈 칸'); }
       const d = it ? gainOf(it) : 0, up = d > 0.5; if (up) better++; put(o.dir, up ? '▲' : d < -0.5 ? '▼' : ''); tog(o.dir, 'dn', !up);
       tog(o.e, 'on', !!it && sel === it); tog(o.e, 'pk', !!it && !!bulk && bulk.has(it));
     });
-    put(countP, `${S.bag.length}/${BAG_MAX}`); tog(countP, 'full', S.bag.length >= BAG_MAX);
+    put(countP, `${S.bag.length}/${room}`); tog(countP, 'full', S.bag.length >= room);
     const list = bulk ? S.bag.filter((it) => bulk.has(it)) : null;
     put(fits, bulk ? '취소' : '자동 장착'); tog(fits, 'h-gold', !bulk); tog(fits, 'no', !bulk && !better);
     put(sells, bulk ? `판매 ${list.length}개` : '일괄 판매'); tog(sells, 'h-gold', !!bulk); tog(sells, 'no', bulk ? !list.length : !S.bag.length);

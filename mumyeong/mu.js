@@ -5,7 +5,7 @@
 // 스킬의 번호(code)는 전직 단계 × 4 + 갈래. 갈래는 0 빠른 것, 1 넓은 것, 2 특별한 것, 3 필살기예요.
 // 스킬 포인트는 셈해서 구해요: (레벨 - 1) + 이 직업에서 이긴 보스가 준 것(gift) - 여태 쓴 것. 한 번 올리는 데 늘 1이에요.
 import { S, level, full, capped, stagePt, ALL, JOB_LV, JOB_MAX, SK_MAX, SK_TOP, FORCE, powAt, newDecks } from './core.js';
-import { wayOpen, canReborn, turnOver } from './grow.js';
+import { wayOpen, canReborn, turnOver, qiV } from './grow.js';
 import { spear } from './way_spear.js';
 import { dao } from './way_dao.js';
 
@@ -223,7 +223,7 @@ function great(slot, rank = 1, id = S.way, job = S.job) {
 }
 export const skTop = () => (S.job < JOB_MAX ? SK_MAX : SK_TOP);
 export const nextC = (code) => { const r = rankC(code) + 1; return GREAT[r - 1] <= skTop() ? { ...great(code % 4, r, S.way, stageOf(code)), at: GREAT[r - 1] } : null; }; // 다음에 진화할 모습과 그 레벨(at). 스킬 창이 미리 보여 줘요. 더 없으면 null
-const lift = (code) => (skillC(code, 1).act === 'rage' ? 1 : (FORCE[S.job] / FORCE[stageOf(code)]) ** 0.9); // 앞 단계에서 배운 스킬도 지금 직업의 세기를 거의 따라가요. 강화 스킬은 그대로예요
+const lift = (code) => (skillC(code, 1).act === 'rage' ? 1 : (FORCE[S.job] / FORCE[stageOf(code)]) ** 0.9 * (1 + qiV('skill'))); // 앞 단계에서 배운 스킬도 지금 직업의 세기를 거의 따라가고, 내공의 스킬 피해량이 붙어요. 강화 스킬은 그대로예요
 export const powOf = (slot) => powAt(lvOf(codeOf(slot))) * lift(codeOf(slot));
 export const valC = (code, more = 0) => { const l = lvOf(code) + more; return ((m) => m.val(powAt(l) * lift(code), m.n))(skillC(code, l)); };
 // ───────── 스킬 포인트와 프리셋 ─────────
