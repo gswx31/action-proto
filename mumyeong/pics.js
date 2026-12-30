@@ -1,12 +1,14 @@
-// 화면에 그리는 그림(SVG): 장비 여섯 칸, 보스 가면, 스킬, 영웅 초상. 색은 data.js의 SETS와 itemLook에서 와요. 그림판(three)은 쓰지 않아요.
+// 화면에 그리는 그림(SVG): 장비 여섯 칸, 전설 무기, 보스 가면, 스킬, 영웅 초상. 색은 data.js의 SETS와 itemLook에서, 전설 무기의 생김새는 uniq_art.js에서 와요. 그림판(three)은 쓰지 않아요.
 import { SETS, itemLook, classLook } from './data.js';
 import { svg } from './ui_kit.js';
+import { mix, uniqSvg } from './uniq_art.js';
 
 // ───────── 도구 ─────────
 const BOX = '0 0 64 64', DK = '#120c07', LT = '#fff4dc';
 const both = (d) => `${d}<g transform="matrix(-1 0 0 1 64 0)">${d}</g>`; // 왼쪽 반을 그려 오른쪽에 뒤집어 붙여요
 const r2 = (v) => +v.toFixed(2);
-const mix = (a, b, k) => { const p = parseInt(a.slice(1), 16), q = parseInt(b.slice(1), 16); return `#${[16, 8, 0].map((s) => Math.round(((p >> s) & 255) * (1 - k) + ((q >> s) & 255) * k).toString(16).padStart(2, '0')).join('')}`; };
+// 한 번 만든 그림은 기억해 두고 다시 써요. 창 하나에 서른 칸이 한꺼번에 떠요. 너무 쌓이면 비워요
+const made = new Map(), keep = (key, make) => { let s = made.get(key); if (s === undefined) { if (made.size > 700) made.clear(); s = make(); made.set(key, s); } return s; };
 const rimOf = (c, k = 0.42) => `stroke="${mix(c, LT, k)}" stroke-width=".9" stroke-linejoin="round"`;
 const zoneOf = (i) => (i > 0 ? Math.min(5, Math.floor((i - 1) / 5)) : -1); // 몇 번째 지역의 벌인지. 처음 차림은 -1
 const GC = 'style="fill:var(--gc,#e3b55c)"'; // 등급 색. 그림을 담은 칸의 --gc를 그대로 써요
@@ -46,7 +48,28 @@ function dartPic(k, i, z) { // 비도: 부채처럼 편 날렵한 칼. 뒤로 �
   const one = (a) => `<g transform="rotate(${a} 32 55)">${k.glow ? `<path d="${d}" fill="none" stroke="${k.glow}" stroke-width="4.5" opacity=".35" stroke-linejoin="round"/>` : ''}${P(d, m)}${P(R, dk)}${P('M27 35.5H37V38.5H27Z', mix(k.guard, LT, 0.25))}${P('M30 38.5H34V50H30Z', mix(k.grip, LT, 0.16))}${L('M30 41.5l4 1.5M30 45l4 1.5', mix(k.grip, LT, 0.45), 0.9)}<circle cx="32" cy="52.6" r="2.5" fill="none" stroke="${mix(k.guard, LT, 0.35)}" stroke-width="1.7"/></g>`;
   return `${z > -1 ? P('M31 54Q24 57 22.5 63H27Q28 58.5 33 56ZM33 54Q40 57 41.5 63H37Q36 58.5 31 56Z', z > 2 ? mix(k.guard, LT, 0.2) : '#b5402f') : ''}${(z < 1 ? [-17, 17] : z < 4 ? [-27, 27, 0] : [-36, 36, -18, 18, 0]).map(one).join('')}`;
 }
-const swordPic = (k, i) => { const z = zoneOf(i); return aura(z, k.glow) + ({ claw: clawPic, daggers: dartPic }[k.kind] || bladePic)(k, i, z) + spark(z, k.glow); };
+const LEAF = (w, s) => [[w * 0.5, -1], [w, -s * 0.4], [w * 0.86, -s * 0.8]]; // 앞 지역의 창날은 밋밋한 버들잎
+const halo = (d, c) => (c ? `<path d="${d}" fill="none" stroke="${c}" stroke-width="10" stroke-linejoin="round" opacity=".17"/><path d="${d}" fill="none" stroke="${c}" stroke-width="5" stroke-linejoin="round" opacity=".36"/>` : '');
+function pikePic(k, i, z) { // 창: 비스듬히 선 긴 자루 끝에 날과 술. 날의 결은 검과 같은 규칙으로 지역마다 달라요
+  const g = i < 3 ? 0 : Math.max(1, z), len = 22 + Math.max(0, z) + k.len * 3, w = Math.max(3.8, k.wide * 104), y = r2(len - 37), wood = mix(k.grip, LT, 0.2), tas = z > 2 ? mix(k.guard, LT, 0.1) : '#b5402f';
+  const half = (HALF[Math.max(0, z)] || LEAF)(w, len - w * 1.8), tip = `L0 ${r2(-len)}`, edge = `M0 -1${line(half.map(([a, b]) => [-a, b]))}${tip}${line(half.slice().reverse())}Z`;
+  return `<g transform="translate(32 32) rotate(45)">${P(`M-1.6 ${y}H1.6V35H-1.6Z`, wood)}${P(`M0 ${y}H1.6V35H0Z`, mix(k.grip, DK, 0.2))}${L('M-1.9 13H1.9M-1.9 16H1.9', mix(k.guard, LT, 0.2), 1.4)}${P('M-2.3 32.5H2.3L0 38Z', mix(k.guard, LT, 0.2), rimOf(k.guard, 0.5))}
+<g transform="translate(0 ${y})">${P('M-2 2L-5.6 11L-2.4 9.6L0 13L2.4 9.6L5.6 11L2 2Z', tas, rimOf(tas, 0.3))}${halo(edge, k.glow)}${P(edge, mix(k.blade, LT, 0.32))}${P(`M0 -1${line(half)}${tip}Z`, mix(k.blade, DK, 0.28))}${L(`M0 -4V${r2(4 - len)}`, z > 2 && k.glow ? k.glow : '#fff', z > 2 ? 1.3 : 0.8, `opacity="${z > 2 ? 0.95 : 0.5}"`)}
+${i === 0 ? P(`M${r2(-w - 0.3)} ${r2(-len * 0.4)}l2.2 1.6-2.2 1.8zM${r2(w + 0.3)} ${r2(-len * 0.55)}l-1.9 1.4 1.9 1.5z`, '#221910') : ''}<g transform="scale(.76)">${P(GUARD[g], mix(k.guard, LT, 0.2), rimOf(k.guard, 0.5))}</g>${g > 1 ? `<circle r="${g > 3 ? 2.2 : 1.7}" fill="${g > 2 && k.glow ? k.glow : '#c8372a'}"/><circle cx="-.6" cy="-.6" r=".6" fill="#fff" opacity=".8"/>` : ''}</g></g>`;
+}
+// 도의 등(왼쪽)과 배(오른쪽). [폭의 배, 길이의 배]. 앞 지역은 밋밋하고, 가시, 얼음, 불꽃, 용의 이빨로 갈수록 거칠어요
+const BACK = [[[-0.72, 0.02], [-0.64, 0.35], [-0.6, 0.62], [-0.82, 0.84]], [[-0.72, 0.02], [-0.64, 0.35], [-0.6, 0.66], [-1.1, 0.78], [-0.8, 0.88]], [[-0.72, 0.02], [-0.66, 0.28], [-1.6, 0.43], [-0.62, 0.48], [-0.66, 0.72], [-1.2, 0.84]], [[-0.7, 0.02], [-0.95, 0.2], [-0.6, 0.28], [-1.1, 0.5], [-0.62, 0.58], [-0.9, 0.84]], [[-0.72, 0.02], [-0.5, 0.18], [-0.88, 0.34], [-0.5, 0.5], [-1, 0.66], [-0.65, 0.84]], [[-0.75, 0.02], [-0.6, 0.2], [-1.5, 0.35], [-0.6, 0.4], [-1.7, 0.57], [-0.6, 0.62], [-1.6, 0.8], [-0.9, 0.86]]];
+const SMOOTH = [[0.72, 0.02], [0.92, 0.28], [1.24, 0.55], [1.3, 0.74], [0.72, 0.92]];
+const BELLY = [SMOOTH, SMOOTH, SMOOTH, [[0.7, 0.02], [1.1, 0.2], [0.85, 0.28], [1.4, 0.5], [1.1, 0.58], [1.45, 0.78], [0.75, 0.92]], [[0.72, 0.02], [1.05, 0.16], [0.8, 0.3], [1.35, 0.46], [1.05, 0.6], [1.5, 0.76], [0.85, 0.92]], [[0.75, 0.02], [0.9, 0.3], [1.45, 0.6], [1.75, 0.8], [0.95, 0.92]]];
+function broadPic(k, i, z) { // 도: 배가 부르고 끝이 뒤로 젖혀진 넓은 칼. 자루 끝에 고리
+  const g = i < 3 ? 0 : Math.max(1, z), n = Math.max(0, z), len = 38 + k.len * 6, w = Math.max(5.4, k.wide * 150), up = (len - 17) / 2, at = ([a, b]) => [a * w, -b * len];
+  const back = BACK[n].map(at), belly = BELLY[n].map(at), tip = at([-0.95, 1]), turn = belly.slice().reverse(), edge = `M0 -.5${line([...back, tip, ...turn])}Z`, keen = `M${line([...belly, tip, ...turn.map(([a, b]) => [a * 0.42 - w * 0.02, b])]).slice(1)}Z`; // keen: 숫돌에 갈린 배
+  const d = 0.98 * (17.6 + up) * 0.7071, x = 32 - d + 1.7, y = 31 + d + 1.7, tas = z > 2 ? k.guard : '#b5402f';
+  return `${P(`M${r2(x)} ${r2(y)}q4.5 -1 7.5 2.4l-1.6 1.4q3 2 1.8 5.2q-2.4-4.2-6.2-4.4z`, mix(tas, LT, 0.12))}<g transform="translate(32 31) rotate(45) scale(.98) translate(2.4 ${r2(up)})">${halo(edge, k.glow)}${P(edge, mix(k.blade, DK, 0.16), rimOf(k.blade, 0.5))}${P(keen, mix(k.blade, LT, 0.55))}${L(`M${r2(-w * 0.12)} -5${line([at([-0.12, 0.4]), at([-0.1, 0.66])])}`, z > 2 && k.glow ? k.glow : mix(k.blade, DK, 0.5), z > 2 ? 1.5 : 1.1, `opacity="${z > 2 ? 0.95 : 0.6}"`)}
+${i === 0 ? P(`M${r2(w * 1.06)} ${r2(-len * 0.36)}l-2.6 1.5 2.4 2zM${r2(w * 1.34)} ${r2(-len * 0.64)}l-2.4 1.3 2.2 2z`, '#221910') : ''}${P(GUARD[g], mix(k.guard, LT, 0.2), rimOf(k.guard, 0.5))}${P('M-2.8 2H2.8V14.5H-2.8Z', mix(k.grip, LT, 0.1))}${L('M-2.8 4.8l5.6 2M-2.8 8.2l5.6 2M-2.8 11.6l5.6 2', mix(k.grip, LT, 0.4), 0.9)}
+<circle cy="17.6" r="3.2" fill="none" stroke="${mix(k.guard, LT, 0.25)}" stroke-width="2"/>${g > 1 ? `<circle cy=".4" r="${g > 3 ? 2.5 : 2}" fill="${g > 2 && k.glow ? k.glow : '#c8372a'}"/><circle cx="-.6" cy="-.3" r=".7" fill="#fff" opacity=".8"/>` : ''}</g>`;
+}
+const swordPic = (k, i) => { const z = zoneOf(i); return aura(z, k.glow) + ({ claw: clawPic, daggers: dartPic, pike: pikePic, broad: broadPic }[k.kind] || bladePic)(k, i, z) + spark(z, k.glow); };
 
 // ───────── 갑옷 ─────────
 function robePic(k0, i) {
@@ -122,22 +145,34 @@ ${k.gem && e.w ? `<path d="${JADE[n]}" fill="none" stroke="${e.w}" stroke-width=
 ${z === 4 ? `<circle cx="38" cy="29" r="4.3" fill="${e.w}"/><circle cx="36.7" cy="27.6" r="1.3" fill="#fff"/>` : ''}${z > 4 ? `<circle cx="32" cy="32" r="5.6" fill="${mix(e.w, '#ffffff', 0.25)}"/>${star(32, 32, 5, '#ffffff')}${both(P('M20 24Q14 22 13 15Q19 19 24 20.5Z', cap))}` : ''}${spark(z, e.w)}`;
 }
 const DRAW = { sword: swordPic, robe: robePic, hat: hatPic, glove: glovePic, shoe: shoePic, charm: charmPic };
-export const pic = (slot, s, way, uq = -1) => svg(DRAW[slot](itemLook(slot, s, way, uq), s), BOX); // 장비 하나의 그림. s는 몇 번째 벌인지(data.js의 SETS), way는 무기의 모양을 정하는 캐릭터, uq는 고유 무기면 몇째 것인지
+// 전설 무기 하나의 그림. i는 0~99(스테이지 차례), way는 무기의 모양을 정하는 캐릭터
+export function uniqPic(i, way) { const kind = itemLook('sword', 0, way).kind; return keep(`u${i}${kind}`, () => svg(uniqSvg(i, kind), BOX)); }
+// 장비 하나의 그림. s는 몇 번째 벌인지(data.js의 SETS), way는 무기의 모양을 정하는 캐릭터, uq는 고유 무기면 몇째 것인지(아니면 -1)
+export function pic(slot, s, way, uq = -1) {
+  if (slot === 'sword' && uq >= 0) return uniqPic(uq, way);
+  const k = itemLook(slot, s, way); return keep(`${slot}${s}${k.kind || ''}`, () => svg(DRAW[slot](k, s), BOX));
+}
 
 // ───────── 영웅 초상 ─────────
-// 명령판 왼쪽 칸에 들어가요. 얼굴과 갓. 검은 짙은 눈썹과 수염, 독은 푸르스름한 낯과 눈 밑 무늬, 암기는 복면과 흉터. 단계가 오를수록 뒤의 빛과 머리 모양과 뜬 것이 늘어요
+// 명령판 왼쪽 칸에 들어가요. 얼굴과 갓. 검은 짙은 눈썹과 수염, 독은 푸르스름한 낯과 눈 밑 무늬, 암기는 복면과 흉터, 창은 풀어 내린 옆머리와 뺨의 번개 무늬, 도는 턱을 덮은 수염과 눈가의 흉터. 단계가 오를수록 뒤의 빛과 머리 모양과 뜬 것이 늘어요
 const WAY = {
   sword: { c: '#7fbcff', deep: '#16294a', skin: '#e2b48c', hair: ['#241a14', '#241a14', '#2a2422', '#5a5a62', '#aeb8c4', '#f1f5fb'] },
   poison: { c: '#a6e05a', deep: '#17331a', skin: '#cfc79a', hair: ['#1e2a1c', '#1e2a1c', '#2c1f38', '#3f2358', '#1f5a3a', '#dff7a8'] },
   dart: { c: '#ffb45a', deep: '#3a1614', skin: '#d8a47c', hair: ['#1a171f', '#1a171f', '#1a171f', '#3a1412', '#3a2f5e', '#f2dfa6'] },
+  spear: { c: '#8fb4ff', deep: '#1b1f56', skin: '#e0b592', hair: ['#1c1b2c', '#1c1b2c', '#262a52', '#3f4689', '#7485da', '#eaf0ff'] },
+  dao: { c: '#ff9a5a', deep: '#47190d', skin: '#cd9266', hair: ['#1f1411', '#1f1411', '#33190f', '#612817', '#b4421d', '#ffdca6'] },
 };
+const BROW = { sword: 'M23.3 33.3L30 34.6', dao: 'M22.9 32.7L30.2 34.7' }; // 짙은 눈썹
 const FLOAT = { // 3차부터 어깨 뒤에 뜬 것
   sword: (c) => P('M9 44L7 38V17L9 12L11 17V38Z', mix(c, '#ffffff', 0.5)) + P('M5 38.5H13V40.5H5ZM8 40.5H10V46H8Z', c),
   poison: (c) => `<circle cx="9.5" cy="37" r="4.2" fill="${c}"/><circle cx="8.3" cy="35.7" r="1.3" fill="#fff" opacity=".8"/><circle cx="7.5" cy="25" r="2.5" fill="${c}" opacity=".8"/>`,
   dart: (c) => P('M4 25L13 33L11.5 35ZM4 37L14 41L13 43.5Z', mix(c, '#ffffff', 0.5)) + L('M12.5 34.5L16 37.5M13.5 42.5L17 44', c, 1.9),
+  spear: (c) => P('M9.5 9L13 20L11 29.5H8L6 20Z', mix(c, '#ffffff', 0.55)) + P('M9.5 9L13 20L11 29.5H9.5Z', mix(c, '#ffffff', 0.15)) + P('M8.5 29.5H10.5V47H8.5ZM6 29H13V31H6Z', c) + P('M4.6 15L1.8 21.5H4.2L2.4 28L6.4 19.6H4Z', mix(c, '#ffffff', 0.7)),
+  dao: (c) => P('M8.6 44Q2.6 29 7 11.5Q14.6 26 12.6 44Z', mix(c, '#ffffff', 0.6)) + P('M7 11.5Q14.6 26 12.6 44H10.6Q11.4 26 7 11.5Z', mix(c, '#ffffff', 0.2)) + P('M6 43.5H15V45.7H6ZM9.4 45.7H11.6V50.5H9.4Z', c) + P('M5.4 25Q1 21.5 2.6 14.5Q4.4 18.5 6 16.5Q7.2 21 5.4 25Z', c),
 };
-export function heroPic(way, job) {
-  const id = WAY[way] ? way : 'sword', W = WAY[id], n = Math.max(0, Math.min(5, Math.floor(job) || 0)), look = classLook(id, n), r = look.robe, set = n ? n * 5 + 5 : 0, hair = W.hair[n], glow = (set && SETS[set].w) || W.c;
+export function heroPic(way, job) { const id = WAY[way] ? way : 'sword', n = Math.max(0, Math.min(5, Math.floor(job) || 0)); return keep(`h${id}${n}`, () => facePic(id, n)); }
+function facePic(id, n) {
+  const W = WAY[id], look = classLook(id, n), r = look.robe, set = n ? n * 5 + 5 : 0, hair = W.hair[n], glow = (set && SETS[set].w) || W.c;
   const kind = look.hat.hat === 'veil' ? 'satgat' : look.hat.hat, h = hatArt(kind, look.hat.color, look.hat.color2, n, glow), R = r.trim || r.robe2, eye = n > 3 ? mix(W.c, '#ffffff', 0.45) : id === 'poison' ? '#d8f06a' : '#fff8ea', sash = r.sash;
   const lift = { satgat: '3.2 -7.5) scale(.9', horn: '1.28 -1) scale(.96' }[kind], worn = (d) => (lift ? `<g transform="translate(${lift})">${d}</g>` : d); // 삿갓과 뿔투구는 눈을 덮지 않게 조금 올려 써요
   return svg(`<path d="M0 0H64V64H0Z" fill="${mix(W.deep, n > 4 ? glow : DK, n > 4 ? 0.3 : 0.45 - n * 0.09)}"/><circle cx="32" cy="30" r="${22 + n * 1.5}" fill="${W.c}" opacity="${r2(0.12 + n * 0.045)}"/>${n > 1 ? rays(n > 3 ? 16 : 10, 14, 44, 3.4, n > 4 ? glow : W.c, r2(0.1 + n * 0.05)) : ''}${n > 3 ? `<circle cx="32" cy="29" r="25" fill="none" stroke="${mix(glow, '#ffffff', 0.3)}" stroke-width="1.5" opacity=".75"/>` : ''}
@@ -146,9 +181,10 @@ ${both(P('M22 22Q17.5 34 19.5 47L25 45V24Z', hair))}${n > 2 ? both(P('M20.5 40Q1
 ${P('M6 64Q8 53.5 24 50.5L32 57L40 50.5Q56 53.5 58 64Z', r.robe, rimOf(r.robe, 0.35))}${both(P('M24 49L32 59.5V64H29L20.5 51Z', R))}${P('M28 62H36V64H28Z', sash)}${r.pads ? both(P(n > 3 ? 'M7 60Q4 53 1.5 50.5Q10 47.5 20.5 51.5Q17 56 7 60Z' : 'M7 60Q6.5 51 20.5 51.5Q17 56 7 60Z', r.pads, rimOf(r.pads, 0.45))) : ''}
 ${both(P('M22.5 32Q19 30.5 19.5 34.5Q20.2 39 23 39.5Z', mix(W.skin, DK, 0.1)))}${P('M21.5 28Q21 17 32 17Q43 17 42.5 28L41.5 39.5Q38.5 48.5 32 50.5Q25.5 48.5 22.5 39.5Z', W.skin)}${P('M32 17Q43 17 42.5 28L41.5 39.5Q38.5 48.5 32 50.5Z', DK, 'opacity=".12"')}
 ${P('M20.8 31Q20 16 32 15.5Q44 16 43.2 31Q41 25 36.5 24L32 26L27.5 24Q23 25 20.8 31Z', hair)}
-${both(P('M23.8 36.3Q27 33.3 30.3 37Q27 38.7 23.8 36.3Z', eye) + (n > 3 ? '' : '<circle cx="27.3" cy="36.3" r="1.3" fill="#1a120c"/>') + L(id === 'sword' ? 'M23.3 33.3L30 34.6' : 'M23.5 33L30 34.8', n > 3 && id === 'sword' ? hair : mix(hair, DK, 0.3), id === 'sword' ? 2 : 1.4))}${L('M32 37.5L31 41.3H33', mix(W.skin, DK, 0.35), 1)}
+${both(P('M23.8 36.3Q27 33.3 30.3 37Q27 38.7 23.8 36.3Z', eye) + (n > 3 ? '' : '<circle cx="27.3" cy="36.3" r="1.3" fill="#1a120c"/>') + L(BROW[id] || 'M23.5 33L30 34.8', n > 3 && BROW[id] ? hair : mix(hair, DK, 0.3), { sword: 2, dao: 2.7 }[id] || 1.4))}${L('M32 37.5L31 41.3H33', mix(W.skin, DK, 0.35), 1)}
 ${id === 'dart' ? P('M22.3 39.3Q32 37 41.7 39.3L41 43Q38.5 49.5 32 52Q25.5 49.5 23 43Z', n > 4 ? '#2a2018' : mix(r.robe2, DK, 0.35), rimOf(r.robe2, 0.3)) + L('M25 43Q32 41.5 39 43M26.5 46.5Q32 45 37.5 46.5', mix(r.robe2, LT, 0.25), 0.9) + L('M38.5 31L35.5 39', '#a8472f', 1.2) : L('M29 44.3Q32 45.3 35 44.3', '#7d3a2a', 1.3)}
 ${id === 'poison' ? both(P(n > 1 ? 'M23.5 38.5L27.5 39.5L24.8 45Z' : 'M24 39L27 39.7L25.2 42.5Z', n > 2 ? '#7d3fae' : '#5f8f3a')) + (n > 1 ? P('M32 46.5L33.3 50.5H30.7Z', '#7d3fae') : '') : ''}${id === 'sword' && n > 1 ? both(L('M31 43Q28 42.7 26.5 45.5', hair, 1.3)) + P(n > 3 ? 'M28.5 47.5Q32 49 35.5 47.5L32 60Z' : 'M29.8 48Q32 49 34.2 48L32 53.5Z', hair) : ''}
+${id === 'spear' ? both(P('M21.6 29Q17.6 38 19.2 49L22.4 45.5Q21.8 37 24.6 30Z', hair)) + P(n > 1 ? 'M39.4 38.4L35.8 43.2H38.6L36.6 48.4L42 42H39.2L41.4 38.6Z' : 'M39.4 39L37 42.6H39L37.8 45.6L41 41.6H39.2Z', n > 3 ? '#ffffff' : W.c) : ''}${id === 'dao' ? both(P(n > 2 ? 'M22.4 37.5Q21.6 47 25.4 52.5Q28.6 58 32 60V50.6Q29.6 50.6 27.6 48.6Q24.6 44 22.4 37.5Z' : 'M22.4 38.5Q22 46 25.6 50.5Q28.6 54 32 54.6V50.4Q29.6 50.4 27.6 48.4Q24.6 44.4 22.4 38.5Z', hair) + L('M31.6 42.9Q28 42.2 25.8 45.4', hair, 1.9)) + L('M38.2 29.5L36.6 33M36 37.8L35 41.6', '#8f3a22', 1.4) : ''}
 ${kind === 'satgat' ? L('M20 30Q22.5 46 32 51.5Q41.5 46 44 30', look.hat.color2, 1.2) : ''}${worn(h.on)}${n > 3 ? star(51, 11, 3.6, '#ffffff') + star(12, 14, 2.6, mix(glow, '#ffffff', 0.6)) : ''}`, '3 2 58 58').replace('<svg ', '<svg preserveAspectRatio="xMidYMin slice" '); // 세로로 긴 칸도 꽉 채워요
 }
 

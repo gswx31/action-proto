@@ -2,7 +2,7 @@
 // 땅은 world.blocked를 몇 줄씩 나눠 물어 한 번만 그려 두고, 그 위의 점은 1초에 여섯 번만 다시 그려요. 탈이 나면 스스로 꺼져요.
 import { S, report, clamp, fmtNum } from './core.js';
 import { make, put, setX, tog, GOLD } from './ui_kit.js';
-import { TALLY } from './data.js';
+import { TALLY, stageNow } from './data.js';
 
 // --mt: 위에서 떨어진 거리, --mm: 판의 폭. 연속 처치(h-stk)는 판 바로 아래로 내려요
 export const MINI_CSS = `
@@ -11,6 +11,7 @@ export const MINI_CSS = `
 .h-root .h-mini{position:absolute;z-index:3;right:calc(var(--sr) + 8px);top:calc(var(--st) + var(--mt));width:var(--mm);padding:4px 4px 5px;opacity:0;visibility:hidden;contain:layout style;transition:opacity .2s,visibility 0s .2s}
 .h-root[data-m=field] .h-mini:not(.off){opacity:1;visibility:visible;transition:opacity .25s}
 .h-mini canvas{display:block;width:100%;aspect-ratio:1;background:#120d09;box-shadow:0 0 0 1px #6f4f1e}
+.mi-no{position:absolute;z-index:1;left:7px;top:5px;font:700 13px/1.2 var(--fb);color:#fff;text-shadow:0 0 3px #000,0 1px 2px #000,0 0 2px #000;font-variant-numeric:tabular-nums}
 .h-kn{display:block;margin-top:2px;font:700 12px/16px var(--fb);color:var(--g2);text-align:center;white-space:nowrap;letter-spacing:-.2px;text-shadow:0 1px 2px #000;font-variant-numeric:tabular-nums}
 .h-kb{display:block;height:4px;overflow:hidden;background:#0d0906;box-shadow:0 0 0 1px #6f4f1e}
 .h-kb i{display:block;height:100%;background:${GOLD};transform-origin:0 50%;transform:scaleX(0)}
@@ -21,12 +22,12 @@ export const MINI_CSS = `
 @media (orientation:landscape) and (max-height:480px){.h-root[data-m=field]:has(.h-vo.on) .h-mini:not(.off){opacity:0;visibility:hidden}} /* 누운 폰에서는 말 상자가 미니맵 자리까지 올라와요 */
 `;
 
-const CELL = 0.5, MAX = 120, ROWS = 6; // 한 칸의 길이(m), 가장 큰 땅의 칸 수, 한 프레임에 묻는 줄 수. 보여 줄 네모(box)와 바닥색(floor)은 땅이 알려 줘요(world.land)
+const CELL = 0.5, MAX = 120, ROWS = 6; // 한 칸의 길이(m), 가장 많은 칸 수(더 큰 땅에서는 칸이 조금 길어져요), 한 프레임에 묻는 줄 수. 보여 줄 네모(box)와 바닥색(floor)은 땅이 알려 줘요(world.land)
 const TAU = Math.PI * 2, RIM = 'rgba(18,9,5,.9)';
 
 export function makeMini(ctx, after) {
-  const el = make('button', 'h-b h-mini h-stn', '<canvas></canvas><span class="h-kn"></span><i class="h-kb"><i></i></i>'); el.type = 'button'; el.setAttribute('aria-label', '이동');
-  const cv = el.querySelector('canvas'), g = cv.getContext('2d'), num = el.querySelector('.h-kn'), bar = el.querySelector('.h-kb i');
+  const el = make('button', 'h-b h-mini h-stn', '<canvas></canvas><b class="mi-no"></b><span class="h-kn"></span><i class="h-kb"><i></i></i>'); el.type = 'button'; el.setAttribute('aria-label', '이동');
+  const cv = el.querySelector('canvas'), g = cv.getContext('2d'), num = el.querySelector('.h-kn'), no = el.querySelector('.mi-no'), bar = el.querySelector('.h-kb i');
   const base = document.createElement('canvas'); base.width = base.height = MAX; const bg = base.getContext('2d'), open = new Uint8Array(MAX * MAX);
   let at0 = null, rev = null, row = 0, n = 0, ready = false, pad = null, B = [0, 0, 1], F = [150, 130, 100]; // 그려 둔 땅과 만드는 중인 줄. B는 네모(서쪽 끝 x, 북쪽 끝 z, 한 변), F는 바닥색
   let W = 0, u = 1, sized = false, t = 0, kills = -1, dead = false;
@@ -41,7 +42,7 @@ export function makeMini(ctx, after) {
     const w = ctx.world, L = w.land; if (!L) return;
     if (L !== at0 || w.gateRev !== rev) { if (L !== at0) { ready = false; pad = null; } at0 = L; rev = w.gateRev; B = L.box; F = L.floor; n = Math.min(MAX, Math.round(B[2] / CELL)); row = 0; }
     if (row >= n) return;
-    for (const end = Math.min(n, row + ROWS); row < end; row++) for (let i = 0, y = B[1] + (row + 0.5) * CELL; i < n; i++) open[row * MAX + i] = w.blocked(B[0] + (i + 0.5) * CELL, y) ? 0 : 1;
+    const c = B[2] / n; for (const end = Math.min(n, row + ROWS); row < end; row++) for (let i = 0, y = B[1] + (row + 0.5) * c; i < n; i++) open[row * MAX + i] = w.blocked(B[0] + (i + 0.5) * c, y) ? 0 : 1;
     if (row >= n) { paint(); pad = L.pad; ready = true; t = 0; }
   }
   const at = (i, j) => (i < 0 || j < 0 || i >= n || j >= n ? 0 : open[j * MAX + i] === 1 ? 1 : 0);
@@ -82,6 +83,7 @@ export function makeMini(ctx, after) {
     const d = ctx.field.dots; if (!d || !d.me) return;
     ground();
     if ((t -= r) > 0) return; t = 1 / 6;
+    put(no, S.beaten > 0 ? stageNow().no : '');
     if (kills !== S.masks) { kills = S.masks; put(num, `처치 ${fmtNum(kills)}`); setX(bar, (kills % TALLY) / TALLY); }
     if (sized || fit()) draw(d);
   }

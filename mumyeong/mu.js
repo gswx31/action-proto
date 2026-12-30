@@ -1,8 +1,11 @@
-// 직업과 스킬. 캐릭터는 검, 독, 암기 셋이고 저마다 스킬이 딱 넷이에요: 빠르게 쓰는 것, 넓게 쓰는 것, 특별한 것(돌진, 끌기, 강화, 소환 같은 것), 필살기. 패시브는 없어요.
+// 직업과 스킬. 캐릭터는 검, 독, 암기 셋에 환생하면 열리는 창과 도(way_spear.js, way_dao.js)까지 다섯이고 저마다 스킬이 딱 넷이에요: 빠르게 쓰는 것, 넓게 쓰는 것, 특별한 것(돌진, 끌기, 강화, 소환 같은 것), 필살기. 패시브는 없어요.
 // 스킬은 레벨을 올려 받는 스킬 포인트로만 세져요. 은자로는 못 올려요.
 // 레벨 30에서 전직하면 캐릭터를 다시 고르고 레벨 1부터 시작해요. 그때 스킬 넷이 통째로 더 센 것으로 바뀌어요. 전직은 다섯 번이라 스킬마다 여섯 단계예요.
 // 스킬 포인트는 셈해서 구해요: (레벨 - 1) + 보스가 준 것(gift) - 여태 쓴 것. 한 번 올리는 데 늘 1이에요.
 import { S, level, capped, stagePt, ALL, JOB_LV, JOB_MAX, PER } from './core.js';
+import { wayOpen, canReborn, turnOver } from './grow.js';
+import { spear } from './way_spear.js';
+import { dao } from './way_dao.js';
 
 export const SK_MAX = 10, SK_TOP = 150; // 스킬의 최고 레벨. 전직하기 전에는 10까지, 마지막 직업은 150까지예요. core.js의 load에도 같은 수가 있어요
 export const GREAT = [SK_MAX, 50, 100]; // 이 레벨마다 스킬이 진화해요. 뒤의 둘은 마지막 직업만 닿아요
@@ -10,6 +13,7 @@ const RANK = ['', '진', '극', '신'];
 export const skTop = () => (S.job < JOB_MAX ? SK_MAX : SK_TOP);
 // 스킬 창에 보이는 갈래
 const ROLE = { cuts: '근접', bloom: '주변', nova: '사방', giant: '낙하', blink: '연속 이동', wave: '직선', fly: '추적', orbit: '지속', ground: '장판', needles: '원거리', palm: '근접', bounce: '연쇄', blast: '폭발', knives: '원거리', clone: '분신', lance: '관통', point: '기절', dragon: '관통', dash: '돌진', pull: '끌어모으기', rage: '강화', bomb: '폭탄', pet: '소환', drain: '회복', curse: '약화', mind: '일격', stab: '암살', storm: '회오리' };
+Object.assign(ROLE, spear.role, dao.role);
 export const roleOf = (slot) => { const m = skillOf(slot); return slot === 3 ? '필살기' : m.act === 'mist' ? (m.n.cut ? '약화' : '주변') : ROLE[m.act] || '공격'; };
 const P = (v) => `${Math.round(v * 100)}%`;
 const I = (d, w = 2.6) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -165,12 +169,13 @@ export const LINES = {
     ],
   },
 };
+for (const W of [spear, dao]) LINES[W.id] = { ...W.line, grow: W.grow, fin: W.fin }; // 환생하면 열리는 둘
 export const LINE_IDS = Object.keys(LINES);
 // 전직 단계마다 스킬의 배수에 곱하는 몫이에요. 위의 표는 스킬끼리의 비율이고, 화면에 보이는 숫자는 여기를 거친 거예요. 전체를 세게, 약하게 할 때는 여기만 고쳐요(data.js의 FORCE와 같이)
 const TRIM = [0.74, 0.62, 0.44, 0.375, 0.34, 0.31], by5 = (v) => Math.max(1, Math.round(v * 20)) / 20;
 for (const id of LINE_IDS) for (const slot of [0, 1, 2, 3]) LINES[id].sk[slot].forEach((m, job) => { if (m.n.k) m.n.k = by5(m.n.k * TRIM[job]); if (m.act === 'blast') m.n.more = by5(m.n.more * TRIM[job]); });
 // 전직 단계마다 공격의 빛깔. 스킬의 c와 맞춰 두었어요
-const TINT = { sword: ['#bfe4ff', '#ffc4d4', '#bfe4ff', '#cfdcff', '#7fbcff', '#fff0b0'], poison: ['#9ad05f', '#9ad05f', '#a6d977', '#c79bf0', '#4fe0a0', '#c4ff6a'], dart: ['#ffcf6b', '#ffcf6b', '#ffe08a', '#ff8a5a', '#b89cff', '#ffd35a'] };
+const TINT = { sword: ['#bfe4ff', '#ffc4d4', '#bfe4ff', '#cfdcff', '#7fbcff', '#fff0b0'], poison: ['#9ad05f', '#9ad05f', '#a6d977', '#c79bf0', '#4fe0a0', '#c4ff6a'], dart: ['#ffcf6b', '#ffcf6b', '#ffe08a', '#ff8a5a', '#b89cff', '#ffd35a'], spear: spear.tint, dao: dao.tint };
 export const tint = (id = S.way, job = S.job) => (TINT[id] || TINT.sword)[job];
 
 // ───────── 지금 캐릭터 ─────────
@@ -185,7 +190,7 @@ export const skillOf = (slot, id, job) => { const r = id === undefined ? rankOf(
 // 마지막 직업은 50에서 '극', 100에서 '신'이 붙어요. 그때마다 빛깔이 바뀌고 마무리가 하나씩 더 이어져요
 export const rankOf = (slot, l = S.sk[slot]) => (S.job > 0 ? GREAT.filter((v) => l >= v).length : 0); // 진화한 횟수(0~3)
 export const isGreat = (slot, l = S.sk[slot]) => rankOf(slot, l) > 0;
-const HUE = { sword: ['', '', '#7fe0ff', '#ff8ad0'], poison: ['', '', '#ff7ad8', '#fff07a'], dart: ['', '', '#ff7a5a', '#9ae8ff'] }, hueOf = (id, r) => (HUE[id] || ['', '', '#ffd76a', '#ffffff'])[r] || ''; // 극과 신의 빛깔
+const HUE = { sword: ['', '', '#7fe0ff', '#ff8ad0'], poison: ['', '', '#ff7ad8', '#fff07a'], dart: ['', '', '#ff7a5a', '#9ae8ff'], spear: ['', '', '#ffe45a', '#ff9af0'], dao: ['', '', '#6fc8ff', '#ffb0f0'] }, hueOf = (id, r) => (HUE[id] || ['', '', '#ffd76a', '#ffffff'])[r] || ''; // 극과 신의 빛깔
 const by1 = (v) => Math.max(1, Math.round(v)), by01 = (v) => Math.round(v * 10) / 10;
 const GROW = {
   cuts: (n) => ({ hits: n.hits + 2 }), flurry: (n) => ({ hits: n.hits + 6 }), bloom: (n) => ({ hits: n.hits + 3, wide: by01(n.wide * 1.25) }), burst: (n) => ({ hits: n.hits + 4, wide: by01(n.wide * 1.2) }), storm: (n) => ({ hits: n.hits + 5, wide: by01(n.wide * 1.25), secs: n.secs + 1.5 }),
@@ -231,4 +236,7 @@ const newSkills = () => { S.sk = [1, 1, 1, 1]; };
 export function takeWay(id) { if (!LINES[id]) return false; S.way = id; newSkills(); return true; } // 맨 처음 고르기
 export function takeJob(id) { // 레벨 30에서 전직. 레벨 1과 새 스킬 넷으로 시작해요. 장비와 은자는 그대로예요
   if (!LINES[id] || !capped()) return false; S.job++; S.lv = ALL ? JOB_LV : 1; S.way = id; newSkills(); return true;
+}
+export function reborn(id) { // 환생. 고른 캐릭터로 레벨 1부터 다시 시작해요. 돌려주는 값은 얻은 내공력이고, 못 하면 0이에요
+  if (!LINES[id] || !wayOpen(id, 1) || !canReborn()) return 0; const got = turnOver(); S.way = id; newSkills(); return got;
 }

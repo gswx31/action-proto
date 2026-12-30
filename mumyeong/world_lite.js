@@ -1,4 +1,5 @@
-// 무명검객 임시 배경. 자리와 길과 문은 약속대로 두고, 나무와 집은 단순한 모양으로만 세워요.
+// 무명검객 가벼운 배경. 약한 기기와 오류 때 world.js 대신 써요. 자리와 길과 문은 약속대로 두고, 나무와 집은 단순한 모양으로만 세워요.
+// 스테이지 서른이 옛 땅의 띠 셋을 돌려 쓰고, 빛깔과 안개와 때는 지역마다 달라요. 바깥에 보이는 것은 world.js와 같아요(world.land, setTheme, props).
 import { THREE, V, view, TAU, clamp, lerp, rnd, dotTex, canvasTex, report } from './core.js';
 
 const col = (h) => new THREE.Color(h);
@@ -18,19 +19,22 @@ const ROADS = [
 ];
 const GATES = [{ x: 0, z: -6, w: 2, half: 0.55 }, { x: 0, z: -35, w: 2.5, half: 0.6 }, { x: 6, z: -67.4, w: 1.7, half: 0.6 }];
 const RIVER = [-67, -64];
+// 띠 셋: 걷는 z의 끝, 미니맵이 보여 줄 네모(서쪽 끝 x, 북쪽 끝 z, 한 변), 포탈. TURN은 스테이지마다 몇째 띠를 쓰는지예요(잇단 두 스테이지는 늘 다른 띠)
+const STRIP = [{ z0: -34.2, z1: -6.8, box: [-24.5, -35, 49], pad: [0, -8.4] }, { z0: -66.6, z1: -35.8, box: [-18.5, -70, 37], pad: [0, -38.2] }, { z0: -98, z1: -68.2, box: [-18.5, -101.5, 37], pad: [6, -71.6] }], TURN = '012021021012012012012012012012';
+const FLOOR = [[176, 138, 88], [104, 148, 74], [150, 134, 116], [214, 226, 238], [150, 70, 62], [130, 94, 172]], MOODS = [0.1, 0.55, 0.95, 0.15, 0.6, 0.95], AIR = ['birds', 'wind', 'night', 'snow', 'maple', 'demon'], FALL = ['leaf', 'leaf', 'leaf', 'snow', 'maple', 'ember']; // 지역마다의 미니맵 바닥색, 때, 소리, 흩날리는 것
+const stepOf = (x, z) => (Math.abs(x - 6) < 2.2 && z < -62.5 && z > -68 ? 'stepWood' : z < -35 && z > -68 ? 'stepLeaf' : 'step'), stepCold = (x, z) => (stepOf(x, z) === 'stepWood' ? 'stepWood' : 'stepSnow');
 
 export function makeWorld(ctx) {
   const scene = ctx.scene, open = [false, false, false], inHouse = (x, z) => x > -13.5 && x < -4.6 && z > -3 && z < 4.2;
-  let rev = 0, flip = 1, theme = 0, act = 0, moodAt = 0, thick = -1;
-  const root = new THREE.Group(); scene.add(root); // 땅에 붙은 것. 뒤의 세 지역에서는 통째로 좌우를 뒤집어요
+  let rev = 0, theme = 0, act = 0, moodAt = 0, thick = -1, strip = 0, yard = true, land = null, mine = []; // strip: 지금 쓰는 띠, yard: 마당이 이어졌는지, land: 지금 땅(world.land), mine: 이 띠에 있는 항아리와 상자의 번호
+  const root = new THREE.Group(); scene.add(root); // 땅에 붙은 것
   const segD = (x, z, a) => { const dx = a[2] - a[0], dz = a[3] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); };
   // 0보다 크면 길 안쪽으로 그만큼 들어와 있어요
   function inside(x, z) {
     let v = -9; for (const r of ROOMS) v = Math.max(v, r[2] - Math.hypot(x - r[0], z - r[1])); for (const s of ROADS) v = Math.max(v, s[4] - segD(x, z, s)); return v;
   }
-  function blocked(x, z) { // 뒤집힌 뒤의 자리로 물어요
-    x *= flip;
-    if (x < SIZE.x0 || x > SIZE.x1 || z < SIZE.z0 || z > SIZE.z1 || inHouse(x, z)) return true;
+  function blocked(x, z) { // 지금 띠의 바깥은 문이 열려 있어도 막혀요
+    const S = STRIP[strip]; if (x < SIZE.x0 || x > SIZE.x1 || z < S.z0 || z > (yard ? SIZE.z1 : S.z1) || inHouse(x, z)) return true;
     for (let i = 0; i < 3; i++) if (!open[i] && Math.abs(z - GATES[i].z) < 0.8) return true;
     if (Math.abs(z + 6) < 0.8 && Math.abs(x) > 1.7) return true;
     if (Math.abs(z + 35) < 0.9 && Math.abs(x) > 2.1) return true;
@@ -62,7 +66,7 @@ export function makeWorld(ctx) {
 
   // ───────── 땅: 길과 풀빛을 한 장에 그려요 ─────────
   const W = SIZE.x1 - SIZE.x0 + 24, H = SIZE.z1 - SIZE.z0 + 24, X0 = SIZE.x0 - 12, Z0 = SIZE.z0 - 12, tw = view.low ? 512 : 1024, th = Math.round((tw * H) / W);
-  const land = canvasTex(tw, th, (g) => {
+  const soil = canvasTex(tw, th, (g) => {
     const px = (x) => ((x - X0) / W) * tw, pz = (z) => ((z - Z0) / H) * th, k = tw / W;
     g.fillStyle = '#5d6641'; g.fillRect(0, 0, tw, th);
     const band = (z0, z1, c) => { g.fillStyle = c; g.fillRect(0, pz(z0), tw, pz(z1) - pz(z0)); }; band(-6, 26, '#77704d'); band(-35, -6, '#6c7547'); band(-68, -35, '#56653f'); band(-110, -68, '#6d6246');
@@ -75,7 +79,7 @@ export function makeWorld(ctx) {
     for (let i = 0; i < 2200; i++) { const x = rnd(SIZE.x0, SIZE.x1), z = rnd(SIZE.z0, SIZE.z1); if (inside(x, z) < 0.4) continue; g.fillStyle = i % 2 ? 'rgba(70,58,34,.2)' : 'rgba(210,196,150,.16)'; g.fillRect(px(x), pz(z), rnd(1, 4), rnd(1, 3)); }
     g.fillStyle = '#3f6470'; g.fillRect(0, pz(RIVER[0]), tw, pz(RIVER[1]) - pz(RIVER[0])); g.fillStyle = 'rgba(220,240,240,.35)'; for (let i = 0; i < 90; i++) g.fillRect(rnd(tw), rnd(pz(RIVER[0]), pz(RIVER[1])), rnd(6, 26), 1);
   });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: land })); ground.position.set(X0 + W / 2, 0, Z0 + H / 2); ground.receiveShadow = true; root.add(ground);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: soil })); ground.position.set(X0 + W / 2, 0, Z0 + H / 2); ground.receiveShadow = true; root.add(ground);
 
   // ───────── 주인공을 가리는 나무에 구멍 ─────────
   const hole = { uHero: { value: new THREE.Vector2(-999, -999) }, uHoleR: { value: 80 }, uHeroZ: { value: 0 } };
@@ -153,23 +157,25 @@ export function makeWorld(ctx) {
   function openGate(i) { if (i > 2 || open[i]) return; open[i] = true; rev++; }
 
   // ───────── 항아리와 상자 ─────────
-  const jarG = new THREE.LatheGeometry([[0, 0], [0.17, 0], [0.27, 0.18], [0.29, 0.34], [0.2, 0.52], [0.15, 0.56], [0.18, 0.62]].map((p) => new THREE.Vector2(...p)), 12), jarM = mat('#7b4a30', { side: THREE.DoubleSide }), bit = new THREE.TetrahedronGeometry(0.13, 0), props = [], pm = [];
+  const jarG = new THREE.LatheGeometry([[0, 0], [0.17, 0], [0.27, 0.18], [0.29, 0.34], [0.2, 0.52], [0.15, 0.56], [0.18, 0.62]].map((p) => new THREE.Vector2(...p)), 12), jarM = mat('#7b4a30', { side: THREE.DoubleSide }), bit = new THREE.TetrahedronGeometry(0.13, 0), all = [], pm = [], props = [], gone = new Map(); // all: 세 띠의 것 모두, props: 지금 띠의 것(늘 같은 배열), gone: 스테이지마다 부순 것의 번호. 앱이 켜져 있는 동안 기억해요
   const addProp = (x, z, kind) => {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rnd(TAU);
     if (kind === 'jar') { const j = new THREE.Mesh(jarG, jarM); j.castShadow = !view.low; g.add(j); } else { g.rotation.y = 0; box(0.72, 0.4, 0.46, wood2, 0, 0.2, 0, g); const lid = box(0.76, 0.16, 0.5, wood, 0, 0.47, 0, g); g.userData.lid = lid; box(0.14, 0.16, 0.04, lit, 0, 0.38, 0.25, g); }
-    root.add(g); props.push({ x, z, kind, broken: false, kept: false, y: 0 }); pm.push(g);
+    root.add(g); all.push({ x, z, kind, broken: false, y: 0 }); pm.push(g);
   };
   for (const [x, z] of [[-3.7, 4.4], [-3.3, 5.3], [5.2, 6.6], [4.2, 11.4], [-13.4, -12.2], [-13.6, -16], [13.4, -10.6], [3.9, -17], [-14.6, -26.4], [14.6, -27], [-3.6, -31.4], [-14.2, -44], [14.4, -47], [-6.4, -52.6], [9.6, -59], [-12.8, -76], [4.3, -76.4], [16, -84]]) addProp(x, z, 'jar');
   for (const [x, z] of [[-14.8, -23], [-16.2, -55.6], [16.4, -80]]) addProp(x, z, 'chest');
-  function breakProp(i) {
-    const p = props[i], g = pm[i]; if (!p || p.broken) return []; p.broken = true;
-    if (p.kind === 'chest') { g.userData.lid.rotation.x = -1.9; g.userData.lid.position.set(0, 0.62, -0.32); return []; }
-    g.visible = false; const out = []; for (let k = 0; k < 8; k++) { const m = new THREE.Mesh(bit, jarM); m.position.set(p.x + rnd(-0.2, 0.2), rnd(0.1, 0.5), p.z + rnd(-0.2, 0.2)); m.rotation.set(rnd(TAU), rnd(TAU), 0); m.scale.setScalar(rnd(0.7, 1.3)); m.userData = { shared: true }; out.push(m); } return out;
+  function show(j, broken) { // 부서진 모습과 멀쩡한 모습
+    const g = pm[j], l = g.userData.lid; all[j].broken = broken; if (!l) { g.visible = !broken; return; } l.rotation.x = broken ? -1.9 : 0; l.position.set(0, broken ? 0.62 : 0.47, broken ? -0.32 : 0);
+  }
+  function breakProp(k) { // props의 k번째를 부수고, 날아갈 조각을 돌려줘요
+    const j = mine[k], p = all[j]; if (!p || p.broken) return []; show(j, true); gone.get(land.i).add(j); if (p.kind === 'chest') return [];
+    const out = []; for (let n = 0; n < 8; n++) { const m = new THREE.Mesh(bit, jarM); m.position.set(p.x + rnd(-0.2, 0.2), rnd(0.1, 0.5), p.z + rnd(-0.2, 0.2)); m.rotation.set(rnd(TAU), rnd(TAU), 0); m.scale.setScalar(rnd(0.7, 1.3)); m.userData = { shared: true }; out.push(m); } return out;
   }
 
   // ───────── 졸개 자리 ─────────
   const zones = [[-6, -35], [-35, -64], [-68, -98]].map(([a, b]) => {
-    const spots = []; for (const r of ROOMS) { if (r[1] > a - 1.5 || r[1] < b + 1.5) continue; for (let k = 0; k < 3 && spots.length < 18; k++) { const t = k * 1.9 + r[0], q = k ? r[2] * 0.58 : 0, x = r[0] + Math.sin(t) * q, z = r[1] + Math.cos(t) * q; if (z > a - 1.2 || z < b + 1.2 || inside(x, z) < 0.9 || MASTERS.some((m) => Math.hypot(m.x - x, m.z - z) < 6) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 2.8)) continue; spots.push({ x, z }); } }
+    const spots = []; for (let k = 0; k < 3; k++) for (const r of ROOMS) { if (spots.length > 17 || r[1] > a - 1.5 || r[1] < b + 1.5) continue; const t = k * 1.9 + r[0], q = k ? r[2] * 0.58 : 0, x = r[0] + Math.sin(t) * q, z = r[1] + Math.cos(t) * q; if (z > a - 1.2 || z < b + 1.2 || inside(x, z) < 0.9 || MASTERS.some((m) => Math.hypot(m.x - x, m.z - z) < 6) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 2.8)) continue; spots.push({ x, z }); } // 터마다 한가운데부터 골라요
     return { z0: a, z1: b, spots };
   });
 
@@ -181,6 +187,7 @@ export function makeWorld(ctx) {
     5: { sky0: '#130a19', sky1: '#73282a', fog: '#381923', hemi: '#b48ea8', low: '#5a2c30', sun: '#f0a898', hill: '#2c1420', moon: 1, hemiK: 1.5, sunK: 1.9, glow: 0.85, lamp: 26, land: [1.25, 0.55, 1.25], pole: [0.7, 0.22, 0.6], leaf: [1.7, 0.16, 0.4], grass: [1.4, 0.4, 0.7], rock: [0.8, 0.5, 0.6], tile: [1.2, 0.6, 0.6] },
   };
   for (const k in LOOK) for (const n in LOOK[k]) if (typeof LOOK[k][n] === 'string') LOOK[k][n] = col(LOOK[k][n]);
+  const TINT = { 0: { land: [1.2, 1.04, 0.78], pole: [1.2, 1.05, 0.7], leaf: [1.35, 1.1, 0.6], grass: [1.3, 1.1, 0.7], rock: [1.1, 1, 0.86], tile: [1, 1, 1] }, 1: { land: [0.74, 1.02, 0.74], pole: [0.8, 1.05, 0.9], leaf: [0.72, 1, 0.8], grass: [0.76, 1.06, 0.76], rock: [0.8, 0.95, 0.88], tile: [0.9, 1, 1] }, 2: { land: [0.92, 0.84, 0.86], pole: [0.8, 0.72, 0.7], leaf: [0.95, 0.72, 0.6], grass: [0.95, 0.8, 0.66], rock: [0.9, 0.9, 1], tile: [0.9, 0.9, 1.05] } }; // 앞의 세 지역이 제 띠가 아닌 띠를 빌려 쓸 때 그 지역의 빛깔로 물들여요
   const ACT = [{ sun: 1, sky: 1, lamp: 1, dim: 1, air: 1 }, { sun: 0.82, sky: 0.88, lamp: 1.25, dim: 0.84, air: 0.56 }, { sun: 1, sky: 1, lamp: 1, dim: 1, air: 1 }, { sun: 0.88, sky: 0.9, lamp: 1.6, dim: 0.92, air: 0.85 }, { sun: 1.14, sky: 0.8, lamp: 1.35, dim: 0.82, air: 0.74 }]; // 스테이지의 성격: 사냥터, 소굴, 사냥터, 정예, 보스 앞마당
   const DYED = { land: ground.material, pole: poleM, leaf: leafM, grass: grass.material, rock: rocks.material, tile }, OWN = {}; for (const n in DYED) OWN[n] = DYED[n].color.clone();
   const tmp = new THREE.Color(), masters = MASTERS.map((m) => ({ ...m })), inn = { x: -3, z: 5.5 };
@@ -191,22 +198,21 @@ export function makeWorld(ctx) {
     glowM.opacity = Math.min(1, (q ? q.glow : lerp(0.36, 0.75, k)) * A.lamp); lampM.color.set('#ffb468'); for (const l of lights) l.intensity = (q ? q.lamp : lerp(6, 22, k)) * A.lamp; moon.material.opacity = q ? q.moon : lerp(0.55, 1, k); halo.material.opacity = lerp(0.22, 0.5, q ? q.glow : k);
     hills.forEach((h, i) => { if (q) h.material.color.copy(q.hill).lerp(q.sky1, 0.1 + i * 0.2); else h.material.color.copy(tmp.set('#7d9096').lerp(DAY.sky1, 0.12 + i * 0.2)).lerp(col('#1d2937').lerp(NIGHT.sky1, i * 0.22), k); });
   }
-  function setTheme(zone, n) { // zone 지역 0~5, n 지역 안의 몇째 스테이지 0~4. 몇 번을 불러도 같은 모습이에요
+  function setTheme(zone, n) { // zone 지역 0~5, n 지역 안의 몇째 스테이지 0~4. 그 스테이지의 띠와 빛깔로 바꿔요. 몇 번을 불러도 같은 모습이에요
+    const t = clamp(Math.round(+zone || 0), 0, 5), a = clamp(Math.round(+n || 0), 0, 4), i = t * 5 + a; if (land && land.i === i) return;
     try {
-      theme = clamp(Math.round(+zone || 0), 0, 5); act = clamp(Math.round(+n || 0), 0, 4); thick = -1; const f = theme > 2 ? -1 : 1, q = LOOK[theme];
-      if (f !== flip) {
-        flip = f; root.scale.x = f; root.updateMatrix(); root.updateMatrixWorld(true); rev++;
-        const over = (p) => { p.x = p.x ? -p.x : 0; }; masters.forEach(over); props.forEach(over); over(inn); for (const z of zones) z.spots.forEach(over); lights[0].position.x *= -1;
-        props.forEach((p, i) => { const was = p.broken, g = pm[i]; p.broken = p.kept; p.kept = was; if (p.broken === was) return; if (p.kind === 'jar') { g.visible = !p.broken; return; } const l = g.userData.lid; l.rotation.x = p.broken ? -1.9 : 0; l.position.set(0, p.broken ? 0.62 : 0.47, p.broken ? -0.32 : 0); }); // 깨진 것은 앞 땅과 뒤 땅이 따로 기억해요
-      }
+      theme = t; act = a; thick = -1; strip = +TURN[i]; yard = i === 0; const S = STRIP[strip], q = LOOK[t] || (strip === t ? null : TINT[t]), far = (p) => Math.hypot(p.x - S.pad[0], p.z - S.pad[1]) > 4.6;
+      if (!gone.has(i)) gone.set(i, new Set()); const lost = gone.get(i); mine = []; props.length = 0;
+      all.forEach((p, j) => { if (p.broken !== lost.has(j)) show(j, lost.has(j)); if (p.z > S.z0 && (yard || p.z < S.z1)) { mine.push(j); props.push(p); } });
+      land = { i, yard, box: S.box, floor: FLOOR[t], pad: { x: S.pad[0], z: S.pad[1] }, master: { ...MASTERS[strip + 1] }, spots: zones[strip].spots.filter(far).slice(0, 12), step: t === 3 ? stepCold : stepOf, mood: MOODS[t], air: AIR[t], fall: FALL[t] };
       for (const m in DYED) { const c = DYED[m].color.copy(OWN[m]); if (q) { c.r *= q[m][0]; c.g *= q[m][1]; c.b *= q[m][2]; } }
-      setMood(moodAt);
-    } catch (e) { report(e, '지역 빛깔'); }
+      setMood(moodAt); rev++;
+    } catch (e) { report(e, '땅 갈아 끼우기'); }
   }
   const ZERO = new THREE.Matrix4().makeScale(0, 0, 0); let hidden = null;
   function duelMode(on, p) { // 대결 카메라를 가리는 대나무만 잠깐 치워요
     if (hidden) { for (const [i, a, L] of hidden) { bamboo.setMatrixAt(i, a); L.forEach((m, k) => leaves.setMatrixAt(i * 4 + k, m)); } hidden = null; }
-    if (on && p) { hidden = []; stalks.forEach((s, i) => { const dx = Math.abs(s.x * flip - p.x), dz = s.z - p.z; if (!(dx < 4.2 && dz > -4 && dz < 9.5)) return; const a = new THREE.Matrix4(), L = []; bamboo.getMatrixAt(i, a); bamboo.setMatrixAt(i, ZERO); for (let k = 0; k < 4; k++) { const m = new THREE.Matrix4(); leaves.getMatrixAt(i * 4 + k, m); L.push(m); leaves.setMatrixAt(i * 4 + k, ZERO); } hidden.push([i, a, L]); }); }
+    if (on && p) { hidden = []; stalks.forEach((s, i) => { const dx = Math.abs(s.x - p.x), dz = s.z - p.z; if (!(dx < 4.2 && dz > -4 && dz < 9.5)) return; const a = new THREE.Matrix4(), L = []; bamboo.getMatrixAt(i, a); bamboo.setMatrixAt(i, ZERO); for (let k = 0; k < 4; k++) { const m = new THREE.Matrix4(); leaves.getMatrixAt(i * 4 + k, m); L.push(m); leaves.setMatrixAt(i * 4 + k, ZERO); } hidden.push([i, a, L]); }); }
     bamboo.instanceMatrix.needsUpdate = leaves.instanceMatrix.needsUpdate = true;
   }
   const h3 = V();
@@ -222,5 +228,5 @@ export function makeWorld(ctx) {
     for (let i = 0; i < 3; i++) if (open[i] && swing[i] < 1) { swing[i] = Math.min(1, swing[i] + dt / 0.8); const e = 1 - (1 - swing[i]) ** 3; for (const [g, ax, a] of doors[i]) g.rotation[ax] = a * e; }
   }
   setTheme(0, 0);
-  return { size: SIZE, zones, start: { x: 0, z: 4 }, inn, masters, get flip() { return flip; }, setTheme, blocked, groundY, openGate, get gateRev() { return rev; }, props, breakProp, setMood, duelMode, update };
+  return { size: SIZE, zones, start: { x: 0, z: 4 }, inn, masters, flip: 1, setTheme, get land() { return land; }, blocked, groundY, openGate, get gateRev() { return rev; }, props, breakProp, setMood, duelMode, update };
 }

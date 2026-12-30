@@ -14,6 +14,9 @@ import { makeActsC } from './acts_c.js';
 import { UNIQ } from './uniq.js';
 import { makeUniq } from './uniq_run.js';
 import { RIVALS } from './rival.js';
+import { BREW, BOLT_SECS, STEP_N, brewStep, qiV } from './grow.js';
+import { spear } from './way_spear.js';
+import { dao } from './way_dao.js';
 
 // ═════════ 숫자 모음. 느낌을 바꾸고 싶으면 여기만 고치면 돼요 ═════════
 const HERO = {
@@ -40,7 +43,9 @@ const STYLE = {
   sword: { from: 2.3, gap: 1.25, every: 0.55, dmg: 0.72 },
   poison: { from: 2.2, gap: 1.25, every: 0.58, dmg: 0.62 },
   dart: { from: 5.8, gap: 4.4, every: 0.5, dmg: 0.6 },
+  spear: spear.style, dao: dao.style,
 };
+const KIN = { ...spear.kin, ...dao.kin }, kinOf = (k) => { const a = skillOf(k).act; return KIN[a] || a; }; // 창과 도의 기술을 자동 사냥이 무엇처럼 다룰지
 const JOB_HIT = { wide: [2.2, 2.3, 3, 3.3, 3.6, 4], mist: [1.7, 2.1, 2.7, 3, 3.3, 3.6], darts: [2, 3, 3, 4, 4, 5], dartK: [0.75, 0.7, 0.7, 0.65, 0.7, 0.65], again: 0.5, more: 0.6 }; // 기본 공격도 여럿을 쳐요. 전직하면 더 넓어져요: 검은 앞을 베고, 독은 둘레로 번지고, 암기는 여러 개씩 던져요. 적이 모자라면 남은 것은 같은 적에게 again만큼 약하게
 const CRIT = { odds: 0.05, k: 1.6 };
 const TOX = { k: 0.06, max: [10, 15, 20, 26, 32, 40], secs: 6, tick: 0.5 }; // 중독 하나가 1초에 깎는 피해(공격력에 곱해요), 쌓이는 끝, 이어지는 시간(초)
@@ -286,7 +291,7 @@ function paintTag(t, text, color, k) { // 바닥에 떨어진 장비의 이름. 
 }
 
 // ───────── 보스가 치려는 자리. 붉은 바닥이 다 차면 맞아요 ─────────
-function makeMarks(scene) {
+function makeMarks(scene, ground) { // ground(x, z): 그 자리의 바닥 높이
   const mat = (o) => new THREE.MeshBasicMaterial({ color: '#ff3b1f', opacity: o, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, fog: false });
   const disc = new THREE.CircleGeometry(1, 48), edge = new THREE.RingGeometry(0.955, 1, 64), strip = new THREE.PlaneGeometry(1, 1), list = [];
   for (let i = 0; i < 20; i++) {
@@ -297,7 +302,11 @@ function makeMarks(scene) {
     const m = list.find((q) => !q.on) || list[0]; m.on = true; m.t = 0; m.secs = Math.max(0.05, secs); m.a = a; m.b = b; m.round = round;
     m.base.visible = m.fill.visible = m.rim.visible = round; m.bar.visible = m.run.visible = !round;
     if (round) { m.base.scale.set(a, a, 1); m.rim.scale.set(a, a, 1); m.fill.scale.set(0.01, 0.01, 1); } else { m.bar.scale.set(b, a, 1); m.bar.position.z = a / 2; m.run.scale.set(b, 0.01, 1); }
-    m.g.position.set(x, y + 0.07, z); m.g.rotation.y = yaw; m.g.visible = true; return m;
+    // 비탈에서는 바닥에 맞게 눕혀요. 앞뒤와 양옆의 높이를 재서 기울기를 정해요
+    const sn = Math.sin(yaw), cs = Math.cos(yaw), h = (side, fore) => { const v = ground(x + cs * side + sn * fore, z - sn * side + cs * fore); return Number.isFinite(v) ? v : y; };
+    const n = round ? a * 0.72 : a * 0.92, w = round ? n : b / 2, back = h(0, round ? -n : 0), fore = h(0, n), mid = round ? 0 : n / 2, left = h(-w, mid), right = h(w, mid), long = round ? n * 2 : n;
+    m.g.rotation.set(-Math.atan2(fore - back, long), yaw, Math.atan2(right - left, w * 2 || 1), 'YXZ');
+    m.g.position.set(x, 0.07 + (round ? Math.max(y, (back + fore + left + right) / 4) : back), z); m.g.visible = true; return m;
   }
   return {
     disc: (x, y, z, r, secs) => show(true, x, y, z, 0, r, r, secs), strip: (x, y, z, yaw, long, wide, secs) => show(false, x, y, z, yaw, long, wide, secs),
@@ -444,7 +453,7 @@ export function makeField(ctx) {
     return ang;
   }
   function onScreen(x, z) {
-    P.set(x, 0.9, z); toScreen(P, ctx.cam, scr);
+    P.set(x, world.groundY(x, z) + 0.9, z); toScreen(P, ctx.cam, scr);
     return !scr.behind && scr.x > -40 && scr.x < view.w + 40 && scr.y > -40 && scr.y < view.h + 60;
   }
 
@@ -452,7 +461,7 @@ export function makeField(ctx) {
   function ready() {
     if (!world) {
       if (!ctx.world) return false;
-      world = ctx.world; nav = makeNav(world); gateRev = world.gateRev; glow = makeGlow(ctx.scene); marks = makeMarks(ctx.scene); bars = makeBars(ctx.scene); rings = makeRings(ctx.scene);
+      world = ctx.world; nav = makeNav(world); gateRev = world.gateRev; glow = makeGlow(ctx.scene); marks = makeMarks(ctx.scene, (x, z) => world.groundY(x, z)); bars = makeBars(ctx.scene); rings = makeRings(ctx.scene);
     }
     return true;
   }
@@ -785,18 +794,18 @@ export function makeField(ctx) {
   // 자동 사냥이 쓸 스킬. 닿는 것 가운데 셋째(강화나 끌기), 필살기, 둘째, 첫째 차례로 채워지는 대로 써요
   const GATHER = new Set(['storm', 'bloom', 'mist', 'burst', 'rain', 'nova', 'orbit', 'ground', 'giant', 'blast', 'pull', 'drain', 'curse', 'rage']); // 둘레를 쓸어 담는 스킬. 무리가 다 몰려올 때까지 잠깐 기다려요
   const LONG = new Set(['orbit', 'ground']); // 몇 초 동안 이어지는 스킬. 둘 이상일 때 켜요
-  const openR = (k) => (cool[k] <= 0 && !GATHER.has(skillOf(k).act) ? Math.min(6, skillOf(k).n.r) : 0);
+  const openR = (k) => (cool[k] <= 0 && !GATHER.has(kinOf(k)) ? Math.min(6, skillOf(k).n.r) : 0);
   const reach = () => (S.auto ? Math.max(kit().from, openR(0), openR(1), openR(2)) : kit().from); // 싸움을 거는 거리. 멀리 닿는 스킬이 차 있으면 그것부터 날리며 다가가요
   function think(f, d) {
     const heavy = f.boss || f.rich || f.big, thick = heavy || f.hp - f.due > stat.atk * 0.3, many = crowd(4.6), all = crowd(6);
     for (const k of [2, 3, 1, 0]) {
-      const m = skillOf(k), n = m.n; if (cool[k] > 0 || d > n.r + 0.2) continue;
+      const n = skillOf(k).n, a = kinOf(k); if (cool[k] > 0 || d > n.r + 0.2) continue;
       if (k === 2) { // 셋째 칸은 스킬마다 쓰는 때가 달라요
-        const a = m.act, go = a === 'rage' ? !rage && (heavy || many > 2) : a === 'pull' ? (f.boss || many > 2) && fightT > 0.4 : a === 'drain' ? ctx.heroHp < stat.hp * 0.7 || heavy : a === 'curse' ? heavy || many > 2 : a === 'mind' || a === 'stab' ? heavy || (thick && many > 1) : thick || many > 1;
+        const go = a === 'rage' ? !rage && (heavy || many > 2) : a === 'pull' ? (f.boss || many > 2) && fightT > 0.4 : a === 'drain' ? ctx.heroHp < stat.hp * 0.7 || heavy : a === 'curse' ? heavy || many > 2 : a === 'mind' || a === 'stab' ? heavy || (thick && many > 1) : thick || many > 1;
         if (go) return k; continue;
       }
-      if (GATHER.has(m.act) && !f.boss && fightT < 1.6 && crowd(n.wide) < Math.min(3, all)) continue;
-      if (LONG.has(m.act) ? heavy || many > 1 : k === 3 ? heavy || many > 2 || (thick && (many > 1 || ripe > 5)) : (thick || many > 1) && !(n.cut && f.weak > 1.5) && !(n.stun && f.open > 1.5)) return k;
+      if (GATHER.has(a) && !f.boss && fightT < 1.6 && crowd(n.wide) < Math.min(3, all)) continue;
+      if (LONG.has(a) ? heavy || many > 1 : k === 3 ? heavy || many > 2 || (thick && (many > 1 || ripe > 5)) : (thick || many > 1) && !(n.cut && f.weak > 1.5) && !(n.stun && f.open > 1.5)) return k;
     }
     return -1;
   }
@@ -820,6 +829,7 @@ export function makeField(ctx) {
   // ───────── 기본 공격: 검은 베고, 독은 손바닥으로 치고, 암기는 던져요. 전직하면 저마다 넓어져요 ─────────
   function basic(f) {
     const way = styleOf(), T = STYLE[way], j = S.job, C = tint(); cd = T.every / (stat.haste + (rage ? rage.haste : 0)); if (chance(LEGEND.glove.odds * legendOn('glove'))) cd = 0.1; // 장갑 전설: 바로 한 번 더
+    treadStep(); if (way === 'spear' || way === 'dao') { (way === 'spear' ? spear : dao).basic(F, f, T); return; }
     if (way === 'sword') swing(f, T);
     else if (way === 'poison') {
       const q = roll(T.dmg); f.due += q.dmg; me.fig.play('palm', { wind: 0.16 }); snd('swing', { gain: 0.45, rate: rnd(0.85, 0.95) });
@@ -904,6 +914,18 @@ export function makeField(ctx) {
     later(0.03, () => { if (ok()) uniq.fire(u, f, k); });
   }
   function uqStep(dt) { if (!uq || uq.u.on !== 'time' || act !== 'fight' || !foe || !foe.alive || (uqT -= dt) > 0) return; uqT = uniq.fire(uq.u, foe, uq.k) === false ? 0.5 : uq.u.v; }
+  // 내공: 환생해서 배운 것들이 싸울 때 스스로 터져요. 세기는 grow.js가 알려 줘요. 여기서 낸 피해로는 고유 무기가 또 터지지 않아요
+  const QF = { step: { fx: 'quake', c: '#ffe2a0', r: 3.2, k: 1 }, bolt: { fx: 'bolt', c: '#fff07a', hits: 3, r: 5, k: 1 }, sword: { fx: 'guard', c: '#bfe4ff', secs: 6, hits: 10, count: 3, r: 2.6, k: 1 } };
+  let treadN = 0, boltT = 2, guardT = 0.5, reviveOn = true, safeAt = 0; // 기본 공격 수, 낙뢰와 이기어검까지 남은 초, 이 보스전에서 부활이 남았는지, 이때까지는 안 맞아요
+  function treadStep() { const v = qiV('step'); if (!v || ++treadN < STEP_N) return; treadN = 0; const f = foe; later(0.18, () => { if (ok()) uniq.fire(QF.step, f, v); }); }
+  function qiStep(dt) {
+    boltT -= dt; guardT -= dt; if (act !== 'fight' || !foe || !foe.alive) return; let v;
+    if (boltT <= 0 && (v = qiV('bolt'))) { boltT = BOLT_SECS; uniq.fire(QF.bolt, foe, v); } if (guardT <= 0 && (v = qiV('sword'))) { guardT = QF.sword.secs; uniq.fire(QF.sword, foe, v); }
+  }
+  function revive() { // 기사회생: 보스전에서 쓰러질 것을 한 번 버텨요
+    const v = bossOn() && reviveOn ? qiV('again') : 0; if (!v) return false; reviveOn = false; safeAt = clock + 1.5; ctx.heroHp = stat.hp * v; const c = V(me.x, me.y + 0.06, me.z);
+    fx('word', '기사회생', { p: overHead(0, 0.3), cls: 'gold big', secs: 1.4 }); beam('#ffd98a', 1.2, 1); fx('burst', c, { color: '#ffb84a', size: 3.4, secs: 0.9 }); for (let i = 0; i < 2; i++) fx('ring', c, { color: i ? '#ffffff' : '#ffb84a', size: 3 + i * 2, secs: 0.5 + i * 0.15, flat: true }); snd('ascend', { gain: 0.7, rate: 1.2 }); time.slow(0.35, 0.35); shake(0.03); buzz(30); return true;
+  }
   const coolOf = (k) => skillOf(k).cool * (1 - Math.min(0.5, stat.cool + LEGEND.hat.v * legendOn('hat'))); // 줄어든 재사용 시간. 많아야 절반
   const DO = {
     cuts: (f, n, p) => chain(n.hits, 0.14, 0.09, flip, (i) => { const o = keep(f, n.r + 0.8); if (!o) return; strike(o, roll(n.k * p), { main: true, big: i === n.hits - 1, clip: flip(i), color: '#bfe4ff' }); for (const e of ahead(n.r + 0.5, o)) strike(e, roll(n.k * p), { quiet: true }); fx('slash', V(me.x + Math.sin(me.yaw), me.y + 0.85, me.z + Math.cos(me.yaw)), { angle: slashAngle(flip(i)), size: 2.8, color: '#bfe4ff', secs: 0.22, width: 1.3 }); }),
@@ -958,7 +980,7 @@ export function makeField(ctx) {
       });
       return 0.45;
     },
-    ...makeActsA(F), ...makeActsB(F), ...makeActsC(F),
+    ...makeActsA(F), ...makeActsB(F), ...makeActsC(F), ...spear.acts(F), ...dao.acts(F),
   };
   // 강화 스킬: 몇 초 동안 atk 공격력, haste 공격 속도, darts 더 던지는 단검, cut 덜 받는 피해, tox 곁의 적에게 퍼지는 중독
   function buff(b) { rageOff(); rage = { ...b, t: b.secs, tick: 0, aura: fx('aura', me.fig.root, { color: b.color, r: 1 }) }; }
@@ -975,6 +997,7 @@ export function makeField(ctx) {
     const t = (DO[m.act] || DO.cuts)(f, m.n, powOf(k)), ends = m.fins; if (uq) later(0.25, () => proc('skill', f));
     if (ends) ends.forEach((e, i) => later(t + 0.02 + i * 0.5, () => { const o = ok() && (keep(f, 8) || f); if (!o) return; fx('ring', V(me.x, me.y + 0.06, me.z), { color: i ? e.n.c : GOLD, size: 3 + i, secs: 0.4, flat: true }); snd('cue', { gain: 0.5, rate: 1.4 + i * 0.15 }); DO[e.act](o, e.n, powOf(k)); })); // 진화한 스킬의 마무리. 진화할 때마다 하나씩 더 이어져요
     castT = t + (ends ? 0.3 : 0.05); cd = Math.max(cd, castT);
+    if (chance(qiV('chain'))) later(0.35, () => { if (!ok()) return; cool[k] = 0; label('연환'); fx('ring', V(me.x, me.y + 0.06, me.z), { color: '#7fe6ff', size: 2.6, secs: 0.4, flat: true }); snd('cue', { gain: 0.5, rate: 1.6 }); }); // 내공 연환: 바로 한 번 더 쓸 수 있어요
   }
   function press(k) { // 단추나 글쇠로 스킬 쓰기. 멀면 다가가서 써요
     if (!active || !me || ctx.mode !== 'field' || act === 'down' || act === 'meet' || !(cool[k] <= 0)) return false;
@@ -1245,14 +1268,14 @@ export function makeField(ctx) {
     if (act !== 'down' && inBlow(h)) hurtHero(f, f.st.atk * FOE.slam.dmg, true);
   }
   function hurtHero(f, atk, big) { // 체력이 다하면 쓰러져요
-    if (act === 'down') return;
+    if (act === 'down' || clock < safeAt) return;
     if (stat.dodge && chance(stat.dodge)) { fx('num', overHead(), '회피', { cls: 'gold' }); fx('shade', V(me.x, me.y, me.z), me.yaw, { secs: 0.3, color: '#dff1ff' }); return; }
     const dmg = ((atk * rnd(0.88, 1.12)) / (1 + stat.def / DEF)) * (f.weak > 0 ? 1 - f.weakK : 1) * (rage ? 1 - rage.cut : 1); ctx.heroHp -= dmg;
     fx('spark', P.set(me.x + (f.x - me.x) * 0.35, me.y + me.fig.height * 0.62, me.z + (f.z - me.z) * 0.35), { n: big ? 14 : 5, power: big ? 1 : 0.5 });
     fx('num', V(me.x + rnd(-0.15, 0.15), me.y + me.fig.height + 0.12, me.z), fmtNum(Math.max(1, dmg)), { cls: 'hurt' });
     snd(big ? 'hurt' : 'hit', { gain: big ? 0.6 : 0.24, rate: big ? rnd(0.95, 1.1) : rnd(0.72, 0.84), pan: panOf(f) }); // 막는 동작과 소리는 없어요
     if (big) { shake(0.03); buzz(18); }
-    if (ctx.heroHp <= 0) { ctx.heroHp = 0; fall(f); return; }
+    if (ctx.heroHp <= 0) { if (revive()) return; ctx.heroHp = 0; fall(f); return; }
     if (castT <= 0 && cd > 0.12 && !swinging()) me.fig.play('hit', { wind: 0.04 });
   }
   function fall(by) { // 쓰러졌어요. 잃는 것은 없고, 잠깐 뒤 같은 지역에서 다시 시작해요
@@ -1360,7 +1383,7 @@ export function makeField(ctx) {
     const b = boss, D = b.D; clearGoal(); brood = null;
     for (let i = foes.length - 1; i >= 0; i--) { const f = foes[i]; if (f.alive && f.d < HIDE) fx('smoke', V(f.x, f.y + 0.7, f.z), { n: 8 }); removeFoe(i); } // 졸개는 물러나고 둘만 남아요
     Object.assign(b, { alive: true, state: 'fight', hp: D.hp, max: D.hp, st: { atk: D.atk }, L: D.full, due: 0, psn: 0, psnT: 0, psnL: 0, stunT: 0, open: 0, openK: 0, weak: 0, weakK: 0, crack: 0, rest: 1, mv: null, step: 0, last: null, blow: null, half: false, sign: false, rage: null, v: 0, cd: 0.5, hit: 0, busy: 0, dash: 0, dashV: 0, far: 0, clips: CLIPS[D.fig.weapon] || CLIPS.none });
-    b.d = gapOf(b, me); foes.push(b); bossT = 0; shown.fill(clock); startFight(b); cd = 0.2;
+    b.d = gapOf(b, me); foes.push(b); bossT = 0; reviveOn = true; shown.fill(clock); startFight(b); cd = 0.2;
     snd('bossIn', { gain: 0.9 }); snd('gong', { gain: 0.6 }); shake(0.02); fx('ring', V(b.x, b.y + 0.07, b.z), { color: '#ff6a3a', size: 5, secs: 0.6, flat: true });
     fx('burst', V(b.x, b.y + 0.05, b.z), { color: '#ff3b2a', size: 3 }); fx('word', masterTitle(D), { cls: 'gold big', secs: 1.3 }); // 붉은 소환 원, 울음소리, 가운데에 이름
     later(0.18, () => fx('ring', V(b.hx, b.y + 0.07, b.hz), { color: '#ff3b2a', size: 3.4, secs: 0.8, flat: true })); later(0.4, () => snd('roar', { gain: 0.6, rate: 0.9 }));
@@ -1549,7 +1572,7 @@ export function makeField(ctx) {
   }
   function heal(dt) {
     if (!(ctx.heroHp >= 0)) ctx.heroHp = stat.hp;
-    if (act !== 'sit' && ctx.heroHp < stat.hp) ctx.heroHp += stat.hp * (act === 'fight' || bossOn() || chased(5) ? HERO.calm : HERO.regen) * dt;
+    if (act !== 'sit' && ctx.heroHp < stat.hp) ctx.heroHp += stat.hp * ((act === 'fight' || bossOn() || chased(5) ? HERO.calm : HERO.regen) + qiV('breath')) * dt;
     if (ctx.heroHp > stat.hp) ctx.heroHp = stat.hp; // 장비를 바꿔 최대치가 줄어도 넘지 않게
   }
   function heroStep(dt) {
@@ -1560,7 +1583,7 @@ export function makeField(ctx) {
     if (act === 'idle' || act === 'beat' || (act === 'move' && goal.auto)) { const f = bossOn() ? null : closest(reach()); if (f && (f.d < 2.4 || nav.clear(me.x, me.z, f.x, f.z, 0))) startFight(f); } // 손으로 보낸 길에서는 싸움을 걸지 않아요
     if (act === 'move') move(dt); else if (act === 'fight') fight(dt); else if (act === 'beat') beat(dt); else if (act === 'sit') sit(dt);
     else if (act === 'smash') smash(dt); else if (act === 'meet') meet(dt); else idle(dt);
-    uqStep(dt);
+    uqStep(dt); qiStep(dt);
     if (!active) return; // 방금 다른 데로 넘어갔어요
     if (act !== 'meet') keepOff(me);
     heal(dt); footsteps(dt);
@@ -1606,7 +1629,8 @@ export function makeField(ctx) {
     if (prop >= 0) { const p = list[prop]; setGoal('prop', p.x, p.z, 0.95, false); goal.prop = prop; mark(p.x, p.y || 0, p.z, 1.1); return; }
     // 아무것도 아니면 땅
     ndc.set((x / view.w) * 2 - 1, 1 - (y / view.h) * 2); ray.setFromCamera(ndc, ctx.cam);
-    if (!ray.ray.intersectPlane(floor, P)) return;
+    floor.constant = -me.y; if (!ray.ray.intersectPlane(floor, P)) return; // 비탈에서는 주인공 높이로 한 번, 닿은 자리의 높이로 한 번 더 재요
+    floor.constant = -world.groundY(P.x, P.z); if (!ray.ray.intersectPlane(floor, P)) return;
     const gx = clamp(P.x, world.size.x0 + 0.5, world.size.x1 - 0.5), gz = clamp(P.z, world.size.z0 + 0.5, world.size.z1 - 0.5);
     mark(gx, world.groundY(gx, gz), gz, 0.85);
     setGoal('spot', gx, gz, 0.15, false);
@@ -1646,7 +1670,7 @@ export function makeField(ctx) {
     for (let i = 0; i < foes.length; i++) foes[i].d = gapOf(foes[i], me);
     for (let i = 0; i < foes.length; i++) { const f = foes[i]; let k = 0; if (f.mode === 'come') for (let j = 0; j < foes.length; j++) { const o = foes[j]; if (o.mode === 'come' && (o.d < f.d || (o.d === f.d && j < i))) k++; } f.rank = k; } // 몇째로 가까운지. 앞줄과 뒷줄을 나눠요
     truce = !live || act === 'meet' || act === 'sit' || act === 'down' || goal.kind === 'boss' || !!(ctx.ui && ctx.ui.blocking);
-    if (live) heroStep(dt);
+    if (live) { heroStep(dt); const id = brewStep(dt); if (BREW[id]) ui('log', '영약 종료', BREW[id].name, BREW[id].color); }
     if (!active) return;
     if (heroTick && ++heroQuiet > 3) heroTick(dt);
     foesStep(dt, live); if (live) rivalStep(dt); standStep(dt, live); showPads(dt); marks.update(dt); lootStep(dt);

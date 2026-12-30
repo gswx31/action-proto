@@ -3,13 +3,16 @@
 // refresh()는 바뀐 값만 DOM에 써요. 화면 시간은 느려짐이 없는 진짜 시간(time.raw)으로 흘러요.
 // 화면에 뜨는 글은 실제 게임에서 쓰는 짧은 말로만 써요: 단추와 이름표는 낱말, 알림은 '은자가 부족합니다' 꼴. 풀어 쓴 설명은 넣지 않아요.
 import { S, save, wipe, bus, view, time, toScreen, report, buzz, clamp, lerp, smooth, damp, rnd, V, fmtNum, level, capped, JOB_LV, JOB_MAX, PER, pf, hasPf, ALL } from './core.js';
-import { GRADE, inkOf, SLOT_IDS, ownCount, gearName, uniqOf, uniqName, canUpGear, offer, hushIt, gainOf, power, ZONES, TOLL, masterTitle, STAGES, stageNow, stageLock, heroStats, jobStats } from './data.js';
+import { GRADE, inkOf, SLOT_IDS, ownCount, gearName, uniqOf, uniqName, canUpGear, boxCost, offer, hushIt, gainOf, power, ZONES, TOLL, masterTitle, STAGES, stageNow, stageLock, heroStats, jobStats } from './data.js';
 import { LINES, LINE_IDS, roleOf, skTop, jobName, skillOf, rankOf, nextOf, valOf, line, pts, canUp, raise, autoSpend, tint } from './mu.js';
 import { COIN } from './signs.js';
 import { make, put, putH, tog, setX, anim, stop, POP, NOPE, GLOW, tagOf, svg, IC, cut, ring, GOLD, headHTML, trayHTML, railOf } from './ui_kit.js';
 import { pic, maskPic, skPic, heroPic } from './pics.js';
 import { GEAR_CSS, GEAR_HTML, makeGearUi } from './gear_ui.js';
 import { BOOK_CSS, BOOK_HTML, makeBookUi } from './book_ui.js';
+import { SHOP_CSS, SHOP_HTML, makeShopUi } from './shop_ui.js';
+import { QI_CSS, QI_HTML, makeQiUi } from './qi_ui.js';
+import { BREW, BREW_IDS, brewLeft, qiOpen, qiGain, canReborn, canLearn, QI_IDS, RE_EXP, WAY_AT, wayOpen, wayNeed } from './grow.js';
 import { UNIQ } from './uniq.js';
 import { MINI_CSS, makeMini } from './minimap.js';
 
@@ -152,6 +155,13 @@ const CSS = `${GEAR_CSS}
 .h-pw{display:flex;align-items:baseline;gap:5px;font-size:13.5px;color:var(--dim)}
 .h-pw b{display:inline-block;font-size:16.5px;color:var(--g2);font-variant-numeric:tabular-nums}
 
+/* 마신 영약과 남은 시간. 나무패 바로 아래에 줄지어요 */
+.h-brs{position:absolute;z-index:3;left:calc(var(--sl) + 8px);top:calc(var(--st) + 72px);max-width:calc(100% - var(--sl) - var(--sr) - 190px);display:flex;flex-wrap:wrap;gap:3px 4px}
+.h-root:not([data-m=field]) .h-brs{display:none}
+.h-br{display:flex;align-items:center;gap:4px;height:21px;padding:0 8px 0 3px;background:rgba(14,10,7,.68);box-shadow:inset 0 0 0 1px var(--bc)}
+.h-br i{width:15px;height:15px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0 10%,var(--bc) 48%,#2a120a 110%)}
+.h-br b{font:700 12.5px/1 var(--fb);color:#fff;font-variant-numeric:tabular-nums}
+
 /* 오른쪽: 은자와 소리. 맨 위 오른쪽은 토스 단추 자리라 비워 둬요 */
 .h-tr{position:absolute;z-index:16;right:0;top:calc(var(--st) + 60px);display:flex;gap:5px;padding-right:calc(var(--sr) + 8px);contain:layout style}
 .h-purse{display:flex;align-items:center;height:48px;padding:0 15px 0 12px}
@@ -189,7 +199,7 @@ const CSS = `${GEAR_CSS}
 .h-next.low.ok .h-go{background:linear-gradient(180deg,#7a4a2c,#4a2716);color:#ffe3b0}
 .h-next.low.ok .h-go::after{display:none}
 
-/* 명령판: 왼쪽에 초상과 체력, 가운데 스킬 네 칸, 오른쪽 장비 여섯 칸, 맨 아래 단추 넷 */
+/* 명령판: 왼쪽에 초상과 체력, 가운데 스킬 네 칸, 오른쪽 장비 여섯 칸, 맨 아래 단추 일곱 */
 .h-cmd{--ch:46px;--sw:56px;--gw:44px;--fw:47px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px 8px;padding:10px 9px 9px}
 .h-cmd::after{content:"";position:absolute;inset:-2px;z-index:-1;pointer-events:none;--n:radial-gradient(circle,#fff0c0 0 1.5px,#c9983f 2px 4px,#3a2710 4.5px 5.500px,transparent 6px);background:var(--n) 0 0/13px 13px no-repeat,var(--n) 100% 0/13px 13px no-repeat,var(--n) 0 100%/13px 13px no-repeat,var(--n) 100% 100%/13px 13px no-repeat} /* 네 귀퉁이의 금못 */
 .h-me{display:grid;grid-template-columns:var(--fw) minmax(0,1fr);grid-template-rows:auto auto auto;align-content:space-between;gap:4px 5px;width:100%;color:#f4efe2;text-align:left}
@@ -229,17 +239,13 @@ const CSS = `${GEAR_CSS}
 .h-eq.leg{box-shadow:0 0 0 1px #120c07,0 0 8px var(--gc),inset 0 0 9px var(--gc)}
 .h-eq .h-nb{color:#fff}
 .h-eq .h-nb:empty{display:none}
-.h-acts{grid-column:1/-1;display:flex;gap:5px}
-.h-ab{flex:1 1 0;min-width:0;height:44px;display:flex;align-items:center;justify-content:center;gap:5px}
+.h-acts{grid-column:1/-1;display:flex;gap:4px}
+.h-ab{flex:1 1 0;min-width:0;height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .h-ab::before{clip-path:none;border:2px solid #8d6a2c;border-color:#b98c40 #7d5b26 #5c4119 #97702f;background:linear-gradient(180deg,#5b4c38,#2d251b 55%,#1f1812);box-shadow:0 0 0 1px #120c07,inset 0 1px 0 rgba(255,240,205,.25)}
 .h-ab::after{display:none}
-.h-ab b{font-size:15.5px;line-height:1.15;white-space:nowrap;color:var(--g2)}
-.h-ic{flex:none;width:20px;height:20px;color:var(--g2)}
-.h-ab kbd{display:none;position:absolute;left:9px;top:7px;font:13px/1 var(--fb);opacity:.55}
-.h-auto{flex:1.35 1 0;gap:6px}
-.h-auto b{display:block;font-size:15px}
-.h-at{min-width:0;text-align:left}
-.h-at em{display:block;overflow:hidden;font-size:12.5px;line-height:1.2;white-space:nowrap;text-overflow:ellipsis}
+.h-ab b{font-size:14px;line-height:1.15;white-space:nowrap;color:var(--g2)}
+.h-ic{flex:none;width:21px;height:21px;color:var(--g2)}
+.h-ab kbd{display:none;position:absolute;left:5px;top:4px;font:11px/1 var(--fb);opacity:.55}
 .h-auto .lb{fill:rgba(241,230,205,.1)}.h-auto .lr{stroke:currentColor;opacity:.6}
 .h-auto:not(.on){color:rgba(241,230,205,.66)}
 .h-auto:not(.on) .h-ic{color:rgba(241,230,205,.6)}
@@ -391,8 +397,9 @@ const CSS = `${GEAR_CSS}
 .h-pick.on{display:block;animation:h-fade .3s both}
 .h-pk{max-width:520px;margin:0 auto;padding:12px 12px 13px;pointer-events:auto;--pc:#bfe4ff}
 .h-pkt{text-align:center;font:700 17px/1.2 var(--fh);color:var(--g2)}
-.h-pkb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:9px 0 7px}
-.h-pc{padding:6px 5px 5px;border:2px solid #6f5426;background:linear-gradient(180deg,rgba(255,240,205,.1),rgba(0,0,0,.35));box-shadow:0 0 0 1px #120c07,inset 0 2px 6px rgba(0,0,0,.5);color:rgba(244,239,226,.72)}
+.h-pkb{display:flex;gap:6px;margin:0 -12px;padding:9px 12px 7px;overflow-x:auto;overscroll-behavior:contain;touch-action:pan-x;scrollbar-width:none}
+.h-pkb::-webkit-scrollbar{display:none}
+.h-pc{flex:0 0 calc((100% - 12px)/3.2);min-width:0;padding:6px 5px 5px;border:2px solid #6f5426;background:linear-gradient(180deg,rgba(255,240,205,.1),rgba(0,0,0,.35));box-shadow:0 0 0 1px #120c07,inset 0 2px 6px rgba(0,0,0,.5);color:rgba(244,239,226,.72)}
 .h-pc>b{display:inline-block;padding-bottom:4px;font-size:23px;line-height:1.15;color:var(--pc)}
 .h-pc>small{margin-left:4px;font-size:12.5px;line-height:1.2}
 .h-pc>em{position:absolute;right:-2px;top:-7px;padding:1px 6px;background:var(--seal);color:#fff2da;font-size:12px;line-height:1.35}
@@ -400,6 +407,12 @@ const CSS = `${GEAR_CSS}
 .h-pcl i{flex:none;width:31px;height:19px;color:var(--pc)}
 .h-pcl s{min-width:0;overflow:hidden;text-decoration:none;font-size:13px;letter-spacing:-.4px;white-space:nowrap}
 .h-pc.on{border-color:var(--pc);background:linear-gradient(180deg,rgba(255,240,205,.24),rgba(255,240,205,.05));box-shadow:0 0 0 1px #120c07,0 0 13px var(--pc),inset 0 0 12px rgba(0,0,0,.4);color:#fff}
+.h-pc.lk>:not(em){opacity:.4}
+.h-pc.lk>em{background:#57503f}
+.h-pc>em.nw{background:#2f7d3a}
+.h-pkr{display:none;padding:7px 0 0;border-top:1px solid var(--ln);text-align:center;font-size:14px;line-height:1.5;color:var(--dim)}
+.h-pick.re .h-pkr{display:block}
+.h-pkr b{display:block;font-size:16px;line-height:1.45;color:#a8e8ff}
 .h-say{padding:1px 0 8px;text-align:center;font-size:15px;line-height:1.3;color:#fff}
 .h-pks{display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:8px 0 7px;border-top:1px solid var(--ln)}
 .h-pick.up .h-pks{display:grid}
@@ -419,7 +432,7 @@ const CSS = `${GEAR_CSS}
 .h-pkd s::after{content:"→";padding:0 5px;color:var(--g2)}
 .h-pkd b{font-size:16px;color:var(--g2);font-variant-numeric:tabular-nums}
 .h-pkd .k{color:#c9e6a8}
-.h-pick:not(.up) .h-pl{display:none}
+.h-pick:not(.up):not(.re) .h-pl{display:none}
 .h-pick .h-pl{flex:0 0 32%}
 .h-away .h-big+.h-big{margin-top:8px}
 .h-spk{position:absolute;left:50%;top:50%;width:0;height:0}
@@ -538,8 +551,8 @@ const CSS = `${GEAR_CSS}
 }
 /* 세로가 짧은 폰(높이 780px 아래): 창을 토스 단추 자리(맨 위 54px) 바로 아래까지 올리고 줄 높이를 줄여요 */
 @media (orientation:portrait) and (max-width:900px) and (max-height:780px){.h-sheet{max-height:calc(100% - var(--st) - 54px);padding-top:10px}.h-hd{min-height:44px}.h-mr{padding:7px 0}.h-ft{padding-top:8px}.h-ft .h-big{height:46px}.h-pk{padding:8px 10px 9px}.h-pkb{padding:6px 0 4px}.h-pc>b{font-size:20px}.h-pcl{height:21px}.h-say{padding-bottom:5px;font-size:14px}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pick.up .h-say{display:none}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}.h-db{margin-top:7px}.h-pick .h-big{height:46px}.h-cell{min-height:64px}.h-zt{height:44px}.h-win .h-big{height:46px}.h-win .h-list{margin:8px 0 10px}.h-win .h-list li{min-height:30px;padding:2px 0}}
-@media (max-width:380px){.h-tl{padding-right:17px}.h-purse{padding:0 11px 0 9px}.h-cmd{--sw:50px;--gw:42px;--fw:40px;gap:7px 7px;padding:9px 8px 8px}.h-jb{font-size:12.5px}.h-lvn{font-size:14.5px}.h-ab{gap:4px}.h-ab b{font-size:14.5px}.h-cell{gap:7px;padding-right:7px}.h-sheet.h-stn{padding-left:13px;padding-right:13px}.h-pcl i{width:27px}.h-pcl s{font-size:12.5px}}
-@media (max-height:480px){.h-lead{display:none}.h-cmd{--ch:38px;gap:5px 8px;padding:8px}.h-fc{height:40px}.h-ab{height:40px}.h-root .h-stk,.h-root.boss .h-stk{left:calc(var(--sl) + 14px);right:auto;top:calc(var(--st) + 76px);text-align:left}.h-stk p{justify-content:flex-start;transform-origin:0 50%}.h-row{min-height:46px}.h-bot{gap:4px}.h-logo{top:calc(var(--st) + 5vh)}.h-start{bottom:calc(var(--sb) + 6vh)}.h-pk{max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;padding:8px 14px 9px}.h-pkb{padding:5px 0 3px}.h-pcl{height:20px}.h-pick .h-big{height:44px}.h-db{margin-top:6px}.h-pc>b{font-size:20px}.h-pick.up .h-pkt{font-size:17px}.h-pick.up .h-say{display:none}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}
+@media (max-width:380px){.h-tl{padding-right:17px}.h-purse{padding:0 11px 0 9px}.h-cmd{--sw:50px;--gw:42px;--fw:40px;gap:7px 7px;padding:9px 8px 8px}.h-jb{font-size:12.5px}.h-lvn{font-size:14.5px}.h-acts{gap:3px}.h-ab b{font-size:13px}.h-cell{gap:7px;padding-right:7px}.h-sheet.h-stn{padding-left:13px;padding-right:13px}.h-pcl i{width:27px}.h-pcl s{font-size:12.5px}}
+@media (max-height:480px){.h-lead{display:none}.h-cmd{--ch:38px;gap:5px 8px;padding:8px}.h-fc{height:40px}.h-ab{height:41px;gap:0}.h-ic{width:19px;height:19px}.h-ab b{font-size:12.5px}.h-root .h-stk,.h-root.boss .h-stk{left:calc(var(--sl) + 14px);right:auto;top:calc(var(--st) + 98px);text-align:left}.h-stk p{justify-content:flex-start;transform-origin:0 50%}.h-row{min-height:46px}.h-bot{gap:4px}.h-logo{top:calc(var(--st) + 5vh)}.h-start{bottom:calc(var(--sb) + 6vh)}.h-pk{max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;padding:8px 14px 9px}.h-pkb{padding:5px 0 3px}.h-pcl{height:20px}.h-pick .h-big{height:44px}.h-db{margin-top:6px}.h-pc>b{font-size:20px}.h-pick.up .h-pkt{font-size:17px}.h-pick.up .h-say{display:none}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}
 .h-away{width:min(420px,calc(100% - 32px));max-height:calc(100% - 16px - var(--st) - var(--sb));padding:12px 22px}.h-away .h-seal{top:12px}.h-away .h-list{margin:6px 0 8px}.h-away .h-list li{min-height:30px;padding:2px 0}.h-away .h-big{height:42px}.h-wgs{margin-top:5px}.h-wc{width:50px;height:50px;margin-bottom:3px}
 .h-sheet{padding-top:8px}.h-hd{min-height:44px}.h-x{height:44px;padding:11px 13px}.h-pwr{padding-bottom:4px}.h-pwr b{font-size:21px}.h-bag .h-bd{margin-bottom:6px;padding:9px}.h-bag .h-six{grid-template-columns:repeat(6,1fr);gap:5px}.h-bag .h-sl{height:56px}.h-bag .h-all{height:40px;margin-bottom:6px}.h-mr{padding:5px 0}.h-ft{padding-top:7px}.h-ft .h-big{height:42px}} /* 누운 폰: 장비 여섯 칸을 한 줄로 놓아 강화 단추까지 한눈에 보여요 */
 @media (orientation:landscape) and (max-height:380px){.h-cmd{--ch:34px}.h-fc{height:36px}.h-row{min-height:0;padding-top:2px;padding-bottom:2px}} /* 작은 폰을 눕혔을 때: 전직 줄이 은자 줄 아래에서 시작하게 조금씩 줄여요 */
@@ -576,6 +589,8 @@ const CSS = `${GEAR_CSS}
 .h-mx b{margin-right:5px;font:700 13px/1.4 var(--fb);color:#ffd976}
 .h-mx:empty{display:none}
 ${BOOK_CSS}
+${SHOP_CSS}
+${QI_CSS}
 ${MINI_CSS}`;
 
 // ───────── 뼈대 ─────────
@@ -587,6 +602,7 @@ const HTML = `
 <div class="h-sh h-sh1"></div><div class="h-sh h-sh2"></div>
 <div class="h-live"></div>
 <div class="h-tl h-lac"><span class="h-nick"></span><span class="h-pw">전투력<b></b></span></div>
+<div class="h-brs">${BREW_IDS.map((id) => `<span class="h-br" style="--bc:${BREW[id].color}" hidden><i></i><b></b></span>`).join('')}</div>
 <div class="h-stk"><p><i>${FLAME}</i><b></b></p><span>연속 처치</span></div>
 <div class="h-tr"><div class="h-purse h-lac" aria-label="은자"><span class="h-cn"><i>${COIN}</i><b></b></span></div><button class="h-b h-mute h-lac" type="button">${IC.snd}</button></div>
 <div class="h-boss h-lac" role="img" aria-label="보스 체력"><p><b></b><span></span></p><div class="h-bh"><i class="g"></i><i class="f"></i></div></div>
@@ -597,13 +613,17 @@ const HTML = `
 <div class="h-acts">
 <button class="h-b h-ab h-lac" data-w="bag" type="button"><kbd>B</kbd><i class="h-ic">${IC.gear}</i><b>장비</b><span class="h-red" hidden></span></button>
 <button class="h-b h-ab h-lac" data-w="mu" type="button"><kbd>K</kbd><i class="h-ic">${IC.skill}</i><b>스킬</b><span class="h-dot"></span></button>
+<button class="h-b h-ab h-lac" data-w="qi" type="button" hidden><kbd>N</kbd><i class="h-ic">${IC.qi}</i><b>내공</b><span class="h-red" hidden></span></button>
 <button class="h-b h-ab h-lac" data-w="book" type="button"><kbd>C</kbd><i class="h-ic">${IC.book}</i><b>도감</b><span class="h-red" hidden></span></button>
+<button class="h-b h-ab h-lac" data-w="shop" type="button"><kbd>S</kbd><i class="h-ic">${IC.shop}</i><b>상점</b><span class="h-red" hidden></span></button>
 <button class="h-b h-ab h-lac" data-w="map" type="button"><kbd>P</kbd><i class="h-ic">${IC.map}</i><b>이동</b><span class="h-red" hidden></span></button>
-<button class="h-b h-ab h-auto h-lac" type="button"><kbd>A</kbd><i class="h-ic">${IC.lamp}</i><span class="h-at"><b>자동</b><em></em></span></button></div></div></div>
+<button class="h-b h-ab h-auto h-lac" type="button"><kbd>A</kbd><i class="h-ic">${IC.lamp}</i><b>자동</b></button></div></div></div>
 <div class="h-zone"><b></b></div>
 <div class="h-scrim"></div>
 ${GEAR_HTML}
 ${BOOK_HTML}
+${SHOP_HTML}
+${QI_HTML}
 <section class="h-sheet h-mus h-stn" role="dialog" aria-label="스킬">${headHTML('스킬', '<em>스킬 포인트</em><b></b>')}
 <p class="h-mj"><b></b><span></span></p><div class="h-scroll">
 ${FOUR.map((i) => `<div class="h-mr" data-i="${i}"><i class="h-mi"></i><div class="h-gt"><p class="h-mn"><b></b><i></i><em></em></p><p class="h-ms"></p><p class="h-mv"></p><p class="h-mx"></p></div><button class="h-b h-mu h-gold h-lac" type="button" aria-label="레벨 올리기">+</button></div>`).join('')}</div>
@@ -615,7 +635,7 @@ ${FOUR.map((i) => `<div class="h-mr" data-i="${i}"><i class="h-mi"></i><div clas
 <section class="h-away h-win h-stn" role="dialog" aria-label="보스 격파"><h2></h2><span class="h-seal"></span><p class="h-awt"></p><p class="h-wgs"></p><ul class="h-list"></ul><button class="h-b h-big h-wn h-gold h-lac" type="button"></button><button class="h-b h-big h-wk h-lac" type="button">계속 사냥</button><button class="h-b h-big h-ws h-lac" type="button" hidden>공유</button></section>
 <section class="h-pick" role="dialog" aria-label="캐릭터 선택"><div class="h-pk h-stn"><p class="h-pkt"></p>
 <div class="h-pkb">${LINE_IDS.map((id) => `<button class="h-b h-pc" data-id="${id}" type="button" style="--pc:${LINES[id].color}"><em hidden>현재</em><b></b><small>${LINES[id].name}</small>${FOUR.map(() => '<span class="h-pcl"><i></i><s></s></span>').join('')}</button>`).join('')}</div>
-<p class="h-say"></p><ul class="h-pks">${FOUR.map(() => '<li><i class="h-mi o"></i><s></s><i class="h-ar"></i><i class="h-mi n"></i><b></b></li>').join('')}</ul>
+<p class="h-say"></p><p class="h-pkr"><b></b>레벨, 전직, 스킬, 스테이지 초기화</p><ul class="h-pks">${FOUR.map(() => '<li><i class="h-mi o"></i><s></s><i class="h-ar"></i><i class="h-mi n"></i><b></b></li>').join('')}</ul>
 <div class="h-pkd"><p><em>레벨</em><s></s><b></b></p><p><em>공격력</em><s></s><b></b></p><p><em>체력</em><s></s><b></b></p><p class="k">장비와 은자는 그대로</p></div>
 <div class="h-db"><button class="h-b h-big h-pl h-lac" type="button">나중에</button><button class="h-b h-big h-pg h-gold h-lac" type="button"></button></div></div></section>
 <div class="h-title"><div class="h-logo">${titleHTML(GAME)}<span class="h-seal"></span></div><div class="h-start"><em></em><b></b></div></div>
@@ -636,9 +656,9 @@ export function makeUi(ctx) {
   const D = {
     live: q('.h-live'), tl: q('.h-tl'), nick: q('.h-nick'), jb: q('.h-jb'), lvn: q('.h-lvn'), lead: q('.h-lead'), goal: q('.h-goal'), pw: q('.h-pw b'), me: q('.h-me'), face: q('.h-fc'), hpg: q('.h-hpg'), hpf: q('.h-hpf'), hpt: q('.h-hp span'), yr: q('.h-yr i'), yrBox: q('.h-yr'),
     tr: q('.h-tr'), cn: q('.h-cn'), coin: q('.h-cn b'), mute: q('.h-mute'), boss: q('.h-boss'), bot: q('.h-bot'), logs: q('.h-logs'), stk: q('.h-stk'), fit: q('.h-fit'), job: q('.h-job'), next: q('.h-next'), cmd: q('.h-cmd'), sks: q('.h-sks'),
-    acts: q('.h-acts'), red: q('.h-ab[data-w=bag] .h-red'), redB: q('.h-ab[data-w=book] .h-red'), redM: q('.h-ab[data-w=map] .h-red'), dotM: q('.h-dot'), auto: q('.h-auto'), autoS: q('.h-at em'), zone: q('.h-zone'), scrim: q('.h-scrim'), away: q('.h-off'), win: q('.h-win'), pick: q('.h-pick'), title: q('.h-title'), end: q('.h-end'), wipe: q('.h-wipe'), toasts: q('.h-toasts'),
+    acts: q('.h-acts'), red: q('.h-ab[data-w=bag] .h-red'), redB: q('.h-ab[data-w=book] .h-red'), redM: q('.h-ab[data-w=map] .h-red'), redS: q('.h-ab[data-w=shop] .h-red'), qiB: q('.h-ab[data-w=qi]'), redQ: q('.h-ab[data-w=qi] .h-red'), dotM: q('.h-dot'), auto: q('.h-auto'), zone: q('.h-zone'), scrim: q('.h-scrim'), away: q('.h-off'), win: q('.h-win'), pick: q('.h-pick'), title: q('.h-title'), end: q('.h-end'), wipe: q('.h-wipe'), toasts: q('.h-toasts'),
   };
-  const sheets = { bag: q('.h-bag'), mu: q('.h-mus'), book: q('.h-book'), map: q('.h-map') };
+  const sheets = { bag: q('.h-bag'), mu: q('.h-mus'), book: q('.h-book'), shop: q('.h-shop'), qi: q('.h-qi'), map: q('.h-map') };
   sheets.bag.classList.replace('h-pap', 'h-stn'); // 창은 모두 돌판이에요
   q('.h-logo').prepend(brush(700, 230, true));
   const zoneInk = brush(640, 172); D.zone.prepend(zoneInk);
@@ -790,7 +810,11 @@ export function makeUi(ctx) {
     put(bb.n, `${b.name} Lv.${b.lv}`); put(bb.p, `${Math.ceil(clamp(b.k, 0, 1) * 100)}%`); setX(bb.f, clamp(bb.k, 0, 1)); setX(bb.g, clamp(bb.w, 0, 1));
   }
 
-  function toggleAuto() { S.auto = !S.auto; save(); refresh(); }
+  // 영약의 남은 시간. 1초마다 줄어요
+  const brs = qa('.h-br').map((el, i) => ({ e: el, id: BREW_IDS[i], t: q('b', el) }));
+  function drawBrews() { for (const o of brs) { const s = brewLeft(o.id), on = s > 0; if (o.e.hidden === on) o.e.hidden = !on; if (on) put(o.t, `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`); } }
+
+  function toggleAuto() { S.auto = !S.auto; save(); refresh(); toast(S.auto ? '자동 사냥 시작' : '자동 사냥 중지', 1); }
   press(D.auto, toggleAuto);
   function drawMute() { tog(D.mute, 'no', S.mute); const l = S.mute ? '소리 켜기' : '소리 끄기'; if (D.mute._l !== l) { D.mute._l = l; D.mute.setAttribute('aria-label', l); } }
   press(D.mute, () => { S.mute = !S.mute; if (ctx.snd && ctx.snd.setMute) ctx.snd.setMute(S.mute); save(); drawMute(); play('tap'); }, true);
@@ -798,8 +822,8 @@ export function makeUi(ctx) {
 
   // ───────── 장비 창은 gear_ui.js에 있어요 ─────────
   const poor = (e, text) => { anim(e, NOPE, 260); toast(text, 1.6); };
-  const U = { ctx, root: R, q, qa, press, play, toast, poor, refresh: () => refresh(), log: (...a) => log(...a), close: () => close(), field, call }; // 떼어 낸 창이 쓰는 도구
-  const bag = makeGearUi(U, sheets.bag), book = makeBookUi(U, sheets.book);
+  const U = { ctx, root: R, q, qa, press, play, toast, poor, refresh: () => refresh(), log: (...a) => log(...a), close: () => close(), fit: (it) => bag.fit(it), field, call }; // 떼어 낸 창이 쓰는 도구
+  const bag = makeGearUi(U, sheets.bag), book = makeBookUi(U, sheets.book), shop = makeShopUi(U, sheets.shop), qi = makeQiUi(U, sheets.qi);
 
   // ───────── 스킬 창: 네 줄이 다예요. +를 누르면 한 레벨 올라요 ─────────
   const ptsT = q('.h-sp b', sheets.mu), muJ = q('.h-mj b'), muS = q('.h-mj span'), allB = q('.h-spread');
@@ -839,14 +863,14 @@ export function makeUi(ctx) {
   }
 
   // ───────── 창 열고 닫기 ─────────
-  const DRAW = { bag: bag.draw, mu: drawMu, book: book.draw, map: drawMap };
+  const DRAW = { bag: bag.draw, mu: drawMu, book: book.draw, shop: shop.draw, qi: qi.draw, map: drawMap };
   const busy = () => awayOn || winOn || endOn || pickOn;
   const scrim = () => tog(D.scrim, 'on', !!sheet || awayOn || winOn);
   function open(name) {
-    if (cur !== 'field' || busy() || !sheets[name]) return;
+    if (cur !== 'field' || busy() || !sheets[name] || (name === 'qi' && !qiOpen())) return;
     if (sheet === name) { close(); return; }
     if (sheet) tog(sheets[sheet], 'on', false);
-    sheet = name; st = heroStats(); if (name === 'map') mapZ = stageNow().zone; if (name === 'book') book.aim(); DRAW[name]();
+    sheet = name; st = heroStats(); if (name === 'map') mapZ = stageNow().zone; if (name === 'book') book.aim(); if (name === 'shop') { shop.aim(); S.seen.shop = 1; } DRAW[name]();
     const sc = q('.h-scroll', sheets[name]); sc.scrollTop = 0; tog(sheets[name], 'on', true); scrim(); play('page', { delay: 0.03 });
     if (name === 'map') { const c = q('.h-cell.on', sheets.map), t = tabs[mapZ].e; if (c) sc.scrollTop = Math.max(0, c.offsetTop - sc.offsetTop - 120); rail(t, false); }
     if (name === 'book') { S.seen.book = 1; const c = qa('.bk-row', sheets.book)[stageNow().n]; if (c) sc.scrollTop = Math.max(0, c.offsetTop - sc.offsetTop - 60); }
@@ -858,7 +882,7 @@ export function makeUi(ctx) {
   press(D.scrim, () => { if (awayOn) closeAway(); else if (winOn) closeWin(false); else close(); });
   for (const e of qa('.h-x')) press(e, close);
   press(q('.h-ok'), closeAway);
-  const CAST = { KeyQ: 0, Digit1: 0, Numpad1: 0, KeyW: 1, Digit2: 1, Numpad2: 1, KeyE: 2, Digit3: 2, Numpad3: 2, KeyR: 3, Space: 3, Digit4: 3, Numpad4: 3 }, OPEN = { KeyB: 'bag', KeyK: 'mu', KeyC: 'book', KeyP: 'map' };
+  const CAST = { KeyQ: 0, Digit1: 0, Numpad1: 0, KeyW: 1, Digit2: 1, Numpad2: 1, KeyE: 2, Digit3: 2, Numpad3: 2, KeyR: 3, Space: 3, Digit4: 3, Numpad4: 3 }, OPEN = { KeyB: 'bag', KeyK: 'mu', KeyC: 'book', KeyS: 'shop', KeyN: 'qi', KeyP: 'map' };
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const c = e.code;
@@ -942,27 +966,30 @@ export function makeUi(ctx) {
   press(wn.go, () => closeWin(true)); press(wn.keep, () => closeWin(false)); press(wn.share, () => { pf('share', winText); });
 
   // ───────── 캐릭터 고르기와 전직 ─────────
-  // job이 0이면 처음 고르기, 1부터 5는 전직이에요. 카드 셋에 갈래마다 될 직업과 스킬 넷이 보이고, 전직이면 그 아래에 지금 스킬이 무엇으로 바뀌는지 나란히 보여요
-  let pickJob = 0, pickId = 'sword';
-  const pk = { box: q('.h-pk'), t: q('.h-pkt'), tabs: qa('.h-pc').map((e) => ({ e, id: e.dataset.id, now: q('em', e), n: q('b', e), sk: qa('.h-pcl', e).map((x) => ({ ic: q('i', x), n: q('s', x) })) })), say: q('.h-say'), sk: qa('.h-pks li').map((e) => ({ e, o: q('.o', e), n: q('.n', e), was: q('s', e), name: q('b', e) })), d: qa('.h-pkd p:not(.k)').map((e) => ({ a: q('s', e), b: q('b', e) })), go: q('.h-pg'), late: q('.h-pl') };
-  function pick(job, id) {
-    const first = !pickOn, moved = first || id !== pickId; pickOn = true; pickJob = job; pickId = LINES[id] ? id : 'sword';
+  // job이 0이면 처음 고르기, 1부터 5는 전직, re면 환생이에요. 카드 다섯에 갈래마다 될 직업과 스킬 넷이 보이고(잠긴 것은 여는 조건이 붙어요), 전직이면 그 아래에 지금 스킬이 무엇으로 바뀌는지 나란히 보여요
+  let pickJob = 0, pickId = 'sword', pickRe = false, sayT = 0; // sayT: 이 시각까지는 잠긴 캐릭터의 조건을 그대로 보여요
+  const pk = { box: q('.h-pk'), t: q('.h-pkt'), tabs: qa('.h-pc').map((e) => ({ e, id: e.dataset.id, now: q('em', e), n: q('b', e), sk: qa('.h-pcl', e).map((x) => ({ ic: q('i', x), n: q('s', x) })) })), say: q('.h-say'), sk: qa('.h-pks li').map((e) => ({ e, o: q('.o', e), n: q('.n', e), was: q('s', e), name: q('b', e) })), d: qa('.h-pkd p:not(.k)').map((e) => ({ a: q('s', e), b: q('b', e) })), gain: q('.h-pkr b'), go: q('.h-pg'), late: q('.h-pl') }, pkRail = railOf(q('.h-pkb'));
+  function pick(job, id, re = false) {
+    const first = !pickOn, moved = first || id !== pickId; pickOn = true; pickJob = job; pickRe = re; pickId = LINES[id] ? id : 'sword'; if (moved) sayT = 0;
     const L = LINES[pickId], up = job > 0; if (first) { close(); lock = performance.now() + 350; }
-    tog(D.pick, 'up', up); pk.box.style.setProperty('--pc', L.color);
-    for (const o of pk.tabs) { tog(o.e, 'on', o.id === pickId); o.now.hidden = !up || o.id !== S.way; put(o.n, jobName(o.id, job)); o.sk.forEach((x, i) => { const m = skillOf(i, o.id, job); putH(x.ic, skPic(m)); put(x.n, m.name); }); }
-    put(pk.t, up ? `${job}차 전직${job >= JOB_MAX ? ' (마지막)' : ''}` : '캐릭터 선택'); put(pk.say, L.say[job]);
+    tog(D.pick, 'up', up); tog(D.pick, 're', re); pk.box.style.setProperty('--pc', L.color);
+    for (const o of pk.tabs) { const lk = !wayOpen(o.id, re ? 1 : 0), nw = re && !lk && WAY_AT[o.id] === S.re + 1, tag = lk ? wayNeed(o.id) : nw ? '신규' : (up || re) && o.id === S.way ? '현재' : ''; tog(o.e, 'on', o.id === pickId); tog(o.e, 'lk', lk); tog(o.now, 'nw', nw); put(o.now, tag); o.now.hidden = !tag; put(o.n, jobName(o.id, job)); o.sk.forEach((x, i) => { const m = skillOf(i, o.id, job); putH(x.ic, skPic(m)); put(x.n, m.name); }); }
+    put(pk.t, up ? `${job}차 전직${job >= JOB_MAX ? ' (마지막)' : ''}` : re ? `환생 ${S.re + 1}회` : '캐릭터 선택'); if (performance.now() > sayT) put(pk.say, L.say[job]); if (re) put(pk.gain, `내공력 +${fmtNum(qiGain())}, 경험치 획득 +${Math.round(RE_EXP * 100)}%`); put(pk.late, re ? '취소' : '나중에');
     if (up) pk.sk.forEach((o, i) => {
       const m = skillOf(i, pickId, job), w = skillOf(i, S.way, S.job); putH(o.n, skPic(m)); put(o.name, m.name); putH(o.o, skPic(w)); put(o.was, w.name);
       if (moved) anim(o.n, [{ transform: 'rotateY(90deg) scale(.8)', filter: 'brightness(2.6)' }, { transform: 'none', filter: 'none' }], 340, { delay: 60 + i * 90, fill: 'backwards' });
     });
     if (up) { const a = heroStats(), b = jobStats(); [[JOB_LV, 1], [a.atk, b.atk], [a.hp, b.hp]].forEach(([x, y], i) => { put(pk.d[i].a, fmtNum(x)); put(pk.d[i].b, fmtNum(y)); }); }
-    put(pk.go, `${euro(jobName(pickId, job))} ${up ? '전직' : '시작'}`);
-    if (moved) { const c = pk.tabs.find((o) => o.id === pickId); if (c) anim(c.e, [{ transform: 'none' }, { transform: 'translateY(-5px) scale(1.04)', offset: 0.4 }, { transform: 'none' }], 300); }
+    put(pk.go, `${euro(jobName(pickId, job))} ${up ? '전직' : re ? '환생' : '시작'}`);
+    if (moved) { const c = pk.tabs.find((o) => o.id === pickId); if (c) pkRail(c.e, !first); if (c) anim(c.e, [{ transform: 'none' }, { transform: 'translateY(-5px) scale(1.04)', offset: 0.4 }, { transform: 'none' }], 300); }
     tog(D.pick, 'on', true); scrim();
     return view.portrait ? pk.box.offsetHeight / Math.max(1, view.h) : 0; // 창이 아래에서부터 덮는 몫. 인형을 그 위에 세워요
   }
   function closePick() { if (!pickOn) return; pickOn = false; tog(D.pick, 'on', false); dirty = true; }
-  for (const o of pk.tabs) press(o.e, () => call('choose', o.id));
+  for (const o of pk.tabs) press(o.e, () => {
+    if (wayOpen(o.id, pickRe ? 1 : 0)) { call('choose', o.id); return; }
+    anim(o.e, NOPE, 260); sayT = performance.now() + 2600; put(pk.say, `${wayNeed(o.id)} 후 선택 가능${qiOpen() ? '' : ' (3-5 클리어 시 환생 개방)'}`); // 잠긴 캐릭터
+  });
   press(pk.go, () => call('confirmPick')); press(pk.late, () => call('cancelPick'));
 
   // ───────── 제목 ─────────
@@ -1128,6 +1155,7 @@ export function makeUi(ctx) {
   let nick = null, jobWas = -1, topWas = -1;
   function news() { // 새 직업은 창이 닫힌 뒤에 알려요. 열린 스테이지는 main.js가 알려요
     if (busy()) return;
+    if (qiOpen() && !S.seen.re) { S.seen.re = 1; save(); zone('환생 개방'); log('환생 개방', '내공', '#9fdcff'); play('gong', { gain: 0.5 }); }
     if (jobWas >= 0 && S.job > jobWas) log(S.job >= JOB_MAX ? '마지막 전직 완료' : `${S.job}차 전직 완료`, jobName(), tint()); jobWas = S.job;
     if (topWas >= 0 && S.top > topWas) { const T = STAGES[S.top]; if (!T) log('모든 스테이지 완료'); } topWas = S.top;
   }
@@ -1142,8 +1170,9 @@ export function makeUi(ctx) {
     const acts = S.beaten > 0 || ALL; if (D.acts.hidden === acts) { D.acts.hidden = !acts; dirty = true; } // 첫 상대를 이기기 전에는 도전과 스킬만 보여요
     D.red.hidden = !(offer() || SLOT_IDS.some(canUpGear)); D.redB.hidden = !!S.seen.book || S.own.every((n) => !n); drawFit(); const n = FOUR.some(canUp) ? pts() : 0, was = +D.dotM._s || 0; put(D.dotM, n ? String(n) : ''); if (n > was) anim(D.dotM, POP, 360);
     D.redM.hidden = !higher(); // 더 높은 스테이지가 열려 있어요
+    D.redS.hidden = !!S.seen.shop || S.coin < boxCost(); const qi1 = qiOpen(); if (D.qiB.hidden === qi1) D.qiB.hidden = !qi1; D.redQ.hidden = !(qi1 && ((!S.re && canReborn()) || QI_IDS.some(canLearn))); drawBrews(); // 내공 단추는 처음 환생할 수 있을 때와 배울 것이 있을 때 붉은 점이 떠요
     drawPower();
-    tog(D.auto, 'on', S.auto); put(D.autoS, `${S.beaten > 0 ? `${stageNow().no} ` : ''}${S.auto ? 'ON' : 'OFF'}`); if (D.auto._p !== S.auto) { D.auto._p = S.auto; D.auto.setAttribute('aria-pressed', S.auto); }
+    tog(D.auto, 'on', S.auto); if (D.auto._p !== S.auto) { D.auto._p = S.auto; D.auto.setAttribute('aria-pressed', S.auto); }
     drawMute(); drawJob(); drawNext(); drawSkills(); drawEq(); news();
     if (sheet) DRAW[sheet]();
   }

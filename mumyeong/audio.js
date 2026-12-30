@@ -367,6 +367,16 @@ export function makeSnd() {
         const v = (p1 + p2 - 1) * (0.7 + 0.3 * Math.sin(TAU * 31 * t)) + (Math.random() * 2 - 1) * 0.35; x[i] = Math.tanh((f0(v) * 1.4 + f1(v) * 1.5 + f2(v) * 0.7) * 1.8) * Math.pow(hump(u, 0.22), 0.8);
       }
     }, 24000)],
+    // 발밑: 돌은 또각, 눈은 뽀드득, 물은 찰박
+    slab: () => many(4, () => bell(0.09, [[rnd(720, 860), 1, 0.045], [rnd(1500, 1750), 0.5, 0.03], [rnd(2900, 3300), 0.28, 0.018], [rnd(230, 270), 0.7, 0.05]])),
+    squeak: () => many(4, () => made(0.17, (x, sr) => { // 눈이 눌리며 잘게 부서져요
+      const low = rnd(0.2, 0.3); let e = 0, lo = 0, hi = 0, next = 0;
+      for (let i = 0; i < x.length; i++) { const u = i / x.length; if (i >= next) { e = rnd(0.4, 1) * hump(u, 0.35); next = i + rnd(0.0015, 0.004) * sr; } e *= Math.exp(-1 / (0.0016 * sr)); lo += low * (Math.random() * 2 - 1 - lo); hi += 0.05 * (lo - hi); x[i] = (lo - hi) * (e + 0.16 * hump(u, 0.3)); }
+    })),
+    slosh: () => many(4, () => made(0.26, (x, sr) => { // 물이 튀고 방울이 떨어져요
+      let lo = 0, hi = 0; for (let i = 0; i < x.length; i++) { const u = i / x.length; lo += (0.34 - 0.2 * u) * (Math.random() * 2 - 1 - lo); hi += 0.03 * (lo - hi); x[i] = (lo - hi) * Math.pow(hump(u, 0.12), 1.8); }
+      for (let k = 0; k < 3; k++) { const f = rnd(620, 1250), from = Math.round(rnd(0.05, 0.17) * sr), len = Math.min(x.length - from, Math.round(0.045 * sr)); let ph = 0; for (let i = 0; i < len; i++) { const u = i / len; ph += TAU * f * (1 + 0.7 * u) / sr; x[from + i] += Math.sin(ph) * 0.22 * Math.min(1, u * 14) * (1 - u) ** 2; } }
+    }, 24000)),
     spun: () => many(2, () => windy(0.62, 1.8, (u) => 900 + 900 * Math.abs(Math.sin(u * Math.PI * 4)), (u) => Math.pow(Math.abs(Math.sin(u * Math.PI * 4)), 1.6) * (1 - u * 0.55), 0.14)), // 도는 칼: 휙휙휙휙
   };
   const todo = new Set([...Object.keys(SETS), ...Object.keys(BAKE)]); // 아직 준비가 안 된 재료
@@ -462,6 +472,9 @@ export function makeSnd() {
     step: [0.08, 0, () => lay('dirt', 0.8)],
     stepWood: [0.12, 0, () => lay('plank', 1)],
     stepLeaf: [0.08, 0, () => lay('leaf', 0.9)],
+    stepStone: [0.16, 0, () => { lay('slab', 0.42, rnd(0.9, 1.1)); lay('dirt', 0.34, 1.25); }],
+    stepSnow: [0.05, 0, () => { lay('squeak', 0.8, rnd(0.88, 1.1)); lay('dirt', 0.16, 0.8); }],
+    stepWater: [0.12, 0, () => lay('slosh', 0.8, rnd(0.88, 1.12))],
     palm: [0.6, TOP, () => { lay('deep', 1.7); lay('stamp', 0.9, 0.72); lay('dum', 0.8, 0.8); lay('gust', 1.1); lay('leaf', 0.35, 0.8, 0.09); lay('leaf', 0.28, 0.95, 0.2); }],
     draw: [0.5, TOP, () => { lay('scrape', 0.5, 1.9, 0, 0.4); lay('unsheath', 0.5); lay('ting', 0.3, 1.15, 0.27); lay('blade', 0.32, 1.2, 0.27); }],
     level: [1.2, TOP | STILL, () => { const p = pick(TRIOS); for (let i = 0; i < 3; i++) lay('chime', 0.6 - i * 0.07, SCALE[p[i]], i * 0.1); lay('ping', 0.16, 1.1); }],

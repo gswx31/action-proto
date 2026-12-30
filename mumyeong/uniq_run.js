@@ -15,6 +15,7 @@ export function makeUniq(F) {
     strike: own((f, q, o) => F.strike(f, q, quiet(o))), knife: own((f, q, o) => F.knife(f, q, quiet(o))), area: own((r, k, o) => F.area(r, k, quiet(o))),
   });
   const ACT = { ...makeActsA(U), ...makeActsB(U), ...makeActsC(U) };
+  const GUARD = makeActsA(Object.create(U, { snd: own((n, o) => U.snd(n, { ...o, gain: ((o && o.gain) || 1) * 0.35 })) })); // 내공 이기어검이 쓰는 것. 고유 무기의 도는 칼과 서로 걷어 내지 않게 따로 둬요
   const mid = (o, k = 0.6) => at(o.x, o.y + o.fig.height * k, o.z), foot = (o) => at(o.x, o.y + 0.07, o.z), here = (up = 0.07) => at(ghost.x, ghost.y + up, ghost.z);
   const ring = (p, c, size, secs = 0.4) => U.fx('ring', p, { color: c, size, secs, flat: true });
   const each = (c, r, fn) => { for (const o of F.foes) if (live(o) && Math.hypot(o.x - c.x, o.z - c.z) < r) fn(o); };
@@ -68,6 +69,7 @@ export function makeUniq(F) {
       U.run(secs, (t) => { if (!U.ok()) return; if (t >= next) { next += 0.07; for (let j = 0; j < 3; j++) { const a = t * 3.6 + (j / 3) * TAU, p = at(ghost.x + Math.sin(a) * R, ghost.y + 0.9, ghost.z + Math.cos(a) * R); U.fx('spark', p, { n: 3, color: u.c, power: 0.35 }); U.fx('impact', p, { color: u.c, size: 0.9 }); } } if (t >= (n + 0.5) * gap) { n++; area(u, k, here(), u.r, { big: false }); } });
     },
     blades: (u, f, k) => ACT.orbit(f, { k, hits: u.hits, count: 5, secs: u.secs || Math.min(8, u.v || 6), r: u.r, wide: u.r, skin: 'knife', c: u.c }, 1),
+    guard: (u, f, k) => GUARD.orbit(f, { k, hits: u.hits, count: u.count, secs: u.secs, r: u.r, wide: u.r, skin: 'sword', c: u.c }, 1),
     pool: (u, f, k) => ACT.ground(near(f, 7), { k, hits: u.hits, secs: 4, r: 6, wide: u.r, tox: u.tox, skin: 'venom', c: u.c }, 1), thorns: (u, f, k) => ACT.ground(near(f, 7), { k, hits: u.hits, secs: 4, count: 12, r: 6, wide: u.r, skin: 'spikes', c: u.c }, 1), array: (u, f, k) => ACT.ground(near(f, 7), { k, hits: u.hits, secs: 4, count: 6, r: 6, wide: u.r, skin: 'swords', c: u.c }, 1),
     pet: (u, f, k) => ACT.pet(near(f, u.r), { k, hits: u.hits, secs: 5, r: u.r, tox: u.tox, c: u.c }, 1),
     drink: (u, f, k, g) => { const o = near(f, u.r); if (!o) return; U.fx('flow', mid(o), F.me.fig.chest, { n: 10, color: u.c, secs: 0.45 }); U.strike(o, F.roll(k), opt(u, { main: true })); F.ctx.heroHp = Math.min(F.stat.hp, F.ctx.heroHp + F.stat.hp * u.heal * g); },

@@ -233,6 +233,13 @@ function daggerGeo() { // 굵은 비도. 날이 앞(+z), 길이 1쯤
   for (let i = 0; i < 8; i++) { const p = (k, r) => { const a = (k / 8) * TAU; return [Math.cos(a) * r, 0, -0.44 + Math.sin(a) * r]; }; s.four(p(i, 0.05), p(i + 1, 0.05), p(i + 1, 0.09), p(i, 0.09), 0.6, 0.6, 0.9, 0.9); } // 고리
   return s.done();
 }
+function pikeGeo() { // 긴 창. 날이 앞(+z), 자루가 뒤로 길게
+  const s = sheet();
+  tube(s, [[0.02, 0.032, 0.026, 0, 0.8], [0.13, 0.115, 0.034, 0, 1], [0.3, 0.075, 0.03, 0, 0.92], [0.74, 0, 0, 0, 1.35]], 4);
+  tube(s, [[-0.2, 0.012, 0.012, 0, 0.5], [-0.12, 0.075, 0.075, 0, 0.62], [0.02, 0.036, 0.036, 0, 0.95]], 6);
+  tube(s, [[-1.9, 0, 0, 0, 0.5], [-1.84, 0.032, 0.032, 0, 0.75], [-1.74, 0.022, 0.022, 0, 0.4], [-0.1, 0.027, 0.027, 0, 0.55]], 5);
+  return s.done();
+}
 function beamGeo(tail) { // 열십자로 겹친 빛 띠. z 0~1, 가운데가 밝아요. tail이면 0 쪽이 옅어져요
   const s = sheet(), a = tail ? 0 : 1, N = tail ? 4 : 1;
   for (let i = 0; i < N; i++) { const z0 = i / N, z1 = (i + 1) / N, l0 = lerp(a, 1, z0 * z0), l1 = lerp(a, 1, z1), w0 = tail ? lerp(0.25, 0.5, z0) : 0.5, w1 = tail ? lerp(0.25, 0.5, z1) : 0.5;
@@ -1106,18 +1113,23 @@ export function makeFx(ctx) {
     }
   }
 
-  // ───────── 바람에 날리는 것: 댓잎, 눈, 단풍, 불티 ─────────
+  // ───────── 바람에 날리는 것: 댓잎, 눈, 단풍, 불티, 꽃잎, 재, 금빛 가루, 빛나는 포자 ─────────
   // n 개수, fall 내려가는 빠르기(불티는 위로), wind 바람을 타는 몫, wob 흔들림, s 크기
   const AIR = {
     leaf: { n: 40, fall: -0.42, wind: 1, wob: 1, s: 1, tint: ['#86a95a', '#6f9a4e', '#5f8a4c', '#a3b465', '#c2b063', '#a57d42'] },
     snow: { n: 72, fall: -0.5, wind: 0.42, wob: 0.8, s: 0.62, tint: ['#ffffff', '#f2f8ff', '#e2ecf8'] },
     maple: { n: 36, fall: -0.58, wind: 0.85, wob: 1.35, s: 1.5, tint: ['#d8402a', '#c22f22', '#e8622c', '#b0241c', '#e88a34'] },
     ember: { n: 48, fall: 0.85, wind: 0.5, wob: 1.2, s: 0.14, tint: ['#ff8a2e', '#ffb347', '#ff5e1f'] },
+    petal: { n: 46, fall: -0.36, wind: 0.8, wob: 1.25, s: 0.72, tint: ['#ffd3df', '#ffb9cd', '#ff9fba', '#ffe9ef', '#ffc6d6'] },
+    ash: { n: 52, fall: -0.24, wind: 0.6, wob: 1.1, s: 0.42, tint: ['#2c282a', '#4a4344', '#1c191b', '#6b605d'] },
+    reed: { n: 56, fall: -0.1, wind: 1.5, wob: 0.9, s: 0.3, tint: ['#ffe2a0', '#fff0c8', '#f2c878', '#ffd98a'] },
+    spore: { n: 44, fall: 0.12, wind: 0.3, wob: 1.4, s: 0.16, tint: ['#9cffd6', '#c9a6ff', '#8fe4ff', '#d8ff9c'] },
   };
   const LEAF = 72, LV = [];
   for (let i = 0; i < LEAF; i++) LV.push({ x: rnd(-30, 30), y: rnd(-30, 30), z: rnd(-30, 30), vx: 0, vy: 0, vz: 0, s: rnd(0.2, 0.31), k: rnd(0.7, 1.35), f: rnd(1.1, 2.4), h: rnd(TAU), w: rnd(1.6, 4.2) * (chance(0.5) ? 1 : -1), c: WHITE });
   const leafMesh = swarm(leafGeo(), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, emissive: '#1c2410', emissiveIntensity: 0.6, fog: false }), AIR.leaf.n);
   const mapleMesh = swarm(mapleGeo(), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, emissive: '#4a1208', emissiveIntensity: 0.6, fog: false }), AIR.maple.n);
+  const flakeMesh = swarm(petalGeo(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false, fog: false }), AIR.ash.n); // 꽃잎과 재
   let leafTo = '', leafKind = 'leaf', leafK = 0;
   function dress(kind) { leafKind = kind; const c = AIR[kind].tint; for (let i = 0; i < LEAF; i++) LV[i].c = colorOf(c[i % c.length]); }
   dress('leaf');
@@ -1135,9 +1147,9 @@ export function makeFx(ctx) {
   function moveLeaves(dt) {
     const swap = leafTo && leafTo !== leafKind; if (swap && leafK < 0.05) dress(leafTo);
     leafK = damp(leafK, leafTo === leafKind ? 1 : 0, swap ? 5 : 2.4, dt);
-    const K = AIR[leafKind], leafy = leafKind === 'leaf', maple = leafKind === 'maple', snow = leafKind === 'snow';
+    const K = AIR[leafKind], leafy = leafKind === 'leaf', maple = leafKind === 'maple', snow = leafKind === 'snow', reed = leafKind === 'reed', flake = leafKind === 'petal' || leafKind === 'ash', slow = leafKind === 'spore';
     const duel = ctx.mode === 'duel', n = leafK < 0.02 ? 0 : Math.round((view.low ? K.n / 2 : K.n) * (duel ? 0.6 : 1));
-    if (!n) { show(leafMesh, 0); show(mapleMesh, 0); return; }
+    if (!n) { show(leafMesh, 0); show(mapleMesh, 0); show(flakeMesh, 0); return; }
     // 카메라 앞에 상자를 하나 두고, 벗어난 잎은 반대쪽에서 다시 들어와요. 상자 크기는 보이는 넓이에 맞춰요
     const hero = ctx.hero && ctx.hero.root, far = clamp(hero ? cam.position.distanceTo(hero.position) : 12, 3, 28), e = cam.matrixWorld.elements;
     const lo = Math.max(2, far * 0.4), hi = far * 1.15 + 3, mid = (lo + hi) / 2, Hf = (hi - lo) / 2;
@@ -1154,16 +1166,16 @@ export function makeFx(ctx) {
       l.x = cx + e[0] * a + e[4] * b - e[8] * c; l.y = cy + e[1] * a + e[5] * b - e[9] * c; l.z = cz + e[2] * a + e[6] * b - e[10] * c;
       const edge = clamp(Math.min((1 - Math.abs(a) / Hr) * 7, (1 - Math.abs(b) / Hu) * 7, (1 - Math.abs(c) / Hf) * 5, (l.y + 0.05) * 3), 0, 1);
       const e1 = edge * leafK, size = l.s * len * K.s;
-      if (snow) { glow(l.x, l.y, l.z, size, 0, 0, 0, 1, l.c, 0.9 * e1, 0, 0, 0, 0); continue; }
-      if (!leafy && !maple) { // 불티: 깜빡이며 위로 떠올라요
-        const a1 = (0.62 + 0.38 * Math.sin(T * (5 + l.f * 3) + l.h * 7)) * e1;
+      if (snow || reed) { glow(l.x, l.y, l.z, size, 0, 0, 0, 1, l.c, (reed ? 0.75 : 0.9) * e1, 0, reed ? 0.35 : 0, 0, 0); continue; }
+      if (!leafy && !maple && !flake) { // 불티는 깜빡이며 위로 떠오르고, 포자는 천천히 밝아졌다 어두워져요
+        const a1 = (0.62 + 0.38 * Math.sin(T * (slow ? 1.1 + l.f * 0.5 : 5 + l.f * 3) + l.h * 7)) * e1;
         glow(l.x, l.y, l.z, size, 0.05, 0.11 * l.k, 0.02, 0, l.c, a1, 0, 0.7, 0.8, 0); if (i % 3 === 0) glow(l.x, l.y, l.z, size * 4, 0, 0, 0, 1, l.c, 0.3 * a1, 0, 0.9, 0, 0);
         continue;
       }
       _e.set(Math.sin(T * l.f + l.h) * 0.7, l.h * 3 + T * 0.35 * l.k, T * l.w + l.h, 'YXZ'); _q.setFromEuler(_e);
-      put(maple ? mapleMesh : leafMesh, i, l.x, l.y, l.z, size * e1, l.c, 1);
+      put(flake ? flakeMesh : maple ? mapleMesh : leafMesh, i, l.x, l.y, l.z, size * e1, l.c, 1);
     }
-    show(leafMesh, leafy ? n : 0); show(mapleMesh, maple ? n : 0);
+    show(leafMesh, leafy ? n : 0); show(mapleMesh, maple ? n : 0); show(flakeMesh, flake ? n : 0);
   }
 
   // ───────── 스킬 그림: 꽃잎, 독 안개, 초승달, 나는 검, 맞은 번쩍임, 검풍, 독 물보라, 솟는 빛 ─────────
@@ -1465,29 +1477,29 @@ export function makeFx(ctx) {
     show(boltMesh, m);
   }
 
-  // 굵은 비도: 긴 빛줄기를 끌고 날아가 터지고, 지나간 줄은 잠깐 남아요
-  const LC = few(view.low ? 5 : 10, () => ({ b: V(), d: V(), secs: 0.2, len: 1, hit: false })), LINGER = 0.3;
-  const lanceMesh = swarm(daggerGeo(), scaly, LC.length), trailMesh = lit(beamGeo(true), LC.length * 2);
+  // 굵은 비도: 긴 빛줄기를 끌고 날아가 터지고, 지나간 줄은 잠깐 남아요. kind가 pike면 긴 창이에요
+  const LC = few(view.low ? 8 : 16, () => ({ b: V(), d: V(), secs: 0.2, len: 1, hit: false, pike: false })), LINGER = 0.3;
+  const lanceMesh = swarm(daggerGeo(), scaly, LC.length), pikeMesh = swarm(pikeGeo(), scaly, LC.length), trailMesh = lit(beamGeo(true), LC.length * 2);
   function lance(from, to, o) {
-    const { secs = 0.22, color = '#ffd35a', size = 1 } = o || {}; if (!at(to, _b)) return;
+    const { secs = 0.22, color = '#ffd35a', size = 1, kind = '' } = o || {}; if (!at(to, _b)) return;
     const fly = Math.max(0.04, secs), e = again(LC, from, fly + LINGER, color); if (!e) return;
-    e.secs = fly; e.hit = false; e.b.copy(_b); e.d.copy(_b).sub(_a); e.len = e.d.length(); if (e.len < 1e-3) { e.len = 1e-3; e.d.copy(AHEAD); } else e.d.multiplyScalar(1 / e.len); e.r = size * 1.1 * (1 + (reach(_a) - 1) * 0.35);
+    e.secs = fly; e.hit = false; e.pike = kind === 'pike'; e.b.copy(_b); e.d.copy(_b).sub(_a); e.len = e.d.length(); if (e.len < 1e-3) { e.len = 1e-3; e.d.copy(AHEAD); } else e.d.multiplyScalar(1 / e.len); e.r = size * 1.1 * (1 + (reach(_a) - 1) * 0.35);
     gust((_a.x + _b.x) / 2, (_a.y + _b.y) / 2, (_a.z + _b.z) / 2, e.len * 0.55, 3.2);
   }
   function moveLances(dt) {
-    let m = 0, t = 0;
+    let m = 0, t = 0, v = 0;
     for (let q = 0; q < LC.length; q++) {
       const e = LC[q]; if (!e.on || flowOf(e, dt) < 0) continue;
       const d = e.d, S = e.r, u = Math.min(1, e.t / e.secs), rest = Math.max(0, e.t - e.secs) / LINGER, go = e.len * u, x = e.x + d.x * go, y = e.y + d.y * go, z = e.z + d.z * go, f = (1 - rest) * (1 - rest);
       aim(d.x, d.y, d.z);
-      if (rest < 0.5) { const s = S * Math.min(1, u * 6) * (1 - smooth(0.2, 0.5, rest)); put3(lanceMesh, m++, x - d.x * 0.5 * S, y - d.y * 0.5 * S, z - d.z * 0.5 * S, s, s, S, STEEL, 1); }
+      if (rest < 0.5) { const s = S * Math.min(1, u * 6) * (1 - smooth(0.2, 0.5, rest)); put3(e.pike ? pikeMesh : lanceMesh, e.pike ? v++ : m++, x - d.x * 0.5 * S, y - d.y * 0.5 * S, z - d.z * 0.5 * S, s, s, S, STEEL, 1); }
       const w = S * 0.5 * (rest > 0 ? 1 + rest * 0.6 : 1); put3(trailMesh, t++, e.x, e.y, e.z, w, w, Math.max(0.01, go), e.c, 0.9 * f); put3(trailMesh, t++, e.x, e.y, e.z, w * 0.3, w * 0.3, Math.max(0.01, go), WHITE, 0.85 * f);
       if (!rest) {
         const n = Math.min(go, 1.8 * S); glow(x, y, z, 0.2 * S, d.x * n, d.y * n, d.z * n, 0, e.c, 0.8, 0, 0.75, 0.5, 0.3); glow(x, y, z, 0.5 * S, 0, 0, 0, 2, e.c, 0.8, e.t * 9, 0.5, 0.9, 0.5);
         for (const j of SIDE) { const a = e.t * 38, c = Math.cos(a) * 0.2 * S * j, v = Math.sin(a) * 0.2 * S * j, b = go - 0.35 * S; if (b > 0) glow(e.x + d.x * b + d.z * c, e.y + d.y * b + v, e.z + d.z * b - d.x * c, 0.04 * S, d.x * n * 0.6, d.y * n * 0.6, d.z * n * 0.6, 0, e.c, 0.8, 0, 0.6, 0.6, 0.3); } // 둘레를 감아 도는 빛
       } else if (!e.hit) { e.hit = true; star(null, e.b.x, e.b.y, e.b.z, 0.85 * S, 0.24, e.c, 0.9); ring(e.b, { color: e.c, size: 1.3 * S, secs: 0.3 }); spark(e.b, { n: 8, color: e.c, power: 1.2 }); }
     }
-    show(lanceMesh, m); show(trailMesh, t);
+    show(lanceMesh, m); show(pikeMesh, v); show(trailMesh, t);
   }
 
   // ───────── 큰 것: fx_big.js ─────────

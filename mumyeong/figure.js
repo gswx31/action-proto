@@ -1,6 +1,7 @@
-// 인형: 관절 뼈 18개에 옷, 머리, 무기를 입힌 저폴리 인물. 몸 전체가 메시 하나라 가벼워요.
+// 인형: 관절 뼈 18개(칼을 드는 인형은 자루 뼈 하나 더)에 옷, 머리, 무기를 입힌 저폴리 인물. 몸 전체가 메시 하나라 가벼워요.
 // 가면만 왼쪽 반, 오른쪽 반이 따로라서 이기면 진짜로 쪼개져 날아가요.
 import { THREE, TAU, clamp, lerp, smooth, rnd, ease, canvasTex, dotTex, view } from './core.js';
+import { UNIQ, mix as dye, uniqScale, uniqBlade, uniqCrest, uniqGlow, uniqMotes } from './uniq_art.js'; // 전설 무기의 윤곽
 
 const { Vector3, Matrix4, Matrix3, Color, Euler, Quaternion, BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute } = THREE;
 const PI = Math.PI;
@@ -8,13 +9,14 @@ const PI = Math.PI;
 // ───────── 뼈 ─────────
 const BONES = ['hip', 'spine', 'chest', 'head', 'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', 'legL', 'shinL', 'legR', 'shinR', 'pony', 'pony2', 'cape', 'cape2'];
 const B = {}; BONES.forEach((n, i) => { B[n] = i; });
-const PARENT = { spine: 'hip', chest: 'spine', head: 'chest', armL: 'chest', foreL: 'armL', handL: 'foreL', armR: 'chest', foreR: 'armR', handR: 'foreR', legL: 'hip', shinL: 'legL', legR: 'hip', shinR: 'legR', pony: 'head', pony2: 'pony', cape: 'chest', cape2: 'cape' };
+B.pole = BONES.length; // 창과 도가 붙는 뼈예요. 손 안에서 자루가 앞뒤로 미끄러져요. 칼을 드는 인형만 가져요
+const PARENT = { spine: 'hip', chest: 'spine', head: 'chest', armL: 'chest', foreL: 'armL', handL: 'foreL', armR: 'chest', foreR: 'armR', handR: 'foreR', legL: 'hip', shinL: 'legL', legR: 'hip', shinR: 'legR', pony: 'head', pony2: 'pony', cape: 'chest', cape2: 'cape', pole: 'handR' };
 const THIGH = 0.36, SHIN = 0.44, HIP = 0.8;
 const HC = [0, 1.475, 0.012], HR = 0.168; // 머리 가운데와 반지름
 const rest = (W) => ({
   hip: [0, HIP, 0], spine: [0, 0.92, 0], chest: [0, 1.1, 0], head: [0, 1.33, 0],
   armL: [0.185 * W, 1.265, 0], foreL: [0.185 * W, 1.03, 0], handL: [0.185 * W, 0.815, 0],
-  armR: [-0.185 * W, 1.265, 0], foreR: [-0.185 * W, 1.03, 0], handR: [-0.185 * W, 0.815, 0],
+  armR: [-0.185 * W, 1.265, 0], foreR: [-0.185 * W, 1.03, 0], handR: [-0.185 * W, 0.815, 0], pole: [-0.185 * W, 0.815, 0],
   legL: [0.085 * W, HIP, 0], shinL: [0.085 * W, HIP - THIGH, 0], legR: [-0.085 * W, HIP, 0], shinR: [-0.085 * W, HIP - THIGH, 0],
   pony: [0, 1.6, -0.14], pony2: [0, 1.36, -0.21], cape: [0, 1.27, -0.12], cape2: [0, 0.88, -0.19],
 });
@@ -31,7 +33,7 @@ function pack(list) { // [뼈, 무게]들 가운데 큰 넷만 골라 합이 1�
 }
 class Build {
   constructor() { this.P = []; this.N = []; this.C = []; this.I = []; this.W = []; this.M = []; this.X = []; this.n = 0; }
-  // g: 모양, col: 색 글자 또는 (자리, 색) => 색 정하기, skin: 뼈 번호 또는 (자리) => 무게, m: 옮기기, metal: 쇠 느낌 0~1, 1을 넘는 만큼은 스스로 빛나요(숫자 또는 (자리) => 값)
+  // g: 모양, col: 색 글자 또는 (자리, 색) => 색 정하기, skin: 뼈 번호 또는 (자리) => 무게, m: 옮기기, metal: 쇠 느낌 0~1, 1을 넘는 만큼은 스스로 빛나요(숫자 또는 (자리, 차례) => 값)
   add(g, col, skin, m = null, metal = 0) {
     const p = g.attributes.position, nn = g.attributes.normal, nm = m ? new Matrix3().getNormalMatrix(m) : null;
     const v = new Vector3(), q = new Vector3(), c = new Color(), fixed = typeof col === 'function' ? null : new Color(col);
@@ -39,7 +41,7 @@ class Build {
       v.fromBufferAttribute(p, i); q.fromBufferAttribute(nn, i);
       if (m) { v.applyMatrix4(m); q.applyMatrix3(nm).normalize(); }
       if (fixed) c.copy(fixed); else col(v, c, i);
-      this.P.push(v.x, v.y, v.z); this.N.push(q.x, q.y, q.z); this.C.push(c.r, c.g, c.b); this.M.push(typeof metal === 'function' ? metal(v) : metal);
+      this.P.push(v.x, v.y, v.z); this.N.push(q.x, q.y, q.z); this.C.push(c.r, c.g, c.b); this.M.push(typeof metal === 'function' ? metal(v, i) : metal);
       if (typeof skin === 'number') { this.I.push(skin, 0, 0, 0); this.W.push(1, 0, 0, 0); } else {
         const s = skin(v); this.I.push(s[0], s[2], s[4], s[6]); this.W.push(s[1], s[3], s[5], s[7]);
       }
@@ -114,7 +116,7 @@ const HAIR = '#1d181a', BOOT = '#2b231d';
 function buildBody(o) {
   const b = new Build(), k = o.bulk, W = 1 + (k - 1) * 0.55, T = 1 + (k - 1) * 0.8, L = 1 + (k - 1) * 0.6;
   const ax = 0.185 * W, lx = 0.085 * W, gut = k > 1.3 ? 0.06 : 0, R2 = o.trim || o.robe2;
-  const held = holdOf(o), broad = o.wide && held !== 'claw' && held !== 'daggers', rk = o.hero ? o.rank || 0 : 0, GV = o.glove, SH = o.shoe, boot = SH ? SH.color : BOOT; // rk: 전직 단계. 두 손 무기는 넓은 소매를 걷어요. 날이 소매를 뚫지 않게
+  const held = holdOf(o), loose = o.wide && !KINDS.includes(held), rk = o.hero ? o.rank || 0 : 0, GV = o.glove, SH = o.shoe, boot = SH ? SH.color : BOOT; // rk: 전직 단계. 두 손 무기는 넓은 소매를 걷어요. 날이 소매를 뚫지 않게
 
   // 윗도리
   b.add(tube([[1.35, 0.056, 0.056], [1.32, 0.088 * W, 0.076], [1.29, 0.146 * W, 0.1 * T], [1.235, 0.178 * W, 0.119 * T], [1.15, 0.17 * T, 0.126 * T, 0, 0.004], [1.05, 0.155 * T, 0.121 * T, 0, 0.004 + gut], [0.95, 0.143 * T, 0.115 * T, 0, gut], [0.86, 0.146 * T, 0.118 * T, 0, gut * 0.6]], 16), grad(o.robe, 0.86, 0.86, 1.25, 1.04), torsoSkin);
@@ -161,7 +163,7 @@ function buildBody(o) {
   for (const s of [1, -1]) {
     const x = s * ax, fore = s > 0 ? B.foreL : B.foreR, hand = s > 0 ? B.handL : B.handR, sk = armSkin(s);
     b.add(ball(10, 8), grad(o.robe, 1.18, 0.92, 1.34, 1.06), s > 0 ? B.armL : B.armR, mx(x * 0.98, 1.268, 0, 0, 0, 0, 0.076 * L, 0.07 * L, 0.078 * L));
-    if (broad) {
+    if (loose) {
       b.add(tube([[1.28, 0.066 * L, 0.07 * L, x], [1.15, 0.068 * L, 0.072 * L, x], [1.03, 0.072 * L, 0.076 * L, x], [0.94, 0.088 * L, 0.088 * L, x], [0.86, 0.112 * L, 0.102 * L, x], [0.795, 0.128 * L, 0.112 * L, x]], 12), (v, c) => { if (v.y < 0.81) c.copy(c2); else c.copy(c1).multiplyScalar(lerp(0.82, 1, clamp((v.y - 0.8) / 0.4, 0, 1))); }, sk);
       b.add(tube([[0.95, 0.036 * L], [0.83, 0.033 * L]].map((r) => [r[0], r[1], r[1], x]), 8), GV ? GV.color : o.skin, fore);
     } else {
@@ -215,6 +217,13 @@ function buildBody(o) {
   } else if (o.hero && held === 'daggers') { // 허리춤에 꽂은 비도와 등 뒤의 단검집 둘
     for (let i = 0; i < 4; i++) { const a = -0.95 + i * 0.3, px = Math.sin(a) * 0.162 * T, pz2 = Math.cos(a) * 0.137 * T; b.add(box(), o.blade.blade, B.hip, mx(px, 0.872, pz2, -0.1, a, 0, 0.014, 0.085, 0.007), 0.85); b.add(ball(6, 5), o.blade.guard, B.hip, mx(px, 0.92, pz2, 0, 0, 0, 0.012, 0.012, 0.01), 0.7); }
     for (const s of [1, -1]) b.add(new THREE.CylinderGeometry(0.019, 0.015, 0.3, 8), o.blade.grip, B.hip, mx(s * 0.05, 0.9, -0.15 * T, 0, 0, s * 1.05));
+  } else if (o.hero && held === 'pike') { // 허리 뒤에 엇갈려 꽂은 짧은 투창 둘과 왼쪽 허리의 밧줄
+    for (const s of [1, -1]) { const m = mx(s * 0.02, 0.93, -0.15 * T, 0, 0, s * 0.95); b.add(new THREE.CylinderGeometry(0.011, 0.011, 0.36, 6), o.blade.grip, B.hip, m); b.add(new THREE.ConeGeometry(0.022, 0.085, 4), o.blade.blade, B.hip, m.clone().multiply(mx(0, 0.22, 0, 0, 0, 0, 1, 1, 0.5)), 0.85); b.add(ball(6, 5), '#b5402f', B.hip, m.clone().multiply(mx(0, 0.168, 0, 0, 0, 0, 0.021))); }
+    b.add(new THREE.TorusGeometry(0.052, 0.013, 5, 10), '#b89a63', B.hip, mx(0.168 * T, 0.8, 0.06, 0.1, PI / 2 - 0.25, 0));
+  } else if (o.hero && held === 'broad') { // 왼쪽 허리의 불씨 항아리와 앞의 넓은 띠쇠
+    const gx = 0.172 * T, jar = (rows, n, c, m = 0) => b.add(tube(rows.map((r) => [r[0], r[1], r[1], gx, 0.06]), n), c, B.hip, null, m);
+    jar([[0.94, 0.004], [0.935, 0.02], [0.915, 0.026], [0.9, 0.02], [0.885, 0.034], [0.85, 0.066], [0.79, 0.072], [0.73, 0.05], [0.72, 0.004]], 10, '#5f3320', 0.15); jar([[0.905, 0.024], [0.898, 0.031], [0.888, 0.027]], 9, '#c9973f', 0.8); jar([[0.948, 0.002], [0.942, 0.016], [0.936, 0.02]], 8, '#ff8a3a', 2.2); jar([[0.812, 0.0725], [0.8, 0.0745], [0.788, 0.0735]], 10, '#ff7a2a', 1.8);
+    if (rk < 3) b.add(box(), o.blade.guard, B.hip, mx(0, 0.91, 0.137 * T, 0, 0, 0, 0.11, 0.07, 0.02), 0.9);
   } else if (o.hero) { // 왼쪽 허리의 칼집
     b.add(new THREE.CylinderGeometry(0.02, 0.016, 0.82, 8), o.blade.grip, B.hip, mx(0.165 * T, 0.79, -0.22, 1.12, 0, 0.05));
     b.add(new THREE.CylinderGeometry(0.024, 0.024, 0.05, 8), o.blade.guard, B.hip, mx(0.165 * T, 0.965, 0.13, 1.12, 0, 0.05), 0.8);
@@ -294,10 +303,40 @@ function buildHead(b, o) {
 
 // ───────── 무기 ─────────
 // 손목에서 아래(-y)로 뻗어 있어요. tip, base는 휘두른 자국을 그릴 자리
-// 칼 대신 두 손에 드는 것: claw는 손등에 낀 권갑과 발톱 셋, daggers는 거꾸로 쥔 단검 둘. 색과 크기는 칼과 같은 값(blade guard grip len wide glow)에서 나와요
-const holdOf = (o) => (o.weapon === 'sword' ? (o.blade.kind === 'claw' || o.blade.kind === 'daggers' ? o.blade.kind : 'sword') : o.weapon);
-const clawLen = (l) => l.len * 0.3, dagLen = (l) => l.len * 0.37;
-function buildClaw(b, l, s, ax, gv) {
+// 칼 대신 드는 것: claw는 손등에 낀 권갑과 발톱 셋, daggers는 거꾸로 쥔 단검 둘, pike는 두 손으로 쥐는 긴 창, broad는 어깨에 걸치는 크고 넓은 도. 색과 크기는 칼과 같은 값(blade guard grip len wide glow)에서 나와요
+// blade.uniq가 0~99면 그 스테이지의 전설 무기예요. 생김새와 빛깔은 uniq_art.js에서 오고 크기만 len과 wide를 따라가요
+const KINDS = ['claw', 'daggers', 'pike', 'broad'];
+const holdOf = (o) => (o.weapon === 'sword' ? (KINDS.includes(o.blade.kind) ? o.blade.kind : 'sword') : o.weapon);
+const uniqOf = (o) => (o.weapon === 'sword' && o.blade.uniq !== null && UNIQ[o.blade.uniq]) || null;
+const clawLen = (l) => l.len * 0.3, dagLen = (l) => l.len * 0.37, pikeLen = (l) => 0.62 + l.len * 0.95, broadLen = (l) => l.len * 0.92 + 0.12, broadW = (l) => l.wide * 1.5 + 0.01, BUTT = 0.55; // 창은 손에서 창끝까지. BUTT: 손에서 창 밑까지
+// 전설 무기의 크기(미터): [날 길이, 날 폭의 반, 날 두께의 반, 코등이 그림 한 칸, 손에서 날 밑까지]
+const UDIM = {
+  sword: (l) => [l.len, l.wide * 0.9 + 0.014, 0.011, 0.0088, 0.075], broad: (l) => [l.len * 0.92 + 0.1, l.wide * 1.25 + 0.02, 0.012, 0.0098, 0.07], pike: (l) => [0.3 + l.len * 0.12, l.wide * 0.9 + 0.012, 0.011, 0.008, 0],
+  daggers: (l) => [l.len * 0.425, l.wide * 0.7 + 0.008, 0.008, 0.0058, 0.058], claw: (l) => [l.len * 0.345, l.wide * 0.36 + 0.004, 0.007, 0.0056, 0.047],
+};
+function udim(l, held) { const [L0, W0, th, k, y] = UDIM[held](l), [a, b] = uniqScale(l.uniq, held), L = L0 * Math.min(a, 1.16); return { L, W: W0 * b, th, k, y: held === 'pike' ? pikeLen(l) - L : y }; }
+// 손에서 본 자리: 날들이 놓일 곳(list)과 코등이가 놓일 곳(crest). s는 왼손이 1, 오른손이 -1
+function seats(held, s, d) {
+  if (held === 'claw') return { list: [-1, 0, 1].map((k) => mx(s * 0.024, -d.y, 0.004 + k * 0.043, PI - k * 0.12, s * 2.24, 0)), crest: mx(s * 0.05, -0.012, 0.004, PI, s * PI / 2, 0) };
+  const m = held === 'daggers' ? mx(0, -0.012, 0.004 - d.y, -PI / 2, -PI / 2 + s * 0.7, 0) : mx(0, -d.y, 0, PI, 0, 0); return { list: [m], crest: m };
+}
+function addShell(b, s, skin, m) { // uniq_art.js가 돌려준 세모들을 몸에 붙여요
+  if (!s.P.length) return; const g = new BufferGeometry(), K = {}; g.setAttribute('position', new Float32BufferAttribute(s.P, 3)); g.computeVertexNormals();
+  b.add(g, (v, c, i) => { const h = s.C[i]; c.copy(K[h] || (K[h] = new Color(h))); }, skin, m, (v, i) => s.M[i]);
+}
+function buildUniq(b, l, held, s, ax, bone) { // 전설 무기의 날과 코등이. 권갑과 단검은 한 손씩
+  const d = udim(l, held), one = held === 'claw' || held === 'daggers', { list, crest } = seats(held, s, d), at = (m) => mx(s * ax, 0.815, 0).multiply(m);
+  for (const m of list) addShell(b, uniqBlade(l.uniq, held, d.L, d.W, d.th, held === 'claw' ? 40 : one ? 190 : 400), bone, at(m));
+  addShell(b, uniqCrest(l.uniq, held, d.k, held === 'claw' ? 70 : one ? 110 : 220), bone, at(crest));
+}
+function buildClaw(b, l, s, ax, gv, u) {
+  if (u) { // 전설: 가벼운 팔목 보호대와 손등 판만 두고 발톱과 문양은 윤곽대로
+    const hand = s > 0 ? B.handL : B.handR, fore = s > 0 ? B.foreL : B.foreR, x = s * ax, dark = dye(u.q, '#1a120c', 0.3);
+    b.add(tube([[0.995, 0.056], [0.975, 0.066], [0.875, 0.06], [0.855, 0.05]].map((r) => [r[0], r[1], r[1], x]), 8), dark, fore, null, 0.3);
+    b.add(tube([[0.985, 0.06], [0.972, 0.073], [0.958, 0.06]].map((r) => [r[0], r[1], r[1], x]), 8), u.d, fore, null, 1.2);
+    b.add(ball(7, 5), gv ? gv.color : dark, hand, mx(x, 0.802, 0.004, 0, 0, 0, 0.047, 0.057, 0.053), gv ? 0.3 : 0.1); b.add(box(), u.d, hand, mx(x + s * 0.022, 0.768, 0.004, 0, 0, 0, 0.044, 0.026, 0.118), 1.1);
+    buildUniq(b, l, 'claw', s, ax, hand); return;
+  }
   const hand = s > 0 ? B.handL : B.handR, fore = s > 0 ? B.foreL : B.foreR, x = s * ax, n = clawLen(l), w = l.wide * 0.38, bc = new Color(l.blade);
   b.add(tube([[0.995, 0.056], [0.98, 0.064], [0.93, 0.066], [0.87, 0.058], [0.855, 0.05]].map((r) => [r[0], r[1], r[1], x]), 10), l.grip, fore); // 팔목 보호대
   for (const y of [0.972, 0.884]) b.add(tube([[y + 0.011, 0.062], [y, 0.07], [y - 0.011, 0.062]].map((r) => [r[0], r[1], r[1], x]), 10), l.guard, fore, null, 0.85);
@@ -308,7 +347,11 @@ function buildClaw(b, l, s, ax, gv) {
     const z = 0.004 + k * 0.034, y = 0.768; b.add(tube([[y, w, w * 0.62, x + s * 0.02, z], [y - n * 0.42, w * 0.92, w * 0.52, x + s * 0.042, z * 1.2], [y - n * 0.78, w * 0.6, w * 0.34, x + s * 0.04, z * 1.35], [y - n, 0.0015, 0.001, x + s * 0.02, z * 1.42]], 4, { flat: true }), (v, c) => { c.copy(bc).multiplyScalar(0.8 + 0.35 * clamp((y - v.y) / n, 0, 1)); }, hand, null, 0.85);
   }
 }
-function buildDagger(b, l, s, ax) { // 손잡이는 주먹을 지나고 날은 새끼손가락 쪽(-z)으로 나와요
+function buildDagger(b, l, s, ax, u) { // 손잡이는 주먹을 지나고 날은 새끼손가락 쪽(-z)으로 나와요
+  if (u) {
+    const hand = s > 0 ? B.handL : B.handR, x = s * ax; b.add(tube([[0.082, 0.014], [0.064, 0.0175], [-0.054, 0.0165]], 7, { top: true }), dye(u.q, '#1a120c', 0.3), hand, mx(x, 0.803, 0.004, PI / 2, PI / 2, 0));
+    b.add(ball(6, 5), u.d, hand, mx(x, 0.803, 0.092, 0, 0, 0, 0.022, 0.022, 0.018), 1.2); buildUniq(b, l, 'daggers', s, ax, hand); return;
+  }
   const hand = s > 0 ? B.handL : B.handR, x = s * ax, n = dagLen(l), w = l.wide * 0.64, m = () => mx(x, 0.803, 0.004, PI / 2, PI / 2, 0);
   b.add(tube([[0.075, 0.013], [0.06, 0.0165], [0, 0.015], [-0.052, 0.0155]], 8, { top: true }), l.grip, hand, m());
   b.add(ball(8, 6), l.guard, hand, mx(x, 0.803, 0.084, 0, 0, 0, 0.021, 0.021, 0.018), 0.9);
@@ -316,10 +359,34 @@ function buildDagger(b, l, s, ax) { // 손잡이는 주먹을 지나고 날은 �
   b.add(bladePath([[0, -0.062], [-0.004, -0.062 - n * 0.4], [-0.014, -0.062 - n * 0.76], [-0.036, -0.062 - n]], [w * 0.82, w, w * 0.86, 0.002], 0.0075), l.blade, hand, m(), 0.85);
 }
 const REACH = { sword: null, club: [0.34, 0.76], sickle: [0.2, 0.44], sickles: [0.2, 0.44], spear: [0.85, 1.32], dao: [0.3, 0.9], maul: [0.6, 0.98], glaive: [0.8, 1.4], twin: [0.25, 0.9], none: [0.05, 0.1] };
+function buildPike(b, l, ax, u) { // 긴 창. 자루는 손을 지나 뒤로도 뻗어요
+  const S = B.pole, y = 0.815, at = (r) => r.map((q) => [y + q[0], q[1], q[2] === undefined ? q[1] : q[2], -ax]), f = pikeLen(l), n = u ? udim(l, 'pike').y : f - 0.2 - l.len * 0.14, h = f - n, w = l.wide * 0.95 + 0.004;
+  const wood = u ? dye(u.q, '#3a2618', 0.35) : l.grip, iron = u ? u.d : l.guard, lit = u ? 1.2 : 0.9; // n: 손에서 창날 밑까지
+  b.add(tube(at([[BUTT - 0.07, 0.0165], [0, 0.0175], [-n, 0.0165]]), 7), dye(wood, '#ffffff', 0.08), S); b.add(tube(at([[0.26, 0.017], [0.25, 0.0205], [-0.2, 0.0205], [-0.21, 0.017]]), 7), dye(wood, '#120c07', 0.45), S); // 손이 오가는 데는 가죽을 감아요
+  b.add(tube(at([[BUTT, 0.002], [BUTT - 0.05, 0.021], [BUTT - 0.12, 0.023], [BUTT - 0.135, 0.016]]), 7), iron, S, null, lit); for (const q of [0.29, -0.24]) b.add(tube(at([[q + 0.014, 0.017], [q, 0.025], [q - 0.014, 0.017]]), 7), iron, S, null, lit);
+  b.add(tube(at([[-n + 0.1, 0.017], [-n + 0.08, 0.026], [-n, 0.022]]), 7), iron, S, null, lit); b.add(tube(at([[-n + 0.17, 0.014], [-n + 0.15, 0.056], [-n + 0.08, 0.05], [-n + 0.04, 0.02]]), 9), u ? dye(u.c, '#1a120c', 0.12) : '#b5402f', S, null, u ? 1.15 : 0); // 술
+  if (u) { buildUniq(b, l, 'pike', -1, ax, S); return; }
+  b.add(box(), iron, S, mx(-ax, y - n, 0, 0, 0, 0, 0.105, 0.02, 0.032), 1);
+  b.add(tube(at([[-n, 0.015, 0.013], [-n - h * 0.3, w, 0.012], [-n - h * 0.62, w * 0.82, 0.01], [-f, 0.002, 0.001]]), 4, { flat: true }), l.blade, S, null, 0.9);
+}
+function buildBroad(b, l, ax, u) { // 크고 넓은 도. +x가 날이고 끝은 등 쪽으로 젖혀져요
+  const S = B.pole, x = -ax, y = 0.815, at = (r) => r.map((q) => [y + q[0], q[1], q[2] === undefined ? q[1] : q[2], x]), n = broadLen(l), w = broadW(l), grip = u ? dye(u.q, '#1a120c', 0.3) : l.grip, iron = u ? u.d : l.guard, lit = u ? 1.2 : 1;
+  b.add(tube(at([[0.17, 0.017], [0.15, 0.0205], [0.04, 0.019], [-0.062, 0.021]]), 8, { top: true }), grip, S); for (const q of [0.12, 0.055, -0.01]) b.add(tube(at([[q + 0.012, 0.0195], [q, 0.024], [q - 0.012, 0.0195]]), 7), dye(grip, '#ffffff', 0.22), S);
+  b.add(new THREE.TorusGeometry(0.036, 0.0095, 4, 9), iron, S, mx(x, y + 0.206, 0), lit); b.add(tube(at([[0.235, 0.006], [0.255, 0.03, 0.008], [0.37, 0.036, 0.006], [0.39, 0.004]]).reverse(), 5), u ? dye(u.c, '#1a120c', 0.12) : '#a8322a', S, null, u ? 1.15 : 0); // 고리와 고리에 묶은 천
+  if (u) { buildUniq(b, l, 'broad', -1, ax, S); return; }
+  b.add(new THREE.CylinderGeometry(0.07, 0.07, 0.016, 12), iron, S, mx(x, y - 0.066, 0), 1);
+  const line = [[0, 0], [0.05, 0.3], [0.2, 0.58], [0.16, 0.78], [-0.28, 0.93], [-0.8, 1]], fat = [0.72, 0.82, 1, 1.04, 0.6, 0.03], put = (dx, k) => bladePath(line.map(([a, q], i) => [x + (a + dx * fat[i]) * w, y - 0.076 - q * n]), fat.map((q) => q * k * w), 0.013 * (k > 0.5 ? 1 : 0.62));
+  b.add(put(0, 1), l.blade, S, null, 0.8); b.add(put(0.6, 0.42), dye(l.blade, '#ffffff', 0.4), S, null, 1.12); // 숫돌에 갈린 날
+  if (l.glow) b.add(bladePath([[x - w * 0.1, y - 0.1], [x + w * 0.02, y - 0.1 - n * 0.5], [x + w * 0.04, y - 0.1 - n * 0.72]], [0.004, 0.009, 0.002], 0.0145), l.glow, S, null, 1.8);
+}
 function buildWeapon(b, o, ax) {
   const S = B.handR, x = -ax, y = 0.815, at = (r) => r.map((q) => [y + q[0], q[1], q[2] === undefined ? q[1] : q[2], x + (q[3] || 0), q[4] || 0]);
-  const wood = '#7a5432', iron = '#7d838b', held = holdOf(o);
-  if (held === 'claw') { for (const s of [1, -1]) buildClaw(b, o.blade, s, ax, o.glove); } else if (held === 'daggers') { for (const s of [1, -1]) buildDagger(b, o.blade, s, ax); } else if (o.weapon === 'sword') {
+  const wood = '#7a5432', iron = '#7d838b', held = holdOf(o), u = uniqOf(o);
+  if (held === 'claw') { for (const s of [1, -1]) buildClaw(b, o.blade, s, ax, o.glove, u); } else if (held === 'daggers') { for (const s of [1, -1]) buildDagger(b, o.blade, s, ax, u); } else if (held === 'pike') buildPike(b, o.blade, ax, u); else if (held === 'broad') buildBroad(b, o.blade, ax, u); else if (u) { // 전설 검
+    b.add(tube(at([[0.095, 0.016], [0.075, 0.02], [0, 0.018], [-0.066, 0.018]]), 8, { top: true }), dye(u.q, '#1a120c', 0.3), S); for (const q of [0.05, 0.005, -0.04]) b.add(tube(at([[q + 0.01, 0.018], [q, 0.0225], [q - 0.01, 0.018]]), 7), dye(u.d, '#ffffff', 0.15), S, null, 0.4);
+    b.add(ball(7, 5), u.d, S, mx(x, y + 0.108, 0, 0, 0, 0, 0.027, 0.023, 0.023), 1.25); b.add(tube(at([[0.122, 0.004], [0.14, 0.018], [0.235, 0.024], [0.25, 0.004]]).reverse(), 6), dye(u.c, '#1a120c', 0.12), S, null, 1.15);
+    buildUniq(b, o.blade, 'sword', -1, ax, S);
+  } else if (o.weapon === 'sword') {
     const l = o.blade, w = l.wide / 2 + 0.004, tip = -0.08 - l.len, bc = new Color(l.blade);
     b.add(tube(at([[0.09, 0.015], [0.07, 0.018], [0, 0.0165], [-0.065, 0.016]]), 8, { top: true }), (v, c) => { c.set(l.grip); if (Math.sin(v.y * 160) > 0) c.multiplyScalar(1.35); }, S);
     b.add(ball(8, 6), l.guard, S, mx(x, y + 0.1, 0, 0, 0, 0, 0.023, 0.02, 0.02), 1);
@@ -563,7 +630,7 @@ let blobGeo = null, blobMat = null;
 // 관절마다 [x, y, z] 회전. x가 음수면 앞으로(팔은 앞으로 들기, 다리는 앞으로 내딛기), y가 양수면 왼쪽으로
 const J = ['hip', 'spine', 'chest', 'head', 'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', 'legL', 'shinL', 'legR', 'shinR'];
 const JI = {}; J.forEach((n, i) => { JI[n] = i * 3; });
-const HX = J.length * 3, HY = HX + 1, HZ = HX + 2, YAW = HX + 3, GR = HX + 4, NP = HX + 5;
+const HX = J.length * 3, HY = HX + 1, HZ = HX + 2, YAW = HX + 3, GR = HX + 4, RX = HX + 5, AY = RX + 3, SL = RX + 6, LG = RX + 7, LW = RX + 8, NP = RX + 9; // RX부터 아홉 칸은 창과 도를 쥔 모양이에요(GRIP)
 const EX = { hx: HX, hy: HY, hz: HZ, yaw: YAW, gr: GR };
 const set = (a, n, x, y = 0, z = 0) => { const i = JI[n]; a[i] = x; a[i + 1] = y; a[i + 2] = z; };
 function pz(o, from) {
@@ -632,7 +699,7 @@ for (const k in CLIPS) { const d = CLIPS[k]; DUAL[k] = { ...d, A: d.A ? soft(d.A
 }
 
 // 무기를 들고 다니는 모양
-const CARRY = { claw: 'claw', daggers: 'daggers', sword: 'trail', sickle: 'low', sickles: 'low', spear: 'up', club: 'shoulder', dao: 'shoulder', maul: 'shoulder', glaive: 'up', twin: 'twin', none: 'low' };
+const CARRY = { claw: 'claw', daggers: 'daggers', sword: 'trail', sickle: 'low', sickles: 'low', pike: 'up', broad: 'shoulder', spear: 'up', club: 'shoulder', dao: 'shoulder', maul: 'shoulder', glaive: 'up', twin: 'twin', none: 'low' };
 function carry(a, kind, s = 0) {
   if (kind === 'claw') { // 두 팔을 벌리고 발톱을 앞으로
     set(a, 'armR', -0.28 - 0.34 * s, 0, -0.36); set(a, 'foreR', -0.95); set(a, 'handR', -0.1, 0.3); set(a, 'armL', -0.28 + 0.34 * s, 0, 0.36); set(a, 'foreL', -0.95); set(a, 'handL', -0.1, -0.3);
@@ -706,6 +773,98 @@ const LOOPS = {
   },
 };
 
+// ───────── 창과 도를 쥐는 법 ─────────
+// 오른손의 자리와 무기가 겨누는 쪽을 먼저 정하고, 두 팔은 거기에 맞춰 거꾸로 풀어요. 그래서 긴 자루가 몸과 땅을 뚫지 않고 두 손이 자루에 붙어 있어요
+// 쥔 모양: [오른손 x, y, z(가슴에서 잰 자리), 겨누는 쪽(좌우, 위아래), 날 돌리기, 자루를 앞으로 민 만큼, 왼손이 오른손보다 앞인 만큼, 왼손을 붙인 정도 0~1]
+// 겨누는 쪽은 인형이 보는 쪽에서 잰 각이에요. 0, 0이면 바로 앞, 좌우가 음수면 오른쪽. 날 돌리기는 0이면 왼쪽으로, PI면 오른쪽으로, PI / 2면 아래로 베는 날
+const PIKE = { up: [-0.42, -0.02, 0.16, -0.3, 1.5, 0, -0.52, 0, 0], walk: [-0.42, -0.03, 0.17, -0.3, 1.38, 0, -0.3, 0, 0], trail: [-0.36, -0.18, -0.02, -2.85, -0.12, 0, -0.15, 0, 0], couch: [-0.36, -0.15, 0.1, -0.06, 0.05, 0, -0.25, 0, 0],
+  aim: [-0.25, -0.04, 0.33, -0.15, 0.04, 0, -0.15, -0.33, 1], ready: [-0.2, 0, 0.28, -1.45, 0.5, 0, -0.1, -0.34, 1], sit: [-0.3, -0.12, 0.2, -0.4, 1.35, 0, 0, 0, 0], lean: [-0.3, 0, 0.28, -0.2, 1.5, 0, 0, 0, 0] };
+const BROAD = { up: [0, 0.03, 0.24, -2.54, 0.69, -0.45, 0, -0.11, 0], aim: [-0.06, 0, 0.21, -1.8, 0.95, 0, 0, -0.11, 1] };
+const LOW = { legR: [-0.75, 0, -0.04], shinR: [0.95], legL: [0.55, 0, 0.06], shinL: [0.5] };
+const laid = (a, x, y, w) => { for (let i = 0; i < 9; i++) a[RX + i] = lerp(x[i], y[i], w); a[AY] += (a[1] + a[4] + a[7]) * w; return a; }; // 들고 다니는 모양. w가 1이면 몸이 도는 만큼 무기도 같이 돌아요
+const brace = (a, s) => { set(a, 'hip', 0, 0.12); set(a, 'spine', 0.12 + 0.015 * s, 0.02); set(a, 'chest', 0.04); set(a, 'head', -0.1, -0.14); }; // 낮게 버틴 몸
+// 동작마다 몸은 CLIPS의 것을 쓰고 쥔 모양을 얹어요. how: { A, C, F }마다 [쥔 모양, 몸을 고칠 것]. 적지 않은 동작은 들고 다니는 모양 그대로예요
+function gripClips(up, how) {
+  const out = {};
+  for (const k in CLIPS) {
+    const d = CLIPS[k], s = how[k], one = (w) => { const q = s && (s[w] || s.C), b = d[w] || d.C; if (!q) return laid(Float32Array.from(b), up, up, 1); const a = !q[1] ? Float32Array.from(b) : q[1] instanceof Float32Array ? Float32Array.from(q[1]) : pz(q[1], b); a.set(q[0], RX); return a; };
+    out[k] = { ...d, A: d.A ? one('A') : d.A, C: one('C'), F: one('F') };
+  }
+  return out;
+}
+const DOWN = PI / 2, GRIP = {
+  pike: {
+    clips: gripClips(PIKE.up, {
+      thrust: { A: [[-0.15, -0.06, 0.265, 0, 0.02, 0, -0.2, -0.5, 1], pz({ hip: [0, 0.5], spine: [0.04, 0.25], chest: [0, 0.35], head: [0, -1.0], legR: [-0.3, 0, -0.04], shinR: [0.55], legL: [0.42, 0, 0.06], shinL: [0.6], hz: -0.06 })], C: [[-0.22, 0.03, 0.4, 0, -0.02, 0, 0.25, -0.2, 1]] },
+      slashR: { A: [[0.04, -0.05, 0.28, -1.9, 0.1, 0, 0.33, -0.2, 1], { hip: [0, -0.25], spine: [0, -0.2], chest: [0, -0.25], head: [0, 0.6] }], C: [[-0.04, 0, 0.36, -0.1, 0.03, 0, 0.33, -0.2, 1]], F: [[-0.02, -0.05, 0.32, 1.9, 0.05, 0, 0.33, -0.14, 1]] },
+      slashL: { A: [[0.02, -0.05, 0.3, 2, 0.1, PI, 0.33, -0.14, 1]], C: [[-0.04, 0, 0.36, 0.1, 0.03, PI, 0.33, -0.2, 1]], F: [[-0.1, -0.05, 0.28, -1.95, 0.05, PI, 0.33, -0.2, 1]] },
+      overhead: { A: [[-0.05, 0.42, 0.24, 0.12, 2.15, DOWN, 0.33, -0.18, 1]], C: [[-0.04, 0.06, 0.36, 0, 0.1, DOWN, 0.33, -0.2, 1]], F: [[-0.06, -0.06, 0.35, 0, -0.42, DOWN, 0.33, -0.2, 1]] },
+      spin: { A: [[0.02, -0.05, 0.3, -1.9, 0.08, 0, 0.33, -0.2, 1]], C: [[-0.05, -0.02, 0.36, -0.6, 0.02, 0, 0.33, -0.2, 1]], F: [[-0.02, -0.05, 0.35, 0.9, 0.04, 0, 0.33, -0.15, 1]] },
+      draw: { A: [[-0.14, -0.1, 0.24, 0.05, -0.02, 0, -0.3, -0.48, 1], pz({ hip: [0, 0.5], spine: [0.16, 0.25], chest: [0.06, 0.3], head: [-0.12, -0.98], ...LOW })], C: [[-0.22, 0.02, 0.4, 0, -0.02, 0, 0.3, -0.2, 1], CLIPS.thrust.C] }, // 웅크렸다가 창을 앞세워 뛰쳐나가요
+      throw: { A: [[-0.34, 0.22, 0.02, 0.05, 0.12, 0, -0.05, 0, 0], mirror(CLIPS.throw.A)], C: [[-0.24, 0.16, 0.36, 0, -0.06, 0, 0.33, 0, 0], mirror(CLIPS.throw.C)] }, // 어깨 위로 들었다 내질러요
+      cheer: { C: [[-0.4, 0.44, 0.12, 0, 1.5, 0, -0.25, 0, 0]] }, taunt: { C: [[-0.4, 0.3, 0.15, -0.2, 1.5, 0, -0.3, 0, 0]] },
+      hit: { C: [[-0.25, -0.02, 0.36, -0.15, 0.3, 0, -0.15, -0.33, 1], { hip: [0, 0.4], spine: [-0.24, 0.22], chest: [-0.16, 0.28], head: [-0.26, -0.6] }] },
+      block: { C: [[-0.3, 0.06, 0.33, -1.5, 0.12, 0, -0.1, -0.5, 1]] }, parry: { C: [[-0.3, 0.06, 0.33, -1.5, 0.12, 0, -0.1, -0.5, 1]], F: [[-0.28, 0.14, 0.32, -1.35, 0.3, 0, -0.1, -0.45, 1]] },
+      fall: { C: [[-0.5, -0.05, -0.04, -0.5, 0, 0, 0, 0, 0]] }, blown: { C: [[-0.42, -0.02, 0.1, -1.3, 0.35, 0, -0.1, 0, 0]] },
+    }),
+    loop(a, n, st) { // 싸울 때는 두 손으로 앞을 겨누고, 달릴 때는 옆구리에 끼고 앞을 겨누다가 싸움이 멀어지면 뒤로 늘어뜨려요
+      const s = Math.sin(st.ph), b = Math.sin(st.t * 1.7 + st.seed), calm = smooth(1.2, 2, st.t - st.war);
+      if (n === 'guard') { set(a, 'hip', 0, 0.4); set(a, 'spine', 0.08, 0.22); set(a, 'chest', 0.02 + 0.015 * b, 0.28); set(a, 'head', 0, -0.82); a.set(PIKE.aim, RX); a[RX + 1] += 0.008 * b; a[AY + 1] += 0.015 * b; }
+      else if (n === 'ready') { const q = Math.sin(st.t * 3); brace(a, q); a.set(PIKE.ready, RX); a[AY + 1] += 0.012 * q; }
+      else if (n === 'run' || n === 'flee') { laid(a, PIKE.couch, PIKE.trail, calm); a[RX + 2] -= 0.05 * s * calm; a[AY + 1] += 0.02 * s; }
+      else if (n === 'walk') { laid(a, PIKE.couch, PIKE.walk, calm); a[RX + 2] += 0.03 * s; }
+      else laid(a, PIKE.up, n === 'sit' ? PIKE.sit : n === 'kneel' ? PIKE.lean : PIKE.up, 1);
+    },
+  },
+  broad: {
+    clips: gripClips(BROAD.up, {
+      slashR: { A: [[-0.06, -0.06, 0.28, -2.3, 0.4, 0, 0, -0.11, 1]], C: [[-0.04, 0, 0.36, 0.1, 0.05, 0, 0.05, -0.11, 1]], F: [[0.05, -0.05, 0.3, 2.1, 0, 0, 0, -0.11, 1]] },
+      slashL: { A: [[0.06, -0.05, 0.3, 2.2, 0.2, PI, 0, -0.11, 1]], C: [[-0.04, 0, 0.36, -0.1, 0.05, PI, 0.05, -0.11, 1]], F: [[-0.1, -0.05, 0.28, -2.1, 0.15, PI, 0, -0.11, 1]] },
+      overhead: { A: [[-0.05, 0.44, 0.24, 0.25, 2.2, DOWN, 0, -0.11, 1]], C: [[-0.04, 0.06, 0.36, 0, 0.15, DOWN, 0.05, -0.11, 1]], F: [[-0.06, -0.06, 0.35, 0, -0.78, DOWN, 0.05, -0.11, 1]] },
+      spin: { A: [[-0.06, -0.06, 0.28, -2.2, 0.12, 0, 0, -0.11, 1]], C: [[-0.1, -0.02, 0.36, -0.5, 0.02, 0, 0.05, -0.11, 1]], F: [[0, -0.05, 0.33, 0.9, 0.05, 0, 0.05, -0.11, 1]] },
+      thrust: { A: [[-0.16, -0.1, 0.1, 0, 0.05, DOWN, 0, -0.11, 0]], C: [[-0.24, 0.05, 0.37, 0, 0, DOWN, 0, -0.11, 0]] },
+      draw: { A: [[-0.1, -0.12, 0.26, -2.5, -0.2, 0, 0, -0.11, 1], pz({ hip: [0, -0.35], spine: [0.16, -0.3], chest: [0.06, -0.35], head: [-0.1, 0.95], ...LOW })], C: [[-0.04, 0, 0.36, -0.1, 0.1, 0, 0.05, -0.11, 1]], F: [[0.05, 0.02, 0.3, 1.7, 0.5, 0, 0, -0.11, 1], CLIPS.slashR.F] }, // 땅을 끌다가 올려 베요
+      cheer: { C: [[-0.24, 0.5, 0.16, 0, 1.45, 0, 0, 0, 0]] }, taunt: { C: [[-0.24, 0.46, 0.18, 0, 1.4, 0, 0, 0, 0]] },
+      hit: { C: [[-0.06, -0.02, 0.24, -1.8, 0.8, 0, 0, -0.11, 1]] }, block: { C: [[-0.16, 0, 0.34, -1.4, 0.9, DOWN, 0, -0.11, 1]] }, parry: { C: [[-0.16, 0, 0.34, -1.4, 0.9, DOWN, 0, -0.11, 1]] },
+      fall: { C: [[-0.5, -0.05, -0.04, -0.5, 0, 0, 0, 0, 0]] }, blown: { C: [[-0.42, -0.02, 0.1, -1.3, 0.5, 0, 0, 0, 0]] },
+    }),
+    loop(a, n, st) { // 쉴 때도 달릴 때도 어깨에 걸치고, 싸울 때는 두 손으로 치켜들어요
+      const b = Math.sin(st.t * 1.7 + st.seed);
+      if (n === 'guard' || n === 'ready') { if (n === 'ready') brace(a, Math.sin(st.t * 3)); a.set(BROAD.aim, RX); a[RX + 1] += 0.008 * b; a[AY + 1] += 0.02 * b; }
+      else { laid(a, BROAD.up, BROAD.up, 1); a[RX + 1] += 0.005 * b; if (n === 'run' || n === 'walk' || n === 'flee') a[AY + 1] += (n === 'walk' ? 0.02 : 0.045) * Math.cos(st.ph * 2); }
+    },
+  },
+};
+const UA = 0.235, FA = 0.215, ARM = 0.445, UP = new Vector3(0, 1, 0), SIDE = new Vector3(1, 0, 0); // 위팔, 아래팔, 팔을 다 뻗은 길이
+const _ch = new Vector3(), _sh = new Vector3(), _hd = new Vector3(), _hl = new Vector3(), _dr = new Vector3(), _n = new Vector3(), _p = new Vector3(), _bx = new Vector3(), _by = new Vector3(), _bz = new Vector3();
+const _qc = new Quaternion(), _qi = new Quaternion(), _qa = new Quaternion(), _qr = new Quaternion(), _q1 = new Quaternion(), _q2 = new Quaternion(), _ae = new Euler(), _bm = new Matrix4();
+// 어깨 S에서 손 H까지 두 마디를 이어요. 팔꿈치는 바깥 아래 뒤쪽으로 굽히고, 닿지 않으면 H를 닿는 데까지 당겨 와요. 답은 위팔 _q1과 아래팔 _q2
+function bend(S, H, s) {
+  _n.subVectors(H, S); let d = _n.length(); if (d < 1e-4) { _n.set(0, -1, 0); d = 1e-4; } else _n.divideScalar(d);
+  d = clamp(d, 0.08, ARM); H.copy(S).addScaledVector(_n, d);
+  _p.set(s * 0.45, -0.75, -0.4).applyQuaternion(_qc); _p.addScaledVector(_n, -_p.dot(_n)); if (_p.lengthSq() < 1e-4) { _p.set(s, 0, 0).applyQuaternion(_qc); _p.addScaledVector(_n, -_p.dot(_n)); } _p.normalize();
+  const a = (UA * UA - FA * FA + d * d) / (2 * d), h = Math.sqrt(Math.max(0, UA * UA - a * a)); _bx.crossVectors(_n, _p); // 팔꿈치 경첩. 두 마디가 같은 경첩으로 굽어요
+  _by.copy(_n).multiplyScalar(-a / UA).addScaledVector(_p, -h / UA); _bz.crossVectors(_bx, _by); _q1.setFromRotationMatrix(_bm.makeBasis(_bx, _by, _bz));
+  _by.copy(_n).multiplyScalar(-(d - a) / FA).addScaledVector(_p, h / FA); _bz.crossVectors(_bx, _by); _q2.setFromRotationMatrix(_bm.makeBasis(_bx, _by, _bz));
+}
+// 창이나 도를 쥔 두 팔의 관절을 정해요. cur는 지금 자세, st.front와 st.back은 손에서 무기 끝과 밑까지
+function grasp(bone, cur, st) {
+  _qc.copy(bone.hip.quaternion); _ch.copy(bone.spine.position).applyQuaternion(_qc).add(bone.hip.position); _qc.multiply(bone.spine.quaternion); _ch.add(_hd.copy(bone.chest.position).applyQuaternion(_qc)); _qc.multiply(bone.chest.quaternion); // 가슴의 자리와 돈 각
+  _sh.copy(bone.armR.position).applyQuaternion(_qc).add(_ch); _hd.set(cur[RX], cur[RX + 1], cur[RX + 2]).applyQuaternion(_qc).add(_ch); bend(_sh, _hd, -1);
+  const y = _hd.y, ay = cur[AY]; let p = cur[AY + 1], sl = cur[SL], s = Math.sin(p);
+  if (!st.air) { // 끝도 밑도 땅에 들어가지 않게 각을 눌러요. 세워 든 창은 위로 밀어 올려요
+    const back = st.back - sl, bow = (v) => { const q = Math.asin(clamp(v, -1, 1)); p = Math.cos(p) < 0 ? PI - q : q; s = Math.sin(p); };
+    if (y + s * (st.front + sl) < 0.05) bow((0.05 - y) / (st.front + sl)); else if (y - s * back < 0.02) { if (s > 0.5) sl = st.back - (y - 0.02) / s; else bow((y - 0.02) / back); }
+  }
+  _qa.setFromEuler(_ae.set(-PI / 2 - p, ay, 0, 'YXZ')); _dr.set(Math.sin(ay) * Math.cos(p), s, Math.cos(ay) * Math.cos(p));
+  if (st.air) { _qr.setFromAxisAngle(SIDE, cur[0]); _qa.premultiply(_qr); _dr.applyQuaternion(_qr); } // 공중제비를 돌 때는 무기도 몸을 따라 돌아요
+  _qa.multiply(_qr.setFromAxisAngle(UP, cur[AY + 2])); _qi.copy(_qc).invert(); bone.armR.quaternion.multiplyQuaternions(_qi, _q1); bone.foreR.quaternion.multiplyQuaternions(_q1.invert(), _q2);
+  bone.handR.quaternion.identity(); _q2.invert(); bone.pole.quaternion.multiplyQuaternions(_q2, _qa); bone.pole.position.copy(_dr).multiplyScalar(sl).applyQuaternion(_q2); // 주먹은 팔뚝을 따르고, 자루만 겨누는 쪽으로 돌려 끼워요
+  let w = cur[LW]; if (w < 0.01) return; // 왼손은 자루를 따라가요. 너무 멀면 놓아요
+  _sh.copy(bone.armL.position).applyQuaternion(_qc).add(_ch); _hl.copy(_hd).addScaledVector(_dr, cur[LG]); w *= 1 - smooth(ARM * 1.12, ARM * 1.5, _sh.distanceTo(_hl)); if (w < 0.01) return;
+  bend(_sh, _hl, 1); bone.armL.quaternion.slerp(_qa.multiplyQuaternions(_qi, _q1), w); bone.foreL.quaternion.slerp(_qa.multiplyQuaternions(_q1.invert(), _q2), w); bone.handL.quaternion.slerp(_qa.identity(), w);
+}
+
 // ───────── 휘두른 자국 ─────────
 const TN = 12, TS = 3; // 기억하는 자리 수, 사이를 메우는 수
 class Trail {
@@ -747,6 +906,7 @@ function bodyOf(key, o) {
   if (o.hero) { const i = worn.indexOf(key); if (i >= 0) worn.splice(i, 1); worn.push(key); if (worn.length > 12) { const k = worn.shift(), old = geoCache.get(k); geoCache.delete(k); if (old) old.dispose(); } }
   return g;
 }
+const DIM = { claw: '#c4e79a', daggers: '#ffe0a0', pike: '#c6d8ff', broad: '#ffcf9a' }; // 빛나지 않는 무기의 자국 빛깔
 const BASIC = { blade: '#a9aeb2', guard: '#5a4630', grip: '#3a2a1c', len: 0.9, wide: 0.036, glow: null };
 const HATS = ['none', 'topknot', 'band', 'satgat', 'veil', 'silk', 'crown', 'dugeon', 'horn'], CAPES = ['straw', 'tiger', 'fur'];
 function norm(o) { // 모르는 이름이 와도 가까운 것으로 그려요
@@ -760,9 +920,12 @@ const HALO = {
   sword: [{ n: 3, k: 0.56, c: '#ffd772', a: '#fff0c4', b: '#c9962f' }, { n: 4, k: 0.68, c: '#6fb8ff', a: '#cfe8ff', b: '#3f6fb0' }, { n: 6, k: 0.86, c: '#a8e4ff', a: '#ffffff', b: '#ffd86a' }],
   poison: [{ n: 3, k: 0.075, c: '#9ae04a', a: '#5f9a2c', b: '#d8ff8a' }, { n: 5, k: 0.095, c: '#39e08a', a: '#157a48', b: '#b6ffd0' }, { n: 8, k: 0.12, c: '#c46aff', a: '#6a2aa0', b: '#d0ff6a' }],
   dart: [{ n: 4, k: 0.34, c: '#ffbe4a', a: '#ffe6b0', b: '#8c2f26' }, { n: 6, k: 0.42, c: '#a184ff', a: '#e0d4ff', b: '#4a3790' }, { n: 10, k: 0.5, c: '#ffa040', a: '#fff4d0', b: '#d9861f' }],
+  spear: [{ n: 4, k: 0.5, c: '#8fb4ff', a: '#dfeaff', b: '#6f8cff' }, { n: 6, k: 0.58, c: '#a58aff', a: '#ece4ff', b: '#6a4fd8' }, { n: 8, k: 0.7, c: '#bfe0ff', a: '#ffffff', b: '#ffe27a' }],
+  dao: [{ n: 3, k: 0.42, c: '#ff8a3a', a: '#ffcf8a', b: '#c8401c' }, { n: 5, k: 0.5, c: '#ff5f2a', a: '#ffb066', b: '#a82a18' }, { n: 8, k: 0.56, c: '#ffc04a', a: '#fff0c0', b: '#ff5a26' }],
 };
 const haloGeo = {}; let haloMat = null;
 const _hm = new Matrix4(), _he = new Euler(), _hq = new Quaternion(), _hp = new Vector3(), _hs = new Vector3();
+const moteMat = (c) => glowMats['*' + c] || (glowMats['*' + c] = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); // 전설 무기 둘레를 도는 조각
 const auraMat = (c) => glowMats[c] || (glowMats[c] = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
 function haloShape(id, j) { // 한 자루의 모양과 그것을 감싼 빛. 날 끝이 +y
   const key = id + j; if (haloGeo[key]) return haloGeo[key];
@@ -771,6 +934,17 @@ function haloShape(id, j) { // 한 자루의 모양과 그것을 감싼 빛. 날
     b.add(new THREE.IcosahedronGeometry(k, 2), (v, c) => { c.set(h.a).lerp(_c.set(h.b), clamp(v.y / k * 0.5 + 0.3 + 0.3 * Math.sin(v.x * 60 + v.y * 34), 0, 1)); }, 0, null, 1.55);
     for (const [x, z, r] of [[0.95, 0.3, 0.26], [-0.7, 0.8, 0.2], [0.1, -1.1, 0.22]]) b.add(ball(6, 5), h.b, 0, mx(x * k, k * 0.7 * z, z * k, 0, 0, 0, r * k), 1.7);
     g = new THREE.SphereGeometry(k * 1.75, 12, 9);
+  } else if (id === 'spear') { // 번개를 벼린 창끝. 미늘이 돋고 뒤로 꺾인 꼬리를 끌어요
+    const w = 0.042 + j * 0.008; b.add(tube([[k, 0.002, 0.001], [k * 0.72, w, 0.009], [k * 0.52, w * 0.62, 0.009], [k * 0.44, 0.012, 0.008]], 4, { flat: true }), h.a, 0, null, 1.55);
+    for (const s of [1, -1]) b.add(bladePath([[s * 0.008, k * 0.47], [s * w * 1.35, k * 0.42], [s * w * 1.9, k * 0.6]], [0.012, 0.014, 0.001], 0.006), h.a, 0, null, 1.6);
+    b.add(bladePath([[0, k * 0.46], [w * 0.55, k * 0.33], [-w * 0.5, k * 0.24], [w * 0.4, k * 0.1], [-w * 0.2, 0], [0, -k * 0.16]], [0.012, 0.013, 0.012, 0.01, 0.008, 0.001], 0.007), h.b, 0, null, 1.9);
+    g = tube([[k * 1.08, 0.003, 0.003], [k * 0.74, w * 2, 0.034], [k * 0.46, w * 2.1, 0.032], [k * 0.2, w * 1.1, 0.024], [-k * 0.2, 0.003, 0.003]], 8);
+  } else if (id === 'dao') { // 불붙은 도. 등에서 불꽃이 일어요
+    const w = 0.05 + j * 0.008, line = [[0, 0.02], [w * 0.16, k * 0.34], [w * 0.2, k * 0.66], [-w * 0.35, k * 0.88], [-w * 1.3, k]], fat = [0.6, 0.86, 1, 0.7, 0.03];
+    b.add(bladePath(line, fat.map((q) => q * w), 0.009), h.a, 0, null, 1.5); b.add(bladePath(line.map((p, i) => [p[0] + w * fat[i] * 0.72, p[1]]), fat.map((q) => q * w * 0.34), 0.0105), '#fff2c8', 0, null, 1.9);
+    for (const [y, q] of [[0.3, 0.9], [0.52, 1.2], [0.74, 1]]) b.add(bladePath([[-w * 0.7, k * y], [-w * (0.9 + q * 0.5), k * (y + 0.05)], [-w * (1 + q), k * (y + 0.2)]], [0.022, 0.016, 0.001], 0.006), h.b, 0, null, 1.9);
+    b.add(tube([[0.03, 0.014], [-0.1, 0.012]], 6), '#3a1a12', 0); b.add(ball(7, 5), h.b, 0, mx(0, -0.112, 0, 0, 0, 0, 0.02), 1.5);
+    g = tube([[k * 1.08, 0.004, 0.004, -w * 1.3], [k * 0.86, w * 1.5, 0.034, -w * 0.4], [k * 0.5, w * 1.9, 0.036, -w * 0.1], [0.04, w * 1.2, 0.03], [-0.03, 0.004, 0.004]], 8);
   } else {
     const w = id === 'sword' ? 0.03 + j * 0.007 : 0.026 + j * 0.005;
     b.add(tube([[0.05 + k, 0.002, 0.001], [0.05 + k * 0.82, w * (id === 'sword' ? 0.88 : 1.15), 0.006], [0.05 + k * 0.4, w * 0.95, 0.007], [0.045, w * (id === 'sword' ? 1 : 0.5), 0.007]], 4, { flat: true }), h.a, 0, null, 1.5);
@@ -788,7 +962,7 @@ export function makeFigure(opts = {}) {
   let o = norm(opts); const thin = !!o.light, shade = !view.low && !thin; // thin: 떼로 나오는 졸개. 그림자를 끄고 가면은 한 장으로 그려요
   const root = new THREE.Group(), inner = new THREE.Group(); root.add(inner);
   const W = 1 + (o.bulk - 1) * 0.55, R = rest(W), bones = [], bone = {};
-  for (const n of BONES) {
+  for (const n of o.weapon === 'sword' ? [...BONES, 'pole'] : BONES) {
     const b = new THREE.Bone(), p = PARENT[n], r = R[n]; b.name = n; bone[n] = b; bones.push(b);
     if (p) { const q = R[p]; b.position.set(r[0] - q[0], r[1] - q[1], r[2] - q[2]); bone[p].add(b); } else { b.position.set(...r); inner.add(b); }
     b.rotation.order = n.startsWith('hand') || n.startsWith('pony') || n.startsWith('cape') ? 'XYZ' : 'YXZ';
@@ -816,22 +990,37 @@ export function makeFigure(opts = {}) {
 
   // 옷 입히기
   let glows = [], trailL = null; // 왼손 자국은 두 손 무기를 처음 들 때 한 번만 만들어요
-  const st = { t: rnd(10), ph: rnd(TAU), seed: rnd(TAU), carry: 'low', dual: false, heavy: o.weapon === 'maul' || o.weapon === 'club' }, TINT = new Color('#fff4da');
+  const st = { t: rnd(10), ph: rnd(TAU), seed: rnd(TAU), carry: 'low', dual: false, heavy: o.weapon === 'maul' || o.weapon === 'club', grip: null, front: 1, back: 0.3, low: 0, war: -9, air: false }, TINT = new Color('#fff4da');
   function shine(b, c, rows, x, y, turn) {
-    const m = new THREE.Mesh(tube(rows, 8), auraMat(c)); m.renderOrder = 4; m.position.set(x, y, 0); m.rotation.x = turn; b.add(m); glows.push(m);
+    const m = new THREE.Mesh(tube(rows, 8), auraMat(c)); m.renderOrder = 4; m.position.set(x, y, 0); m.rotation.x = turn; b.add(m); glows.push(m); return m;
   }
+  function relic(l, held, q, u) { // 전설 무기의 빛과 둘레를 도는 조각들
+    for (const s of held === 'claw' || held === 'daggers' ? [1, -1] : [-1]) {
+      const b = s > 0 ? bone.handL : st.grip ? bone.pole : bone.handR, claw = held === 'claw', mo = uniqMotes(l.uniq, held, q.L, q.W), seat = new THREE.Object3D(); seat.applyMatrix4(seats(held, s, q).crest); if (mo || !claw) b.add(seat);
+      if (claw) shine(b, u.c, [[-0.02, 0.03, 0.045], [-0.06, 0.05, 0.08], [-0.05 - q.L * 0.6, 0.044, 0.082], [-0.09 - q.L, 0.004, 0.02]], s * 0.032, 0, 0).userData = { beat: 2 + s };
+      else shine(seat, u.c, uniqGlow(l.uniq, held, q.L, q.W, q.th).rows.reverse(), 0, 0, 0).userData = { seat, beat: 2 + s };
+      if (mo) { const g = new BufferGeometry(), m = new THREE.Mesh(g, moteMat(u.c)); g.setAttribute('position', new Float32BufferAttribute(mo.P, 3)); m.renderOrder = 4; m.position.y = mo.y; m.userData = { seat, spin: mo.spin, flat: mo.flat }; seat.add(m); glows.push(m); }
+    }
+  }
+  const shimmer = () => { for (const m of glows) { const q = m.userData; if (q.spin) m.rotation[q.flat ? 'z' : 'y'] = st.t * q.spin; else if (q.beat) { const k = 1 + 0.08 * Math.sin(st.t * 3.1 + q.beat); m.scale.set(k, 1, k); } } }; // 전설 무기의 빛은 숨 쉬듯 커졌다 작아져요
   function dress() {
-    const held = holdOf(o), l = o.blade; st.carry = CARRY[held] || 'low'; st.dual = held === 'claw' || held === 'daggers' || held === 'twin';
+    const held = holdOf(o), l = o.blade, u = uniqOf(o), q = u && udim(l, held); st.carry = CARRY[held] || 'low'; st.dual = held === 'claw' || held === 'daggers' || held === 'twin'; st.grip = GRIP[held] ? held : null;
+    st.low = u && held === 'sword' ? Math.max(0, Math.acos(Math.min(1, 0.78 / (0.08 + q.L))) - 0.9) : 0; (st.grip ? bone.pole : bone.handR).add(tip, base); // low: 긴 전설 검의 끝이 땅에 닿지 않게 손목을 더 들어요
     const key = JSON.stringify([o.robe, o.robe2, o.sash, o.skin, o.hat, o.hatColor, o.hatColor2, o.weapon, o.cape, o.bulk, o.hero, o.short, o.wide, o.pads, o.cloak, o.trim, o.quilt, o.patch, o.blade, o.glove, o.shoe, o.rank]);
     mesh.geometry = bodyOf(key, o);
-    if (held === 'claw') { const n = clawLen(l); tip.position.set(-0.03, -0.05 - n, 0); base.position.set(-0.02, -0.04, 0); tipL.position.set(0.03, -0.05 - n, 0); baseL.position.set(0.02, -0.04, 0); }
-    else if (held === 'daggers') { const n = dagLen(l); tip.position.set(0, -0.05, -0.07 - n); base.position.set(0, -0.01, -0.05); tipL.position.copy(tip.position); baseL.position.copy(base.position); }
-    else { const r = o.weapon === 'sword' ? [0.3, 0.08 + l.len] : REACH[o.weapon] || REACH.none; tip.position.set(0, -r[1], 0); base.position.set(0, -r[0], 0); tipL.position.copy(tip.position); baseL.position.copy(base.position); }
-    for (const m of glows) { m.removeFromParent(); m.geometry.dispose(); } glows.length = 0;
+    if (held === 'claw') { const n = u ? q.L : clawLen(l); tip.position.set(-0.03, -0.05 - n, 0); base.position.set(-0.02, -0.04, 0); tipL.position.set(0.03, -0.05 - n, 0); baseL.position.set(0.02, -0.04, 0); }
+    else if (held === 'daggers') { const n = u ? q.L : dagLen(l); tip.position.set(0, -0.05, -0.07 - n); base.position.set(0, -0.01, -0.05); tipL.position.copy(tip.position); baseL.position.copy(base.position); }
+    else if (st.grip) { // 창은 창날 언저리만, 도는 날 전체가 자국을 남겨요
+      const pike = held === 'pike', n = pike ? pikeLen(l) : u ? q.y + q.L : 0.076 + broadLen(l); st.front = n; st.back = pike ? BUTT : 0.24;
+      tip.position.set(pike ? 0 : u ? uniqGlow(l.uniq, held, q.L, q.W, q.th).tip : -0.8 * broadW(l), -n, 0); base.position.set(0, pike ? 0.25 + (u ? q.L : 0.2 + l.len * 0.14) - n : -0.3, 0); tipL.position.copy(tip.position); baseL.position.copy(base.position);
+    } else { const r = o.weapon === 'sword' ? [0.3, 0.08 + (u ? q.L : l.len)] : REACH[o.weapon] || REACH.none; tip.position.set(0, -r[1], 0); base.position.set(0, -r[0], 0); tipL.position.copy(tip.position); baseL.position.copy(base.position); }
+    for (const m of glows) { (m.userData.seat || m).removeFromParent(); m.geometry.dispose(); } glows.length = 0;
     if (st.dual && !trailL) trailL = new Trail('#ffe9bd');
-    if (o.hero) { const c = held !== 'sword' && !l.glow ? (held === 'claw' ? '#c4e79a' : '#ffe0a0') : l.glow; for (const T of [trail, trailL]) if (T) { T.c.set(c || '#ffe9bd'); if (l.glow) T.c.lerp(TINT, 0.35); } } // 자국의 색은 무기의 빛을 따라가요
-    if (o.weapon !== 'sword' || !l.glow) return;
+    if (o.hero) { const c = u ? u.c : l.glow; for (const T of [trail, trailL]) if (T) { T.c.set(c || DIM[held] || '#ffe9bd'); if (c) T.c.lerp(TINT, 0.35); } } // 자국의 색은 무기의 빛을 따라가요
+    if (o.weapon !== 'sword') return; if (u) { relic(l, held, q, u); return; } if (!l.glow) return;
     if (held === 'sword') { shine(bone.handR, l.glow, [[-0.05, 0.01, 0.01], [-0.12, 0.05, 0.03], [-0.08 - l.len * 0.85, 0.042, 0.026], [-0.12 - l.len, 0.004, 0.004]], 0, 0, 0); if (!o.hero) trail.c.set(l.glow).lerp(TINT, 0.35); return; }
+    if (held === 'pike') { const n = pikeLen(l), h = 0.2 + l.len * 0.14, w = l.wide * 0.95; shine(bone.pole, l.glow, [[h - n + 0.04, 0.012, 0.012], [h * 0.7 - n, w + 0.028, 0.032], [h * 0.36 - n, w * 0.8 + 0.022, 0.028], [-n - 0.05, 0.004, 0.004]], 0, 0, 0); return; }
+    if (held === 'broad') { const n = broadLen(l), w = broadW(l), y = -0.076; shine(bone.pole, l.glow, [[-0.05, 0.012, 0.012], [y - n * 0.3, w + 0.018, 0.034, w * 0.05], [y - n * 0.58, w * 1.1 + 0.02, 0.034, w * 0.2], [y - n * 0.8, w * 1.1 + 0.018, 0.032, w * 0.1], [y - n * 1.03, 0.006, 0.006, -w * 0.8]], 0, 0, 0); return; }
     for (const s of [1, -1]) {
       const b = s > 0 ? bone.handL : bone.handR;
       if (held === 'claw') { const n = clawLen(l); shine(b, l.glow, [[-0.02, 0.03, 0.045], [-0.06, 0.05, 0.075], [-0.05 - n * 0.6, 0.042, 0.075], [-0.09 - n, 0.004, 0.02]], s * 0.032, 0, 0); }
@@ -846,7 +1035,8 @@ export function makeFigure(opts = {}) {
   const cur = new Float32Array(NP), tgt = new Float32Array(NP), from = new Float32Array(NP);
   let loop = 'idle', clip = null, flash = 0, flashT = 1, sq = 0, sqv = 0, kz = 0, crackK = 0, lastX = null, lastZ = 0, lastYaw = 0, vf = 0, vs = 0, dead = false, step = 0;
   const cloth = [bone.pony, bone.pony2, bone.cape, bone.cape2].map((b, i) => ({ b, x: 0, z: 0, vx: 0, vz: 0, k: [70, 46, 60, 40][i], d: [8, 6, 9, 7][i], g: [0.16, 0.12, 0.13, 0.1][i], lo: i < 2 ? -0.25 : 0.02, hi: i < 2 ? 1.1 : 0.8 }));
-  LOOPS.idle(cur, st);
+  function pose(a) { LOOPS[loop](a, st); if (st.grip) GRIP[st.grip].loop(a, loop, st); else if (st.low && (loop === 'idle' || loop === 'walk')) a[JI.handR] += st.low; } // 되풀이 자세에 무기를 쥔 모양을 더해요
+  pose(cur);
 
   function apply() {
     for (let i = 0; i < J.length; i++) { const b = bone[J[i]], k = i * 3; b.rotation.set(cur[k], cur[k + 1], cur[k + 2]); }
@@ -857,7 +1047,7 @@ export function makeFigure(opts = {}) {
       need = Math.max(need, THIGH * Math.cos(a) + SHIN * Math.cos(s) + Math.max(0.15 * Math.sin(s), -0.04 * Math.sin(s)));
     }
     bone.hip.position.set(cur[HX], HIP + cur[HY] + (need - HIP) * cur[GR], cur[HZ]);
-    inner.rotation.y = cur[YAW];
+    inner.rotation.y = cur[YAW]; if (st.grip) grasp(bone, cur, st);
   }
   const mark = (T, t, b) => { if (!T.mesh.parent && root.parent) root.parent.add(T.mesh); t.getWorldPosition(_w); b.getWorldPosition(_w2); T.push(_w, _w2); }; // 자국에 새 자리 하나
   const mix = (out, a, b, t) => { for (let i = 0; i < NP; i++) out[i] = a[i] + (b[i] - a[i]) * t; };
@@ -874,6 +1064,12 @@ export function makeFigure(opts = {}) {
         _hp.set(Math.sin(a) * r, 1.14 + Math.cos(a) * r, -0.52 - 0.03 * (i % 2)); _he.set(0, j > 1 ? 0 : 0.5 * Math.sin(t * 0.9 + i * 1.3), -a, 'ZYX');
       } else if (id === 'poison') {
         const a = (i / n) * TAU + t * 0.95; _hp.set(Math.sin(a) * (0.7 + j * 0.05), 1.0 + (j > 1 ? (i % 2 ? 0.26 : -0.22) : 0) + 0.13 * Math.sin(t * 1.6 + i * 2.1), Math.cos(a) * (0.7 + j * 0.05)); _he.set(t * 0.7 + i, a, 0, 'XYZ'); k *= 1 + 0.1 * Math.sin(t * 3 + i * 1.7);
+      } else if (id === 'spear') { // 3, 4차는 어깨 위로 둘러서고, 5차는 등 뒤에서 돌아요. 모두 앞을 겨누고 번갈아 내질러요
+        const a = j > 1 ? (i / n) * TAU + t * 0.8 : (i - (n - 1) / 2) * (j ? 0.46 : 0.62), r = 0.57 + j * 0.05, jab = Math.max(0, Math.sin(t * 2.6 + i * 2.4)) ** 4 * clamp(0.5 + Math.cos(a), 0, 1);
+        _hp.set(Math.sin(a) * r, 1.18 + Math.cos(a) * r, (j > 1 ? -0.84 : -0.5) + 0.24 * jab + 0.02 * Math.sin(t * 1.9 + i)); _he.set(PI / 2, -a, 0, 'XYZ');
+      } else if (id === 'dao') { // 허리 둘레에 눕힌 톱니바퀴. 칼끝이 바깥을 보고, 5차는 비스듬히 기울어 돌아요
+        const a = (i / n) * TAU + t * (1.5 + j * 0.25), r = 0.5 + 0.03 * Math.sin(t * 2.2 + i * 1.9);
+        _hp.set(Math.sin(a) * r, 0.98 + (j > 1 ? 0.15 * Math.sin(a - t * 0.5) : 0.04 * Math.sin(t * 1.6 + i)), Math.cos(a) * r); _he.set(PI / 2, a, 0, 'YXZ');
       } else {
         const d = j > 1 && i % 2 ? -1 : 1, a = (i / n) * TAU + t * 1.3 * d, r = 0.74 + j * 0.05; _hp.set(Math.sin(a) * r, (j > 1 ? (d > 0 ? 1.3 : 0.78) : 1.05) + 0.05 * Math.sin(t * 2 + i), Math.cos(a) * r); _he.set(0, d > 0 ? a : a + PI, -PI / 2, 'XYZ');
       }
@@ -892,7 +1088,7 @@ export function makeFigure(opts = {}) {
     // 한 번 동작. wind초 뒤가 맞는 순간이에요
     play(name, p) {
       p = p || NONE; if (name === 'flee') { clip = null; loop = 'flee'; wrap(cur); return 0; }
-      const d = (st.dual ? DUAL : CLIPS)[name]; if (!d || !d.C) return 0; // 없는 이름이면 아무 일도 없어요
+      const d = (st.grip ? GRIP[st.grip].clips : st.dual ? DUAL : CLIPS)[name]; if (!d || !d.C) return 0; // 없는 이름이면 아무 일도 없어요
       const wind = Math.max(0.02, p.wind === undefined ? (d.quick ? d.dur || 0.05 : 0.24) : p.wind);
       let ts = Math.min(d.ts || 0.12, wind * 0.5), ta = Math.min(0.36, wind - ts);
       if (d.quick) { ts = wind; ta = 0; }
@@ -918,9 +1114,9 @@ export function makeFigure(opts = {}) {
       if (robe) Object.assign(n, { wide: false, pads: null, cloak: null, trim: null, quilt: false, patch: null }, robe);
       if (hat) { n.hat = hat.hat; n.hatColor = hat.color; n.hatColor2 = hat.color2; }
       if (glove) n.glove = glove; if (shoe) n.shoe = shoe; if (job !== undefined) n.rank = job;
-      o = n; fig.opts = o; dress();
+      const was = st.grip; o = n; fig.opts = o; dress(); if (st.grip && st.grip !== was) { clip = null; pose(tgt); cur.set(tgt.subarray(RX), RX); apply(); } // 새로 쥔 창과 도는 바로 제자리에. 게임이 멈춘 채 바꿔도 맞아요
     },
-    // 전직 단계에 맞춰 차림을 키우고, 3차부터 몸 둘레에 검, 독구슬, 비도를 띄워요
+    // 전직 단계에 맞춰 차림을 키우고, 3차부터 몸 둘레에 검, 독구슬, 비도, 번개 창끝, 불붙은 도를 띄워요
     halo(id, job = 0) {
       if (o.hero && o.rank !== job) { o = { ...o, rank: job }; fig.opts = o; dress(); }
       if (!HALO[id]) id = 'sword'; const j = Math.min(5, Math.floor(job)) - 3, key = j >= 0 ? id + j : ''; if (key === ringK) return; unring(); ringK = key; if (!key) return;
@@ -935,17 +1131,18 @@ export function makeFigure(opts = {}) {
       const stride = loop === 'walk' ? 1.15 : 2.05, ph0 = st.ph; st.ph += (Math.max(0.2, fig.speed) * dt * TAU) / (stride * o.size);
       if (Math.floor(ph0 / PI + 0.5) !== Math.floor(st.ph / PI + 0.5)) step++; if (st.ph > 1000 * TAU) st.ph -= 1000 * TAU;
 
+      st.air = !!clip && !!clip.d.air; if (loop === 'guard' || (clip && !clip.d.quick)) st.war = st.t; // war: 마지막으로 싸운 때
       if (clip) {
         const c = clip, d = c.d; c.t += dt; let end = false;
         if (d.air) { // 뒤로 넘어가며 한 바퀴. 반은 공중제비, 반은 누운 채 팽이처럼 돌아요. 끝에는 제 발로 서요
           const u = clamp(c.t / c.wind, 0, 1), a = smooth(0, 0.2, u), z = smooth(0.8, 1, u), w = Math.sin(c.t * 24) * 0.22 * (1 - z), x0 = from[0], y0 = from[YAW];
-          LOOPS[loop](tgt, st); mix(cur, from, d.C, a); for (let i = 0; i < NP; i++) cur[i] += (tgt[i] - cur[i]) * z;
+          pose(tgt); mix(cur, from, d.C, a); for (let i = 0; i < NP; i++) cur[i] += (tgt[i] - cur[i]) * z;
           cur[JI.armR] += w; cur[JI.armL] -= w; cur[JI.legR] -= w; cur[JI.legL] += w;
           if (c.flip) { cur[0] = x0 * (1 - a) - TAU * smooth(0, 0.96, u); cur[YAW] = y0 * (1 - a) + 0.4 * c.dir * Math.sin(PI * u); cur[HY] += 0.2 * Math.sin(PI * u); }
           else { cur[0] = x0 * (1 - a) - 1.35 * smooth(0, 0.25, u) * (1 - z); cur[YAW] = y0 * (1 - a) + c.dir * TAU * ease.out2(u); }
           if (u >= 1) end = true;
         } else if (c.t < c.ta && d.A) mix(cur, from, d.A, ease.out3(c.t / c.ta));
-        else if (c.t < c.wind - c.ts && d.A) { cur.set(d.A); const q = smooth(0, 0.3, c.t - c.ta); cur[JI.armR] -= 0.1 * q; cur[JI.spine] -= 0.04 * q; cur[JI.handR + 2] += 0.025 * Math.sin(st.t * 43) * q; }
+        else if (c.t < c.wind - c.ts && d.A) { cur.set(d.A); const q = smooth(0, 0.3, c.t - c.ta); cur[JI.armR] -= 0.1 * q; cur[JI.spine] -= 0.04 * q; cur[JI.handR + 2] += 0.025 * Math.sin(st.t * 43) * q; if (st.grip) { cur[SL] -= 0.05 * q; cur[AY + 1] += 0.012 * Math.sin(st.t * 43) * q; } }
         else if (c.t < c.wind) { const t = (c.t - (c.wind - c.ts)) / c.ts; if (d.quick) mix(cur, from, d.C, ease.out2(t)); else mix(cur, d.A, d.C, c.name === 'spin' ? ease.inOut2(t) : ease.in2(t)); }
         else if (c.t < c.wind + 0.1) mix(cur, d.C, d.F, ease.out2((c.t - c.wind) / 0.1));
         else if (d.stay) cur.set(d.F);
@@ -956,7 +1153,7 @@ export function makeFigure(opts = {}) {
         if (end) { if (!d.air) cur.set(d.F); wrap(cur); clip = null; if (c.then) c.then(); }
         else if (d.trail !== false && !d.quick && c.t > c.wind - c.ts && c.t < c.wind + 0.11 && dt > 0) { apply(); root.updateWorldMatrix(true, true); if (!d.left) mark(trail, tip, base); if (trailL && (d.left || d.both)) mark(trailL, tipL, baseL); }
       } else {
-        LOOPS[loop](tgt, st); const k = 1 - Math.exp(-(loop === 'run' || loop === 'walk' || loop === 'flee' ? 20 : 13) * dt);
+        pose(tgt); const k = 1 - Math.exp(-(loop === 'run' || loop === 'walk' || loop === 'flee' ? 20 : 13) * dt);
         for (let i = 0; i < NP; i++) cur[i] += (tgt[i] - cur[i]) * k;
       }
       apply();
@@ -979,7 +1176,7 @@ export function makeFigure(opts = {}) {
       // 말랑한 몸
       sqv += (-sq * 260 - sqv * 17) * Math.min(dt, 0.02); sq = clamp(sq + sqv * dt, -0.22, 0.16); inner.scale.set(o.size * (1 - sq * 0.45), o.size * (1 + sq), o.size * (1 - sq * 0.45));
       if (flash > 0) { flash -= dt; const f = clamp(flash / flashT, 0, 1); mat.emissiveIntensity = f * 0.75; if (mMat) mMat.emissiveIntensity = f * 0.75; if (flash <= 0) { mat.emissive.set(0); if (mMat) mMat.emissive.set(0); } }
-      trail.update(dt); if (trailL) trailL.update(dt); if (ring) spinRing(dt);
+      trail.update(dt); if (trailL) trailL.update(dt); if (ring) spinRing(dt); if (glows.length) shimmer();
     },
     dispose() { if (dead) return; dead = true; unring(); trail.dispose(); if (trailL) trailL.dispose(); masks.forEach((m) => m.removeFromParent()); for (const m of glows) m.geometry.dispose(); root.removeFromParent(); mat.dispose(); skel.dispose(); },
   };
