@@ -74,9 +74,10 @@ export const track = (name, params = {}) => { pf('log', name, params); }; // 콘
 // ───────── 저장 ─────────
 export const ALL = Q.has('all'); // Lv.30에서 시작하고, 전직할 때마다 다시 Lv.30이라 5차 전직까지 이어서 해 보는 판
 export const TRY = Q.has('job') ? clamp(Math.floor(+Q.get('job')) || 1, 1, 5) : 0; // ?job=3이면 3차 전직 바로 앞(2차 직업 Lv.30)에서 시작하는 판
-const KEY = ALL ? 'mumyeong:all' : TRY ? `mumyeong:job${TRY}` : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1'; // 맛보기 판과 ?new(열 때마다 처음부터)는 기록을 따로 둬요
+export const GO = Q.has('zone') ? clamp(Math.floor(+Q.get('zone')) || 1, 1, 20) : 0; // ?zone=9면 9지역에 막 들어선 모습으로 시작하는 판
+const KEY = ALL ? 'mumyeong:all' : GO ? `mumyeong:zone${GO}` : TRY ? `mumyeong:job${TRY}` : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1'; // 맛보기 판과 ?new(열 때마다 처음부터)는 기록을 따로 둬요
 export const JOB_LV = 30, JOB_MAX = 5; // 이 레벨에 전직해요. 전직은 다섯 번이고, 마지막 직업은 레벨에 끝이 없어요
-export const PER = 5, ZONE_N = JOB_MAX + 1, STAGE_N = ZONE_N * PER; // 지역마다 스테이지 다섯, 전직 단계마다 지역 하나라서 모두 서른이에요
+export const PER = 5, ZONE_N = 20, STAGE_N = ZONE_N * PER; // 지역마다 스테이지 다섯, 지역 스물이라 모두 백이에요. 앞의 여섯 지역은 전직 단계와 짝이고, 그 뒤는 마지막 직업으로 올라가요
 export const SLOT_IDS = ['sword', 'robe', 'hat', 'glove', 'shoe', 'charm']; // 장비 여섯 칸: 무기, 갑옷, 투구, 장갑, 신발, 목걸이
 export const stagePt = (i) => (i % PER === PER - 1 ? 2 : 1); // 그 스테이지의 보스를 처음 이기면 받는 스킬 포인트
 const fresh = () => ({
@@ -86,13 +87,13 @@ const fresh = () => ({
   way: '', // 지금 캐릭터(mu.js의 LINES): sword, poison, dart. 비어 있으면 맨 처음에 골라요
   sk: [1, 1, 1, 1], // 스킬 넷의 레벨. 전직하면 처음부터예요. 보스가 준 포인트는 이긴 스테이지로 셈해요(mu.js)
   per: PER, // 지역마다 스테이지 수. v10까지의 기록(셋)을 알아보고 옮겨 줘요
-  top: 0, stage: 0, // 보스를 이긴 스테이지 수(0~30), 지금 고른 스테이지(0~29). 표는 data.js의 STAGES
+  top: 0, stage: 0, // 보스를 이긴 스테이지 수(0~100), 지금 고른 스테이지(0~99). 표는 data.js의 STAGES
   own: Array(STAGE_N).fill(0), // 스테이지마다 모은 장비. SLOT_IDS 차례로 한 자리씩 켜져서 여섯을 다 모으면 63이에요
   bag: [], low: 4, // 인벤토리와 자동 판매 등급(0~4). 이 등급보다 낮고 입은 것보다 약한 장비는 줍자마자 팔아요. 처음은 4라서 전설 이상만 남아요. 0이면 안 팔아요
   uq: Array(STAGE_N).fill(0), // 스테이지마다 얻은 고유 무기의 가장 좋은 등급(4~6). 0이면 아직 못 얻은 것
   hunt: Array(STAGE_N).fill(0), // 고유 무기를 마지막으로 얻은 뒤 그 스테이지에서 잡은 몫. 많이 쌓이면 꼭 나와요(data.js)
   hush: {}, // 더 좋은 장비 알림을 닫은 칸과 그 장비의 등급. 그보다 높은 등급이 나올 때까지 그 칸은 알리지 않아요
-  bal: 15, // 숫자 판. 없으면 v12까지의 기록이에요. 옛 기록이면 장비의 세기를 지금 셈으로 옮겨요(아래 load)
+  bal: 16, // 숫자 판. 없으면 v12까지의 기록이에요. 옛 기록이면 장비의 세기를 지금 셈으로 옮겨요(아래 load)
   dryG: 0, // 영웅 이상 장비 없이 잡은 마리 수. 많이 쌓이면 다음 장비가 꼭 영웅이에요(data.js)
   coin: 0, // 은자
   gear: Object.fromEntries(SLOT_IDS.map((k) => [k, { g: 0, p: 0, up: 0, s: 0, o: [] }])), // g: 등급(0~6), p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로), s: 어느 벌인지(0은 처음 차림, 스테이지 번호 + 1). 잠근 장비에는 lock: 1이 붙어요(안 팔려요)
@@ -110,11 +111,10 @@ export const full = () => S.job * JOB_LV + level(); // 전직까지 더한 레�
 export const capped = () => S.job < JOB_MAX && level() >= JOB_LV; // 전직해야 더 오르는 레벨
 
 // ───────── 땅 ─────────
-// 땅은 객잔 마당과 세 구역이에요. 뒤의 세 지역(3~5)은 앞의 세 지역과 같은 땅을 좌우를 뒤집고 철을 바꿔 써요(world.js의 setTheme).
-// 지역 번호는 land.realm * 3 + 구역이에요. 지역을 옮기는 것은 main.js의 settle 한 곳에서만 해요
-export const EDGE = [-6, -35, -68]; // 구역이 시작하는 z
-export const land = { realm: 0 };   // 0이면 앞의 세 지역, 1이면 뒤의 세 지역
-export const zoneAt = (z) => (z > EDGE[0] ? -1 : land.realm * 3 + (z > EDGE[1] ? 0 : z > EDGE[2] ? 1 : 2)); // -1은 객잔 마당
+// 스테이지마다 제 땅이 하나씩 있어요(world.js의 setTheme). 첫 땅에만 객잔 마당이 딸려 있어요. 땅을 바꾸는 것은 main.js의 settle 한 곳에서만 해요
+export const EDGE = [-6, -35, -68]; // 옛 땅의 구역이 시작하는 z. 첫 값은 마당이 끝나는 자리예요
+export const land = { i: 0, zone: 0, yard: true }; // 지금 서 있는 땅: 몇째 스테이지의 것인지, 어느 지역인지, 마당이 딸렸는지
+export const zoneAt = (z) => (land.yard && z > EDGE[0] ? -1 : land.zone); // -1은 객잔 마당
 
 const opts = (a) => (Array.isArray(a) ? a.filter((q) => Array.isArray(q) && typeof q[0] === 'string' && +q[1] > 0).slice(0, 4).map((q) => [q[0], +q[1]]) : []); // 장비 효과: [이름, 크기]들
 const K12 = [1, 1.3, 1.7, 2.2, 3], K13 = [1, 1.15, 1.35, 1.6, 2], K14 = [1, 1.12, 1.28, 1.48, 1.72, 2.02, 2.4], G_MAX = K14.length - 1; // 숫자 판마다 등급이 곱하던 몫. K14는 data.js의 GRADE와 같아요
@@ -139,7 +139,7 @@ export function load() {
       S.top = Math.floor(t / 3) * PER + [0, 1, 3][t % 3]; S.stage = Math.floor(n / 3) * PER + [0, 2, 4][n % 3]; S.own = f.own;
     }
     S.per = PER; S.top = clamp(Math.floor(S.top) || 0, 0, STAGE_N); S.stage = clamp(Math.floor(S.stage) || 0, 0, Math.min(S.top, STAGE_N - 1));
-    if (!Array.isArray(S.sk) || S.sk.length !== 4) S.sk = f.sk; S.sk = S.sk.map((n) => clamp(Math.floor(n) || 1, 1, 10));
+    if (!Array.isArray(S.sk) || S.sk.length !== 4) S.sk = f.sk; S.sk = S.sk.map((n) => clamp(Math.floor(n) || 1, 1, S.job < JOB_MAX ? 10 : 150));
     const bal = d.bal === undefined ? 12 : Math.floor(+d.bal) || 0; S.bal = f.bal;
     const force = (p, gr) => (bal > 13 ? p : (p / K13[Math.min(gr, 4)]) * K14[gr]); // 등급이 다섯이던 때의 세기를 지금 셈으로
     for (const k of SLOT_IDS) {
@@ -163,7 +163,8 @@ export function save() {
 export function wipe() { const f = fresh(); f.mute = S.mute; for (const k in f) S[k] = f[k]; save(); }
 
 // ───────── 글자 ─────────
-export const fmtNum = (n) => (n >= 100000 ? (n / 10000).toFixed(1).replace(/\.0$/, '') + '만' : Math.round(n).toLocaleString('ko-KR'));
+const cut1 = (v) => (v >= 1000 ? Math.floor(v).toLocaleString('ko-KR') : v.toFixed(1).replace(/\.0$/, ''));
+export const fmtNum = (n) => (n >= 1e8 ? `${cut1(n / 1e8)}억` : n >= 100000 ? `${cut1(n / 10000)}만` : Math.round(n).toLocaleString('ko-KR'));
 
 // ───────── 그림판 무늬 ─────────
 export function canvasTex(w, h, draw, o = {}) {

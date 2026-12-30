@@ -1,6 +1,6 @@
 // 미니맵과 처치 수판: 오른쪽 위 돌판 하나. 지금 지역의 길, 주인공, 적, 보스, 포탈, 떨어진 장비를 보여요. 누르면 이동 창이 열려요.
 // 땅은 world.blocked를 몇 줄씩 나눠 물어 한 번만 그려 두고, 그 위의 점은 1초에 여섯 번만 다시 그려요. 탈이 나면 스스로 꺼져요.
-import { S, land, zoneAt, report, clamp, fmtNum } from './core.js';
+import { S, report, clamp, fmtNum } from './core.js';
 import { make, put, setX, tog, GOLD } from './ui_kit.js';
 import { TALLY } from './data.js';
 
@@ -21,16 +21,14 @@ export const MINI_CSS = `
 @media (orientation:landscape) and (max-height:480px){.h-root[data-m=field]:has(.h-vo.on) .h-mini:not(.off){opacity:0;visibility:hidden}} /* 누운 폰에서는 말 상자가 미니맵 자리까지 올라와요 */
 `;
 
-const CELL = 0.5, MAX = 98, ROWS = 6; // 한 칸의 길이(m), 가장 큰 땅의 칸 수, 한 프레임에 묻는 줄 수
-const BOX = [[-24.5, -35, 49], [-18.5, -70, 37], [-18.5, -101.5, 37]]; // 지역마다 보여 줄 네모: 서쪽 끝 x, 북쪽 끝 z, 한 변. 첫 지역은 마당까지 넣어요
-const FLOOR = [[176, 138, 88], [104, 148, 74], [150, 134, 116], [214, 226, 238], [150, 70, 62], [130, 94, 172]]; // 앞길, 대숲, 산채, 설산, 핏빛 숲, 마교
+const CELL = 0.5, MAX = 120, ROWS = 6; // 한 칸의 길이(m), 가장 큰 땅의 칸 수, 한 프레임에 묻는 줄 수. 보여 줄 네모(box)와 바닥색(floor)은 땅이 알려 줘요(world.land)
 const TAU = Math.PI * 2, RIM = 'rgba(18,9,5,.9)';
 
 export function makeMini(ctx, after) {
   const el = make('button', 'h-b h-mini h-stn', '<canvas></canvas><span class="h-kn"></span><i class="h-kb"><i></i></i>'); el.type = 'button'; el.setAttribute('aria-label', '이동');
   const cv = el.querySelector('canvas'), g = cv.getContext('2d'), num = el.querySelector('.h-kn'), bar = el.querySelector('.h-kb i');
   const base = document.createElement('canvas'); base.width = base.height = MAX; const bg = base.getContext('2d'), open = new Uint8Array(MAX * MAX);
-  let zone = -1, rev = null, flip = 0, row = 0, n = 0, ready = false, pad = null; // 그려 둔 땅과 만드는 중인 줄
+  let at0 = null, rev = null, row = 0, n = 0, ready = false, pad = null, B = [0, 0, 1], F = [150, 130, 100]; // 그려 둔 땅과 만드는 중인 줄. B는 네모(서쪽 끝 x, 북쪽 끝 z, 한 변), F는 바닥색
   let W = 0, u = 1, sized = false, t = 0, kills = -1, dead = false;
   after.after(el); window.addEventListener('resize', () => { sized = false; });
 
@@ -39,18 +37,18 @@ export function makeMini(ctx, after) {
     W = Math.round(w * d); u = d * (w > 90 ? 1.4 : 1); cv.width = cv.height = W; sized = true; return true;
   }
   // ───────── 땅 ─────────
-  function ground(z) {
-    const w = ctx.world, B = BOX[z % 3];
-    if (z !== zone || w.gateRev !== rev || w.flip !== flip) { if (z !== zone || w.flip !== flip) { ready = false; pad = null; } zone = z; rev = w.gateRev; flip = w.flip; n = Math.round(B[2] / CELL); row = 0; }
+  function ground() {
+    const w = ctx.world, L = w.land; if (!L) return;
+    if (L !== at0 || w.gateRev !== rev) { if (L !== at0) { ready = false; pad = null; } at0 = L; rev = w.gateRev; B = L.box; F = L.floor; n = Math.min(MAX, Math.round(B[2] / CELL)); row = 0; }
     if (row >= n) return;
-    for (const end = Math.min(n, row + ROWS); row < end; row++) for (let i = 0, y = B[1] + (row + 0.5) * CELL, a = zoneAt(y); i < n; i++) open[row * MAX + i] = a !== zone && !(a < 0 && zone % 3 === 0) ? 2 : w.blocked(B[0] + (i + 0.5) * CELL, y) ? 0 : 1; // 2는 다른 지역
-    if (row >= n) { paint(); pad = ctx.field && ctx.field.padOf ? ctx.field.padOf(zone) : null; ready = true; t = 0; }
+    for (const end = Math.min(n, row + ROWS); row < end; row++) for (let i = 0, y = B[1] + (row + 0.5) * CELL; i < n; i++) open[row * MAX + i] = w.blocked(B[0] + (i + 0.5) * CELL, y) ? 0 : 1;
+    if (row >= n) { paint(); pad = L.pad; ready = true; t = 0; }
   }
   const at = (i, j) => (i < 0 || j < 0 || i >= n || j >= n ? 0 : open[j * MAX + i] === 1 ? 1 : 0);
   function paint() {
-    const im = bg.createImageData(n, n), p = im.data, F = FLOOR[zone] || FLOOR[0];
+    const im = bg.createImageData(n, n), p = im.data;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const o = (j * n + i) * 4, near = at(i - 1, j) + at(i + 1, j) + at(i, j - 1) + at(i, j + 1); if (open[j * MAX + i] === 2) continue;
+      const o = (j * n + i) * 4, near = at(i - 1, j) + at(i + 1, j) + at(i, j - 1) + at(i, j + 1);
       const way = at(i, j) ? near > 0 : near > 2, k = way ? (near < 4 ? 0.8 : 0.96) + ((i * 7 + j * 13) % 5) * 0.015 : near ? 0.12 : 0.24; // 길, 길 가장자리, 막힌 곳. 길에 홀로 박힌 것은 지워요
       p[o] = F[0] * k; p[o + 1] = F[1] * k; p[o + 2] = F[2] * k; p[o + 3] = 255;
     }
@@ -58,7 +56,7 @@ export function makeMini(ctx, after) {
   }
   // ───────── 그 위의 점 ─────────
   function draw(d) {
-    const B = BOX[zone % 3], k = W / B[2], X = (x) => (x - B[0]) * k, Y = (z) => (z - B[1]) * k, inside = (o) => o.x > B[0] && o.x < B[0] + B[2] && o.z > B[1] && o.z < B[1] + B[2];
+    const k = W / B[2], X = (x) => (x - B[0]) * k, Y = (z) => (z - B[1]) * k, inside = (o) => o.x > B[0] && o.x < B[0] + B[2] && o.z > B[1] && o.z < B[1] + B[2];
     const spot = (o, r) => { if (!inside(o)) return; const x = X(o.x), y = Y(o.z); g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); };
     const fill = (c, w = 1.6) => { g.lineWidth = w * u; g.strokeStyle = RIM; g.stroke(); g.fillStyle = c; g.fill(); };
     g.clearRect(0, 0, W, W); if (!ready) return; g.drawImage(base, 0, 0, n, n, 0, 0, W, W);
@@ -82,7 +80,7 @@ export function makeMini(ctx, after) {
   function step(r, hide) {
     tog(el, 'off', hide); if (hide || !ctx.world || !ctx.field) return;
     const d = ctx.field.dots; if (!d || !d.me) return;
-    const z = zoneAt(d.me.z); ground(z < 0 ? land.realm * 3 : z);
+    ground();
     if ((t -= r) > 0) return; t = 1 / 6;
     if (kills !== S.masks) { kills = S.masks; put(num, `처치 ${fmtNum(kills)}`); setX(bar, (kills % TALLY) / TALLY); }
     if (sized || fit()) draw(d);

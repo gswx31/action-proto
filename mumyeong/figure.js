@@ -422,7 +422,46 @@ const MASK_ART = {
     arcMouth(g, 128, 172, 60, 28, '#5a0f14'); fang(g, 90, 176, 1.5); fang(g, 166, 176, 1.5); fang(g, 112, 208, -1); fang(g, 144, 208, -1); fang(g, 128, 196, 0.7);
   },
 };
-const HORN = { ox: '#efe2c4', fox: '#f0e4d2', tiger: '#d2822a', ice: '#aee6ff', demon: '#e2d2a8' };
+// 7지역부터의 탈 여섯
+Object.assign(MASK_ART, {
+  sand(g) { // 모래빛 천을 감고 눈만 내놓았어요
+    face(g, '#d9bd8a', '#8f7144'); g.lineCap = 'round';
+    for (let i = 0; i < 9; i++) { const y = 30 + i * 25; if (y > 86 && y < 134) continue; g.strokeStyle = i % 2 ? 'rgba(110,80,40,.55)' : 'rgba(255,240,205,.55)'; g.lineWidth = 7; g.beginPath(); g.moveTo(14, y + (i % 3) * 7); g.quadraticCurveTo(128, y - 16 + (i % 2) * 30, 244, y + 8 - (i % 3) * 7); g.stroke(); }
+    g.fillStyle = '#3a2414'; g.beginPath(); g.moveTo(20, 96); g.quadraticCurveTo(128, 82, 236, 96); g.lineTo(232, 136); g.quadraticCurveTo(128, 124, 24, 136); g.fill();
+    eyes(g, 80, 114, 25, 11, 0.16, '#ffe9bd'); dot(g, 84, 114, 8, '#1b6f74'); dot(g, 172, 114, 8, '#1b6f74'); g.fillStyle = '#2f9aa0'; g.beginPath(); g.moveTo(128, 40); g.lineTo(143, 60); g.lineTo(128, 82); g.lineTo(113, 60); g.fill(); dot(g, 128, 60, 6, '#d8fff8');
+  },
+  gold(g) { // 무덤을 지키는 황금 탈
+    face(g, '#f2c34c', '#9a6416'); g.lineCap = 'round'; g.strokeStyle = '#8a5510'; g.lineWidth = 7;
+    for (const s of [1, -1]) { const X = (x) => 128 + s * x; for (const [a, b] of [[20, 58], [44, 82], [68, 104]]) { g.beginPath(); g.moveTo(X(a * 0.5), 24 + a * 0.1); g.lineTo(X(b), 22 + a * 0.62); g.stroke(); } g.beginPath(); g.moveTo(X(100), 128); g.quadraticCurveTo(X(84), 176, X(46), 216); g.stroke(); }
+    g.strokeStyle = '#3b230a'; g.lineWidth = 9; brow(g, 80, 84, 30, 0.05); eyes(g, 80, 110, 27, 11, 0.02, '#3b230a'); eyes(g, 80, 110, 14, 6, 0.02, '#7ff0e0'); g.fillStyle = '#d29a2a'; g.beginPath(); g.moveTo(128, 88); g.lineTo(143, 154); g.lineTo(113, 154); g.fill();
+    g.strokeStyle = '#3b230a'; g.lineWidth = 8; g.beginPath(); g.moveTo(98, 184); g.quadraticCurveTo(128, 192, 158, 184); g.stroke(); dot(g, 128, 54, 13, '#2aa79a'); dot(g, 124, 50, 4, '#dffff8'); g.fillStyle = '#c98e22'; g.fillRect(116, 204, 24, 34);
+  },
+  clay(g) { // 구운 흙으로 빚은 병사의 얼굴
+    face(g, '#b77a55', '#6f442c'); g.strokeStyle = '#7d4c31'; g.lineWidth = 9; brow(g, 80, 86, 26, -0.1); eyes(g, 80, 112, 22, 9, 0, '#5c3521'); eyes(g, 80, 114, 20, 5, 0, '#c98d68'); nose(g, '#8f5a3b');
+    g.strokeStyle = '#5c3521'; g.lineWidth = 8; g.lineCap = 'round'; g.beginPath(); g.moveTo(104, 182); g.lineTo(152, 182); g.stroke(); g.lineWidth = 6; for (const s of [1, -1]) { g.beginPath(); g.moveTo(128 + s * 6, 170); g.quadraticCurveTo(128 + s * 30, 166, 128 + s * 42, 184); g.stroke(); }
+    g.strokeStyle = 'rgba(58,30,16,.8)'; g.lineWidth = 4; for (const q of [[[186, 26], [170, 60], [190, 84], [178, 104]], [[40, 150], [64, 168], [58, 194], [80, 214]], [[214, 150], [196, 164], [204, 184]]]) { g.beginPath(); q.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); }
+    g.fillStyle = 'rgba(230,190,150,.4)'; for (const [x, y, r] of [[90, 48, 12], [160, 150, 9], [60, 134, 8]]) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+  },
+  sea(g) { // 비늘 돋은 물고기 탈
+    face(g, '#2f86b8', '#123f66'); g.strokeStyle = 'rgba(170,235,255,.5)'; g.lineWidth = 4;
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(38 + i * 36 + (j % 2) * 18, 20 + j * 19, 17, 0.1 * PI, 0.9 * PI); g.stroke(); }
+    dot(g, 74, 116, 29, '#e8fbff'); dot(g, 182, 116, 29, '#e8fbff'); dot(g, 78, 118, 16, '#ffb03a'); dot(g, 178, 118, 16, '#ffb03a'); dot(g, 80, 119, 8, '#0a1c2c'); dot(g, 176, 119, 8, '#0a1c2c');
+    g.fillStyle = '#bfeefa'; g.beginPath(); g.ellipse(128, 196, 56, 32, 0, 0, TAU); g.fill(); g.fillStyle = '#0d2b44'; g.beginPath(); g.ellipse(128, 194, 40, 17, 0, 0, TAU); g.fill(); for (const x of [100, 119, 137, 156]) fang(g, x, 180, 0.9);
+    g.strokeStyle = '#7fe0f0'; g.lineWidth = 7; g.lineCap = 'round'; for (const s of [1, -1]) for (const y of [150, 168]) { g.beginPath(); g.moveTo(128 + s * 74, y); g.lineTo(128 + s * 100, y - 9); g.stroke(); }
+  },
+  skull(g) { // 흰 해골 탈
+    face(g, '#f3eee0', '#b3a88c'); eyes(g, 80, 110, 33, 28, 0.1, '#15100c'); eyes(g, 82, 114, 11, 11, 0, '#ff6a2a'); eyes(g, 82, 114, 5, 5, 0, '#ffe7a8');
+    g.fillStyle = '#15100c'; g.beginPath(); g.moveTo(128, 132); g.lineTo(145, 164); g.lineTo(128, 156); g.lineTo(111, 164); g.fill(); g.fillRect(76, 184, 104, 30); g.fillStyle = '#f3eee0'; for (let i = 0; i < 6; i++) { g.fillRect(80 + i * 17, 180, 12, 16); g.fillRect(80 + i * 17, 202, 12, 15); }
+    g.strokeStyle = '#8d8167'; g.lineWidth = 5; g.lineCap = 'round'; for (const q of [[[150, 18], [142, 42], [158, 62]], [[46, 158], [62, 168], [64, 188]], [[210, 158], [194, 168], [192, 188]]]) { g.beginPath(); q.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); }
+  },
+  jade(g) { // 옥을 깎은 용의 탈
+    face(g, '#6fd8ae', '#1f7258'); g.strokeStyle = '#d9b04a'; g.lineCap = 'round'; g.lineWidth = 8;
+    for (const s of [1, -1]) { const X = (x) => 128 + s * x; g.beginPath(); g.moveTo(X(8), 40); g.quadraticCurveTo(X(40), 26, X(62), 52); g.quadraticCurveTo(X(80), 72, X(100), 66); g.stroke(); g.beginPath(); g.moveTo(X(30), 176); g.quadraticCurveTo(X(76), 160, X(96), 200); g.stroke(); g.lineWidth = 6; g.beginPath(); g.arc(X(82), 150, 13, 0, TAU * 0.75); g.stroke(); g.lineWidth = 8; }
+    g.strokeStyle = '#0f4a3a'; g.lineWidth = 11; brow(g, 80, 88, 30, 0.38); eyes(g, 80, 114, 27, 13, 0.3, '#0f4a3a'); eyes(g, 80, 114, 21, 9, 0.3, '#ffe37a'); eyes(g, 84, 115, 5, 8, 0.2, '#12241d'); g.fillStyle = '#4bb48c'; g.beginPath(); g.ellipse(128, 164, 30, 18, 0, 0, TAU); g.fill(); dot(g, 116, 164, 5, '#0f4a3a'); dot(g, 140, 164, 5, '#0f4a3a');
+    arcMouth(g, 128, 188, 46, 13, '#0c3429'); fang(g, 98, 190, 1.1); fang(g, 158, 190, 1.1); dot(g, 128, 62, 10, '#ffe9a8');
+  },
+});
+const HORN = { ox: '#efe2c4', fox: '#f0e4d2', tiger: '#d2822a', ice: '#aee6ff', demon: '#e2d2a8', sand: '#c9a66a', gold: '#f0c24a', sea: '#5fc0e0', jade: '#e6c25a' };
 function face(g, a, b) {
   g.beginPath(); g.moveTo(128, 14); g.bezierCurveTo(206, 14, 242, 60, 238, 122); g.bezierCurveTo(234, 190, 176, 244, 128, 246); g.bezierCurveTo(80, 244, 22, 190, 18, 122); g.bezierCurveTo(14, 60, 50, 14, 128, 14);
   const r = g.createRadialGradient(128, 100, 20, 128, 128, 132); r.addColorStop(0, a); r.addColorStop(0.62, a); r.addColorStop(1, b); g.fillStyle = r; g.fill();
@@ -472,6 +511,9 @@ function halves(kind, low) { // 오른쪽 반(-x), 왼쪽 반(+x). 가운데가 
     if (kind === 'fox') put(tube([[1.84, 0.003, 0.003, s * 0.125, 0.055], [1.76, 0.032, 0.014, s * 0.112, 0.07], [1.64, 0.058, 0.02, s * 0.095, 0.1]], 8), null, true);
     if (kind === 'tiger') put(tube([[1.755, 0.006, 0.006, s * 0.135, 0.06], [1.745, 0.034, 0.016, s * 0.133, 0.066], [1.7, 0.046, 0.02, s * 0.125, 0.08], [1.63, 0.04, 0.02, s * 0.105, 0.1]], 9), null, true);
     if (kind === 'demon') put(tube(low ? [[1.622, 0.003, 0.003, s * 0.112, 0.268], [1.605, 0.013, 0.013, s * 0.112, 0.256], [1.583, 0.022, 0.022, s * 0.1, 0.225], [1.555, 0.03, 0.026, s * 0.08, 0.17]] : [[1.93, 0.003, 0.003, s * 0.13, 0.2], [1.85, 0.014, 0.014, s * 0.172, 0.215], [1.75, 0.024, 0.024, s * 0.178, 0.21], [1.66, 0.033, 0.033, s * 0.14, 0.185], [1.58, 0.038, 0.036, s * 0.088, 0.145]], 8), null, true);
+    if (kind === 'gold') put(tube(low ? [[1.62, 0.004, 0.004, s * 0.05, 0.19], [1.6, 0.03, 0.012, s * 0.05, 0.175], [1.56, 0.036, 0.016, s * 0.05, 0.15]] : [[1.9, 0.004, 0.004, s * 0.075, 0.11], [1.82, 0.034, 0.011, s * 0.068, 0.125], [1.7, 0.046, 0.013, s * 0.055, 0.13], [1.58, 0.04, 0.018, s * 0.045, 0.14]], 6, { flat: true }), null, true);
+    if (kind === 'sea') for (const [yt, xt, yb, xb] of low ? [[1.47, 0.29, 1.42, 0.16]] : [[1.66, 0.31, 1.52, 0.155], [1.5, 0.33, 1.43, 0.16]]) put(tube([[yt, 0.004, 0.003, s * xt, 0.0], [lerp(yb, yt, 0.5), 0.03, 0.008, s * lerp(xb, xt, 0.6), 0.04], [yb, 0.045, 0.012, s * xb, 0.08]], 5, { flat: true }), null, true);
+    if (kind === 'jade') put(tube(low ? [[1.62, 0.003, 0.003, s * 0.14, 0.24], [1.6, 0.014, 0.014, s * 0.12, 0.22], [1.56, 0.024, 0.022, s * 0.085, 0.165]] : [[2.0, 0.003, 0.003, s * 0.2, 0.0], [1.88, 0.013, 0.013, s * 0.185, 0.04], [1.76, 0.019, 0.019, s * 0.135, 0.075], [1.66, 0.024, 0.024, s * 0.095, 0.105], [1.58, 0.028, 0.026, s * 0.075, 0.13]], 7), null, true), low || put(tube([[1.86, 0.003, 0.003, s * 0.27, 0.12], [1.81, 0.011, 0.011, s * 0.215, 0.095], [1.76, 0.015, 0.015, s * 0.14, 0.077]], 6), null, true);
     if (kind === 'ice') for (const [yt, xt, zt, yb, xb, zb, w] of low ? [[1.57, 0.27, 0.07, 1.47, 0.16, 0.1, 0.026], [1.45, 0.25, 0.09, 1.38, 0.14, 0.12, 0.022]] : [[1.84, 0.03, 0.1, 1.6, 0.035, 0.135, 0.032], [1.8, 0.14, 0.08, 1.58, 0.095, 0.12, 0.034], [1.69, 0.25, 0.05, 1.5, 0.155, 0.085, 0.032], [1.49, 0.245, 0.09, 1.4, 0.145, 0.115, 0.022]]) put(tube([[yt, 0.002, 0.002, s * xt, zt], [lerp(yb, yt, 0.55), w * 0.8, w * 0.7, s * lerp(xb, xt, 0.55), lerp(zb, zt, 0.55)], [yb, w, w * 0.8, s * xb, zb]], 5, { flat: true }), null, true);
     const geo = new BufferGeometry(); geo.setAttribute('position', new Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new Float32BufferAttribute(N, 3)); geo.setAttribute('uv', new Float32BufferAttribute(U, 2)); geo.setIndex(X);
     geo.computeBoundingBox(); const c = geo.boundingBox.getCenter(new Vector3()); geo.translate(-c.x, -c.y, -c.z);

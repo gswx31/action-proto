@@ -4,7 +4,7 @@
 import { S, clamp, PER, SLOT_IDS } from './core.js';
 import { ZONES, STAGES, stageNow, stageLock, OPT, SLOT_NAME, GRADE, bookOf, bookSum, ownCount, hasPiece, uniqName, uqLeft, legK, BOOK_ALL } from './data.js';
 import { UNIQ, uniqSay } from './uniq.js';
-import { put, putH, tog, anim, POP, headHTML, cut, GOLD } from './ui_kit.js';
+import { put, putH, tog, anim, POP, headHTML, cut, GOLD, railOf } from './ui_kit.js';
 import { pic } from './pics.js';
 
 const pct = (v) => `${+(v * 100).toFixed(1)}%`;
@@ -53,8 +53,8 @@ export const BOOK_HTML = `<section class="h-sheet h-book h-stn" role="dialog" ar
 export function makeBookUi(U, sheet) {
   const { q, qa, press, poor, call } = U;
   let zone = 0;
-  const all = q('.h-sp b', sheet), sum = q('.bk-sum', sheet), strip = q('.bk-tabs', sheet), box = q('.h-scroll', sheet);
-  const tabs = qa('.h-zt', sheet).map((e, z) => { press(e, () => { if (zone === z) return; zone = z; draw(); box.scrollTop = 0; rows.forEach((o, n) => anim(o.e, [{ opacity: 0.2, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], 200, { delay: n * 24, fill: 'backwards' })); }); return { e, n: q('small', e) }; });
+  const all = q('.h-sp b', sheet), sum = q('.bk-sum', sheet), strip = q('.bk-tabs', sheet), rail = railOf(strip), box = q('.h-scroll', sheet);
+  const tabs = qa('.h-zt', sheet).map((e, z) => { press(e, () => { if (zone === z) return; zone = z; rail(e); draw(); box.scrollTop = 0; rows.forEach((o, n) => anim(o.e, [{ opacity: 0.2, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], 200, { delay: n * 24, fill: 'backwards' })); }); return { e, n: q('small', e) }; });
   const rows = qa('.bk-row', sheet).map((e, n) => {
     const o = { e, key: '', no: q('.bk-t u', e), name: q('.bk-t span', e), n: q('.bk-t em', e), p: [...q('.bk-p', e).children], set: q('.bk-e .s', e), uq: q('.bk-e .q', e), left: q('.bk-b span', e), go: q('.bk-go', e) };
     press(o.go, () => { const i = zone * PER + n, why = stageLock(i); if (why) { poor(o.go, why); return; } call('farm', i); });
@@ -79,6 +79,6 @@ export function makeBookUi(U, sheet) {
     });
   }
   return { draw, aim() { // 창을 열 때: 지금 있는 지역을 펴요
-    zone = clamp(stageNow().zone, 0, ZONES.length - 1); draw(); const e = tabs[zone].e; strip.scrollLeft = Math.max(0, e.offsetLeft - strip.clientWidth / 2 + e.offsetWidth / 2);
+    zone = clamp(stageNow().zone, 0, ZONES.length - 1); draw(); rail(tabs[zone].e, false);
   }, pop(i) { const o = rows[i % PER]; if (Math.floor(i / PER) === zone && o) anim(o.e, POP, 320); } };
 }

@@ -43,6 +43,13 @@ export const cut = (c) => `polygon(${rim8(c, 0)})`;
 export const ring = (c, ...t) => `polygon(evenodd,${t.map((v) => rim8(c, v)).join(',')})`; // 들인 길이를 둘씩 짝지어 그 사이만 남겨요(가는 줄 테두리)
 export const GOLD = 'linear-gradient(180deg,#f4d996,#d9aa52 52%,#bf8a36)';
 
+// ───────── 옆으로 미는 줄 ─────────
+// 손가락으로도 마우스 바퀴로도 밀려요. 돌려주는 함수는 고른 것을 가운데로 데려와요
+export function railOf(el) {
+  el.addEventListener('wheel', (e) => { if (!e.deltaY || el.scrollWidth <= el.clientWidth) return; e.preventDefault(); el.scrollLeft += e.deltaY; }, { passive: false });
+  return (t, soft = true) => { const left = Math.max(0, t.offsetLeft - el.offsetLeft - (el.clientWidth - t.offsetWidth) / 2); if (soft && el.scrollTo) el.scrollTo({ left, behavior: 'smooth' }); else el.scrollLeft = left; };
+}
+
 // ───────── 창의 머리와 그림 칸 ─────────
 export const headHTML = (name, mid) => `<header class="h-hd"><h2>${name}</h2><span class="h-seal"></span><span class="h-sp">${mid}</span><button class="h-b h-x" type="button" aria-label="닫기">${IC.x}</button></header>`;
 export const trayHTML = (inner = '') => `<i class="h-tray"><i class="h-pic">${inner}</i></i>`;

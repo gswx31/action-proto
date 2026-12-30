@@ -3,6 +3,7 @@
 // on: hit 맞힐 때 v의 확률, every 공격 v번마다, crit 치명타(v초에 한 번까지), kill 처치할 때 v의 확률, skill 스킬을 쓸 때(v초에 한 번까지), time 싸우는 동안 v초마다
 // 피해는 적지 않아요. 얼마나 자주 터지는지에 맞춰 아래에서 셈하니까, 어느 무기든 그 지역에서는 비슷하게 세요
 // 이 파일은 data.js를 불러오지 않아요(서로 물려요)
+import { FAR } from './far.js';
 const pc = (v) => `${+(v * 100).toFixed(1)}%`;
 // hits 때리는 수, m 힘의 몫(여럿을 때리면 작게, 하나만 때리면 크게), r 넓이(m), 나머지는 덤이에요: stun 기절 초, cold 느려지는 초, burn 불타는 초, tox 중독, open 받는 피해가 느는 몫, heal 체력을 채우는 몫, atk 공격력이 오르는 몫, secs 이어지는 초
 export const EFF = {
@@ -64,6 +65,7 @@ const ROW = [
   // 6 마교 총단
   ['붕산', '#b09ac8', 'every', 9, 'rock', '거대한 바위'], ['천궁', '#ffcf7a', 'skill', 2.5, 'arrows', '화살비'], ['흑영', '#8a7ac8', 'hit', 0.1, 'shade', '그림자 분신'], ['흑뢰', '#b06aff', 'hit', 0.14, 'bolt', '검은 번개'], ['천벌', '#fff0a8', 'time', 12, 'doom', '하늘의 벼락'],
 ];
+for (const r of FAR) for (const w of r.uniq) ROW.push([w.n, w.c, w.on, w.v, w.fx, w.name, w.more]); // 7지역부터는 far.js에 있어요
 export const UNIQ = ROW.map(([n, c, on, v, fx, name, more]) => ({ ...EFF[fx], n, c, on, v, fx, name, ...more }));
 // 1초에 몇 번쯤 터지는지(어림)와 지역마다 고유 무기가 1초에 내는 몫(공격력의 몇 배). 전체를 세게, 약하게 할 때는 여기만 고쳐요
 const RATE = { hit: (v) => 2.2 * v, every: (v) => 2.2 / v, crit: (v) => Math.min(0.6, 1 / v), kill: (v) => 0.6 * v, skill: (v) => Math.min(0.5, 1 / v), time: (v) => 1 / v };
