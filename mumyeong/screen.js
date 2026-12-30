@@ -145,7 +145,7 @@ const CSS = `${GEAR_CSS}
 .h-pw b{display:inline-block;font-size:16.5px;color:var(--g2);font-variant-numeric:tabular-nums}
 
 /* 마신 영약과 남은 시간. 나무패 바로 아래에 줄지어요 */
-.h-brs{position:absolute;z-index:3;left:calc(var(--sl) + 8px);top:calc(var(--st) + 72px);max-width:calc(100% - var(--sl) - var(--sr) - 190px);display:flex;flex-wrap:wrap;gap:3px 4px}
+.h-brs{position:absolute;z-index:3;left:calc(var(--sl) + 8px);top:calc(var(--st) + 94px);max-width:calc(100% - var(--sl) - var(--sr) - 190px);display:flex;flex-wrap:wrap;gap:3px 4px}
 .h-root:not([data-m=field]) .h-brs{display:none}
 .h-br{display:flex;align-items:center;gap:4px;height:21px;padding:0 8px 0 3px;background:rgba(14,10,7,.68);box-shadow:inset 0 0 0 1px var(--bc)}
 .h-br i{width:15px;height:15px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0 10%,var(--bc) 48%,#2a120a 110%)}
@@ -153,12 +153,11 @@ const CSS = `${GEAR_CSS}
 
 /* 오른쪽: 은자와 소리. 맨 위 오른쪽은 토스 단추 자리라 비워 둬요 */
 .h-tr{position:absolute;z-index:16;right:0;top:calc(var(--st) + 60px);display:flex;gap:5px;padding-right:calc(var(--sr) + 8px);contain:layout style}
-.h-purse{display:flex;align-items:center;height:48px;padding:0 15px 0 12px}
-.h-root[data-m=title] .h-purse{display:none}
+.h-root[data-m=title] .h-optb,.h-root:not([data-m=title]) .h-mute:not(.h-optb){display:none}
 .h-root[data-m=title] .h-tr{right:auto;left:calc(var(--sl) + 10px);top:calc(var(--st) + 10px)}
-.h-cn{display:flex;align-items:center;gap:7px}
-.h-cn i{width:21px;height:21px}
-.h-cn b{font-size:20px;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.h-cn{display:flex;align-items:center;gap:5px;margin-top:3px}
+.h-cn i{width:17px;height:17px}
+.h-cn b{font-size:16.5px;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
 .h-mute{width:48px;height:48px;padding:12px}
 .h-mute .off,.h-mute.no .on{display:none}
 .h-mute.no .off{display:inline}
@@ -249,8 +248,8 @@ const CSS = `${GEAR_CSS}
 .h-ci{display:inline-block;flex:none;width:17px;height:17px}
 
 /* 들판 위의 다른 판도 명령판과 같은 돌과 금테 */
-:is(.h-tl,.h-purse,.h-mute,.h-boss,.h-pi,.h-row)::before{clip-path:none;border:2px solid #8d6a2c;border-color:#c99a48 #7d5b26 #5c4119 #a57a34;background:linear-gradient(180deg,rgba(255,232,190,.12),rgba(0,0,0,.3)),var(--h-stone,none),#35312c;box-shadow:0 0 0 1px #120c07,inset 0 0 9px rgba(0,0,0,.55)}
-:is(.h-tl,.h-purse,.h-mute,.h-boss,.h-pi,.h-row)::after{display:none}
+:is(.h-tl,.h-mute,.h-boss,.h-pi,.h-row)::before{clip-path:none;border:2px solid #8d6a2c;border-color:#c99a48 #7d5b26 #5c4119 #a57a34;background:linear-gradient(180deg,rgba(255,232,190,.12),rgba(0,0,0,.3)),var(--h-stone,none),#35312c;box-shadow:0 0 0 1px #120c07,inset 0 0 9px rgba(0,0,0,.55)}
+:is(.h-tl,.h-mute,.h-boss,.h-pi,.h-row)::after{display:none}
 .h-next.ok::before,.h-job::before,.h-plate.ok .h-pi::before{border-color:#ffe9a8 #d9a94e #a8772a #f0c96a}
 .h-stn .h-lac::before{clip-path:none;border:2px solid #8d6a2c;border-color:#d8ae5c #7d5b26 #5c4119 #a57a34;box-shadow:0 0 0 1px #120c07,inset 0 1px 0 rgba(255,245,215,.3)}
 .h-stn .h-lac::after{display:none}
@@ -526,8 +525,8 @@ const CSS = `${GEAR_CSS}
 @media (orientation:portrait) and (max-height:780px){.h-row{min-height:46px;padding-top:2px;padding-bottom:2px}.h-card .h-go,.h-card .h-no,.h-job.h-card .h-go{height:40px}.h-vo{min-height:54px;padding-top:4px;padding-bottom:4px}} /* 낮은 화면에서는 아래쪽 줄을 얇게 해서 싸움이 더 보이게 */
 /* 세로 화면의 보스전: 이름판 자리에 보스 체력을 올리고 미니맵을 치워서, 싸우는 자리를 넓게 써요 */
 @media (orientation:portrait) and (max-width:900px){.h-root.boss[data-m=field]>.h-tl{opacity:0;visibility:hidden;transform:translate3d(-24px,0,0);transition:opacity .2s,transform .2s,visibility 0s .2s}.h-root.boss .h-boss{top:calc(var(--st) + 8px);left:calc(var(--sl) + 8px);right:calc(var(--sr) + 104px);max-width:none;margin:0;padding:6px 13px 10px}.h-root.boss .h-boss b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:16px}.h-root.boss[data-m=field] .h-mini:not(.off){opacity:0;visibility:hidden}.h-root.boss[data-m=field] .h-stk{top:calc(var(--st) + 118px)}}
-@media (max-width:380px){.h-tl{padding-right:17px}.h-purse{padding:0 11px 0 9px}.h-cmd{--sw:50px;--gw:42px;--fw:40px;gap:7px 7px;padding:9px 8px 8px}.h-jb{font-size:12.5px}.h-lvn{font-size:14.5px}.h-acts{gap:3px}.h-ab b{font-size:13px}.h-cell{gap:7px;padding-right:7px}.h-sheet.h-stn{padding-left:13px;padding-right:13px}.h-pcl i{width:27px}.h-pcl s{font-size:12.5px}}
-@media (max-height:480px){.h-lead{display:none}.h-cmd{--ch:38px;gap:5px 8px;padding:8px}.h-fc{height:40px}.h-ab{height:41px;gap:0}.h-ic{width:19px;height:19px}.h-ab b{font-size:12.5px}.h-root .h-stk,.h-root.boss .h-stk{left:calc(var(--sl) + 14px);right:auto;top:calc(var(--st) + 98px);text-align:left}.h-stk p{justify-content:flex-start;transform-origin:0 50%}.h-row{min-height:46px}.h-bot{gap:4px}.h-start{bottom:calc(var(--sb) + 6vh)}.h-pk{max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;padding:8px 14px 9px}.h-pkb{padding:5px 0 3px}.h-pcl{height:20px}.h-pick .h-big{height:44px}.h-db{margin-top:6px}.h-pc>b{font-size:20px}.h-pick.up .h-pkt{font-size:17px}.h-pick.up .h-say{display:none}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}
+@media (max-width:380px){.h-tl{padding-right:17px}.h-cmd{--sw:50px;--gw:42px;--fw:40px;gap:7px 7px;padding:9px 8px 8px}.h-jb{font-size:12.5px}.h-lvn{font-size:14.5px}.h-acts{gap:3px}.h-ab b{font-size:13px}.h-cell{gap:7px;padding-right:7px}.h-sheet.h-stn{padding-left:13px;padding-right:13px}.h-pcl i{width:27px}.h-pcl s{font-size:12.5px}}
+@media (max-height:480px){.h-lead{display:none}.h-cmd{--ch:38px;gap:5px 8px;padding:8px}.h-fc{height:40px}.h-ab{height:41px;gap:0}.h-ic{width:19px;height:19px}.h-ab b{font-size:12.5px}.h-root .h-stk,.h-root.boss .h-stk{left:calc(var(--sl) + 14px);right:auto;top:calc(var(--st) + 118px);text-align:left}.h-stk p{justify-content:flex-start;transform-origin:0 50%}.h-row{min-height:46px}.h-bot{gap:4px}.h-start{bottom:calc(var(--sb) + 6vh)}.h-pk{max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;padding:8px 14px 9px}.h-pkb{padding:5px 0 3px}.h-pcl{height:20px}.h-pick .h-big{height:44px}.h-db{margin-top:6px}.h-pc>b{font-size:20px}.h-pick.up .h-pkt{font-size:17px}.h-pick.up .h-say{display:none}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}
 .h-away{width:min(420px,calc(100% - 32px));max-height:calc(100% - 16px - var(--st) - var(--sb));padding:12px 22px}.h-away .h-seal{top:12px}.h-away .h-list{margin:6px 0 8px}.h-away .h-list li{min-height:30px;padding:2px 0}.h-away .h-big{height:42px}.h-wgs{margin-top:5px}.h-wc{width:50px;height:50px;margin-bottom:3px}
 .h-sheet{padding-top:8px}.h-hd{min-height:44px}.h-x{height:44px;padding:11px 13px}.h-pwr{padding-bottom:4px}.h-pwr b{font-size:21px}.h-bag .h-bd{margin-bottom:6px;padding:9px}.h-bag .h-six{grid-template-columns:repeat(6,1fr);gap:5px}.h-bag .h-sl{height:56px}.h-bag .h-all{height:40px;margin-bottom:6px}.h-mr{padding:5px 0}.h-ft{padding-top:7px}.h-ft .h-big{height:42px}} /* 누운 폰: 장비 여섯 칸을 한 줄로 놓아 강화 단추까지 한눈에 보여요 */
 @media (orientation:landscape) and (max-height:380px){.h-cmd{--ch:34px}.h-fc{height:36px}.h-row{min-height:0;padding-top:2px;padding-bottom:2px}} /* 작은 폰을 눕혔을 때: 전직 줄이 은자 줄 아래에서 시작하게 조금씩 줄여요 */
@@ -574,6 +573,15 @@ const CSS = `${GEAR_CSS}
 .h-mus .mu-e{height:36px;font-size:14.5px}
 .h-mus .mu-e.in{opacity:.55}
 .h-mr .mu-r .h-mu{width:100%;height:40px}
+.h-sub{flex:none;display:flex;gap:5px;padding:0 0 9px}
+.h-st{position:relative;flex:1 1 0;height:42px;border:2px solid #7d5b26;background:linear-gradient(180deg,#4b4132,#231c14);box-shadow:0 0 0 1px #120c07,inset 0 2px 5px rgba(0,0,0,.5);color:rgba(244,239,226,.8)}
+.h-st b{font-size:16px;line-height:1.2}
+.h-st.on{border-color:#ffe08a;background:linear-gradient(180deg,#f4d996,#d9aa52 52%,#bf8a36);color:#2a1c0d;box-shadow:0 0 0 1px #120c07,0 0 9px rgba(255,205,100,.45)}
+.h-sr{display:flex;align-items:center;gap:12px;padding:9px 2px;border-top:1px solid rgba(214,170,92,.28)}
+.h-sr>b{flex:1;font-size:17px;color:var(--g2)}
+.h-set .h-sr .h-big{flex:none;width:184px;height:46px;font-size:16px}
+.h-set .h-sr .no{opacity:.6}
+@media (max-height:480px){.h-st{height:34px}}
 .h-abo{position:absolute;right:-2px;top:-8px;padding:0 5px;height:19px;border-radius:3px;background:var(--seal);color:#fff2da;font:700 12px/19px var(--fb)}
 .h-ab .h-spn{display:block;height:22px;font:700 17px/22px var(--fb);color:#fff}
 .h-spd.on .h-spn{color:#ffe08a}
@@ -592,10 +600,10 @@ const FLAME = svg('<path d="M12.600 1.800Q19.600 7.600 19.600 14.200A7.600 7.600
 const HTML = `
 <div class="h-sh h-sh1"></div><div class="h-sh h-sh2"></div>
 <div class="h-live"></div>
-<div class="h-tl h-lac"><span class="h-nick"></span><span class="h-pw">전투력<b></b></span></div>
+<div class="h-tl h-lac"><span class="h-nick"></span><span class="h-pw">전투력<b></b></span><span class="h-cn" aria-label="은자"><i>${COIN}</i><b></b></span></div>
 <div class="h-brs">${BREW_IDS.map((id) => `<span class="h-br" style="--bc:${BREW[id].color}" hidden><i></i><b></b></span>`).join('')}</div>
 <div class="h-stk"><p><i>${FLAME}</i><b></b></p><span>연속 처치</span></div>
-<div class="h-tr"><div class="h-purse h-lac" aria-label="은자"><span class="h-cn"><i>${COIN}</i><b></b></span></div><button class="h-b h-mute h-lac" type="button">${IC.snd}</button></div>
+<div class="h-tr"><button class="h-b h-mute h-lac" type="button">${IC.snd}</button><button class="h-b h-mute h-optb h-lac" type="button" aria-label="옵션">${IC.opt}</button></div>
 <div class="h-boss h-lac" role="img" aria-label="보스 체력"><p><b></b><span></span></p><div class="h-bh"><i class="g"></i><i class="f"></i></div></div>
 <div class="h-bot"><div class="h-logs"></div><div class="h-vo h-stn"><i class="h-cel h-vf"></i><span class="h-vt"><b></b><span></span></span></div><div class="h-row h-fit h-card h-lac" hidden><i class="h-mk"></i><span class="h-rt"><b></b><em></em></span><button class="h-b h-no" type="button">닫기</button><button class="h-b h-go" type="button">장착</button></div><div class="h-row h-job h-card h-lac" hidden><i class="h-mk">${IC.job}</i><span class="h-rt"><b></b><em></em></span><button class="h-b h-go" type="button">전직하기</button></div>${rowHTML('h-next', '도전')}
 <div class="h-cmd h-stn"><button class="h-b h-me" type="button" aria-label="스킬"><i class="h-cel h-fc"></i><span class="h-lv"><b class="h-jb"></b><b class="h-lvn"></b><em class="h-lead"></em></span><span class="h-hp"><i class="h-hpg"></i><i class="h-hpf"></i><span></span></span><span class="h-yr"><i></i><span class="h-goal"></span></span></button>
@@ -604,8 +612,6 @@ const HTML = `
 <div class="h-acts">
 <button class="h-b h-ab h-lac" data-w="bag" type="button"><kbd>B</kbd><i class="h-ic">${IC.gear}</i><b>장비</b><span class="h-red" hidden></span></button>
 <button class="h-b h-ab h-lac" data-w="mu" type="button"><kbd>K</kbd><i class="h-ic">${IC.skill}</i><b>스킬</b><span class="h-dot"></span></button>
-<button class="h-b h-ab h-lac" data-w="qi" type="button" hidden><kbd>N</kbd><i class="h-ic">${IC.qi}</i><b>내공</b><span class="h-red" hidden></span></button>
-<button class="h-b h-ab h-lac" data-w="book" type="button"><kbd>C</kbd><i class="h-ic">${IC.book}</i><b>도감</b><span class="h-red" hidden></span></button>
 <button class="h-b h-ab h-lac" data-w="shop" type="button"><kbd>S</kbd><i class="h-ic">${IC.shop}</i><b>상점</b><span class="h-red" hidden></span></button>
 <button class="h-b h-ab h-lac" data-w="map" type="button"><kbd>P</kbd><i class="h-ic">${IC.map}</i><b>이동</b><span class="h-red" hidden></span></button>
 <button class="h-b h-ab h-spd h-lac" type="button" hidden><kbd>F</kbd><b class="h-spn"></b><b>배속</b></button>
@@ -623,6 +629,8 @@ ${QI_HTML}
 <div class="h-scroll">
 ${Array.from({ length: (JOB_MAX + 1) * 4 }, () => '<div class="h-mr" hidden><i class="h-mi"></i><div class="h-gt"><p class="h-mn"><b></b><i></i><em></em></p><p class="h-ms"></p><p class="h-mv"></p><p class="h-mx"></p></div><div class="mu-r"><button class="h-b h-big mu-e h-lac" type="button">장착</button><button class="h-b h-mu h-gold h-lac" type="button" aria-label="레벨 올리기">+</button></div></div>').join('')}</div>
 <div class="h-ft"><button class="h-b h-big h-spread h-lac" type="button">자동 분배</button><button class="h-b h-big mu-x h-lac" type="button"></button></div></section>
+<section class="h-sheet h-set h-stn" role="dialog" aria-label="옵션">${headHTML('옵션', '')}
+<div class="h-scroll"><p class="h-sr"><b>소리</b><button class="h-b h-big h-lac" type="button"></button></p><p class="h-sr"><b>진동</b><button class="h-b h-big h-lac" type="button"></button></p><p class="h-sr"><b>진행 기록</b><button class="h-b h-big h-lac" type="button"></button></p></div></section>
 <section class="h-sheet h-map h-stn" role="dialog" aria-label="스테이지 이동">${headHTML('이동', '<em></em>')}
 <div class="h-zts">${ZONES.map((z, k) => `<button class="h-b h-zt" data-z="${k}" type="button"><b>${z.short}</b><small></small><span class="h-red" hidden></span></button>`).join('')}</div>
 <div class="h-scroll"><div class="h-cells">${Array.from({ length: PER }, () => '<button class="h-b h-cell" type="button"><span class="h-cel h-c0"><i class="h-mk"></i><u class="h-tag"></u></span><span class="h-c1"><b class="h-cn1"><u></u><span></span></b><span class="h-cd1"><em class="h-kd"></em><span></span></span><span class="h-cl"></span><span class="h-cu"></span></span><span class="h-c2"><b class="h-cg"></b><span>권장 전투력</span><b class="h-cp"></b></span></button>').join('')}</div></div></section>
@@ -651,9 +659,9 @@ export function makeUi(ctx) {
   const D = {
     live: q('.h-live'), tl: q('.h-tl'), nick: q('.h-nick'), jb: q('.h-jb'), lvn: q('.h-lvn'), lead: q('.h-lead'), goal: q('.h-goal'), pw: q('.h-pw b'), me: q('.h-me'), face: q('.h-fc'), hpg: q('.h-hpg'), hpf: q('.h-hpf'), hpt: q('.h-hp span'), yr: q('.h-yr i'), yrBox: q('.h-yr'),
     tr: q('.h-tr'), cn: q('.h-cn'), coin: q('.h-cn b'), mute: q('.h-mute'), boss: q('.h-boss'), bot: q('.h-bot'), logs: q('.h-logs'), stk: q('.h-stk'), fit: q('.h-fit'), job: q('.h-job'), next: q('.h-next'), cmd: q('.h-cmd'), sks: q('.h-sks'),
-    acts: q('.h-acts'), red: q('.h-ab[data-w=bag] .h-red'), redB: q('.h-ab[data-w=book] .h-red'), redM: q('.h-ab[data-w=map] .h-red'), redS: q('.h-ab[data-w=shop] .h-red'), qiB: q('.h-ab[data-w=qi]'), redQ: q('.h-ab[data-w=qi] .h-red'), spd: q('.h-spd'), spn: q('.h-spn'), abo: q('.h-abo'), dotM: q('.h-dot'), auto: q('.h-auto'), zone: q('.h-zone'), scrim: q('.h-scrim'), away: q('.h-off'), win: q('.h-win'), pick: q('.h-pick'), title: q('.h-title'), end: q('.h-end'), wipe: q('.h-wipe'), toasts: q('.h-toasts'),
+    acts: q('.h-acts'), red: q('.h-ab[data-w=bag] .h-red'), redM: q('.h-ab[data-w=map] .h-red'), redS: q('.h-ab[data-w=shop] .h-red'), spd: q('.h-spd'), spn: q('.h-spn'), abo: q('.h-abo'), dotM: q('.h-dot'), auto: q('.h-auto'), zone: q('.h-zone'), scrim: q('.h-scrim'), away: q('.h-off'), win: q('.h-win'), pick: q('.h-pick'), title: q('.h-title'), end: q('.h-end'), wipe: q('.h-wipe'), toasts: q('.h-toasts'),
   };
-  const sheets = { bag: q('.h-bag'), mu: q('.h-mus'), book: q('.h-book'), shop: q('.h-shop'), qi: q('.h-qi'), map: q('.h-map') };
+  const sheets = { bag: q('.h-bag'), mu: q('.h-mus'), book: q('.h-book'), shop: q('.h-shop'), qi: q('.h-qi'), map: q('.h-map'), opt: q('.h-set') };
   sheets.bag.classList.replace('h-pap', 'h-stn'); // 창은 모두 돌판이에요
   const zoneInk = brush(640, 172); D.zone.prepend(zoneInk);
 
@@ -820,11 +828,24 @@ export function makeUi(ctx) {
   function drawMute() { tog(D.mute, 'no', S.mute); const l = S.mute ? '소리 켜기' : '소리 끄기'; if (D.mute._l !== l) { D.mute._l = l; D.mute.setAttribute('aria-label', l); } }
   press(D.mute, () => { S.mute = !S.mute; if (ctx.snd && ctx.snd.setMute) ctx.snd.setMute(S.mute); save(); drawMute(); play('tap'); }, true);
   for (const e of qa('.h-ab[data-w]')) press(e, () => open(e.dataset.w));
+  press(q('.h-optb'), () => open('opt'));
+  // 옵션: 소리, 진동, 처음부터 다시 시작(두 번 눌러야 지워져요)
+  const [optS, optV, optW] = qa('.h-sr button', sheets.opt); let wipeAt = 0; // wipeAt: 이때까지 한 번 더 누르면 지워요
+  function drawOpt() { put(optS, S.mute ? '꺼짐' : '켜짐'); tog(optS, 'no', S.mute); put(optV, S.still ? '꺼짐' : '켜짐'); tog(optV, 'no', S.still); const arm = performance.now() < wipeAt; put(optW, WIPE[arm ? 1 : 0]); tog(optW, 'arm', arm); }
+  press(optS, () => { S.mute = !S.mute; if (ctx.snd && ctx.snd.setMute) ctx.snd.setMute(S.mute); save(); drawMute(); drawOpt(); play('tap'); }, true);
+  press(optV, () => { S.still = !S.still; save(); drawOpt(); buzz(20); });
+  press(optW, () => { if (performance.now() < wipeAt) { wipe(); location.reload(); return; } wipeAt = performance.now() + 3500; drawOpt(); setTimeout(drawOpt, 3600); });
 
   // ───────── 장비 창은 gear_ui.js에 있어요 ─────────
   const poor = (e, text) => { anim(e, NOPE, 260); toast(text, 1.6); };
   const U = { ctx, root: R, q, qa, press, play, toast, poor, refresh: () => refresh(), log: (...a) => log(...a), close: () => close(), fit: (it) => bag.fit(it), field, call }; // 떼어 낸 창이 쓰는 도구
   const bag = makeGearUi(U, sheets.bag), book = makeBookUi(U, sheets.book), shop = makeShopUi(U, sheets.shop), qi = makeQiUi(U, sheets.qi);
+  // 장비와 도감, 상점과 내공은 짝이에요. 창 위의 탭으로 오가요
+  const subs = {};
+  for (const pair of [[['bag', '장비'], ['book', '도감']], [['shop', '상점'], ['qi', '내공']]]) for (const [name] of pair) {
+    const bar = make('div', 'h-sub', pair.map(([id, text]) => `<button class="h-b h-st" data-o="${id}" type="button"><b>${text}</b><span class="h-red" hidden></span></button>`).join('')), o = (subs[name] = { bar, red: {} }); q('.h-hd', sheets[name]).after(bar);
+    for (const e of qa('.h-st', bar)) { const id = e.dataset.o; o.red[id] = q('.h-red', e); tog(e, 'on', id === name); press(e, () => { if (id !== name) open(id); }); }
+  }
 
   // ───────── 스킬 창: 위에서 프리셋과 칸을 고르고, 아래 목록의 스킬을 그 칸에 끼워요. +를 누르면 한 레벨 올라요 ─────────
   const ptsT = q('.h-sp b', sheets.mu), muJ = q('.h-mj b'), muS = q('.h-mj span'), allB = q('.h-spread'), rsB = q('.mu-x');
@@ -876,13 +897,16 @@ export function makeUi(ctx) {
   }
 
   // ───────── 창 열고 닫기 ─────────
-  const DRAW = { bag: bag.draw, mu: drawMu, book: book.draw, shop: shop.draw, qi: qi.draw, map: drawMap };
+  const DRAW = { bag: bag.draw, mu: drawMu, book: book.draw, shop: shop.draw, qi: qi.draw, map: drawMap, opt: drawOpt };
   const busy = () => awayOn || winOn || endOn || pickOn;
   const scrim = () => tog(D.scrim, 'on', !!sheet || awayOn || winOn);
   function open(name) {
     if (cur !== 'field' || busy() || !sheets[name] || (name === 'qi' && !qiOpen())) return;
     if (sheet === name) { close(); return; }
-    if (sheet) tog(sheets[sheet], 'on', false);
+    if (sheet) {
+      if (subs[sheet] && subs[sheet].red[name]) for (const o of [sheets[sheet], sheets[name]]) { o.style.transition = 'none'; setTimeout(() => { o.style.transition = ''; }, 60); } // 짝인 창끼리는 미끄러지지 않고 바로 바뀌어요
+      tog(sheets[sheet], 'on', false);
+    }
     sheet = name; st = heroStats(); if (name === 'map') mapZ = stageNow().zone; if (name === 'book') book.aim(); if (name === 'shop') { shop.aim(); S.seen.shop = 1; } DRAW[name]();
     const sc = q('.h-scroll', sheets[name]); sc.scrollTop = 0; tog(sheets[name], 'on', true); scrim(); play('page', { delay: 0.03 });
     if (name === 'map') { const c = q('.h-cell.on', sheets.map), t = tabs[mapZ].e; if (c) sc.scrollTop = Math.max(0, c.offsetTop - sc.offsetTop - 120); rail(t, false); }
@@ -895,7 +919,7 @@ export function makeUi(ctx) {
   press(D.scrim, () => { if (awayOn) closeAway(); else if (winOn) closeWin(false); else close(); });
   for (const e of qa('.h-x')) press(e, close);
   press(q('.h-ok'), closeAway);
-  const CAST = { KeyQ: 0, Digit1: 0, Numpad1: 0, KeyW: 1, Digit2: 1, Numpad2: 1, KeyE: 2, Digit3: 2, Numpad3: 2, KeyR: 3, Space: 3, Digit4: 3, Numpad4: 3 }, OPEN = { KeyB: 'bag', KeyK: 'mu', KeyC: 'book', KeyS: 'shop', KeyN: 'qi', KeyP: 'map' };
+  const CAST = { KeyQ: 0, Digit1: 0, Numpad1: 0, KeyW: 1, Digit2: 1, Numpad2: 1, KeyE: 2, Digit3: 2, Numpad3: 2, KeyR: 3, Space: 3, Digit4: 3, Numpad4: 3 }, OPEN = { KeyB: 'bag', KeyK: 'mu', KeyC: 'book', KeyS: 'shop', KeyN: 'qi', KeyP: 'map', KeyO: 'opt' };
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const c = e.code;
@@ -903,7 +927,7 @@ export function makeUi(ctx) {
     if (c === 'Escape') { if (sheet) close(); else if (awayOn) closeAway(); else if (winOn) closeWin(false); else if (endOn) moreWalk(); return; }
     if (c === 'Enter' && performance.now() > lock) { if (winOn) { e.preventDefault(); closeWin(true); } else if (awayOn) { e.preventDefault(); closeAway(); } return; }
     if (cur !== 'field' || busy() || performance.now() < lock) return; // 제목에서 누른 스페이스가 필살기로 새지 않게
-    if (OPEN[c] && (c === 'KeyK' || !D.acts.hidden)) { play('tap'); open(OPEN[c]); return; }
+    if (OPEN[c] && (c === 'KeyK' || c === 'KeyO' || !D.acts.hidden)) { play('tap'); open(OPEN[c]); return; }
     if (c === 'KeyA' && !D.acts.hidden) { play('tap'); toggleAuto(); return; }
     if (c === 'KeyF' && !D.acts.hidden) { play('tap'); nextSpeed(); return; }
     if (CAST[c] !== undefined && !sheet && S.way) { e.preventDefault(); cast(CAST[c]); }
@@ -1169,7 +1193,7 @@ export function makeUi(ctx) {
   let nick = null, jobWas = -1, topWas = -1;
   function news() { // 새 직업은 창이 닫힌 뒤에 알려요. 열린 스테이지는 main.js가 알려요
     if (busy()) return;
-    if (qiOpen() && !S.seen.re) { S.seen.re = 1; save(); zone('환생 개방'); log('환생 개방', '내공', '#9fdcff'); play('gong', { gain: 0.5 }); }
+    if (qiOpen() && !S.seen.re) { S.seen.re = 1; save(); zone('환생 개방'); log('환생 개방', '상점 > 내공', '#9fdcff'); play('gong', { gain: 0.5 }); }
     if (jobWas >= 0 && S.job > jobWas) log(S.job >= JOB_MAX ? '마지막 전직 완료' : `${S.job}차 전직 완료`, jobName(), tint()); jobWas = S.job;
     if (topWas >= 0 && S.top > topWas) { const T = STAGES[S.top]; if (!T) log('모든 스테이지 완료'); } topWas = S.top;
   }
@@ -1182,9 +1206,10 @@ export function makeUi(ctx) {
     }
     const jb = jobName(); if (D.jb._s !== jb) { const was = D.jb._s; put(D.jb, jb); if (was) anim(D.jb, GLOW, 1100, { delay: 300 }); }
     const acts = S.beaten > 0 || ALL; if (D.acts.hidden === acts) { D.acts.hidden = !acts; dirty = true; } // 첫 상대를 이기기 전에는 도전과 스킬만 보여요
-    D.red.hidden = !(offer() || SLOT_IDS.some(canUpGear)); D.redB.hidden = !!S.seen.book || S.own.every((n) => !n); drawFit(); const n = pool().some((c) => canUp(c)) ? pts() : 0, was = +D.dotM._s || 0; put(D.dotM, n ? String(n) : ''); if (n > was) anim(D.dotM, POP, 360);
+    const rB = !S.seen.book && S.own.some((v) => v > 0), qi1 = qiOpen(), rQ = qi1 && ((!S.re && canReborn()) || QI_IDS.some((id) => canLearn(id))), rS = !S.seen.shop && S.coin >= boxCost(); // 붉은 점: 도감을 처음 볼 때, 처음 환생할 수 있을 때와 살 내공이 있을 때, 상점을 처음 볼 때
+    D.red.hidden = !(rB || offer() || SLOT_IDS.some(canUpGear)); D.redS.hidden = !(rS || rQ); subs.bag.red.book.hidden = !rB; subs.shop.red.qi.hidden = !rQ; if (subs.shop.bar.hidden === qi1) subs.shop.bar.hidden = !qi1; drawFit(); const n = pool().some((c) => canUp(c)) ? pts() : 0, was = +D.dotM._s || 0; put(D.dotM, n ? String(n) : ''); if (n > was) anim(D.dotM, POP, 360);
     D.redM.hidden = !higher(); // 더 높은 스테이지가 열려 있어요
-    D.redS.hidden = !!S.seen.shop || S.coin < boxCost(); const qi1 = qiOpen(); if (D.qiB.hidden === qi1) D.qiB.hidden = !qi1; D.redQ.hidden = !(qi1 && ((!S.re && canReborn()) || QI_IDS.some(canLearn))); drawBrews(); // 내공 단추는 처음 환생할 수 있을 때와 배울 것이 있을 때 붉은 점이 떠요
+    drawBrews();
     drawPower();
     tog(D.auto, 'on', S.auto); const abo = S.auto && S.abo && qiLv('auto') > 0; if (D.abo.hidden === abo) D.abo.hidden = !abo; const sp = qiLv('speed') > 0; if (D.spd.hidden === sp) { D.spd.hidden = !sp; dirty = true; } if (sp) { put(D.spn, `×${speed()}`); tog(D.spd, 'on', speed() > 1); } if (D.auto._p !== S.auto) { D.auto._p = S.auto; D.auto.setAttribute('aria-pressed', S.auto); }
     drawMute(); drawJob(); drawNext(); drawSkills(); drawEq(); news();

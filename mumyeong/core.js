@@ -189,7 +189,7 @@ export function save() {
   try { localStorage.setItem(KEY, s); } catch (e) { /* 막혀 있으면 이번 판에서만 기억해요 */ }
   const n = performance.now(); if (n - farAt > 4000) { farAt = n; pf('save', s); } // 토스 쪽은 4초에 한 번까지만
 }
-export function wipe() { const f = fresh(); f.mute = S.mute; f.still = S.still; for (const k in f) S[k] = f[k]; save(); }
+export function wipe() { const f = fresh(); f.mute = S.mute; f.still = S.still; for (const k in f) S[k] = f[k]; farAt = -1e9; save(); }
 
 // ───────── 글자 ─────────
 const cut1 = (v) => (v >= 1000 ? Math.floor(v).toLocaleString('ko-KR') : v.toFixed(1).replace(/\.0$/, ''));
