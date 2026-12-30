@@ -55,15 +55,15 @@ const ROW = [
   // 1 객잔 앞길
   ['만금', '#ffd24a', 'kill', 0.2, 'boom', '은자 폭발', { coin: 6 }], ['열화', '#ff7a2a', 'hit', 0.15, 'fire', '불길'], ['홍화', '#ff7fa6', 'crit', 1.2, 'petal', '꽃잎 폭풍'], ['진산', '#d9a066', 'every', 7, 'quake', '땅울림'], ['호왕', '#ffb13a', 'every', 5, 'claw', '호랑이 발톱'],
   // 2 깊은 대숲
-  ['취죽', '#7fe07a', 'time', 3, 'spike', '죽창 솟음'], ['청사', '#3fe0b0', 'hit', 0.1, 'snake', '독사'], ['신월', '#cfe0ff', 'every', 4, 'wave', '초승달 검기'], ['묵광', '#9aa4c8', 'every', 12, 'cuts', '연속 베기'], ['파쇄', '#e8c98a', 'every', 8, 'crack', '방어 파괴'],
+  ['취죽', '#7fe07a', 'time', 3, 'spike', '죽창 솟음'], ['청사', '#3fe0b0', 'hit', 0.1, 'snake', '독사'], ['신월', '#cfe0ff', 'every', 4, 'wave', '초승달 검기'], ['묵광', '#9aa4c8', 'every', 12, 'cuts', '연속 베기'], ['파암', '#e8c98a', 'every', 8, 'crack', '방어 파괴'],
   // 3 귀면방 산채
-  ['관일', '#ffe27a', 'hit', 0.15, 'lance', '꿰뚫는 빛'], ['귀화', '#7ad0ff', 'time', 8, 'orbs', '도깨비불'], ['굉천', '#ff9a3a', 'skill', 2, 'bomb', '폭탄'], ['거령', '#a8c0e8', 'skill', 3, 'sword', '거대한 검'], ['포효', '#ffa04a', 'time', 8, 'roar', '호랑이 포효'],
+  ['관일', '#ffe27a', 'hit', 0.15, 'lance', '꿰뚫는 빛'], ['귀화', '#7ad0ff', 'time', 8, 'orbs', '도깨비불'], ['굉천', '#ff9a3a', 'skill', 2, 'bomb', '폭탄'], ['거령', '#a8c0e8', 'skill', 3, 'sword', '거대한 검'], ['노호', '#ffa04a', 'time', 8, 'roar', '호랑이 포효'],
   // 4 설산 고개
-  ['설풍', '#e6f6ff', 'time', 5, 'snow', '눈보라'], ['빙괴', '#a8e4ff', 'every', 9, 'rock', '얼음덩이'], ['빙주', '#7fd0ff', 'every', 7, 'pillars', '얼음 기둥'], ['쌍영', '#b8d8ff', 'hit', 0.3, 'echo', '잔상 공격'], ['빙하', '#5fc8ff', 'kill', 0.35, 'ice', '얼음 폭발'],
+  ['설풍', '#e6f6ff', 'time', 5, 'snow', '눈보라'], ['설붕', '#a8e4ff', 'every', 9, 'rock', '얼음덩이'], ['빙벽', '#7fd0ff', 'every', 7, 'pillars', '얼음 기둥'], ['쌍영', '#b8d8ff', 'hit', 0.3, 'echo', '잔상 공격'], ['빙하', '#5fc8ff', 'kill', 0.35, 'ice', '얼음 폭발'],
   // 5 핏빛 숲
   ['야랑', '#ff7a5a', 'time', 2.5, 'wolf', '늑대 그림자'], ['흡혼', '#ff4a7a', 'hit', 0.12, 'drink', '흡기'], ['낙화', '#ff9ac0', 'skill', 3, 'whirl', '꽃잎 소용돌이'], ['홍월', '#ff5a4a', 'time', 14, 'moon', '붉은 달'], ['적룡', '#ff3a2a', 'every', 14, 'dragon', '붉은 용'],
   // 6 마교 총단
-  ['붕산', '#b09ac8', 'every', 9, 'rock', '거대한 바위'], ['천궁', '#ffcf7a', 'skill', 2.5, 'arrows', '화살비'], ['흑영', '#8a7ac8', 'hit', 0.1, 'shade', '그림자 분신'], ['흑뢰', '#b06aff', 'hit', 0.14, 'bolt', '검은 번개'], ['천벌', '#fff0a8', 'time', 12, 'doom', '하늘의 벼락'],
+  ['붕산', '#b09ac8', 'every', 9, 'rock', '거대한 바위'], ['추성', '#ffcf7a', 'skill', 2.5, 'arrows', '화살비'], ['흑영', '#8a7ac8', 'hit', 0.1, 'shade', '그림자 분신'], ['흑뢰', '#b06aff', 'hit', 0.14, 'bolt', '검은 번개'], ['천벌', '#fff0a8', 'time', 12, 'doom', '하늘의 벼락'],
 ];
 for (const r of FAR) for (const w of r.uniq) ROW.push([w.n, w.c, w.on, w.v, w.fx, w.name, w.more]); // 7지역부터는 far.js에 있어요
 export const UNIQ = ROW.map(([n, c, on, v, fx, name, more]) => ({ ...EFF[fx], n, c, on, v, fx, name, ...more }));

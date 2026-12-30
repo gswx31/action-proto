@@ -3,7 +3,7 @@
 // 알갱이는 만들 때 잡아 둔 자리를 돌려 쓰고, 종류마다 한 번에 그려요(빛, 연기, 고리, 베기, 부스러기, 엽전, 댓잎, 스킬 그림).
 // 움직임은 time.dt(느려짐 포함)를, 글자는 time.raw를 따라가요.
 import { THREE, TAU, clamp, lerp, smooth, damp, rnd, rint, chance, ease, V, view, time, toScreen, canvasTex, fmtNum, report } from './core.js';
-import { makeBig } from './fx_big.js';
+import { makeBig, DEEP } from './fx_big.js';
 
 // ───────── 무늬 ─────────
 // 이어 붙여도 티가 안 나는 잡음. 가로 px칸, 세로 py칸마다 되풀이돼요(u, v는 0~1)
@@ -328,6 +328,7 @@ void main() {
 }
 `;
 const GLOW_F = `
+${DEEP}
 varying vec2 vQ;
 varying float vL;
 varying vec4 vC;
@@ -358,9 +359,10 @@ void main() {
     a = r.x * (1.0 - smoothstep(0.0, 0.02 + 0.15 * r.x, q.y)) + r.y * (1.0 - smoothstep(0.0, 0.02 + 0.15 * r.y, q.x)) + f * f;
     c = mix(c, hot, clamp(a, 0.0, 1.0) * vK.z);
   }
-  gl_FragColor = vec4(c, clamp(a, 0.0, 1.0) * vC.a);
+  gl_FragColor = vec4(deep(c), clamp(a, 0.0, 1.0) * vC.a);
   ${OUT}
-  gl_FragColor.a *= 1.0 - vK.y;
+  gl_FragColor.rgb *= 1.0 - 0.35 * uDay * vK.y;
+  gl_FragColor.a *= 1.0 - vK.y * (1.0 - 0.7 * uDay);
 }
 `;
 // 먼지와 연기. aP 자리와 크기, aC 색과 짙기, aX 돌림, 삭은 정도, 무늬 번호, 당김
@@ -429,6 +431,7 @@ void main() {
 }
 `;
 const RING_F = `
+${DEEP}
 uniform sampler2D uTex;
 varying vec2 vQ;
 varying vec4 vC;
@@ -449,9 +452,10 @@ void main() {
     a *= smoothstep(vR.x * 0.9 - 0.2, vR.x * 0.9 + 0.12, b);
     c = mix(c, c * vec3(1.0, 0.7, 0.34), smoothstep(0.3, 0.95, e));
   }
-  gl_FragColor = vec4(c, a * vC.a);
+  gl_FragColor = vec4(deep(c), a * vC.a);
   ${OUT}
-  gl_FragColor.a *= 1.0 - vA;
+  gl_FragColor.rgb *= 1.0 - 0.35 * uDay * vA;
+  gl_FragColor.a *= 1.0 - vA * (1.0 - 0.7 * uDay);
 }
 `;
 // 베기 자국. aP 자리와 크기, aA 각도, 두께, 휜 쪽, 흐른 정도(1이면 빛이 다 지워지고 1.45면 먹까지 사라져요), aC 색과 짙기, aX 씨앗, 당김, 먹 짙기, 휜 가운데가 맞은 자리에서 비켜난 정도
@@ -555,7 +559,7 @@ export function makeFx(ctx) {
   const _a = V(), _b = V(), _c = V(), _r = V(), _f = V(), _p = V(), _s = V(), _o = { x: 0, y: 0, behind: false };
   const _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _m = new THREE.Matrix4();
   const RN = new Float32Array(64); for (let i = 0; i < 64; i++) RN[i] = Math.random();
-  const uH = { value: 844 }, uAmb = { value: 1 }, uBrush = { value: brushTex() }, uPuff = { value: puffTex() };
+  const uH = { value: 844 }, uAmb = { value: 1 }, uDay = { value: 0 }, uBrush = { value: brushTex() }, uPuff = { value: puffTex() };
   let T = rnd(50); // 효과 시각
   let clock = 0; // 글자 시각
   let warm = 4; // 처음 몇 프레임은 빈 것도 한 번씩 그려서, 첫 타격 때 셰이더를 엮느라 멈칫하지 않게 해요
@@ -628,9 +632,9 @@ export function makeFx(ctx) {
   }
   const quad = quadGeo();
   const PF = batch(quad, 170, [['aP', 4], ['aC', 4], ['aX', 4]], paint(PUFF_V, PUFF_F, { uTex: uPuff, uAmb }), 10);
-  const RB = batch(quad, 110, [['aP', 4], ['aC', 4], ['aX', 4], ['aY', 4]], paint(RING_V, RING_F, { uTex: uBrush }), 11);
+  const RB = batch(quad, 110, [['aP', 4], ['aC', 4], ['aX', 4], ['aY', 4]], paint(RING_V, RING_F, { uTex: uBrush, uDay }), 11);
   const CB = batch(stripGeo(40), 18, [['aP', 4], ['aA', 4], ['aC', 4], ['aX', 4]], paint(CUT_V, CUT_F, { uTex: uBrush }), 12);
-  const GB = batch(quad, 1500, [['aP', 4], ['aV', 4], ['aC', 4], ['aX', 4]], paint(GLOW_V, GLOW_F, { uH }), 13);
+  const GB = batch(quad, 1500, [['aP', 4], ['aV', 4], ['aC', 4], ['aX', 4]], paint(GLOW_V, GLOW_F, { uH, uDay }), 13);
 
   // 메시를 여러 번 찍는 묶음(부스러기, 엽전, 댓잎)
   function swarm(geo, mat, cap) {
@@ -1506,7 +1510,7 @@ export function makeFx(ctx) {
   const idle = () => {};
   let big = { api: { orbit: () => ({ stop() {} }), pool: idle, giant: idle, dragon: idle }, update: idle }; // 못 만들면 큰 그림만 빠져요
   try {
-    big = makeBig({ ctx, scene, cam, at, colorOf, floorAt, reach, count, glow, halo, puff, mote, gust, swarm, put, put3, show, lit, few, again, flowOf, shine, hue, still, upload, ring, impact, splash, dust, spark, star, chips, bolt, V, warm: () => warm, T: () => T });
+    big = makeBig({ ctx, scene, cam, at, colorOf, floorAt, reach, count, glow, halo, puff, mote, gust, swarm, put, put3, show, lit, few, again, flowOf, shine, hue, still, upload, ring, impact, splash, dust, spark, star, chips, bolt, V, uDay, warm: () => warm, T: () => T });
   } catch (e) { report(e, 'fx_big'); }
 
   // ───────── 화면 글자 ─────────
@@ -1515,43 +1519,58 @@ export function makeFx(ctx) {
   layer.className = 'f-layer'; layer.setAttribute('aria-hidden', 'true'); layer.style.setProperty('--f-ink', `url(${inkBlot()})`);
   root.insertBefore(layer, root.firstChild); // 맨 앞에 넣어서 창과 단추보다 아래에 깔려요
   const vig = document.createElement('div'); vig.className = 'f-vig'; layer.appendChild(vig);
-  const NM = [], WD = [], NX = [0, -1, 1, -0.5, 0.55, -1.3, 1.25];
-  for (let i = 0; i < (view.low ? 28 : 40); i++) { const el = document.createElement('div'); el.className = 'f-num'; layer.appendChild(el); NM.push({ el, on: false, t: 0, life: 1, p: V(), dx: 0, dy: 0, fs: 28, half: 28, rank: 0, pop: 1.3 }); }
+  const NM = [], WD = [], ASIDE = [0, 0, 0, 1, -1, 1, -1], ABOVE = [0, 1, 2, 0.5, 0.5, 1.5, 1.5]; // 숫자가 비켜 갈 자리: 옆으로 숫자 폭의 몇 배, 위로 글자 크기의 몇 배
+  for (let i = 0; i < (view.low ? 28 : 40); i++) { const el = document.createElement('div'); el.className = 'f-num'; layer.appendChild(el); NM.push({ el, on: false, t: 0, b: 0, idle: 0, life: 1, p: V(), x: 0, y: 0, dx: 0, dy: 0, fs: 28, half: 28, rank: 0, from: 1, pop: 1.3, key: null, kind: '', pre: '', say: '', cls: '', sum: 0, many: 0, crit: false, big: false, small: false }); }
   for (let i = 0; i < 4; i++) {
     const el = document.createElement('div'), ink = document.createElement('i'), tx = document.createElement('b');
     el.className = 'f-word'; el.append(ink, tx); layer.appendChild(el);
     WD.push({ el, ink, tx, on: false, t: 0, hold: 1, o: null, held: false, p: V(), fs: 58, rot: 0, flip: 1, half: 100 });
   }
-  let nmRush = 0, nmSeq = 0, nmLast = -9, wdAt = 0;
+  let nmRush = 0, wdAt = 0;
   function wideOf(s) { let w = 0; for (let i = 0; i < s.length; i++) w += s.charCodeAt(i) > 255 ? 1 : 0.58; return w; } // 글자 폭 어림(em)
 
-  // cls: gold 은자, exp 경험치, crit 치명타, big, heal, hurt. 한꺼번에 몰리면 작은 것부터 건너뛰고, 큰 것과 금색은 지켜요
+  // cls: gold 은자, exp 경험치, crit 치명타, big, heal, hurt와 속성(fire ice bolt venom)
+  // key와 val을 주면 같은 적에게 잇달아 들어간 피해를 한 숫자로 모아요. pre는 앞에 붙는 글, soft면 모을 숫자가 없을 때 새로 띄우지 않아요
+  // 자리가 겹치면 위나 옆으로 비켜서 떠요. 한꺼번에 몰리면 작은 것부터 건너뛰고, 큰 것과 금색은 지켜요
+  const KINDS = /gold|exp|heal|hurt|fire|ice|bolt|venom/, JOIN = 0.45, OPEN = 1; // 이만큼 끊기면 새 숫자, 이만큼 지나도 새 숫자(초)
+  function dress(n) {
+    const s = (n.key ? n.pre + fmtNum(n.sum) : n.say) + (n.crit ? '!' : '');
+    n.fs = clamp(view.w * 0.056, 20, 28) * (n.crit ? 1.42 : n.big ? 1.26 : 1) * (1 + Math.min(0.28, n.many * 0.03)) * (n.small ? 0.82 : 1);
+    n.half = Math.min(view.w / 2, (wideOf(s) * n.fs) / 2 + 4);
+    n.el.className = 'f-num' + tags(n.cls, 'f-n-'); n.el.textContent = s; n.el.style.fontSize = n.fs.toFixed(1) + 'px';
+  }
+  function taken(n, x, y) { // 그 자리에 다른 숫자가 떠 있는지
+    for (let i = 0; i < NM.length; i++) { const q = NM[i]; if (q.on && q !== n && Math.abs(q.x - x) < (q.half + n.half) * 0.84 && Math.abs(q.y - y) < (q.fs + n.fs) * 0.44) return true; }
+    return false;
+  }
+  const topOf = (n) => (view.top0 || 0) + n.fs * 0.75;
   function num(p, text, o) {
-    const { cls = '' } = o || {}, c = String(cls), crit = c.includes('crit'), big = crit || c.includes('big'), rank = big || c.includes('gold') ? 2 : c.includes('exp') || c.includes('hurt') ? 1 : 0;
-    if (rank < 2 && nmRush > (rank ? 20 : 9)) return;
-    let s = typeof text === 'number' ? fmtNum(text) : String(text == null ? '' : text);
-    if (!s || !at(p, _a)) return;
-    if (crit && !s.endsWith('!')) s += '!';
+    const { cls = '', key = null, val = 0, pre = '', soft = false } = o || {}, c = String(cls), crit = c.includes('crit'), big = crit || c.includes('big'), kind = (KINDS.exec(c) || ['hit'])[0];
+    const rank = big || kind === 'gold' ? 2 : kind === 'exp' || kind === 'hurt' ? 1 : 0, sums = key !== null && val > 0;
+    if (sums) for (let i = 0; i < NM.length; i++) {
+      const n = NM[i]; if (!n.on || n.key !== key || n.kind !== kind || n.idle > JOIN || n.t > OPEN) continue;
+      n.sum += val; n.many++; n.idle = 0; n.b = 0; n.from = 1; n.pop = crit ? 1.28 : 1.12; n.rank = Math.max(n.rank, rank); n.small = false;
+      if (crit) n.cls = c; else if (big && !n.crit) n.cls = c; n.crit = n.crit || crit; n.big = n.big || big; n.life = n.t + (n.big ? 0.9 : 0.7); dress(n); return;
+    }
+    if (soft || (rank < 2 && nmRush > (rank ? 20 : 9))) return;
+    const say = typeof text === 'number' ? fmtNum(text) : String(text == null ? '' : text); if (!say || !at(p, _a)) return;
     let n = null; // 빈 자리, 없으면 덜 중한 것 가운데 가장 오래된 것
     for (let i = 0; i < NM.length; i++) { const q = NM[i]; if (!q.on) { n = q; break; } if (!n || q.rank < n.rank || (q.rank === n.rank && q.t > n.t)) n = q; }
     if (n.on && n.rank > rank) return;
-    const packed = nmRush > 5; nmRush = Math.min(40, nmRush + 1);
-    if (clock - nmLast > 0.55) nmSeq = 0; // 한참 만이면 다시 가운데부터
-    nmLast = clock;
-    const k = nmSeq++ % NX.length;
-    n.on = true; n.t = 0; n.life = big ? 1.05 : packed ? 0.65 : 0.85; n.p.copy(_a); n.rank = rank; n.pop = crit ? 1.75 : 1.3;
-    n.fs = clamp(view.w * 0.07, 26, 34) * (ctx.mode === 'duel' ? 1.15 : 1) * (crit ? 1.7 : big ? 1.5 : packed && !rank ? 0.84 : 1);
-    n.dx = NX[k] * n.fs * 1.05; n.dy = -(k % 3) * n.fs * 0.3; n.half = Math.min(view.w / 2, (wideOf(s) * n.fs) / 2 + 6);
-    n.el.className = 'f-num' + tags(cls, 'f-n-');
-    n.el.textContent = s;
-    n.el.style.fontSize = n.fs.toFixed(1) + 'px'; n.el.style.visibility = 'visible';
-    drawNum(n);
+    n.small = nmRush > 5 && !rank; nmRush = Math.min(40, nmRush + 1);
+    n.on = true; n.t = n.b = n.idle = 0; n.life = big ? 1.05 : 0.85; n.p.copy(_a); n.rank = rank; n.from = 0.55; n.pop = crit ? 1.6 : 1.25;
+    n.key = sums ? key : null; n.kind = kind; n.sum = val; n.many = 0; n.pre = pre; n.say = say; n.cls = c; n.crit = crit; n.big = big; dress(n);
+    toScreen(n.p, cam, _o); let free = false;
+    for (let k = 0; k < ASIDE.length && !free; k++) { n.dx = ASIDE[k] * n.half * 1.8; n.dy = -ABOVE[k] * n.fs; free = !taken(n, clamp(_o.x + n.dx, n.half, view.w - n.half), Math.max(topOf(n), _o.y + n.dy - n.fs * 1.55)); }
+    if (!free && !rank) { n.on = false; n.el.style.visibility = 'hidden'; return; } // 빈 자리가 없으면 작은 숫자는 띄우지 않아요
+    n.el.style.visibility = 'visible'; drawNum(n);
   }
   function drawNum(n) {
     toScreen(n.p, cam, _o);
-    const t = n.t, left = n.life - t, r = ease.out3(clamp(t / 0.36, 0, 1));
-    const sc = t < 0.08 ? lerp(0.55, n.pop, t / 0.08) : t < 0.2 ? lerp(n.pop, 1, ease.out2((t - 0.08) / 0.12)) : 1;
-    const x = clamp(_o.x + n.dx * r, n.half, view.w - n.half), y = Math.max(n.fs * 1.6, _o.y + n.dy - n.fs * (0.2 + 1.35 * r) - t * 14);
+    const t = n.t, b = n.b, left = n.life - t, r = ease.out3(clamp(t / 0.36, 0, 1)), top = topOf(n);
+    const sc = b < 0.08 ? lerp(n.from, n.pop, b / 0.08) : b < 0.2 ? lerp(n.pop, 1, ease.out2((b - 0.08) / 0.12)) : 1;
+    n.x = clamp(_o.x + n.dx, n.half, view.w - n.half); n.y = Math.max(top, _o.y + n.dy - n.fs * 1.55);
+    const x = clamp(_o.x + n.dx * r, n.half, view.w - n.half), y = Math.max(top, _o.y + n.dy - n.fs * (0.2 + 1.35 * r) - Math.min(t, 1.2) * 12);
     n.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%) scale(${sc.toFixed(3)})`;
     n.el.style.opacity = _o.behind ? '0' : left < 0.26 ? Math.max(0, left / 0.26).toFixed(2) : '1';
   }
@@ -1600,8 +1619,8 @@ export function makeFx(ctx) {
     clock += raw; nmRush = Math.max(0, nmRush - raw * 45);
     for (let i = 0; i < NM.length; i++) {
       const n = NM[i]; if (!n.on) continue;
-      n.t += raw;
-      if (n.t >= n.life) { n.on = false; n.el.style.visibility = 'hidden'; n.el.style.opacity = '0'; } else drawNum(n);
+      n.t += raw; n.b += raw; n.idle += raw;
+      if (n.t >= n.life) { n.on = false; n.key = null; n.el.style.visibility = 'hidden'; n.el.style.opacity = '0'; } else drawNum(n);
     }
     for (let i = 0; i < WD.length; i++) {
       const w = WD[i]; if (!w.on) continue;
@@ -1623,6 +1642,7 @@ export function makeFx(ctx) {
     cam.updateMatrixWorld(); // 카메라가 막 움직였어도 글자가 한 프레임 늦지 않게
     uH.value = view.h || 844;
     const f = scene.fog; uAmb.value = f && f.color ? clamp(0.46 + (f.color.r * 0.3 + f.color.g * 0.59 + f.color.b * 0.11) * 1.2, 0.5, 1) : 1; // 밤에는 연기가 하얗게 뜨지 않게
+    const land = ctx.world && ctx.world.land, F = land && land.floor; uDay.value = F ? clamp(((F[0] * 0.3 + F[1] * 0.59 + F[2] * 0.11) / 255 - 0.52) / 0.26, 0, 1) : 0; shine.opacity = 1 - 0.45 * uDay.value;
     part('불티', moveSparks, dt);
     part('따라가기', moveJobs, dt); part('기운', moveFlow, dt); part('엽전', moveCoins, dt); part('암기', moveDarts, dt); part('도착', closeJobs, dt);
     part('조각', moveShards, dt); part('부스러기', moveChips, dt);

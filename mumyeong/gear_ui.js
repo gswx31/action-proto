@@ -232,10 +232,10 @@ export function makeGearUi(U, sheet) {
   }
   // ───────── 재련 ─────────
   const rfs = [...rfE.querySelectorAll('.rf-o')].map((e, i) => { const o = { e, t: q('em', e), b: q('span', e) }; press(e, () => pickLine(i)); return o; });
-  press(rfB, () => { if (typeof sel !== 'string' || !canReforge(sel)) return; rf = { slot: sel, line: Math.max(0, reforgeLine(sel)), opts: null }; draw(); });
+  press(rfB, () => { if (typeof sel !== 'string' || !canReforge(sel)) return; const n = reforgeLine(sel); rf = { slot: sel, line: n < 0 && S.gear[sel].o.length === 1 ? 0 : n, opts: null }; draw(); }); // 처음에는 아무 줄도 골라 두지 않아요. 한 번 바꾼 줄은 그 뒤로도 그 줄만 바꿀 수 있어서요
   press(q('.rf-x', rfE), () => { rf = null; draw(); });
   press(rfGo, () => {
-    if (!rf || rf.opts) return; const got = reforge(rf.slot, rf.line); if (!got) { poor(rfGo, '은자가 부족합니다'); return; }
+    if (!rf || rf.opts) return; if (rf.line < 0) { poor(rfT, '재련할 효과를 선택하지 않았습니다'); return; } const got = reforge(rf.slot, rf.line); if (!got) { poor(rfGo, '은자가 부족합니다'); return; }
     rf.opts = got; save(); play('clang', { gain: 0.3, rate: 0.9 }); play('skill', { gain: 0.45, delay: 0.12 }); U.refresh(); draw();
     rfs.forEach((o, i) => { if (i) anim(o.e, [{ transform: 'rotateX(90deg)', filter: 'brightness(2.6)' }, { transform: 'none', filter: 'none' }], 320, { delay: 80 + i * 110, fill: 'backwards' }); });
   });
@@ -246,9 +246,9 @@ export function makeGearUi(U, sheet) {
     rf.opts = null; if (U.ctx.dressHero) U.ctx.dressHero(); save(); play('gear'); U.refresh(); draw(); flash(slot); anim(rfs[rf.line].e, GLOW, 520); if (o) anim(pw, GLOW, 520);
   }
   function drawRf(atk) {
-    const g = S.gear[rf.slot], open = rf.opts, fixed = reforgeLine(rf.slot) >= 0, list = open ? [g.o[rf.line], ...open] : g.o, c = reforgeCost(rf.slot); put(rfT, open ? '효과 선택' : '재련할 효과 선택'); rfF.hidden = !!open;
+    const g = S.gear[rf.slot], open = rf.opts, fixed = reforgeLine(rf.slot) >= 0, list = open ? [g.o[rf.line], ...open] : g.o, c = reforgeCost(rf.slot); put(rfT, open ? '효과 선택' : fixed ? '재련할 효과' : '재련할 효과 선택 (이후 변경 불가)'); rfF.hidden = !!open;
     rfs.forEach((o, i) => { const v = list[i]; o.e.hidden = !v; if (!v) return; put(o.t, open ? (i ? '새 효과' : '현재') : ''); put(o.b, optText(v, atk)); o.e.style.setProperty('--oc', optInk(v)); tog(o.e, 'on', !open && i === rf.line); tog(o.e, 'no', !open && fixed && i !== rf.line); });
-    put(rfN, fmtNum(c)); tog(rfGo, 'no', S.coin < c);
+    put(rfN, fmtNum(c)); tog(rfGo, 'no', S.coin < c || (!open && rf.line < 0));
   }
   const cells = [...sheet.querySelectorAll('.h-ic0')].map((e, n) => {
     const o = { e, key: '', pic: q('.h-pic', e), dir: q('em', e) };

@@ -31,7 +31,7 @@ export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const fitDist = (fov, aspect, w, h) => { const t = Math.tan((fov * Math.PI) / 360); return Math.max(h / (2 * t), w / (2 * t * aspect)); };
 
 // ───────── 화면과 시각(main.js가 채워요) ─────────
-export const view = { w: 390, h: 844, dpr: 1, aspect: 0.46, portrait: true, low: false, few: false, touch: false };
+export const view = { w: 390, h: 844, dpr: 1, aspect: 0.46, portrait: true, low: false, few: false, touch: false, top0: 0, bot0: 0 }; // top0, bot0: 세로 화면에서 위쪽 판의 아래 끝과 아래쪽 판의 위 끝(px). 그 사이가 싸움이 보이는 자리예요(screen.js가 재요)
 export const time = {
   t: 0, dt: 0, raw: 0, scale: 1, // t: 게임 시각(초), dt: 느려짐이 들어간 프레임 시간, raw: 진짜 프레임 시간
   _to: 0, _k: 1,

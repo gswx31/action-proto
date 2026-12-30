@@ -363,9 +363,7 @@ const CSS = `${GEAR_CSS}
 .h-c2 b{display:block;font:700 14px/1.35 var(--fb);color:#fff;font-variant-numeric:tabular-nums}
 .h-cell.own .h-cg{color:#ffb84a}
 .h-cp.can{color:#a8e88a}
-.h-c2 .lk{display:none;color:#ffb08a;font-size:13px;white-space:normal}
-.h-cell.no .h-c2>:not(.lk){display:none}
-.h-cell.no .h-c2 .lk{display:block}
+.h-cell.no .h-c2{opacity:.55}
 .h-cell.no .h-mk{opacity:.4;filter:grayscale(1)}
 .h-cell.no .h-c1{opacity:.55}
 .h-cell.on{border-color:#ffe08a;box-shadow:0 0 0 1px #120c07,0 0 10px rgba(255,205,100,.45),inset 0 0 14px rgba(255,205,100,.2)}
@@ -525,6 +523,9 @@ const CSS = `${GEAR_CSS}
 }
 /* 세로가 짧은 폰(높이 780px 아래): 창을 토스 단추 자리(맨 위 54px) 바로 아래까지 올리고 줄 높이를 줄여요 */
 @media (orientation:portrait) and (max-width:900px) and (max-height:780px){.h-sheet{max-height:calc(100% - var(--st) - 54px);padding-top:10px}.h-hd{min-height:44px}.h-mr{padding:7px 0}.h-ft{padding-top:8px}.h-ft .h-big{height:46px}.h-pk{padding:8px 10px 9px}.h-pkb{padding:6px 0 4px}.h-pc>b{font-size:20px}.h-pcl{height:21px}.h-say{padding-bottom:5px;font-size:14px}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pick.up .h-say{display:none}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}.h-db{margin-top:7px}.h-pick .h-big{height:46px}.h-cell{min-height:64px}.h-zt{height:44px}.h-win .h-big{height:46px}.h-win .h-list{margin:8px 0 10px}.h-win .h-list li{min-height:30px;padding:2px 0}}
+@media (orientation:portrait) and (max-height:780px){.h-row{min-height:46px;padding-top:2px;padding-bottom:2px}.h-card .h-go,.h-card .h-no,.h-job.h-card .h-go{height:40px}.h-vo{min-height:54px;padding-top:4px;padding-bottom:4px}} /* 낮은 화면에서는 아래쪽 줄을 얇게 해서 싸움이 더 보이게 */
+/* 세로 화면의 보스전: 이름판 자리에 보스 체력을 올리고 미니맵을 치워서, 싸우는 자리를 넓게 써요 */
+@media (orientation:portrait) and (max-width:900px){.h-root.boss[data-m=field]>.h-tl{opacity:0;visibility:hidden;transform:translate3d(-24px,0,0);transition:opacity .2s,transform .2s,visibility 0s .2s}.h-root.boss .h-boss{top:calc(var(--st) + 8px);left:calc(var(--sl) + 8px);right:calc(var(--sr) + 104px);max-width:none;margin:0;padding:6px 13px 10px}.h-root.boss .h-boss b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:16px}.h-root.boss[data-m=field] .h-mini:not(.off){opacity:0;visibility:hidden}.h-root.boss[data-m=field] .h-stk{top:calc(var(--st) + 118px)}}
 @media (max-width:380px){.h-tl{padding-right:17px}.h-purse{padding:0 11px 0 9px}.h-cmd{--sw:50px;--gw:42px;--fw:40px;gap:7px 7px;padding:9px 8px 8px}.h-jb{font-size:12.5px}.h-lvn{font-size:14.5px}.h-acts{gap:3px}.h-ab b{font-size:13px}.h-cell{gap:7px;padding-right:7px}.h-sheet.h-stn{padding-left:13px;padding-right:13px}.h-pcl i{width:27px}.h-pcl s{font-size:12.5px}}
 @media (max-height:480px){.h-lead{display:none}.h-cmd{--ch:38px;gap:5px 8px;padding:8px}.h-fc{height:40px}.h-ab{height:41px;gap:0}.h-ic{width:19px;height:19px}.h-ab b{font-size:12.5px}.h-root .h-stk,.h-root.boss .h-stk{left:calc(var(--sl) + 14px);right:auto;top:calc(var(--st) + 98px);text-align:left}.h-stk p{justify-content:flex-start;transform-origin:0 50%}.h-row{min-height:46px}.h-bot{gap:4px}.h-start{bottom:calc(var(--sb) + 6vh)}.h-pk{max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;padding:8px 14px 9px}.h-pkb{padding:5px 0 3px}.h-pcl{height:20px}.h-pick .h-big{height:44px}.h-db{margin-top:6px}.h-pc>b{font-size:20px}.h-pick.up .h-pkt{font-size:17px}.h-pick.up .h-say{display:none}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}
 .h-away{width:min(420px,calc(100% - 32px));max-height:calc(100% - 16px - var(--st) - var(--sb));padding:12px 22px}.h-away .h-seal{top:12px}.h-away .h-list{margin:6px 0 8px}.h-away .h-list li{min-height:30px;padding:2px 0}.h-away .h-big{height:42px}.h-wgs{margin-top:5px}.h-wc{width:50px;height:50px;margin-bottom:3px}
@@ -544,7 +545,7 @@ const CSS = `${GEAR_CSS}
 .h-no{isolation:isolate}
 .h-card{pointer-events:auto}
 .h-job.h-card .h-go{height:48px;padding:0 16px;font-size:18px}
-.h-lead{font-size:11px;color:var(--dim)}
+.h-lead{font-size:10.5px;letter-spacing:-.05em;color:var(--dim)}
 /* 최고 레벨에서 달라진 스킬: 금테와 금빛 이름 */
 .h-sc.gr8{border-color:#ffd976;box-shadow:0 0 0 1px #120c07,0 0 9px rgba(255,206,92,.75),inset 0 0 10px rgba(255,206,92,.45)}
 .h-sc.gr8 .h-nb{color:#2a1c0d;background:linear-gradient(180deg,#ffe9a8,#d9a63f)}
@@ -604,7 +605,7 @@ ${FOUR.map((i) => `<div class="h-mr" data-i="${i}"><i class="h-mi"></i><div clas
 <div class="h-ft"><button class="h-b h-big h-spread h-lac" type="button">모두 올리기</button></div></section>
 <section class="h-sheet h-map h-stn" role="dialog" aria-label="스테이지 이동">${headHTML('이동', '<em></em>')}
 <div class="h-zts">${ZONES.map((z, k) => `<button class="h-b h-zt" data-z="${k}" type="button"><b>${z.short}</b><small></small><span class="h-red" hidden></span></button>`).join('')}</div>
-<div class="h-scroll"><div class="h-cells">${Array.from({ length: PER }, () => '<button class="h-b h-cell" type="button"><span class="h-cel h-c0"><i class="h-mk"></i><u class="h-tag"></u></span><span class="h-c1"><b class="h-cn1"><u></u><span></span></b><span class="h-cd1"><em class="h-kd"></em><span></span></span><span class="h-cl"></span><span class="h-cu"></span></span><span class="h-c2"><b class="h-cg"></b><span>권장 전투력</span><b class="h-cp"></b><span class="lk">앞 보스 처치 시 개방</span></span></button>').join('')}</div></div></section>
+<div class="h-scroll"><div class="h-cells">${Array.from({ length: PER }, () => '<button class="h-b h-cell" type="button"><span class="h-cel h-c0"><i class="h-mk"></i><u class="h-tag"></u></span><span class="h-c1"><b class="h-cn1"><u></u><span></span></b><span class="h-cd1"><em class="h-kd"></em><span></span></span><span class="h-cl"></span><span class="h-cu"></span></span><span class="h-c2"><b class="h-cg"></b><span>권장 전투력</span><b class="h-cp"></b></span></button>').join('')}</div></div></section>
 <section class="h-away h-off h-stn" role="dialog" aria-label="방치 보상"><h2>방치 보상</h2><span class="h-seal"></span><p class="h-awt"></p><ul class="h-list"></ul><button class="h-b h-big h-ok h-gold h-lac" type="button">받기</button></section>
 <section class="h-away h-win h-stn" role="dialog" aria-label="보스 격파"><h2></h2><span class="h-seal"></span><p class="h-awt"></p><p class="h-wgs"></p><ul class="h-list"></ul><button class="h-b h-big h-wn h-gold h-lac" type="button"></button><button class="h-b h-big h-wk h-lac" type="button">계속 사냥</button><button class="h-b h-big h-ws h-lac" type="button" hidden>공유</button></section>
 <section class="h-pick" role="dialog" aria-label="캐릭터 선택"><div class="h-pk h-stn"><p class="h-pkt"></p>
@@ -1032,6 +1033,7 @@ export function makeUi(ctx) {
     lim.top = D.tl.offsetTop; lim.hudR = D.tl.offsetWidth; lim.hudB = D.tl.offsetTop + D.tl.offsetHeight;
     lim.trL = D.tr.offsetLeft; lim.trB = D.tr.offsetTop + D.tr.offsetHeight; lim.bot = D.bot.offsetTop; lim.botL = D.bot.offsetLeft;
     if (mini && mini.el.offsetHeight) { lim.trL = Math.min(lim.trL, mini.el.offsetLeft); lim.trB = Math.max(lim.trB, mini.el.offsetTop + mini.el.offsetHeight); } // 이름표가 미니맵도 비켜요
+    view.top0 = view.portrait ? (bb.on ? D.boss.offsetTop + D.boss.offsetHeight + 16 : D.tr.offsetTop + D.tr.offsetHeight - 14) : 0; view.bot0 = view.portrait ? lim.bot + (D.next.hidden ? D.cmd.offsetTop : D.next.offsetTop) : view.h; // 잠깐 뜨는 알림 줄은 셈하지 않아요. 뜰 때마다 화면이 움직이면 어지러워요
   }
   const plateP = [], bubP = [], _w = V(), _s = { x: 0, y: 0, behind: false };
   let plateList = null, bubN = 0;

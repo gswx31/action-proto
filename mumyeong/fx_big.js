@@ -235,7 +235,17 @@ void main() {
   gl_Position = c;
 }
 `;
+// 눈밭처럼 바닥이 밝은 땅에서는 더하는 빛이 하얗게 타요. uDay(0~1)만큼 빛깔을 짙게 하고, 더하는 대신 덮어요
+export const DEEP = `
+uniform float uDay;
+vec3 deep(vec3 c) {
+  vec3 q = c * mix(vec3(1.0), vec3(0.86, 0.93, 1.0), uDay);
+  float lo = min(q.r, min(q.g, q.b)) * 0.7, hi = max(q.r, max(q.g, q.b));
+  return mix(c, (q - lo) / max(hi - lo, 1e-3) * hi * 0.9, uDay);
+}
+`;
 const LAND_F = `
+${DEEP}
 uniform float uT;
 varying vec2 vQ;
 varying vec3 vC;
@@ -272,7 +282,7 @@ void main() {
       float g = (float(j) * 2.0 + m) * h;
       a += ln(dot(vQ, vec2(sin(g), cos(g))), 0.82 * cos(m * h), 0.016) * (1.0 - step(0.83, d)) * 0.7;
     }
-    a = min(a, 1.0); add = 0.7;
+    a = min(a, 1.0); add = 0.7 * (1.0 - 0.75 * uDay); c = deep(vC);
   } else if (vK.x < 2.5) {
     float s = (atan(vQ.y, vQ.x) * 0.15915494 + 0.5) * 9.0, id = floor(s), len = 0.55 + 0.45 * hs(vec2(id, sd));
     float lin = abs(fract(s) - 0.5 + (ns(vec2(d * 8.0, id * 3.7 + sd)) - 0.5) * 0.75) * 0.698 * d;
@@ -300,11 +310,11 @@ void main() {
 `;
 
 export function makeBig(K) {
-  const { cam, at, colorOf, floorAt, glow, halo, puff, mote, gust, swarm, show, lit, few, again, flowOf, hue, upload, ring, impact, splash, dust } = K;
+  const { cam, at, colorOf, floorAt, glow, halo, puff, mote, gust, swarm, show, lit, few, again, flowOf, hue, upload, ring, impact, splash, dust, uDay } = K;
   const low = view.low, _q = new THREE.Quaternion(), _t = new THREE.Quaternion(), _m = new THREE.Matrix4(), _p = V(), _s = V(), _x = V(), _y = V(), _z = V(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), UP = V(0, 1, 0);
-  const uT = { value: 0 }, SOIL = colorOf('#b9a98a'), WARM = colorOf('#fff0c0');
+  const uT = { value: 0 }, NIGHT = colorOf('#1c2a44'), SOIL = colorOf('#b9a98a'), WARM = colorOf('#fff0c0');
   const bodyMat = new THREE.ShaderMaterial({ vertexShader: BODY_V, fragmentShader: BODY_F, side: THREE.DoubleSide, toneMapped: false, fog: false });
-  const landMat = new THREE.ShaderMaterial({ vertexShader: LAND_V, fragmentShader: LAND_F, uniforms: { uT }, transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, toneMapped: false, fog: false });
+  const landMat = new THREE.ShaderMaterial({ vertexShader: LAND_V, fragmentShader: LAND_F, uniforms: { uT, uDay }, transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, toneMapped: false, fog: false });
 
   // ───────── 찍는 묶음 ─────────
   // 한 프레임 동안 lay로 차례차례 놓고, update 끝에서 한꺼번에 올려요
@@ -387,6 +397,7 @@ export function makeBig(K) {
       const e = PO[q]; if (!e.on || flowOf(e, dt) < 0) continue;
       const t = e.t, on = smooth(0, 0.35, e.life - t), open = ease.out3(clamp(t / 0.45, 0, 1)), r = e.r; e.tick += dt;
       if (e.kind === 'swords') { // 검진. 검이 차례로 꽂히고, 검과 검 사이로 빛이 달려요
+        if (uDay.value > 0.1) land(4, e.x, e.y - 0.008, e.z, (r / 0.82) * open * 1.04, NIGHT, 0, e.seed, 0.9 * on * uDay.value); // 밝은 땅에서는 어둡게 깔고 그 위에 빛을 그어요
         land(1, e.x, e.y, e.z, (r / 0.82) * open, e.c, e.n, e.seed, 0.85 * on * (0.85 + 0.15 * Math.sin(t * 6)));
         const yaw = faceCam(), S = 2.5;
         for (let i = 0; i < e.n; i++) {

@@ -78,20 +78,29 @@ gl.debug.onShaderError = (g, prog, vs, fs) => {
 // ───────── 카메라 ─────────
 const newPose = () => ({ p: V(), t: V(), fov: 40 });
 const pose = newPose(), now = newPose(), from = newPose(), focus = V(), ahead = V();
-let blend = 0, blendT = 1, shakeK = 0, sway = 0;
+let blend = 0, blendT = 1, shakeK = 0, sway = 0, wide = 1;
 const PITCH = (42 * Math.PI) / 180, FOV = 34;
 function glide(secs) { from.p.copy(now.p); from.t.copy(now.t); from.fov = now.fov; blend = blendT = secs; }
 function snapFocus() { focus.copy(ctx.hero.root.position); ahead.set(0, 0, 0); blend = 0; }
-function fieldPose(o, dt) { // 남쪽 위에서 내려다봐요. 걷는 쪽을 조금 더 보여 줘요
-  const h = ctx.hero.root.position, yaw = ctx.hero.root.rotation.y, v = Math.min(1, (ctx.hero.speed || 0) / 3);
-  ahead.x = damp(ahead.x, Math.sin(yaw) * 0.9 * v, 1.6, dt); ahead.z = damp(ahead.z, Math.cos(yaw) * 1.3 * v, 1.6, dt);
+function fieldPose(o, dt) { // 남쪽 위에서 내려다봐요. 걷는 쪽을 조금 더 보여 주고, 보스전에서는 둘의 가운데를 봐요
+  const h = ctx.hero.root.position, yaw = ctx.hero.root.rotation.y, v = Math.min(1, (ctx.hero.speed || 0) / 3), b = ctx.field && ctx.field.rivalAt ? ctx.field.rivalAt() : null;
+  let ax = Math.sin(yaw) * 0.9 * v, az = Math.cos(yaw) * 1.3 * v; if (b) { const dx = b.x - h.x, dz = b.z - h.z, d = Math.hypot(dx, dz) || 1, k = Math.min(d * 0.48, 2.8) / d; ax = dx * k; az = dz * k; }
+  ahead.x = damp(ahead.x, ax, b ? 2.4 : 1.6, dt); ahead.z = damp(ahead.z, az, b ? 2.4 : 1.6, dt); wide = damp(wide, b && view.portrait ? 1.1 : 1, 2, dt);
   focus.x = damp(focus.x, h.x + ahead.x, 5, dt); focus.y = damp(focus.y, h.y, 5, dt); focus.z = damp(focus.z, h.z + ahead.z, 5, dt);
-  const d = fitDist(FOV, view.aspect, 6.4, 9.5), low = view.portrait ? 1.05 : 0.35; // 아래쪽 단추에 가리지 않게 주인공을 조금 위로
+  const d = fitDist(FOV, view.aspect, 6.4, 9.5) * wide, low = view.portrait ? 0.1 : 0.35;
   o.t.set(focus.x, focus.y + 0.7, focus.z + low); o.p.set(o.t.x, o.t.y + Math.sin(PITCH) * d, o.t.z + Math.cos(PITCH) * d); o.fov = FOV;
+}
+// 세로 화면에서는 위아래 판이 화면을 많이 가려요. 그림을 통째로 밀어서, 보이는 자리의 가운데에 주인공이 오게 해요. 제목에서는 내려서 제목 글자 자리에 하늘이 오게 해요
+let slid = null, slidAt = 0, slidW = 0, slidH = 0;
+function slideView(raw) {
+  const to = !view.portrait ? 0 : ctx.mode === 'title' ? -0.11 * view.h : ctx.mode === 'field' && !rite && view.bot0 > view.top0 + 90 ? clamp((view.h - view.top0 - view.bot0) / 2, -0.04 * view.h, 0.2 * view.h) : 0;
+  slid = slid === null ? to : Math.abs(to - slid) < 0.2 ? to : damp(slid, to, 3, raw);
+  if (Math.abs(slid - slidAt) < 0.15 && view.w === slidW && view.h === slidH) return; slidAt = slid; slidW = view.w; slidH = view.h;
+  if (Math.abs(slid) < 0.2) cam.clearViewOffset(); else cam.setViewOffset(view.w, view.h, 0, slid, view.w, view.h);
 }
 function titlePose(o) { // 객잔 앞에 선 주인공과 불 켜진 창
   const h = ctx.hero.root.position, s = Math.sin(sway * 0.22) * 0.18;
-  if (view.portrait) { o.p.set(h.x + 5.3 + s, 1.55, h.z + 4.7); o.t.set(h.x - 1.2, 2.15, h.z + 0.1); o.fov = 44; } else { o.p.set(h.x + 4.6 + s, 1.5, h.z + 4.6); o.t.set(h.x - 1.9, 1.75, h.z - 0.3); o.fov = 34; }
+  if (view.portrait) { o.p.set(h.x + 5.3 + s, 1.55, h.z + 4.7); o.t.set(h.x - 1.2, 2.15, h.z + 0.1); o.fov = 50; } else { o.p.set(h.x + 4.6 + s, 1.5, h.z + 4.6); o.t.set(h.x - 1.9, 1.75, h.z - 0.3); o.fov = 34; }
 }
 let pickCover = 0.55, coverTo = 0.55; // 세로 화면에서 고르는 창이 아래에서부터 덮는 몫
 function pickPose(o) { // 나란히 선 셋. 세로 화면은 창 바로 위에, 가로 화면은 오른쪽에 서요. 나머지는 글이 있는 창이에요
@@ -115,6 +124,7 @@ function camera(dt, raw) {
   if (shakeK > 0.0006) { const m = shakeK * Math.max(1, far / 6); cam.position.x += (Math.random() - 0.5) * 2 * m; cam.position.y += (Math.random() - 0.5) * 2 * m; shakeK *= Math.exp(-9 * raw); } else shakeK = 0;
   cam.lookAt(now.t);
   if (Math.abs(cam.fov - now.fov) > 0.01) { cam.fov = now.fov; cam.updateProjectionMatrix(); }
+  slideView(raw);
   cam.updateMatrixWorld();
   if (scene.fog && scene.fog.isFog) { const n = near ? 14 : far * 0.95, f = near ? 74 : far + 44; scene.fog.near = n; scene.fog.far = f; }
 }

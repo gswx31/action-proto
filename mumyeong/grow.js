@@ -24,10 +24,10 @@ export function train(id) { if (!canTrain(id)) return false; pay(trCost(id)); S.
 
 // ───────── 영약: 십 분 동안 세져요. 여러 개를 마시면 시간이 쌓여요. 사냥하는 동안만 시간이 가요 ─────────
 export const BREW = {
-  pow: { name: '힘의 영약', say: '공격력 +25%', color: '#ff7a5a', add: { atk: 0.25 } },
-  iron: { name: '금강의 영약', say: '체력 +30%, 방어력 +30%', color: '#ffd24a', add: { hp: 0.3, def: 0.3 } },
-  wit: { name: '깨달음의 영약', say: '경험치 획득 +50%', color: '#7fc4ff', add: { exp: 0.5 } },
-  luck: { name: '행운의 영약', say: '장비 드롭 +60%', color: '#8fe07a', add: { drop: 0.6 } },
+  pow: { name: '대력단', say: '공격력 +25%', color: '#ff7a5a', add: { atk: 0.25 } },
+  iron: { name: '금강단', say: '체력 +30%, 방어력 +30%', color: '#ffd24a', add: { hp: 0.3, def: 0.3 } },
+  wit: { name: '총명단', say: '경험치 획득 +50%', color: '#7fc4ff', add: { exp: 0.5 } },
+  luck: { name: '천운단', say: '장비 드롭 +60%', color: '#8fe07a', add: { drop: 0.6 } },
 };
 export const BREW_IDS = Object.keys(BREW), BREW_SECS = 600, BREW_MAX = 3600;
 export const brewLeft = (id) => S.br[id] || 0; // 남은 초

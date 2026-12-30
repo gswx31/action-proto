@@ -3,6 +3,7 @@
 // 주운 장비는 인벤토리에 들어가고, 거기서 골라 껴요. 등급이 좋을수록 효과가 많이 붙어요. 스테이지마다 거기서만 나오는 고유 전설 무기가 하나씩 있어요(uniq.js).
 import { S, level, full, capped, JOB_LV, JOB_MAX, PER, ZONE_N, STAGE_N, SLOT_IDS, stagePt, rint, rnd, chance, pick, clamp } from './core.js';
 import { UNIQ, uniqSay } from './uniq.js';
+import { WARE, WORD } from './names.js';
 import { FAR } from './far.js';
 import { addGrow, growKey, qiFlair } from './grow.js';
 import { spear } from './way_spear.js';
@@ -23,46 +24,46 @@ export const GRADE = [
 ];
 export const inkOf = (it) => GRADE[it.g].color; // 그 장비를 나타내는 빛깔
 export const gearP = (lv, g, k = 1) => (lv + 8) * GRADE[g].k * k; // 그 레벨, 그 등급 장비의 세기
-// 한 벌에 이름과 빛깔 하나. 0은 처음 차림이고, 스테이지 i의 졸개는 i + 1번 벌을 떨궈요
-// n 이름, m 날과 쇠, d 장식, g 자루, w 빛(없으면 null), h 투구 모양, c·c2 투구 빛깔
+// 한 벌에 빛깔 하나. 0은 처음 차림이고, 스테이지 i의 졸개는 i + 1번 벌을 떨궈요. 이름은 names.js에 있어요
+// m 날과 쇠, d 장식, g 자루, w 빛(없으면 null), h 투구 모양, c·c2 투구 빛깔
 export const SETS = [
-  { n: '낡은', m: '#8d9194', d: '#4b3a28', g: '#2e261e', w: null, h: 'band', c: '#8d8371', c2: '#6d6455' },
+  { m: '#8d9194', d: '#4b3a28', g: '#2e261e', w: null, h: 'band', c: '#8d8371', c2: '#6d6455' },
   // 객잔 앞길
-  { n: '무쇠', m: '#a9aeb2', d: '#5a4630', g: '#3a2a1c', w: null, h: 'band', c: '#a8372b', c2: '#7d241b' },
-  { n: '들개', m: '#b3a58c', d: '#6b4a2a', g: '#3b2a1c', w: null, h: 'band', c: '#6b5a3c', c2: '#3f3422' },
-  { n: '강철', m: '#cfd5da', d: '#7a5a2c', g: '#5a2a1e', w: null, h: 'satgat', c: '#c2a36a', c2: '#8c713f' },
-  { n: '멧돼지', m: '#c9b49a', d: '#7d4a2a', g: '#3a1f14', w: '#e08a4a', h: 'satgat', c: '#8a6a42', c2: '#5a4226' },
-  { n: '산군', m: '#e6c98a', d: '#8a5a1c', g: '#3a2414', w: '#ffb14a', h: 'veil', c: '#3a2a1c', c2: '#1e150e' },
+  { m: '#a9aeb2', d: '#5a4630', g: '#3a2a1c', w: null, h: 'band', c: '#a8372b', c2: '#7d241b' },
+  { m: '#b3a58c', d: '#6b4a2a', g: '#3b2a1c', w: null, h: 'band', c: '#6b5a3c', c2: '#3f3422' },
+  { m: '#cfd5da', d: '#7a5a2c', g: '#5a2a1e', w: null, h: 'satgat', c: '#c2a36a', c2: '#8c713f' },
+  { m: '#c9b49a', d: '#7d4a2a', g: '#3a1f14', w: '#e08a4a', h: 'satgat', c: '#8a6a42', c2: '#5a4226' },
+  { m: '#e6c98a', d: '#8a5a1c', g: '#3a2414', w: '#ffb14a', h: 'veil', c: '#3a2a1c', c2: '#1e150e' },
   // 깊은 대숲
-  { n: '청죽', m: '#b9d6a8', d: '#4f7a45', g: '#23381f', w: null, h: 'satgat', c: '#9aa05a', c2: '#6a7038' },
-  { n: '독사', m: '#a6c98f', d: '#3d5f42', g: '#1f3324', w: '#7fd05a', h: 'veil', c: '#2b3a34', c2: '#16201c' },
-  { n: '청강', m: '#a8c8ee', d: '#39506e', g: '#1f2b3d', w: '#5f93e0', h: 'veil', c: '#24344e', c2: '#121a28' },
-  { n: '흑죽', m: '#8fa39a', d: '#26352c', g: '#121a15', w: '#6fd0a0', h: 'silk', c: '#22332a', c2: '#8fd6b4' },
-  { n: '비취', m: '#c8f2dc', d: '#2f7360', g: '#173a2c', w: '#5fe0a0', h: 'crown', c: '#8fe0bc', c2: '#3a8a68' },
+  { m: '#b9d6a8', d: '#4f7a45', g: '#23381f', w: null, h: 'satgat', c: '#9aa05a', c2: '#6a7038' },
+  { m: '#a6c98f', d: '#3d5f42', g: '#1f3324', w: '#7fd05a', h: 'veil', c: '#2b3a34', c2: '#16201c' },
+  { m: '#a8c8ee', d: '#39506e', g: '#1f2b3d', w: '#5f93e0', h: 'veil', c: '#24344e', c2: '#121a28' },
+  { m: '#8fa39a', d: '#26352c', g: '#121a15', w: '#6fd0a0', h: 'silk', c: '#22332a', c2: '#8fd6b4' },
+  { m: '#c8f2dc', d: '#2f7360', g: '#173a2c', w: '#5fe0a0', h: 'crown', c: '#8fe0bc', c2: '#3a8a68' },
   // 귀면방 산채
-  { n: '귀면', m: '#d5d0c6', d: '#6b2420', g: '#2a1214', w: '#ff6a4a', h: 'veil', c: '#2c2a2e', c2: '#15141a' },
-  { n: '흑철', m: '#8a8f9a', d: '#2c2f38', g: '#15161c', w: '#9ab0d0', h: 'silk', c: '#2c2f38', c2: '#9aa6b8' },
-  { n: '혈랑', m: '#ffd2c4', d: '#6b1f1b', g: '#2c1212', w: '#ff5a3a', h: 'crown', c: '#c25a44', c2: '#7d2a1c' },
-  { n: '뇌전', m: '#e9dcff', d: '#3d3552', g: '#241d33', w: '#a184ff', h: 'crown', c: '#b9a0f0', c2: '#5a4790' },
-  { n: '맹호', m: '#fff1cf', d: '#c9962f', g: '#6b2a16', w: '#ffbe4a', h: 'crown', c: '#f0c04a', c2: '#a8751c' },
+  { m: '#d5d0c6', d: '#6b2420', g: '#2a1214', w: '#ff6a4a', h: 'veil', c: '#2c2a2e', c2: '#15141a' },
+  { m: '#8a8f9a', d: '#2c2f38', g: '#15161c', w: '#9ab0d0', h: 'silk', c: '#2c2f38', c2: '#9aa6b8' },
+  { m: '#ffd2c4', d: '#6b1f1b', g: '#2c1212', w: '#ff5a3a', h: 'crown', c: '#c25a44', c2: '#7d2a1c' },
+  { m: '#e9dcff', d: '#3d3552', g: '#241d33', w: '#a184ff', h: 'crown', c: '#b9a0f0', c2: '#5a4790' },
+  { m: '#fff1cf', d: '#c9962f', g: '#6b2a16', w: '#ffbe4a', h: 'crown', c: '#f0c04a', c2: '#a8751c' },
   // 설산 고개
-  { n: '설표', m: '#e8eef5', d: '#7f93ab', g: '#34425a', w: '#bfe0ff', h: 'silk', c: '#dfe6ee', c2: '#8fa3b8' },
-  { n: '백랑', m: '#f4f7fb', d: '#5b6b80', g: '#2a2f3d', w: '#cfe6ff', h: 'crown', c: '#dfe6ee', c2: '#8fa3b8' },
-  { n: '한철', m: '#cfe6f2', d: '#3f6a86', g: '#1c3344', w: '#7fd0ff', h: 'crown', c: '#9fd0e8', c2: '#3f6a86' },
-  { n: '빙백', m: '#dff6ff', d: '#5b9fc0', g: '#26414f', w: '#8fe8ff', h: 'crown', c: '#c8f2ff', c2: '#5b9fc0' },
-  { n: '북해', m: '#c2ecff', d: '#1f5f9a', g: '#10304e', w: '#4fb8ff', h: 'horn', c: '#8fd8ff', c2: '#1f5f9a' },
+  { m: '#e8eef5', d: '#7f93ab', g: '#34425a', w: '#bfe0ff', h: 'silk', c: '#dfe6ee', c2: '#8fa3b8' },
+  { m: '#f4f7fb', d: '#5b6b80', g: '#2a2f3d', w: '#cfe6ff', h: 'crown', c: '#dfe6ee', c2: '#8fa3b8' },
+  { m: '#cfe6f2', d: '#3f6a86', g: '#1c3344', w: '#7fd0ff', h: 'crown', c: '#9fd0e8', c2: '#3f6a86' },
+  { m: '#dff6ff', d: '#5b9fc0', g: '#26414f', w: '#8fe8ff', h: 'crown', c: '#c8f2ff', c2: '#5b9fc0' },
+  { m: '#c2ecff', d: '#1f5f9a', g: '#10304e', w: '#4fb8ff', h: 'horn', c: '#8fd8ff', c2: '#1f5f9a' },
   // 핏빛 숲
-  { n: '적염', m: '#ffd0a8', d: '#a8341c', g: '#4a140c', w: '#ff7a2a', h: 'crown', c: '#ff9a5a', c2: '#a8341c' },
-  { n: '혈월', m: '#ffb8b0', d: '#7a1420', g: '#2e080e', w: '#ff4a5a', h: 'silk', c: '#8a1a26', c2: '#ff8a8a' },
-  { n: '주작', m: '#ffe0b0', d: '#d0482a', g: '#5a160c', w: '#ff6a2a', h: 'crown', c: '#ffb060', c2: '#c03a1c' },
-  { n: '귀혈', m: '#f0b0c0', d: '#5a1030', g: '#240616', w: '#ff3a7a', h: 'horn', c: '#a02a50', c2: '#4a0c26' },
-  { n: '혈룡', m: '#ffc0a0', d: '#9a1018', g: '#360608', w: '#ff2a2a', h: 'horn', c: '#e04a3a', c2: '#7a0c12' },
+  { m: '#ffd0a8', d: '#a8341c', g: '#4a140c', w: '#ff7a2a', h: 'crown', c: '#ff9a5a', c2: '#a8341c' },
+  { m: '#ffb8b0', d: '#7a1420', g: '#2e080e', w: '#ff4a5a', h: 'silk', c: '#8a1a26', c2: '#ff8a8a' },
+  { m: '#ffe0b0', d: '#d0482a', g: '#5a160c', w: '#ff6a2a', h: 'crown', c: '#ffb060', c2: '#c03a1c' },
+  { m: '#f0b0c0', d: '#5a1030', g: '#240616', w: '#ff3a7a', h: 'horn', c: '#a02a50', c2: '#4a0c26' },
+  { m: '#ffc0a0', d: '#9a1018', g: '#360608', w: '#ff2a2a', h: 'horn', c: '#e04a3a', c2: '#7a0c12' },
   // 마교 총단
-  { n: '흑룡', m: '#b8b0d0', d: '#2a2040', g: '#120c1e', w: '#9a6aff', h: 'horn', c: '#4a3a70', c2: '#1c142e' },
-  { n: '마염', m: '#ffc0e0', d: '#5a1a6a', g: '#220a2a', w: '#e04aff', h: 'crown', c: '#b04ad0', c2: '#4a1458' },
-  { n: '일월', m: '#fff6d8', d: '#b8862f', g: '#3a2a5a', w: '#ffe08a', h: 'crown', c: '#ffe9a8', c2: '#7a5ac0' },
-  { n: '천마', m: '#e8d0ff', d: '#3a0c5a', g: '#16041f', w: '#b04aff', h: 'horn', c: '#8a3ad0', c2: '#2a0840' },
-  { n: '천룡', m: '#fffbe8', d: '#e0a830', g: '#7a3a10', w: '#fff0a0', h: 'horn', c: '#ffe08a', c2: '#c9861c' },
+  { m: '#b8b0d0', d: '#2a2040', g: '#120c1e', w: '#9a6aff', h: 'horn', c: '#4a3a70', c2: '#1c142e' },
+  { m: '#ffc0e0', d: '#5a1a6a', g: '#220a2a', w: '#e04aff', h: 'crown', c: '#b04ad0', c2: '#4a1458' },
+  { m: '#fff6d8', d: '#b8862f', g: '#3a2a5a', w: '#ffe08a', h: 'crown', c: '#ffe9a8', c2: '#7a5ac0' },
+  { m: '#e8d0ff', d: '#3a0c5a', g: '#16041f', w: '#b04aff', h: 'horn', c: '#8a3ad0', c2: '#2a0840' },
+  { m: '#fffbe8', d: '#e0a830', g: '#7a3a10', w: '#fff0a0', h: 'horn', c: '#ffe08a', c2: '#c9861c' },
   // 7지역부터는 far.js에 있어요
   ...FAR.flatMap((r) => r.sets),
 ];
@@ -110,10 +111,10 @@ export const OPT = {
   drop: { name: '장비 드롭', v: 0.08, at: ['shoe', 'charm'] },
 };
 const OPT_N = [0, 1, 2, 3, 3, 4, 4], OPT_K = [0, 0.7, 1, 1.3, 1.6, 1.9, 2.3];
-export function rollOpts(slot, g) { // 한 장비에 속성은 하나까지
+export function rollOpts(slot, g, want = '') { // 한 장비에 속성은 하나까지. want가 있으면 그 효과는 꼭 붙어요
   const out = []; let pool = Object.keys(OPT).filter((id) => OPT[id].at.includes(slot));
   const take = (id) => { out.push([id, +(OPT[id].v * OPT_K[g] * rnd(0.85, 1.15)).toFixed(4)]); pool = pool.filter((k) => k !== id && !(OPT[id].el && OPT[k].el)); };
-  if (slot === 'sword' && g > 1) take(pick(ELS)); while (out.length < OPT_N[g] && pool.length) take(pick(pool)); return out;
+  if (want && g && pool.includes(want)) take(want); if (slot === 'sword' && g > 1 && !(want && OPT[want].el)) take(pick(ELS)); while (out.length < OPT_N[g] && pool.length) take(pick(pool)); return out;
 }
 export const elOf = (g) => { const o = (g.o || []).find((q) => OPT[q[0]] && OPT[q[0]].el); return o ? o[0] : ''; }; // 그 장비의 속성. 없으면 빈 글
 const ZERO = { ...Object.fromEntries(Object.keys(OPT).map((k) => [k, 0])), def: 0 }; // def는 수련과 영약에만 있어요
@@ -164,7 +165,13 @@ export function lookOf(slot) { // 지금 입은 것. 갑옷은 캐릭터의 옷 
   const mine = { ...look, ...COAT[S.way][S.job] }; for (const k of ['trim', 'pads']) if (look[k]) mine[k] = look[k]; return mine;
 }
 export const classLook = (id, job) => ({ sword: itemLook('sword', job * PER + 3, id), robe: { ...itemLook('robe', 3), ...COAT[id][job] }, hat: itemLook('hat', job ? job * PER + PER : { sword: 3, poison: 9, dart: 5, spear: spear.hat, dao: dao.hat }[id]), glove: itemLook('glove', job * PER + 3), shoe: itemLook('shoe', job * PER + 3) }); // 캐릭터 고르는 화면에 서 있는 모습
-export const gearName = (slot, g = S.gear[slot], way = S.way) => { const u = uniqOf(slot, g); return u >= 0 ? uniqName(u, way) : `${slot === 'sword' && elOf(g) ? `${EL[elOf(g)].name}의 ` : ''}${SETS[g.s].n} ${slot === 'sword' ? NOUN[way] || '검' : SLOT_NAME[slot]}`; };
+// 장비 이름. wareName은 짧은 이름(청강검, 맹호 전포), gearName은 효과까지 붙은 이름(화염의 추혼 청강검). 재련해서 효과가 바뀌면 이름도 바뀌어요
+export const wareName = (slot, s, way = S.way) => (slot === 'sword' ? `${WARE[s][0]}${NOUN[way] || '검'}` : WARE[s][SLOT_IDS.indexOf(slot)]);
+export function gearName(slot, g = S.gear[slot], way = S.way) {
+  const u = uniqOf(slot, g), base = wareName(slot, g.s, way); if (u >= 0) return uniqName(u, way); if (g.g > 3 && g.s) return `${STAGES[g.s - 1].boss.name}의 ${base}`;
+  const o = (g.o || []).map((q) => q[0]).filter((id) => WORD[id]), el = o.find((id) => OPT[id].el), rest = o.filter((id) => id !== el), of = el || rest[1], say = [];
+  if (of && (g.g > 1 || el)) say.push(WORD[of][1]); if (rest[0] && !(g.g < 2 && el)) say.push(WORD[rest[0]][g.g > 2 ? 2 : 0]); return [...say, base].join(' ');
+}
 
 // 도감: 스테이지마다 장비 여섯 칸을 한 번씩 다 얻으면 능력치가 영영 올라요. 그 스테이지의 고유 무기를 얻으면 하나가 더 올라요. 팔린 것도 모은 걸로 쳐요
 // 지역의 다섯 스테이지마다 오르는 능력치와 크기. 앞이 장비 여섯, 뒤가 고유 무기예요. 뒤 지역일수록 많이 올라요
@@ -516,17 +523,17 @@ const slotFor = (st, not = []) => { // 어느 칸이 나올지. 아직 이 스�
 };
 // ───────── 인벤토리 ─────────
 // 그 스테이지의 장비 하나를 인벤토리에 넣어요. 자동 판매 등급보다 낮고 입은 것보다 약하면 바로 팔아요. 가득 차면 가장 싼 것부터 팔아요
-// 돌려주는 값: { slot, g, s: 어느 벌, u: 고유 무기면 몇째 것인지(아니면 -1), first: 그 고유 무기를 처음 얻었는지, name, better: 입은 것보다 센지, up: 끼면 오르는 전투력, coin: 판 값(안 팔았으면 0), fresh: 처음 모은 것인지, done: 이걸로 그 스테이지의 도감을 다 채웠는지, book: 그 스테이지의 이름 }
+// 돌려주는 값: { slot, g, s: 어느 벌, u: 고유 무기면 몇째 것인지(아니면 -1), first: 그 고유 무기를 처음 얻었는지, name, tag: 바닥에 쓸 짧은 이름, better: 입은 것보다 센지, up: 끼면 오르는 전투력, coin: 판 값(안 팔았으면 0), fresh: 처음 모은 것인지, done: 이걸로 그 스테이지의 도감을 다 채웠는지, book: 그 스테이지의 이름 }
 export const BAG_MAX = 30;
 const locked = (it) => ({ ...(it.lock ? { lock: 1 } : {}), ...(it.rf ? { rf: it.rf } : {}) }), asWorn = (it) => ({ g: it.g, p: it.p, up: S.gear[it.k].up, s: it.s, o: it.o || [], ...locked(it) });
 export function lockIt(it) { if (it.lock) delete it.lock; else it.lock = 1; rev++; return !!it.lock; } // 잠근 장비는 자동 판매와 일괄 판매에서 빠져요. 입고 있는 것도 잠글 수 있어요
 export const wearing = (it) => ({ ...S.gear, [it.k]: asWorn(it) }); // 그것을 꼈을 때의 차림
 export const gainOf = (it) => force(wearing(it)) - force();
 export const priceOf = (it) => sellOf(it.g, it.p);
-export function giveGear(slot, st, g, k = rnd(0.9, 1.1)) {
-  const bit = 1 << SLOT_IDS.indexOf(slot), had = S.own[st.i], it = { k: slot, g, p: gearP(ilvOf(st), g, k), s: st.set, o: rollOpts(slot, g), n: 1 }, u = uniqOf(slot, it), gain = gainOf(it), first = u >= 0 && !S.uq[u]; rev++;
+export function giveGear(slot, st, g, k = rnd(0.9, 1.1), want = '') {
+  const bit = 1 << SLOT_IDS.indexOf(slot), had = S.own[st.i], it = { k: slot, g, p: gearP(ilvOf(st), g, k), s: st.set, o: rollOpts(slot, g, want), n: 1 }, u = uniqOf(slot, it), gain = gainOf(it), first = u >= 0 && !S.uq[u]; rev++;
   S.own[st.i] = had | bit; if (u >= 0) { S.uq[u] = Math.max(S.uq[u], g); S.hunt[u] = 0; }
-  const r = { slot, g, s: it.s, u, first, name: gearName(slot, it), better: gain > 0.5, up: Math.max(1, Math.round(gain)), coin: 0, fresh: !(had & bit), done: had !== BOOK_ALL && S.own[st.i] === BOOK_ALL, book: `${st.no} ${st.name}` };
+  const r = { slot, g, s: it.s, u, first, name: gearName(slot, it), tag: u >= 0 || g > 3 ? gearName(slot, it) : wareName(slot, it.s), better: gain > 0.5, up: Math.max(1, Math.round(gain)), coin: 0, fresh: !(had & bit), done: had !== BOOK_ALL && S.own[st.i] === BOOK_ALL, book: `${st.no} ${st.name}` };
   if (!r.better && g < Math.min(4, S.low)) { r.coin = gainCoin(priceOf(it)); return r; }
   S.bag.push(it); if (S.bag.length > BAG_MAX) sell(S.bag.filter((q) => !q.lock && gainOf(q) <= 0.5).sort((a, b) => priceOf(a) - priceOf(b))[0] || S.bag.find((q) => !q.lock) || S.bag[0]); return r;
 }
@@ -559,11 +566,11 @@ const SURE = 800; // 영웅 이상 없이 이만큼 잡으면 다음 장비는 �
 const UQ_ODDS = 0.0012, UQ_SURE = 1300, UQ_G = [0, 0, 0, 0, 80, 17, 3]; // 한 마리마다의 확률, 꼭 나오는 수, 등급이 나오는 몫(어림)
 export const uqLeft = (i) => Math.max(1, Math.ceil((UQ_SURE - S.hunt[i]) / STAGES[i].K.w)); // 꼭 나오기까지 남은 마리 수
 // 졸개 한 마리, 상자 하나마다 불러요. sure면 꼭 나와요. min은 가장 낮은 등급. 처음 마흔 마리까지는 잘 떨어져요
-export function rollDrop(st = stageNow(), sure = false, min = 0) {
+export function rollDrop(st = stageNow(), sure = false, min = 0, want = '') { // want: 우두머리와 정예의 재주에 딸린 효과. 그 효과가 붙는 칸의 장비로 나와요
   const K = st.K, more = 1 + allSum().drop + LEGEND.charm.v * legendOn('charm'); S.dryG += K.w; dry += K.w; S.hunt[st.i] += K.w;
   if (!sure && (S.hunt[st.i] >= UQ_SURE || chance(UQ_ODDS * K.w * more))) return giveGear('sword', st, rollGrade(UQ_G));
   if (!sure && !chance(K.drop * more * (S.masks <= 40 ? 3 : 1)) && dry < DRY) return null;
-  dry = 0; const g = rollGrade(K.odds, S.dryG >= SURE ? Math.max(3, min) : min); if (g > 2) S.dryG = 0; return giveGear(slotFor(st), st, g);
+  dry = 0; const g = rollGrade(K.odds, S.dryG >= SURE ? Math.max(3, min) : min); if (g > 2) S.dryG = 0; let slot = slotFor(st); if (want && !OPT[want].at.includes(slot)) slot = pick(OPT[want].at); return giveGear(slot, st, g, undefined, want);
 }
 // 보스를 이긴 상을 다 주고 무엇을 받았는지 돌려줘요. first가 거짓이면 다시 잡은 것이라 덜 줘요. gears: 받은 장비들(좋은 것부터)
 export const TALLY = 200; // 이만큼 잡을 때마다 처치 보상(희귀 이상 장비 하나)
