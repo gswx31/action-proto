@@ -554,23 +554,24 @@ function outfit(job, lv, at = -1) { // 맛보기 판(?all, ?job=3): 그 전직 �
   SLOT_IDS.forEach((k, i) => { const g = i % 3 ? 2 : 3; S.gear[k] = { g, p: gearP(L, g), up, s: from + 1, o: rollOpts(k, g) }; }); const low = S.low; S.bag = []; S.low = 0; for (const [i, g] of [[0, 4], [5, 6], [1, 5], [2, 4], [3, 3], [4, 2], [5, 1], [0, 5]]) giveGear(SLOT_IDS[i], STAGES[Math.max(0, i ? top : top - 1)], g); S.low = low; // 인벤토리에 등급마다 하나씩 넣어 둬요
   S.own = S.own.map((n, i) => (i < top - 1 ? BOOK_ALL : n)); S.uq = S.uq.map((n, i) => (i < top - 1 && i % 2 ? 4 : n)); S.seen.p11 = 1; if (!S.way) S.way = LINE_IDS[0]; if (at >= 0) autoSpend();
 }
+const step = (k) => new Promise((ok) => { if (window.LOAD) window.LOAD(k); requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 120); }); // 불러오는 막대를 채우고, 그것이 그려질 틈을 한 번 줘요
 async function boot() {
   const P = window.MM_PLATFORM;
   if (P && P.ready) await Promise.race([Promise.resolve(P.ready).catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]);
   const had = load(); if (!had || !S.seen.p11) { if (RE >= 0) { outfit(2, JOB_LV); Object.assign(S, { top: RE_TOP, stage: RE_TOP - 1 }); if (RE) Object.assign(S, { re: RE, qi: 40 * RE, best: RE_TOP }); } else if (ALL) outfit(0, JOB_LV); else if (GO) outfit(Math.min(JOB_MAX, GO - 1), Math.max(0, GO - 1 - JOB_MAX) * JOB_LV + 1, (GO - 1) * PER); else if (TRY) outfit(TRY - 1, JOB_LV); }
-  fillOpts(); build('snd', () => makeSnd()); if (ctx.snd) ctx.snd.setMute(S.mute);
+  await step(0.74); fillOpts(); build('snd', () => makeSnd()); if (ctx.snd) ctx.snd.setMute(S.mute);
   build('fx', () => makeFx(ctx)); if (ctx.fx) ctx.fx.leaves('leaf');
-  await place(); oldLand(ctx.world); // 스테이지마다의 땅을 갖춘 배경이면 oldLand는 아무 일도 안 해요
+  await place(); await step(0.88); oldLand(ctx.world); // 스테이지마다의 땅을 갖춘 배경이면 oldLand는 아무 일도 안 해요
   build('hero', () => makeFigure({ hero: true, mask: null, weapon: 'sword', hat: 'band' }));
   scene.add(ctx.hero.root); ctx.dressHero(); ctx.heroHp = heroStats().hp;
   build('ui', () => makeUi(ctx));
-  build('field', () => makeField(ctx));
+  build('field', () => makeField(ctx)); await step(0.95);
   const st = ctx.world.start; ctx.hero.root.position.set(st.x, ctx.world.groundY(st.x, st.z), st.z); ctx.hero.root.rotation.y = 0.35; ctx.hero.loop('idle');
   if (ctx.world.openGate && S.beaten > 0) ctx.world.openGate(0); // 다른 지역에는 포탈로 가요
   settle(0); snapFocus(); setMode('title'); ctx.field.enter(); run('빛기둥', makePillar); // 빛기둥은 미리 만들어 두어야 전직할 때 안 멈칫해요
   dusk(0.016); camera(0.016, 0.016); ctx.world.update(0.016, ctx.hero.root.position);
   try { await Promise.race([gl.compileAsync(scene, cam), new Promise((ok) => setTimeout(ok, 2500))]); } catch (e) { /* 못 미리 만들면 그릴 때 만들어요 */ }
-  last = performance.now(); requestAnimationFrame(frame);
+  if (window.LOAD) window.LOAD(1); last = performance.now(); requestAnimationFrame(frame);
   requestAnimationFrame(() => requestAnimationFrame(() => { loadEl.classList.add('off'); setTimeout(() => loadEl.remove(), 700); }));
   kit('init', { slug: 'mumyeong', title: '떠돌이 검객 키우기' }); kit('setIdle', true); seatRate(); pf('opened');
 }

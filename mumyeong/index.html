@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta name="build" content="18">
+<meta name="build" content="19">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>떠돌이 검객 키우기 시안</title>
@@ -11,48 +11,52 @@
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#17120d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2317120d'/%3E%3Cpath d='M46 8 26 36l-4-3z' fill='%23f1e6cd'/%3E%3Cpath d='M17 33l12 9M23 40l-9 13' stroke='%23d9a94e' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" as="image" href="img/load_p.webp" media="(orientation: portrait)" fetchpriority="high">
+<link rel="preload" as="image" href="img/title_2.webp" media="(orientation: portrait)" fetchpriority="high">
+<link rel="preload" as="image" href="img/load_l.webp" media="(orientation: landscape)" fetchpriority="high">
+<link rel="preload" as="image" href="img/title_1.webp" media="(orientation: landscape)" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Song+Myung&family=Gowun+Dodum&display=swap" media="print" onload="this.media='all'">
-<script type="importmap">{"imports":{"./acts_a.js":"./acts_a.js?v=12301344","./acts_b.js":"./acts_b.js?v=12301344","./acts_c.js":"./acts_c.js?v=12301344","./audio.js":"./audio.js?v=12301344","./book_ui.js":"./book_ui.js?v=12301344","./core.js":"./core.js?v=12301344","./data.js":"./data.js?v=12301344","./far.js":"./far.js?v=12301344","./field.js":"./field.js?v=12301344","./figure.js":"./figure.js?v=12301344","./fx.js":"./fx.js?v=12301344","./fx_big.js":"./fx_big.js?v=12301344","./gear_ui.js":"./gear_ui.js?v=12301344","./grow.js":"./grow.js?v=12301344","./land_1.js":"./land_1.js?v=12301344","./land_2.js":"./land_2.js?v=12301344","./land_3.js":"./land_3.js?v=12301344","./land_4.js":"./land_4.js?v=12301344","./land_5.js":"./land_5.js?v=12301344","./land_6.js":"./land_6.js?v=12301344","./landkit.js":"./landkit.js?v=12301344","./lands.js":"./lands.js?v=12301344","./main.js":"./main.js?v=12301344","./minimap.js":"./minimap.js?v=12301344","./mu.js":"./mu.js?v=12301344","./old_land.js":"./old_land.js?v=12301344","./pics.js":"./pics.js?v=12301344","./qi_ui.js":"./qi_ui.js?v=12301344","./rival.js":"./rival.js?v=12301344","./screen.js":"./screen.js?v=12301344","./shop_ui.js":"./shop_ui.js?v=12301344","./signs.js":"./signs.js?v=12301344","./ui_kit.js":"./ui_kit.js?v=12301344","./uniq.js":"./uniq.js?v=12301344","./uniq_art.js":"./uniq_art.js?v=12301344","./uniq_run.js":"./uniq_run.js?v=12301344","./way_dao.js":"./way_dao.js?v=12301344","./way_spear.js":"./way_spear.js?v=12301344","./world.js":"./world.js?v=12301344","./world_lite.js":"./world_lite.js?v=12301344"}}</script>
-<link rel="modulepreload" href="./acts_a.js?v=12301344">
-<link rel="modulepreload" href="./acts_b.js?v=12301344">
-<link rel="modulepreload" href="./acts_c.js?v=12301344">
-<link rel="modulepreload" href="./audio.js?v=12301344">
-<link rel="modulepreload" href="./book_ui.js?v=12301344">
-<link rel="modulepreload" href="./core.js?v=12301344">
-<link rel="modulepreload" href="./data.js?v=12301344">
-<link rel="modulepreload" href="./far.js?v=12301344">
-<link rel="modulepreload" href="./field.js?v=12301344">
-<link rel="modulepreload" href="./figure.js?v=12301344">
-<link rel="modulepreload" href="./fx.js?v=12301344">
-<link rel="modulepreload" href="./fx_big.js?v=12301344">
-<link rel="modulepreload" href="./gear_ui.js?v=12301344">
-<link rel="modulepreload" href="./grow.js?v=12301344">
-<link rel="modulepreload" href="./land_1.js?v=12301344">
-<link rel="modulepreload" href="./land_2.js?v=12301344">
-<link rel="modulepreload" href="./land_3.js?v=12301344">
-<link rel="modulepreload" href="./land_4.js?v=12301344">
-<link rel="modulepreload" href="./land_5.js?v=12301344">
-<link rel="modulepreload" href="./land_6.js?v=12301344">
-<link rel="modulepreload" href="./landkit.js?v=12301344">
-<link rel="modulepreload" href="./lands.js?v=12301344">
-<link rel="modulepreload" href="./minimap.js?v=12301344">
-<link rel="modulepreload" href="./mu.js?v=12301344">
-<link rel="modulepreload" href="./old_land.js?v=12301344">
-<link rel="modulepreload" href="./pics.js?v=12301344">
-<link rel="modulepreload" href="./qi_ui.js?v=12301344">
-<link rel="modulepreload" href="./rival.js?v=12301344">
-<link rel="modulepreload" href="./screen.js?v=12301344">
-<link rel="modulepreload" href="./shop_ui.js?v=12301344">
-<link rel="modulepreload" href="./signs.js?v=12301344">
-<link rel="modulepreload" href="./ui_kit.js?v=12301344">
-<link rel="modulepreload" href="./uniq.js?v=12301344">
-<link rel="modulepreload" href="./uniq_art.js?v=12301344">
-<link rel="modulepreload" href="./uniq_run.js?v=12301344">
-<link rel="modulepreload" href="./way_dao.js?v=12301344">
-<link rel="modulepreload" href="./way_spear.js?v=12301344">
-<link rel="modulepreload" href="./world.js?v=12301344">
+<script type="importmap">{"imports":{"./acts_a.js":"./acts_a.js?v=12301351","./acts_b.js":"./acts_b.js?v=12301351","./acts_c.js":"./acts_c.js?v=12301351","./audio.js":"./audio.js?v=12301351","./book_ui.js":"./book_ui.js?v=12301351","./core.js":"./core.js?v=12301351","./data.js":"./data.js?v=12301351","./far.js":"./far.js?v=12301351","./field.js":"./field.js?v=12301351","./figure.js":"./figure.js?v=12301351","./fx.js":"./fx.js?v=12301351","./fx_big.js":"./fx_big.js?v=12301351","./gear_ui.js":"./gear_ui.js?v=12301351","./grow.js":"./grow.js?v=12301351","./land_1.js":"./land_1.js?v=12301351","./land_2.js":"./land_2.js?v=12301351","./land_3.js":"./land_3.js?v=12301351","./land_4.js":"./land_4.js?v=12301351","./land_5.js":"./land_5.js?v=12301351","./land_6.js":"./land_6.js?v=12301351","./landkit.js":"./landkit.js?v=12301351","./lands.js":"./lands.js?v=12301351","./main.js":"./main.js?v=12301351","./minimap.js":"./minimap.js?v=12301351","./mu.js":"./mu.js?v=12301351","./old_land.js":"./old_land.js?v=12301351","./pics.js":"./pics.js?v=12301351","./qi_ui.js":"./qi_ui.js?v=12301351","./rival.js":"./rival.js?v=12301351","./screen.js":"./screen.js?v=12301351","./shop_ui.js":"./shop_ui.js?v=12301351","./signs.js":"./signs.js?v=12301351","./ui_kit.js":"./ui_kit.js?v=12301351","./uniq.js":"./uniq.js?v=12301351","./uniq_art.js":"./uniq_art.js?v=12301351","./uniq_run.js":"./uniq_run.js?v=12301351","./way_dao.js":"./way_dao.js?v=12301351","./way_spear.js":"./way_spear.js?v=12301351","./world.js":"./world.js?v=12301351","./world_lite.js":"./world_lite.js?v=12301351"}}</script>
+<link rel="modulepreload" href="./acts_a.js?v=12301351">
+<link rel="modulepreload" href="./acts_b.js?v=12301351">
+<link rel="modulepreload" href="./acts_c.js?v=12301351">
+<link rel="modulepreload" href="./audio.js?v=12301351">
+<link rel="modulepreload" href="./book_ui.js?v=12301351">
+<link rel="modulepreload" href="./core.js?v=12301351">
+<link rel="modulepreload" href="./data.js?v=12301351">
+<link rel="modulepreload" href="./far.js?v=12301351">
+<link rel="modulepreload" href="./field.js?v=12301351">
+<link rel="modulepreload" href="./figure.js?v=12301351">
+<link rel="modulepreload" href="./fx.js?v=12301351">
+<link rel="modulepreload" href="./fx_big.js?v=12301351">
+<link rel="modulepreload" href="./gear_ui.js?v=12301351">
+<link rel="modulepreload" href="./grow.js?v=12301351">
+<link rel="modulepreload" href="./land_1.js?v=12301351">
+<link rel="modulepreload" href="./land_2.js?v=12301351">
+<link rel="modulepreload" href="./land_3.js?v=12301351">
+<link rel="modulepreload" href="./land_4.js?v=12301351">
+<link rel="modulepreload" href="./land_5.js?v=12301351">
+<link rel="modulepreload" href="./land_6.js?v=12301351">
+<link rel="modulepreload" href="./landkit.js?v=12301351">
+<link rel="modulepreload" href="./lands.js?v=12301351">
+<link rel="modulepreload" href="./minimap.js?v=12301351">
+<link rel="modulepreload" href="./mu.js?v=12301351">
+<link rel="modulepreload" href="./old_land.js?v=12301351">
+<link rel="modulepreload" href="./pics.js?v=12301351">
+<link rel="modulepreload" href="./qi_ui.js?v=12301351">
+<link rel="modulepreload" href="./rival.js?v=12301351">
+<link rel="modulepreload" href="./screen.js?v=12301351">
+<link rel="modulepreload" href="./shop_ui.js?v=12301351">
+<link rel="modulepreload" href="./signs.js?v=12301351">
+<link rel="modulepreload" href="./ui_kit.js?v=12301351">
+<link rel="modulepreload" href="./uniq.js?v=12301351">
+<link rel="modulepreload" href="./uniq_art.js?v=12301351">
+<link rel="modulepreload" href="./uniq_run.js?v=12301351">
+<link rel="modulepreload" href="./way_dao.js?v=12301351">
+<link rel="modulepreload" href="./way_spear.js?v=12301351">
+<link rel="modulepreload" href="./world.js?v=12301351">
 <link rel="modulepreload" href="../shared/vendor/three-0.187.0/three.module.min.js">
 <style>
   :root {
@@ -71,9 +75,17 @@
   #ui { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
   #veil { position: fixed; inset: 0; z-index: 6; background: #0c0806; opacity: 0; pointer-events: none; transition: opacity .22s ease-out; }
   #veil.on { opacity: 1; pointer-events: auto; }
-  #load { position: fixed; inset: 0; z-index: 7; display: grid; place-content: center; text-align: center; background: var(--lac); transition: opacity .5s; }
-  #load b { font: 400 clamp(24px, 8.6vw, 34px)/1.2 var(--fh); letter-spacing: .04em; }
-  #load span { margin-top: 10px; font-size: 14px; opacity: .72; }
+  #load { position: fixed; inset: 0; z-index: 7; background: var(--lac) url(img/load_p.webp) 50% 30% / cover no-repeat; transition: opacity .5s; }
+  #load::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,5,3,.4), rgba(8,5,3,0) 30%, rgba(8,5,3,0) 64%, rgba(8,5,3,.86)); }
+  #load b, .gt { position: absolute; left: 50%; top: calc(var(--st) + max(7vh, 54px)); width: min(86vw, 42vh, 460px); aspect-ratio: 752 / 339; transform: translateX(-50%); background: url(img/title_2.webp) 50% / contain no-repeat; color: transparent; font-size: 1px; } /* 금빛 이름. 제목 화면에서도 같은 자리에 서요 */
+  #load i { position: absolute; left: 50%; bottom: calc(var(--sb) + 9vh); width: min(74vw, 560px); height: 18px; transform: translateX(-50%); overflow: hidden; background: #0b0806; border-radius: 3px; box-shadow: inset 0 2px 5px #000; outline: 2px solid #a8671a; outline-offset: 2px; filter: drop-shadow(0 3px 9px #000); }
+  #load i::after { content: ""; position: absolute; inset: 1px; border-radius: 2px; transform: scaleX(var(--k, .04)); transform-origin: 0 50%; transition: transform .3s ease-out; background: linear-gradient(180deg, #fff3bd, #ffd873 24%, #dda23a 54%, #a8671a 80%, #5e310c); }
+  #load span { position: absolute; left: 12px; right: 12px; bottom: calc(var(--sb) + 9vh + 32px); text-align: center; font-size: 15px; line-height: 1.4; color: #f3dfae; text-shadow: 0 1px 4px #000, 0 0 10px #000; }
+  @media (orientation: landscape) {
+    #load { background-image: url(img/load_l.webp); background-position: 50% 40%; }
+    #load b, .gt { top: calc(var(--st) + 4.5vh); width: min(60vw, 118vh, 860px); aspect-ratio: 1009 / 204; background-image: url(img/title_1.webp); }
+  }
+  @media (min-width: 700px) and (min-height: 500px) { #load::after { content: ""; position: absolute; inset: 0; border: 40px solid transparent; border-image: url(img/frame.webp) 76 / 40px stretch; } } /* 넓은 화면에는 쇠 테두리를 둘러요 */
   #load.off { opacity: 0; pointer-events: none; }
   button { font-family: inherit; }
 </style>
@@ -82,8 +94,15 @@
 <canvas id="cv" aria-label="떠돌이 검객 키우기 게임 화면"></canvas>
 <div id="ui"></div>
 <div id="veil"></div>
-<div id="load"><b>떠돌이 검객 키우기</b><span>불러오는 중</span></div>
+<div id="load"><b>떠돌이 검객 키우기</b><i></i><span>불러오는 중</span></div>
+<script>
+(() => { // 불러오는 막대. 파일을 받는 만큼 차고, 나머지는 main.js가 한 단계마다 채워요
+  const bar = document.querySelector('#load i'), need = document.querySelectorAll('link[rel=modulepreload]').length + 1, got = new Set(); let at = 0.04;
+  window.LOAD = (k) => { if (k > at) { at = k; bar.style.setProperty('--k', at.toFixed(3)); } };
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (/\.js(\?|$)/.test(e.name)) got.add(e.name); window.LOAD(0.04 + 0.66 * Math.min(1, got.size / need)); }).observe({ type: 'resource', buffered: true }); } catch (e) { /* 못 세면 main.js가 채워요 */ }
+})();
+</script>
 <script src="../shared/playtest.js"></script>
-<script type="module" src="./main.js?v=12301344"></script>
+<script type="module" src="./main.js?v=12301351"></script>
 </body>
 </html>

@@ -27,18 +27,7 @@ function sealIn(nick) {
 }
 const TILT = [[-2, 1.05], [1.6, 0.97], [-1.2, 1.06], [2, 1]]; // 붓글씨처럼 글자마다 기울기와 크기를 조금씩 달리해요
 const vert = (t) => [...t].map((c, i) => `<i style="--r:${TILT[i % 4][0]}deg;--z:${TILT[i % 4][1]};--d:${i}">${c}</i>`).join('');
-const GAME = '떠돌이 검객 키우기'; // 게임 이름. 제목 화면에 써요. index.html에 적힌 이름과 같게 맞춰요(스토어판은 build.mjs가 이 줄을 바꿔요)
-// 제목 화면의 이름. 네 글자까지는 세로 한 줄 그대로 써요. 더 길면 글자를 줄여서 세우고, 띄어 쓴 이름은 마지막 낱말을 큰 줄 아래에 작게 가로로 놓아요
-function titleHTML(name) {
-  const safe = name.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`), words = name.trim().split(/\s+/), all = [...words.join('')];
-  if (all.length <= 4) return `<h1 class="h-v" aria-label="${safe}">${vert(all.join(''))}</h1>`;
-  const sub = words.length > 1 ? words.pop() : '', last = Math.max(1, all.length - 1);
-  let k = 0; // 글자가 나타나는 차례. 이름이 길어도 네 글자 이름과 같은 시간 안에 다 나와요
-  const glyphs = (w) => [...w].map((c) => { const [r, z] = TILT[k % 4]; return `<i style="--r:${r}deg;--z:${z};--d:${r2((k++ * 3) / last)}">${c}</i>`; }).join('');
-  const rows = [...words.join('')].length + (words.length - 1) * 0.4; // 큰 줄의 높이: 글자 수에 낱말 사이 틈을 더해요
-  const f = r2(Math.min(1, (sub ? 3.47 : 4) / rows)); // 큰 줄의 글자 크기. 작은 줄이 있으면 그 자리(.62em)만큼 큰 줄이 짧아져요
-  return `<h1 class="h-v2${sub ? ' two' : ''}" aria-label="${safe}"><span class="h-v h-vm" style="font-size:${f}em${sub ? `;bottom:${r2(0.62 / f)}em` : ''}">${words.map(glyphs).join('<u></u>')}</span>${sub ? `<span class="h-vs">${glyphs(sub)}</span>` : ''}</h1>`;
-}
+const GAME = '떠돌이 검객 키우기'; // 게임 이름. index.html에 적힌 이름과 같게 맞춰요(스토어판은 build.mjs가 이 줄을 바꿔요). 화면에 보이는 금빛 이름은 img/title_1.webp와 title_2.webp예요. 이름이 바뀌면 python/mumyeong에서 node art/make.mjs load 로 다시 뽑아요
 
 // ───────── 그림판으로 그리는 바탕: 한지와 붓 자국 ─────────
 function hanji() {
@@ -471,25 +460,12 @@ const CSS = `${GEAR_CSS}
 .h-v i{display:block;flex:none;writing-mode:horizontal-tb;width:1.2em;height:1.06em;line-height:1.06em;text-align:center;transform:rotate(var(--r)) scale(var(--z))}
 .h-title{position:absolute;inset:0;z-index:15;opacity:0;visibility:hidden;transition:opacity .55s,visibility 0s .55s;background:linear-gradient(180deg,rgba(14,10,7,.3),rgba(14,10,7,0) 30%,rgba(14,10,7,0) 58%,rgba(14,10,7,.7))}
 .h-root[data-m=title] .h-title{opacity:1;visibility:visible;transition:opacity .4s}
-.h-logo{position:absolute;right:calc(var(--sr) + 8vw);top:calc(var(--st) + max(9vh,58px));width:1.62em;height:4.96em;font-size:clamp(54px,min(9vh,23vw),126px)} /* 세로 화면에서는 주인공 머리 위에서 끝나요 */
-.h-logo canvas{position:absolute;inset:0;width:100%;height:100%}
-.h-logo h1{position:absolute;left:0;right:0;top:.3em;height:4.3em;font-size:inherit;color:#f8efd9;text-shadow:0 .03em .1em rgba(0,0,0,.55)}
-.h-logo .h-seal{position:absolute;left:-1.25em;bottom:1.1em;font-size:.27em}
-.h-v u{display:block;flex:none;width:1em;height:.4em} /* 낱말 사이 틈 */
-.h-logo h1.h-v2{font-family:var(--fh);font-weight:700} /* 긴 이름: 큰 줄은 세로로, 마지막 낱말은 그 아래에 작게 가로로 놓아요 */
-.h-v2 .h-vm{position:absolute;left:0;right:0;top:0;bottom:0;justify-content:center}
-.h-v2 .h-vs{position:absolute;left:50%;bottom:-.1em;display:flex;transform:translateX(-50%);padding:.16em .32em .2em;font-size:.36em;color:var(--gold);background:rgba(20,15,11,.9);clip-path:polygon(1.5% 10%,22% 3%,48% 7%,77% 2%,98.5% 9%,100% 50%,98% 91%,74% 100%,46% 95%,20% 100%,1.5% 90%,0 48%)} /* 붓 자국이 성긴 끝자락이라 먹빛 판을 깔아요. 판이 없으면 밝은 배경에서 금색 글자가 묻혀요 */
-.h-vs i{display:block;flex:none;width:1.16em;height:1.06em;line-height:1.06em;text-align:center;transform:rotate(var(--r)) scale(var(--z))}
-.h-logo .h-v2.two~.h-seal{bottom:3.25em} /* 도장은 작은 줄의 판 위로 올려요 */
 .h-start{position:absolute;left:0;right:0;bottom:calc(var(--sb) + 10.5vh);text-align:center;text-shadow:0 1px 5px rgba(0,0,0,.75)}
 .h-start em{display:block;margin-bottom:5px;font-size:17px;color:var(--g2)}
 .h-start em:empty{display:none}
 .h-start b{display:block;font-size:23px;line-height:1.3;color:#f8efd9}
 .h-root[data-m=title] .h-start b{animation:h-breath 3.4s ease-in-out infinite}
-.h-title.go canvas{animation:h-down .75s .1s cubic-bezier(.45,.1,.3,1) both}
-.h-title.go .h-v i,.h-title.go .h-vs i{animation:h-ltr .5s calc(.38s + var(--d)*.13s) cubic-bezier(.2,.8,.2,1) both}
-.h-title.go .h-vs{animation:h-fade .4s .6s both} /* 판은 붓 자국이 다 내려온 뒤에 떠요 */
-.h-title.go .h-seal,.h-end.on .h-seal{animation:h-stamp .3s 1.05s cubic-bezier(.3,.7,.4,1) both}
+.h-end.on .h-seal{animation:h-stamp .3s 1.05s cubic-bezier(.3,.7,.4,1) both}
 .h-title.go .h-start{animation:h-fade .6s 1.1s both}
 
 /* 끝 카드: 족자가 펼쳐지고 칭호가 나와요 */
@@ -523,7 +499,6 @@ const CSS = `${GEAR_CSS}
 @keyframes h-glow{0%,100%{opacity:0}50%{opacity:.42}}
 @keyframes h-breath{0%,100%{opacity:.5}50%{opacity:1}}
 @keyframes h-fade{from{opacity:0}to{opacity:1}}
-@keyframes h-down{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes h-ltr{from{opacity:0;transform:translateY(-.07em) rotate(var(--r)) scale(calc(var(--z)*1.14))}}
 @keyframes h-stamp{0%{opacity:0;transform:rotate(-13deg) scale(1.9)}65%{opacity:1;transform:rotate(-4deg) scale(.93)}100%{opacity:1;transform:rotate(-4deg)}}
 @keyframes h-roll{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
@@ -545,14 +520,13 @@ const CSS = `${GEAR_CSS}
 .h-sheet::before,.h-sheet::after{bottom:0}
 .h-scroll{padding-bottom:12px}
 .h-ft{padding-bottom:10px}
-.h-logo{right:max(15vw,130px);font-size:clamp(54px,min(11.6vh,25vw),126px)}
 .h-ebox{flex-direction:row;gap:52px;padding-top:calc(var(--st) + 20px)}
 .h-roll{font-size:min(13.4vh,84px)}
 }
 /* 세로가 짧은 폰(높이 780px 아래): 창을 토스 단추 자리(맨 위 54px) 바로 아래까지 올리고 줄 높이를 줄여요 */
 @media (orientation:portrait) and (max-width:900px) and (max-height:780px){.h-sheet{max-height:calc(100% - var(--st) - 54px);padding-top:10px}.h-hd{min-height:44px}.h-mr{padding:7px 0}.h-ft{padding-top:8px}.h-ft .h-big{height:46px}.h-pk{padding:8px 10px 9px}.h-pkb{padding:6px 0 4px}.h-pc>b{font-size:20px}.h-pcl{height:21px}.h-say{padding-bottom:5px;font-size:14px}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pick.up .h-say{display:none}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}.h-db{margin-top:7px}.h-pick .h-big{height:46px}.h-cell{min-height:64px}.h-zt{height:44px}.h-win .h-big{height:46px}.h-win .h-list{margin:8px 0 10px}.h-win .h-list li{min-height:30px;padding:2px 0}}
 @media (max-width:380px){.h-tl{padding-right:17px}.h-purse{padding:0 11px 0 9px}.h-cmd{--sw:50px;--gw:42px;--fw:40px;gap:7px 7px;padding:9px 8px 8px}.h-jb{font-size:12.5px}.h-lvn{font-size:14.5px}.h-acts{gap:3px}.h-ab b{font-size:13px}.h-cell{gap:7px;padding-right:7px}.h-sheet.h-stn{padding-left:13px;padding-right:13px}.h-pcl i{width:27px}.h-pcl s{font-size:12.5px}}
-@media (max-height:480px){.h-lead{display:none}.h-cmd{--ch:38px;gap:5px 8px;padding:8px}.h-fc{height:40px}.h-ab{height:41px;gap:0}.h-ic{width:19px;height:19px}.h-ab b{font-size:12.5px}.h-root .h-stk,.h-root.boss .h-stk{left:calc(var(--sl) + 14px);right:auto;top:calc(var(--st) + 98px);text-align:left}.h-stk p{justify-content:flex-start;transform-origin:0 50%}.h-row{min-height:46px}.h-bot{gap:4px}.h-logo{top:calc(var(--st) + 5vh)}.h-start{bottom:calc(var(--sb) + 6vh)}.h-pk{max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;padding:8px 14px 9px}.h-pkb{padding:5px 0 3px}.h-pcl{height:20px}.h-pick .h-big{height:44px}.h-db{margin-top:6px}.h-pc>b{font-size:20px}.h-pick.up .h-pkt{font-size:17px}.h-pick.up .h-say{display:none}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}
+@media (max-height:480px){.h-lead{display:none}.h-cmd{--ch:38px;gap:5px 8px;padding:8px}.h-fc{height:40px}.h-ab{height:41px;gap:0}.h-ic{width:19px;height:19px}.h-ab b{font-size:12.5px}.h-root .h-stk,.h-root.boss .h-stk{left:calc(var(--sl) + 14px);right:auto;top:calc(var(--st) + 98px);text-align:left}.h-stk p{justify-content:flex-start;transform-origin:0 50%}.h-row{min-height:46px}.h-bot{gap:4px}.h-start{bottom:calc(var(--sb) + 6vh)}.h-pk{max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;padding:8px 14px 9px}.h-pkb{padding:5px 0 3px}.h-pcl{height:20px}.h-pick .h-big{height:44px}.h-db{margin-top:6px}.h-pc>b{font-size:20px}.h-pick.up .h-pkt{font-size:17px}.h-pick.up .h-say{display:none}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}
 .h-away{width:min(420px,calc(100% - 32px));max-height:calc(100% - 16px - var(--st) - var(--sb));padding:12px 22px}.h-away .h-seal{top:12px}.h-away .h-list{margin:6px 0 8px}.h-away .h-list li{min-height:30px;padding:2px 0}.h-away .h-big{height:42px}.h-wgs{margin-top:5px}.h-wc{width:50px;height:50px;margin-bottom:3px}
 .h-sheet{padding-top:8px}.h-hd{min-height:44px}.h-x{height:44px;padding:11px 13px}.h-pwr{padding-bottom:4px}.h-pwr b{font-size:21px}.h-bag .h-bd{margin-bottom:6px;padding:9px}.h-bag .h-six{grid-template-columns:repeat(6,1fr);gap:5px}.h-bag .h-sl{height:56px}.h-bag .h-all{height:40px;margin-bottom:6px}.h-mr{padding:5px 0}.h-ft{padding-top:7px}.h-ft .h-big{height:42px}} /* 누운 폰: 장비 여섯 칸을 한 줄로 놓아 강화 단추까지 한눈에 보여요 */
 @media (orientation:landscape) and (max-height:380px){.h-cmd{--ch:34px}.h-fc{height:36px}.h-row{min-height:0;padding-top:2px;padding-bottom:2px}} /* 작은 폰을 눕혔을 때: 전직 줄이 은자 줄 아래에서 시작하게 조금씩 줄여요 */
@@ -638,7 +612,7 @@ ${FOUR.map((i) => `<div class="h-mr" data-i="${i}"><i class="h-mi"></i><div clas
 <p class="h-say"></p><p class="h-pkr"><b></b>레벨, 전직, 스킬, 스테이지 초기화</p><ul class="h-pks">${FOUR.map(() => '<li><i class="h-mi o"></i><s></s><i class="h-ar"></i><i class="h-mi n"></i><b></b></li>').join('')}</ul>
 <div class="h-pkd"><p><em>레벨</em><s></s><b></b></p><p><em>공격력</em><s></s><b></b></p><p><em>체력</em><s></s><b></b></p><p class="k">장비와 은자는 그대로</p></div>
 <div class="h-db"><button class="h-b h-big h-pl h-lac" type="button">나중에</button><button class="h-b h-big h-pg h-gold h-lac" type="button"></button></div></div></section>
-<div class="h-title"><div class="h-logo">${titleHTML(GAME)}<span class="h-seal"></span></div><div class="h-start"><em></em><b></b></div></div>
+<div class="h-title"><h1 class="gt" aria-label="${GAME}"></h1><div class="h-start"><em></em><b></b></div></div>
 <div class="h-end" role="dialog" aria-label="격파 기록"><div class="h-ebox"><div class="h-roll"><i class="h-rod"></i><div class="h-rp"><div class="h-v"></div><span class="h-seal"></span></div><i class="h-rod b"></i></div>
 <div class="h-etx"><p class="h-from"></p><ul class="h-list"></ul><p class="h-note"></p><button class="h-b h-big h-more h-gold h-lac" type="button">계속하기</button><button class="h-b h-big h-wipe h-lac" type="button"><span></span></button></div></div></div>
 <div class="h-toasts" role="status"></div>`;
@@ -660,7 +634,6 @@ export function makeUi(ctx) {
   };
   const sheets = { bag: q('.h-bag'), mu: q('.h-mus'), book: q('.h-book'), shop: q('.h-shop'), qi: q('.h-qi'), map: q('.h-map') };
   sheets.bag.classList.replace('h-pap', 'h-stn'); // 창은 모두 돌판이에요
-  q('.h-logo').prepend(brush(700, 230, true));
   const zoneInk = brush(640, 172); D.zone.prepend(zoneInk);
 
   let gearT = 0; const logQ = []; // 들판 밖에서 온 알림. 들판이 나오면 하나씩 보여요
@@ -997,8 +970,7 @@ export function makeUi(ctx) {
   function drawTitle() {
     const old = S.at > 0 && (S.secs > 3 || S.beaten > 0 || S.masks > 0 || S.lv > 1.001); // 저장이 있고 조금이라도 했던 사람
     put(tGo, view.touch ? '터치하여 시작' : '클릭하여 시작'); put(tWho, old ? `${jobName()} Lv.${level()}` : '');
-    putH(q('.h-logo .h-seal'), sealIn(S.nick));
-    D.title.classList.remove('go'); void D.title.offsetWidth; D.title.classList.add('go'); // 붓 자국부터 다시 그려요
+    D.title.classList.remove('go'); void D.title.offsetWidth; D.title.classList.add('go');
   }
 
   // ───────── 쌓이는 알림, 연속 처치, 알림 한 줄, 구역 이름 ─────────

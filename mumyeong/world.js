@@ -466,7 +466,7 @@ export function makeWorld(ctx) {
   // ───────── 장면에 넣기 ─────────
   put(pond.bake(), M.water, { recv: true, order: 4 }); put(earth.bake(), M.earth, { recv: true, order: 5 }); put(paint.bake(), M.paint, { recv: true, order: 6 }); // 땅은 나중에 그려야 가려진 곳을 덜 칠해요
   for (const b of B) put(b.bake(), M.still, { cast: true, recv: true });
-  put(art.bake(), M.art); const boards = put(words.bake(), M.art); put(lit.bake(), M.pane);
+  put(art.bake(), M.art); const boards = put(words.bake(), M.art); boards.name = 'words'; put(lit.bake(), M.pane);
   spread(new Bag({ ao: 0.36 }).blob(0, 0, 0, 1, 1, 1, '#ffffff', 3, 1, 0, 0.36).bake(), M.many, rocks, { cast: true, recv: true, hide: 2.6, dark: M.manyDark });
   spread(pineGeo(), M.many, pines, { cast: true, recv: true, hide: 5.6, dark: M.manyDark });
   spread(stalkGeo(), M.stalk, stalks, { cast: true, recv: true, hide: 5, dark: M.stalkDark });
