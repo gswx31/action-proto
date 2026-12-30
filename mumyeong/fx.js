@@ -1533,7 +1533,7 @@ export function makeFx(ctx) {
   // key와 val을 주면 같은 적에게 잇달아 들어간 피해를 한 숫자로 모아요. pre는 앞에 붙는 글, soft면 모을 숫자가 없을 때 새로 띄우지 않아요
   // 자리가 겹치면 위나 옆으로 비켜서 떠요. 한꺼번에 몰리면 작은 것부터 건너뛰고, 큰 것과 금색은 지켜요
   const KINDS = /gold|exp|heal|hurt|fire|ice|bolt|venom/, JOIN = 0.45, OPEN = 1; // 이만큼 끊기면 새 숫자, 이만큼 지나도 새 숫자(초)
-  function dress(n) {
+  function paintNum(n) {
     const s = (n.key ? n.pre + fmtNum(n.sum) : n.say) + (n.crit ? '!' : '');
     n.fs = clamp(view.w * 0.056, 20, 28) * (n.crit ? 1.42 : n.big ? 1.26 : 1) * (1 + Math.min(0.28, n.many * 0.03)) * (n.small ? 0.82 : 1);
     n.half = Math.min(view.w / 2, (wideOf(s) * n.fs) / 2 + 4);
@@ -1550,7 +1550,7 @@ export function makeFx(ctx) {
     if (sums) for (let i = 0; i < NM.length; i++) {
       const n = NM[i]; if (!n.on || n.key !== key || n.kind !== kind || n.idle > JOIN || n.t > OPEN) continue;
       n.sum += val; n.many++; n.idle = 0; n.b = 0; n.from = 1; n.pop = crit ? 1.28 : 1.12; n.rank = Math.max(n.rank, rank); n.small = false;
-      if (crit) n.cls = c; else if (big && !n.crit) n.cls = c; n.crit = n.crit || crit; n.big = n.big || big; n.life = n.t + (n.big ? 0.9 : 0.7); dress(n); return;
+      if (crit) n.cls = c; else if (big && !n.crit) n.cls = c; n.crit = n.crit || crit; n.big = n.big || big; n.life = n.t + (n.big ? 0.9 : 0.7); paintNum(n); return;
     }
     if (soft || (rank < 2 && nmRush > (rank ? 20 : 9))) return;
     const say = typeof text === 'number' ? fmtNum(text) : String(text == null ? '' : text); if (!say || !at(p, _a)) return;
@@ -1559,7 +1559,7 @@ export function makeFx(ctx) {
     if (n.on && n.rank > rank) return;
     n.small = nmRush > 5 && !rank; nmRush = Math.min(40, nmRush + 1);
     n.on = true; n.t = n.b = n.idle = 0; n.life = big ? 1.05 : 0.85; n.p.copy(_a); n.rank = rank; n.from = 0.55; n.pop = crit ? 1.6 : 1.25;
-    n.key = sums ? key : null; n.kind = kind; n.sum = val; n.many = 0; n.pre = pre; n.say = say; n.cls = c; n.crit = crit; n.big = big; dress(n);
+    n.key = sums ? key : null; n.kind = kind; n.sum = val; n.many = 0; n.pre = pre; n.say = say; n.cls = c; n.crit = crit; n.big = big; paintNum(n);
     toScreen(n.p, cam, _o); let free = false;
     for (let k = 0; k < ASIDE.length && !free; k++) { n.dx = ASIDE[k] * n.half * 1.8; n.dy = -ABOVE[k] * n.fs; free = !taken(n, clamp(_o.x + n.dx, n.half, view.w - n.half), Math.max(topOf(n), _o.y + n.dy - n.fs * 1.55)); }
     if (!free && !rank) { n.on = false; n.el.style.visibility = 'hidden'; return; } // 빈 자리가 없으면 작은 숫자는 띄우지 않아요
