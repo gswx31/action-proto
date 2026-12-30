@@ -4,7 +4,7 @@ import {
   THREE, S, V, view, time, toScreen, canvasTex, TAU, JOB_LV, PER, clamp, damp, rnd, rint, pick, chance, angDiff, fmtNum, level, capped, buzz, report, EDGE, land, zoneAt,
 } from './core.js';
 import {
-  FOES, FOE_SAY, FOE_CRY, ZONES, STAGES, TOLL, GRADE, LEGEND, legendOn, setName, stageNow, foeLv, TALLY, EL as ELM, DEF, masterTitle, heroStats, foeStats, expGap, gainExp, gainCoin, rollDrop,
+  FOES, FOE_SAY, FOE_CRY, ZONES, STAGES, TOLL, GRADE, SET_COLOR, inkOf, crownG, LEGEND, legendOn, stageNow, foeLv, TALLY, EL as ELM, DEF, masterTitle, heroStats, foeStats, expGap, gainExp, gainCoin, rollDrop,
 } from './data.js';
 import { skillOf, powOf, styleOf, line, tint } from './mu.js';
 import { makeFigure } from './figure.js';
@@ -698,12 +698,12 @@ export function makeField(ctx) {
   function flowOff() { if (flow) { flow = 0; flowN = 0; ui('streak', 0, 0); } }
   // 장비는 바닥에 떨어져요. 등급 색 빛기둥이 서고, 잠깐 뒤에 주인공에게 날아와요. 좋은 것일수록 기둥이 높고 소리가 커요
   function dropGear(x, y, z, got) {
-    if (!got) return; const l = glow.loot.find((q) => !q.on), g = got.g, color = GRADE[g].color;
+    if (!got) return; const l = glow.loot.find((q) => !q.on), g = got.z ? Math.max(3, got.g) : got.g, color = inkOf(got); // 세트 장비는 영웅만큼 크게 알려요
     snd(g > 2 ? 'legend' : g > 1 ? 'rare' : 'drop', { gain: g > 2 ? 0.9 : g > 1 ? 0.7 : 0.4, pan: panOf({ x }) }); if (g > 1) { fx('ring', V(x, y + 0.06, z), { color, size: 1.6 + g * 0.4, secs: 0.5, flat: true }); fx('spark', V(x, y + 0.5, z), { n: 6 + g * 5, color, power: 1 }); }
-    if (g > 2) { fx('word', `${GRADE[g].name} 장비!`, { p: V(x, y + 1.5, z), cls: 'gold', secs: 1.2 }); fx('burst', V(x, y + 0.05, z), { color, size: 2, secs: 1.1 }); buzz(30); }
+    if (g > 2) { fx('word', `${got.z ? '세트' : GRADE[g].name} 장비!`, { p: V(x, y + 1.5, z), color, secs: g > 3 ? 1.6 : 1.2 }); fx('burst', V(x, y + 0.05, z), { color, size: g > 3 ? 3.2 : 2, secs: 1.1 }); buzz(g > 3 ? 60 : 30); if (g > 3) shake(0.03); }
     if (!l) { later(0.6, () => showGear(got), true); return; }
     l.on = true; l.t = 0; l.x = x; l.y = y; l.z = z; l.wait = LOOT.wait + g * 0.14 + (g > 2 ? 0.5 : 0); l.done = once(() => showGear(got));
-    l.core.material.color.set(color); l.light.material.color.set(color); l.light.material.opacity = 0.5 + g * 0.1; l.light.scale.set(0.09 + g * 0.03, 0.9 + g * 0.75 + (g > 2 ? 3 : 0), 0.09 + g * 0.03); l.g.position.set(x, y, z); l.g.visible = true;
+    l.core.material.color.set(color); l.light.material.color.set(color); l.light.material.opacity = Math.min(1, 0.5 + g * 0.1); l.light.scale.set(0.09 + g * 0.03, 0.9 + g * 0.75 + (g > 2 ? 3 : 0), 0.09 + g * 0.03); l.g.position.set(x, y, z); l.g.visible = true;
     paintTag(l.tag, `${got.better ? '▲ ' : ''}${got.name}`, color, (got.better ? 1 : 0.82) * (1 + g * 0.07)); l.tag.material.opacity = got.better ? 1 : 0.8; if (!got.better) l.light.material.opacity *= 0.6; // ▲는 지금 것보다 센 장비예요
   }
   function lootStep(dt) {
@@ -720,9 +720,9 @@ export function makeField(ctx) {
     if (!got) return;
     if (!got.coin) {
       snd('gear', { gain: got.better ? 0.8 : 0.4 }); if (got.better) fx('glint', me.fig.chest, { secs: 0.45, size: 0.7 }); ui('gear', got);
-      if (got.g > 2) beam(GRADE[got.g].color, 1.1, 0.7); // 영웅과 전설은 주울 때 등급 색 빛기둥이 서요
-    } else { snd('coin', { gain: 0.5 }); fx('num', overHead(), `+${fmtNum(got.coin)}`, { cls: 'gold' }); if (got.fresh) ui('log', '장비 수집', got.name, GRADE[got.g].color); }
-    if (got.done) ui('log', '한 벌 완성', setName(got.s), GOLD); // 그 스테이지의 여섯 칸을 다 모았어요
+      if (got.g > 2 || got.z) beam(inkOf(got), 1.1, 0.7); // 영웅부터는 주울 때 등급 색 빛기둥이 서요. 세트는 초록이에요
+    } else { snd('coin', { gain: 0.5 }); fx('num', overHead(), `+${fmtNum(got.coin)}`, { cls: 'gold' }); if (got.fresh) ui('log', '장비 수집', got.name, inkOf(got)); }
+    if (got.done) ui('log', '도감 완성', got.book, GOLD); // 그 스테이지의 여섯 칸을 다 모았어요
     ui('refresh');
   }
 
@@ -761,22 +761,22 @@ export function makeField(ctx) {
     const T = kit();
     if (!foe || !foe.alive) { foe = closest(Math.max(T.from + 0.6, reach())); if (foe) { fightT = 0; cd = Math.max(cd, 0.08); } }
     if (!foe) { if (castT > 0.2 && !crowd(7)) castT = 0.2; if (castT <= 0) endFight(); else brake(dt); return; } // 칠 적이 없으면 남은 동작은 접어요
-    const f = foe, dx = f.x - me.x, dz = f.z - me.z, d = Math.hypot(dx, dz) || 0.001;
+    const f = foe, dx = f.x - me.x, dz = f.z - me.z, d = Math.hypot(dx, dz) || 0.001, still = S.auto && f.boss && f.key >= 0 && order < 0; // still: 자동은 보스 앞에 가만히 서서 스킬만 써요. 피하고 파고들고 몰아치는 것은 손의 몫이에요
     fightT += dt; if (!f.boss && ((order < 0 && d > Math.max(T.from, 6) + 3.2) || fightT > (f.big ? 60 : 15))) { if (fightT > 15) calm(f, 3); endFight(); return; } // 떨어졌거나 결판이 안 나면 그만둬요
     for (let i = 0; i < foes.length; i++) if (foes[i].blow && foes[i].alive && evade(foes[i], dt)) return; // 보스와 정예의 큰 공격
     const off = turnTo(me, Math.atan2(dx, dz), HERO.turnFight, dt), sees = d < 2.4 || nav.clear(me.x, me.z, f.x, f.z, 0);
     if (cool[3] <= 0) ripe += dt; else ripe = 0;
     if (T.gap > 2 && S.auto && !f.boss && castT <= 0 && hopT <= 0 && crowd(2.1) > 0) hop();
-    const near = sees ? T.gap : 1.4, want = d > near + 0.15 ? Math.min((d > near + 2.5 ? HERO.run : HERO.walk) * stat.move, (d - near) * 5) : d < (T.gap > 2 ? 1.5 : 0.85) ? -1.1 : 0;
+    const near = sees ? T.gap : 1.4, want = still ? 0 : d > near + 0.15 ? Math.min((d > near + 2.5 ? HERO.run : HERO.walk) * stat.move, (d - near) * 5) : d < (T.gap > 2 ? 1.5 : 0.85) ? -1.1 : 0;
     speedTo(me, f.blow && want > 0 && wary(f, dx / d, dz / d) ? 0 : castT > 0 ? want * 0.35 : want, 14, 18, dt);
     if (Math.abs(me.v) > 1e-3) slide(me, (dx / d) * me.v * dt, (dz / d) * me.v * dt);
     gait(me, 'guard', 0.7);
     if (castT > 0 || off > 0.8) return;
-    if (!sees) { const k0 = order; foe = null; act = 'idle'; setGoal('foe', f.x, f.z, 1, S.auto); goal.foe = f; order = k0; return; } // 담에 가렸으면 길을 따라 돌아가요
+    if (!sees && still) return; if (!sees) { const k0 = order; foe = null; act = 'idle'; setGoal('foe', f.x, f.z, 1, S.auto); goal.foe = f; order = k0; return; } // 담에 가렸으면 길을 따라 돌아가요
     if (order >= 0 && (orderT -= dt) <= 0) order = -1;
     const k = order >= 0 ? order : S.auto ? think(f, d) : -1; // 손으로 누른 스킬이 먼저예요
     if (k >= 0 && d < skillOf(k).n.r + 0.2) { cast(k, f); return; }
-    if (cd <= 0 && d < T.from + 0.1 && !doomed(f)) basic(f);
+    if (!still && cd <= 0 && d < T.from + 0.1 && !doomed(f)) basic(f);
   }
   // 자동 사냥이 쓸 스킬. 닿는 것 가운데 셋째(강화나 끌기), 필살기, 둘째, 첫째 차례로 채워지는 대로 써요
   const GATHER = new Set(['bloom', 'mist', 'burst', 'rain', 'nova', 'orbit', 'ground', 'giant', 'blast', 'pull', 'drain', 'curse', 'rage']); // 둘레를 쓸어 담는 스킬. 무리가 다 몰려올 때까지 잠깐 기다려요
@@ -815,7 +815,7 @@ export function makeField(ctx) {
 
   // ───────── 기본 공격: 검은 베고, 독은 손바닥으로 치고, 암기는 던져요. 전직하면 저마다 넓어져요 ─────────
   function basic(f) {
-    const way = styleOf(), T = STYLE[way], j = S.job, C = tint(); cd = T.every / (stat.haste + (rage ? rage.haste : 0)); if (legendOn('glove') && chance(LEGEND.glove.odds)) cd = 0.1; // 장갑 전설: 바로 한 번 더
+    const way = styleOf(), T = STYLE[way], j = S.job, C = tint(); cd = T.every / (stat.haste + (rage ? rage.haste : 0)); if (chance(LEGEND.glove.odds * legendOn('glove'))) cd = 0.1; // 장갑 전설: 바로 한 번 더
     if (way === 'sword') swing(f, T);
     else if (way === 'poison') {
       const q = roll(T.dmg); f.due += q.dmg; me.fig.play('palm', { wind: 0.16 }); snd('swing', { gain: 0.45, rate: rnd(0.85, 0.95) });
@@ -889,7 +889,7 @@ export function makeField(ctx) {
     gapOf, toward, point, around, closest, keep, crowd, strike, roll, area, knife, taint, chain, flip, shove, slide, freeDir, buff, mend,
     clearTo: (x, z) => nav.clear(me.x, me.z, x, z, 0), blocked: (x, z) => world.blocked(x, z), ground: (x, z) => world.groundY(x, z),
   };
-  const coolOf = (k) => skillOf(k).cool * (1 - Math.min(0.5, stat.cool + (legendOn('hat') ? LEGEND.hat.v : 0))); // 줄어든 재사용 시간. 많아야 절반
+  const coolOf = (k) => skillOf(k).cool * (1 - Math.min(0.5, stat.cool + LEGEND.hat.v * legendOn('hat'))); // 줄어든 재사용 시간. 많아야 절반
   const DO = {
     cuts: (f, n, p) => chain(n.hits, 0.14, 0.09, flip, (i) => { const o = keep(f, n.r + 0.8); if (!o) return; strike(o, roll(n.k * p), { main: true, big: i === n.hits - 1, clip: flip(i), color: '#bfe4ff' }); for (const e of ahead(n.r + 0.5, o)) strike(e, roll(n.k * p), { quiet: true }); fx('slash', V(me.x + Math.sin(me.yaw), me.y + 0.85, me.z + Math.cos(me.yaw)), { angle: slashAngle(flip(i)), size: 2.8, color: '#bfe4ff', secs: 0.22, width: 1.3 }); }),
     bloom: (f, n, p) => { // 꽃잎처럼 번지는 베기
@@ -975,7 +975,7 @@ export function makeField(ctx) {
     if (o.main) fx('slash', P.set(f.x - nx * 0.25, f.y + h * 0.62, f.z - nz * 0.25), { angle: slashAngle(o.clip), size: o.big ? 2.4 : 1.6, color: o.color || (o.big ? '#ffe9b8' : '#fff6dd'), secs: o.big ? 0.28 : 0.2, width: o.big ? 1.4 : 1 });
     if (nth < 11 || dead || q.crit) fx('num', V(f.x + rnd(-0.25, 0.25), f.y + h + rnd(0.1, 0.32), f.z), fmtNum(Math.max(1, dmg)), { cls: q.crit ? 'crit' : dead || o.big ? 'big' : '' });
     if (!o.quiet || (dead && nth < 4)) snd(dead || o.big ? 'hitBig' : 'hit', { gain: o.main ? 0.68 : 0.36, rate: 1 + Math.min(combo, 8) * 0.02 + rnd(-0.03, 0.03), pan });
-    if (o.main && !o.zap && legendOn('sword') && chance(LEGEND.sword.odds)) zap(f);
+    if (o.main && !o.zap && chance(LEGEND.sword.odds * legendOn('sword'))) zap(f);
     if (dead) { finish(f, nx, nz); return; }
     f.crack = clamp(1 - f.hp / f.max, 0, 1); f.fig.crack(f.crack);
     if (was < 0.5 && f.crack >= 0.5) snd('crack', { gain: 0.45, rate: rnd(0.95, 1.08), pan });
@@ -1016,7 +1016,7 @@ export function makeField(ctx) {
   }
   function pop(x, y, z) { // 옷 전설: 처치한 적이 터져요
     if (!ok()) return; const R = LEGEND.robe.r, at = V(x, y + 0.07, z), C = '#ff9a4a'; fx('ring', at, { color: C, size: R * 2, secs: 0.35, flat: true }); fx('splash', at, { color: C, size: R, secs: 0.4 }); snd('boom', { gain: 0.35, rate: 1.4 });
-    area(R, LEGEND.robe.k, { at: { x, z }, color: C, zap: true });
+    area(R, LEGEND.robe.k * Math.max(1, legendOn('robe')), { at: { x, z }, color: C, zap: true });
   }
   function taint(f, n) { if (!f.alive || f.drop > 0) return; f.psn = Math.min(TOX.max[S.job], (f.psn || 0) + n); f.psnL = TOX.secs; if (!f.boss && f.mode === 'idle') rouse(f); }
   function spill(f, n) { // 중독된 적이 쓰러지면 독이 터져 곁으로 옮겨붙어요
@@ -1049,7 +1049,7 @@ export function makeField(ctx) {
     if (hits < 14 || heavy) fx('num', V(f.x, f.y + h + 0.45, f.z), `+${fmtNum(gold)}`, { cls: 'gold' }); // 잡은 자리에 은자가 떠요
     if (heavy || clock - coinAt > 0.1) { coinAt = clock; snd('coin', { gain: 0.32, rate: rnd(0.95, 1.12) }); fx('coins', V(f.x, f.y + h * 0.5, f.z), me.fig.chest, { n: heavy ? 8 : 3 }); }
     if (heavy || clock - streamAt > 0.2) { streamAt = clock; fx('flow', V(f.x, f.y + h * 0.7, f.z), me.fig.chest, { n: heavy ? 12 : 6, color: GOLD, secs: 0.7 }); }
-    const sip = stat.leech + (legendOn('shoe') ? LEGEND.shoe.v : 0); if (sip) ctx.heroHp = Math.min(stat.hp, ctx.heroHp + stat.hp * sip);
+    const sip = stat.leech + LEGEND.shoe.v * legendOn('shoe'); if (sip) ctx.heroHp = Math.min(stat.hp, ctx.heroHp + stat.hp * sip);
     if (legendOn('robe') && clock > boomAt) { boomAt = clock + 0.1; const x = f.x, y = f.y, z = f.z; later(0.07, () => pop(x, y, z)); }
     dropGear(f.x, f.y, f.z, f.rich ? rollDrop(st, true, RICH.min) : rollDrop(st));
     if (S.masks % TALLY === 0) tally(st, f.x + 0.5, f.y, f.z);
@@ -1386,8 +1386,8 @@ export function makeField(ctx) {
     }
     return best;
   }
-  function evade(b, dt) { // 자동이면 큰 공격을 반쯤은 걸어 나와 피해요. 스킬을 쓰는 중이면 그냥 맞아요
-    const h = b.blow; if (!S.auto || !h || !h.dodge || castT > 0.1 || h.t > h.late || !inBlow(h)) return false;
+  function evade(b, dt) { // 자동 사냥은 정예의 큰 공격을 반쯤은 걸어 나와 피해요. 스킬을 쓰는 중이면 그냥 맞고, 보스전에서는 피하지 않아요
+    const h = b.blow; if (!S.auto || b.key >= 0 || !h || !h.dodge || castT > 0.1 || h.t > h.late || !inBlow(h)) return false;
     if (h.out === undefined) h.out = wayOut(h); if (h.out === null) return false;
     turnTo(me, h.out, 24, dt); speedTo(me, HERO.run, 40, 24, dt); glide(me, dt); gait(me, 'guard', 0.7); return true;
   }
@@ -1447,7 +1447,7 @@ export function makeField(ctx) {
     if (act !== 'down' && Math.hypot(me.x - b.hx, me.z - b.hz) > BOSS.leash) { ui('toast', '보스전 종료'); if (ctx.bossOff) ctx.bossOff(b.D); dropBoss(); rest(0.5); syncBoss(); } // 멀리 달아나면 싸움이 풀려요
   }
   function bossLoot(b) { // 보스가 떨군 것들이 바닥에 흩어졌다가 날아와요. 무엇을 얻었는지는 이긴 창이 보여 줘요
-    const first = b.D.stage >= S.top, colors = first ? [GRADE[b.D.big ? 4 : 3].color, GRADE[2].color, GOLD, GRADE[2].color, GOLD] : [GRADE[2].color, GOLD, GRADE[1].color], face = toward(b, me); snd(first ? 'legend' : 'rare', { gain: 0.8 });
+    const first = b.D.stage >= S.top, st = STAGES[b.D.stage], colors = first ? [GRADE[b.D.big ? crownG(st) : 3].color, st.n > 2 ? SET_COLOR : GRADE[2].color, GOLD, GRADE[2].color, GOLD] : [GRADE[2].color, GOLD, GRADE[1].color], face = toward(b, me); snd(first ? 'legend' : 'rare', { gain: 0.8 });
     colors.forEach((color, i) => later(0.1 + i * 0.12, () => {
       const l = glow.loot.find((q) => !q.on); if (!l) return; const a = face + (i - (colors.length - 1) / 2) * 0.9, x = b.x + Math.sin(a) * 1.2, z = b.z + Math.cos(a) * 1.2, y = world.groundY(x, z);
       l.on = true; l.t = 0; l.x = x; l.y = y; l.z = z; l.wait = 0.6 + i * 0.1; l.done = () => {}; l.core.material.color.set(color); l.light.material.color.set(color); l.tag.material.opacity = 0; l.light.material.opacity = 0.8; l.light.scale.set(0.16, first && !i ? 5 : 2.6, 0.16);

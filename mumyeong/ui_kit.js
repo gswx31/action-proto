@@ -15,8 +15,7 @@ export const NOPE = [0, -5, 5, -3, 0].map((x) => ({ transform: `translateX(${x}p
 
 export const GLOW = [{ transform: 'scale(1)', textShadow: '0 0 0 rgba(255,200,90,0)' }, { transform: 'scale(1.25)', color: '#ffd976', textShadow: '0 0 13px rgba(255,196,84,.8)', offset: 0.3 }, { transform: 'scale(1)', textShadow: '0 0 0 rgba(255,200,90,0)' }];
 
-export const GRADE_INK = ['#5d523d', '#36702b', '#28598f', '#6d3f97', '#a05a08']; // 등급 색은 어두운 바탕에 맞춘 색이라 한지 위에서는 짙게 써요
-export const tagOf = (g, name) => `[${GRADE[g].name}] ${name}`;
+export const tagOf = (it, name) => `[${GRADE[it.g].name}${it.z ? ' 세트' : ''}] ${name}`;
 export const svg = (body, box = '0 0 24 24') => `<svg viewBox="${box}" aria-hidden="true">${body}</svg>`;
 
 export const IC = {

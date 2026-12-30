@@ -518,7 +518,7 @@ window.MM_GAME = {
 function outfit(job, lv) { // 맛보기 판(?all, ?job=3): 그 전직 단계의 레벨에 어울리는 장비와 스테이지를 갖춰 줘요. 레벨 30이면 그 지역의 마지막 스테이지에 서요
   const top = job * PER + (lv >= JOB_LV ? PER - 1 : 0), from = Math.max(0, top - 1), L = (from + 1) * (JOB_LV / PER), up = Math.min(UP_MAX, 5 + job * 3); // 바로 앞 스테이지에서 맞춘 차림
   Object.assign(S, { beaten: 1, job, lv, top, stage: top, coin: Math.round(3000 * 3 ** job), sk: lv >= JOB_LV ? [8, 8, 8, 8] : [1, 1, 1, 1] });
-  SLOT_IDS.forEach((k, i) => { const g = i % 3 ? 2 : 3; S.gear[k] = { g, p: gearP(L, g), up, s: from + 1, o: rollOpts(k, g) }; }); S.bag = []; for (let i = 0; i < 9; i++) giveGear(SLOT_IDS[i % 6], STAGES[top], [1, 2, 1, 3, 2, 1, 4, 2, 3][i]); // 인벤토리도 조금 채워 둬요
+  SLOT_IDS.forEach((k, i) => { const g = i % 3 ? 2 : 3; S.gear[k] = { g, p: gearP(L, g), up, s: from + 1, o: rollOpts(k, g), z: 0 }; }); const low = S.low; S.bag = []; S.low = 0; for (const [i, g, set] of [[0, 6], [1, 5], [2, 4], [3, 3], [4, 2], [5, 1], [1, 2, 1], [2, 3, 1], [3, 2, 1], [5, 3, 1]]) giveGear(SLOT_IDS[i], STAGES[top], g, undefined, set ? STAGES[top].zone + 1 : 0); S.low = low; // 인벤토리에 등급마다 하나씩, 세트 장비도 넷 넣어 둬요
   S.own = S.own.map((n, i) => (i < top ? BOOK_ALL : 0)); S.seen.p11 = 1; if (!S.way) S.way = LINE_IDS[0];
 }
 async function boot() {

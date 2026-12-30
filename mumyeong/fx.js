@@ -1545,7 +1545,7 @@ export function makeFx(ctx) {
   }
 
   function word(text, o) {
-    const { p = null, cls = '', secs = 0.8 } = o || {}, s = String(text == null ? '' : text);
+    const { p = null, cls = '', secs = 0.8, color = '' } = o || {}, s = String(text == null ? '' : text);
     if (!s) return;
     const held = !!at(p, _a);
     if (!held) for (let i = 0; i < WD.length; i++) { const w = WD[i]; if (w.on && !w.held) w.t = Math.max(w.t, w.hold + 0.1); } // 가운데에는 하나만. 앞엣것은 얼른 비켜요
@@ -1554,7 +1554,7 @@ export function makeFx(ctx) {
     w.rot = rnd(-4.5, 2.5); w.flip = chance(0.5) ? -1 : 1;
     w.fs = Math.min(clamp(view.w * 0.15, 44, 96) * (String(cls).includes('big') ? 1.2 : 1), (view.w * 0.84) / Math.max(1, wideOf(s))); // 긴 말도 화면 안에 들어오게
     w.half = Math.min(view.w / 2, (wideOf(s) * w.fs) / 2 + 10);
-    w.el.className = 'f-word' + tags(cls, 'f-w-'); w.tx.textContent = s;
+    w.el.className = 'f-word' + tags(cls, 'f-w-'); w.el.style.color = color; w.tx.textContent = s;
     w.el.style.fontSize = w.fs.toFixed(1) + 'px'; w.el.style.visibility = 'visible';
     drawWord(w);
   }

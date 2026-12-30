@@ -3,7 +3,7 @@
 // refresh()는 바뀐 값만 DOM에 써요. 화면 시간은 느려짐이 없는 진짜 시간(time.raw)으로 흘러요.
 // 화면에 뜨는 글은 실제 게임에서 쓰는 짧은 말로만 써요: 단추와 이름표는 낱말, 알림은 '은자가 부족합니다' 꼴. 풀어 쓴 설명은 넣지 않아요.
 import { S, save, wipe, bus, view, time, toScreen, report, buzz, clamp, lerp, smooth, damp, rnd, V, fmtNum, level, capped, JOB_LV, JOB_MAX, PER, pf, hasPf, ALL } from './core.js';
-import { GRADE, SLOT_IDS, ownCount, setName, gearName, canUpGear, bestOf, gainOf, power, ZONES, TOLL, masterTitle, STAGES, stageNow, stageLock, heroStats, jobStats } from './data.js';
+import { GRADE, inkOf, SLOT_IDS, ownCount, gearName, canUpGear, bestOf, gainOf, power, ZONES, TOLL, masterTitle, STAGES, stageNow, stageLock, heroStats, jobStats } from './data.js';
 import { LINES, LINE_IDS, roleOf, SK_MAX, jobName, skillOf, valOf, line, pts, canUp, raise, autoSpend, tint } from './mu.js';
 import { COIN } from './signs.js';
 import { make, put, putH, tog, setX, anim, stop, POP, NOPE, GLOW, tagOf, svg, IC, cut, ring, GOLD, headHTML, trayHTML } from './ui_kit.js';
@@ -224,7 +224,7 @@ const CSS = `${GEAR_CSS}
 .h-eq{width:100%;height:100%}
 .h-eq .h-pc0{position:absolute;inset:2px}
 .h-eq.nil .h-pc0{opacity:.5}
-.h-eq.leg{box-shadow:0 0 0 1px #120c07,0 0 8px var(--gc),inset 0 0 8px rgba(255,184,74,.5)}
+.h-eq.leg{box-shadow:0 0 0 1px #120c07,0 0 8px var(--gc),inset 0 0 9px var(--gc)}
 .h-eq .h-nb{color:#fff}
 .h-eq .h-nb:empty{display:none}
 .h-acts{grid-column:1/-1;display:flex;gap:5px}
@@ -696,8 +696,8 @@ export function makeUi(ctx) {
   // 인벤토리에 더 센 장비가 있으면 한 줄로 알려요. 누르면 바로 껴요
   const ft = { mk: q('.h-mk', D.fit), t: q('b', D.fit), s: q('em', D.fit), key: '' };
   function drawFit() {
-    const b = field('bossInfo'), it = cur === 'field' && S.way && !(b && (b.state === 'fight' || b.state === 'meet')) ? bestOf() : null, key = it ? `${it.k}|${it.s}|${it.g}|${it.p}|${S.way}` : ''; if (key === ft.key) return;
-    ft.key = key; dirty = true; D.fit.hidden = !it; if (!it) return; D.fit.style.setProperty('--gc', GRADE[it.g].color); putH(ft.mk, pic(it.k, it.s)); put(ft.t, gearName(it.k, it)); put(ft.s, `${GRADE[it.g].name} | 전투력 +${fmtNum(Math.max(1, gainOf(it)))}`);
+    const b = field('bossInfo'), it = cur === 'field' && S.way && !(b && (b.state === 'fight' || b.state === 'meet')) ? bestOf() : null, key = it ? `${it.k}|${it.s}|${it.g}|${it.z}|${it.p}|${S.way}` : ''; if (key === ft.key) return;
+    ft.key = key; dirty = true; D.fit.hidden = !it; if (!it) return; D.fit.style.setProperty('--gc', inkOf(it)); putH(ft.mk, pic(it.k, it.s)); put(ft.t, gearName(it.k, it)); put(ft.s, `${GRADE[it.g].name}${it.z ? ' 세트' : ''} | 전투력 +${fmtNum(Math.max(1, gainOf(it)))}`);
     anim(D.fit, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], 260);
   }
   press(D.fit, () => { const it = bestOf(); if (it) bag.fit(it); });
@@ -709,8 +709,8 @@ export function makeUi(ctx) {
   let faceKey = '';
   function drawEq() {
     for (const o of eq) {
-      const g = S.gear[o.k], key = `${S.way}|${g.s}|${g.g}`; put(o.up, g.up ? `+${g.up}` : ''); if (o.key === key) continue;
-      const first = !o.key; o.key = key; o.pic.innerHTML = pic(o.k, g.s); o.e.style.setProperty('--gc', g.s ? GRADE[g.g].color : '#6d6455'); tog(o.e, 'nil', !g.s); tog(o.e, 'leg', g.g > 3); o.e.setAttribute('aria-label', gearName(o.k)); if (!first) anim(o.e, POP, 420);
+      const g = S.gear[o.k], key = `${S.way}|${g.s}|${g.g}|${g.z}`; put(o.up, g.up ? `+${g.up}` : ''); if (o.key === key) continue;
+      const first = !o.key; o.key = key; o.pic.innerHTML = pic(o.k, g.s); o.e.style.setProperty('--gc', g.s ? inkOf(g) : '#6d6455'); tog(o.e, 'nil', !g.s); tog(o.e, 'leg', g.g > 3); o.e.setAttribute('aria-label', gearName(o.k)); if (!first) anim(o.e, POP, 420);
     }
     const f = `${S.way}|${S.job}`; if (f === faceKey) return; const was = faceKey; faceKey = f; try { D.face.innerHTML = heroPic(S.way, S.job); } catch (x) { report(x, '영웅 초상'); } R.style.setProperty('--pc', tint()); if (was) anim(D.face, POP, 520); // 갈래와 전직 단계마다 다른 얼굴
   }
@@ -791,7 +791,7 @@ export function makeUi(ctx) {
       tog(o.e, 'on', here); tog(o.e, 'no', lk); tog(o.e, 'own', n === SLOT_IDS.length); tog(o.tag, 'in', here); tog(o.tag, 'lk', lk);
       put(o.tag, here ? (S.auto ? '사냥 중' : '현재') : lk ? '잠김' : T.i < S.top ? '격파' : '');
       putH(o.mk, maskPic(T.boss.fig.mask)); put(o.no, T.no); put(o.name, T.name); put(o.kd, T.K.name); tog(o.kd, 'horde', T.kind === 'horde'); tog(o.kd, 'elite', T.kind === 'elite');
-      put(o.say, T.kind === 'norm' ? '' : T.K.say); put(o.who, `보스 ${masterTitle(T.boss)}`); put(o.gear, `장비 ${n}/${SLOT_IDS.length}`); put(o.need, fmtNum(T.need)); tog(o.need, 'can', mine >= T.need); o.e.setAttribute('aria-label', `${T.no} ${T.name}`);
+      put(o.say, T.kind === 'norm' ? (T.n === PER - 1 ? '세트 장비 드롭' : '') : T.K.say); put(o.who, `보스 ${masterTitle(T.boss)}`); put(o.gear, `장비 ${n}/${SLOT_IDS.length}`); put(o.need, fmtNum(T.need)); tog(o.need, 'can', mine >= T.need); o.e.setAttribute('aria-label', `${T.no} ${T.name}`);
     }
   }
 
@@ -838,9 +838,9 @@ export function makeUi(ctx) {
     if (res.to > res.from) L.push(li(IC.up, '레벨 업', `Lv.${res.to}`));
     if (res.kills) L.push(li(IC.gear, '처치', `+${fmtNum(res.kills)}`));
     L.push(li(COIN, '은자', `+${fmtNum(res.coin)}`));
-    for (const d of res.gear) L.push(li(trayHTML(pic(d.slot, d.s)), tagOf(d.g, d.name), `전투력 +${fmtNum(d.up)}`, GRADE[d.g].color));
+    for (const d of res.gear) L.push(li(trayHTML(pic(d.slot, d.s)), tagOf(d, d.name), d.better ? `전투력 +${fmtNum(d.up)}` : '인벤토리', inkOf(d)));
     putH(q('.h-list', D.away), L.join(''));
-    res.gear.forEach((d, i) => { const t = qa('.h-tray', D.away)[i]; if (t) t.style.setProperty('--gc', GRADE[d.g].color); });
+    res.gear.forEach((d, i) => { const t = qa('.h-tray', D.away)[i]; if (t) t.style.setProperty('--gc', inkOf(d)); });
     put(q('.h-awt', D.away), `${res.name ? `${res.name} | ` : ''}${spanOf(res.hours * 3600)}${res.hours >= 12 ? ' (최대)' : ''}`);
     lv = res.lv0; coin = coinWas = Math.max(0, S.coin - res.coin); drawLv(); drawCoin(); // 창을 닫으면 위쪽 숫자가 여기서부터 올라가요
     awayOn = true; tog(D.away, 'on', true); scrim(); lock = performance.now() + 350; play('page');
@@ -874,10 +874,10 @@ export function makeUi(ctx) {
   function win(D0, r, secs) {
     if (!D0 || !r) return; const name = masterTitle(D0), toll = D0.stage === undefined;
     if (!r.first) { // 다시 잡은 보스는 창 없이 왼쪽 알림으로만 알려요. '보스 처치'는 field.js가 벌써 띄웠어요
-      for (const g of r.gears) { gear(g); if (g.done) log('한 벌 완성', setName(g.s), '#f3d48a'); } log('은자 획득', '', '', `+${fmtNum(r.coin)}`); refresh(); setTimeout(() => call('winDone', false), 0); return;
+      for (const g of r.gears) { gear(g); if (g.done) log('도감 완성', g.book, '#f3d48a'); } log('은자 획득', '', '', `+${fmtNum(r.coin)}`); refresh(); setTimeout(() => call('winDone', false), 0); return;
     }
     close(); const next = toll ? STAGES[0] : STAGES[D0.stage + 1], L = [];
-    for (const g of r.gears) if (g.done) L.push(li(IC.gear, '한 벌 완성', setName(g.s)));
+    for (const g of r.gears) if (g.done) L.push(li(IC.gear, '도감 완성', g.book));
     if (r.nick) L.push(li(IC.job, '칭호', r.nick));
     if (r.pt) L.push(li(IC.skill, '스킬 포인트', `+${r.pt}`));
     if (r.to > r.from) L.push(li(IC.up, '레벨 업', `Lv.${r.to}`));
@@ -885,7 +885,7 @@ export function makeUi(ctx) {
     L.push(next ? li(IC.map, `스테이지 ${next.no} 개방`, next.name) : li(IC.map, '모든 스테이지 완료', `${STAGES.length}/${STAGES.length}`));
     winJob = capped() ? S.job + 1 : 0; winNext = !!next && !toll && !winJob; // 전직할 수 있으면 전직부터
     put(wn.h, `${name} 격파`); putH(wn.seal, sealIn(S.nick)); put(wn.t, secs > 0 ? `${Math.round(secs)}초` : ''); putH(wn.l, L.join(''));
-    putH(wn.g, r.gears.map((g) => `<i class="h-wg" style="--gc:${GRADE[g.g].color}"><i class="h-cel h-wc">${pic(g.slot, g.s)}</i><b>${g.name}</b><em>${g.better ? `전투력 +${fmtNum(g.up)}` : g.coin ? `은자 +${fmtNum(g.coin)}` : '인벤토리'}</em></i>`).join(''));
+    putH(wn.g, r.gears.map((g) => `<i class="h-wg" style="--gc:${inkOf(g)}"><i class="h-cel h-wc">${pic(g.slot, g.s)}</i><b>${g.name}</b><em>${g.better ? `전투력 +${fmtNum(g.up)}` : g.coin ? `은자 +${fmtNum(g.coin)}` : '인벤토리'}</em></i>`).join(''));
     qa('.h-wc', D.win).forEach((e, i) => anim(e, [{ transform: 'scale(.3)', opacity: 0, filter: 'brightness(3)' }, { transform: 'scale(1.15)', opacity: 1, filter: 'brightness(1.6)', offset: 0.6 }, { transform: 'none', filter: 'none' }], 460, { delay: 260 + i * 170, fill: 'backwards' })); // 하나씩 튀어나와요
     put(wn.go, winNext ? '다음 스테이지' : winJob ? `${winJob}차 전직` : toll ? '사냥 시작' : next ? '계속 사냥' : '확인'); wn.keep.hidden = !(winNext || winJob);
     winText = `${name} 격파! 칭호 '${S.nick}' 획득`; wn.share.hidden = !(r.nick && !toll && hasPf('share'));
@@ -943,8 +943,8 @@ export function makeUi(ctx) {
     anim(o.e, [{ transform: 'translateX(-26px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
   }
   function gear(r) { // 얻은 장비. 인벤토리에 들어갔거나 자동 판매로 은자가 됐어요
-    if (!r || !GRADE[r.g]) return; const G = GRADE[r.g];
-    if (!r.coin) log(`${G.name} 장비 획득`, r.name, G.color); else log(`${G.name} 장비 판매`, r.name, G.color, `은자 +${fmtNum(r.coin)}`);
+    if (!r || !GRADE[r.g]) return; const kind = `${GRADE[r.g].name}${r.z ? ' 세트' : ''} 장비`, ink = inkOf(r);
+    if (!r.coin) log(`${kind} 획득`, r.name, ink); else log(`${kind} 판매`, r.name, ink, `은자 +${fmtNum(r.coin)}`);
   }
   // 연속 처치. 한 프레임에 여럿 잡아도 화면은 한 번만 고쳐요
   const sr = { p: q('p', D.stk), n: q('b', D.stk), want: 0, step: 0, now: 0, lv: 0, wait: 0 };
