@@ -2,6 +2,7 @@
 // 땅은 world.blocked를 몇 줄씩 나눠 물어 한 번만 그려 두고, 그 위의 점은 1초에 여섯 번만 다시 그려요. 탈이 나면 스스로 꺼져요.
 import { S, land, zoneAt, report, clamp, fmtNum } from './core.js';
 import { make, put, setX, tog, GOLD } from './ui_kit.js';
+import { TALLY } from './data.js';
 
 // --mt: 위에서 떨어진 거리, --mm: 판의 폭. 연속 처치(h-stk)는 판 바로 아래로 내려요
 export const MINI_CSS = `
@@ -83,7 +84,7 @@ export function makeMini(ctx, after) {
     const d = ctx.field.dots; if (!d || !d.me) return;
     const z = zoneAt(d.me.z); ground(z < 0 ? land.realm * 3 : z);
     if ((t -= r) > 0) return; t = 1 / 6;
-    if (kills !== S.masks) { kills = S.masks; put(num, `처치 ${fmtNum(kills)}`); setX(bar, (kills % 100) / 100); }
+    if (kills !== S.masks) { kills = S.masks; put(num, `처치 ${fmtNum(kills)}`); setX(bar, (kills % TALLY) / TALLY); }
     if (sized || fit()) draw(d);
   }
   return { el, update(r, hide) { if (dead) return; try { step(r, hide); } catch (e) { dead = true; el.hidden = true; report(e, '미니맵'); } } };

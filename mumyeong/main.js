@@ -1,6 +1,6 @@
 // 무명검객 본체: 그림판과 카메라, 캐릭터 고르기와 전직, 지역 이동, 보스전 앞뒤, 저장, 누르기, 토스 틀과 말 주고받기
 import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, toScreen, report, load, save, level, capped, pf, track, Q, ALL, TRY, JOB_LV, PER, SLOT_IDS, land, zoneAt } from './core.js';
-import { STAGES, UP_MAX, GRADE, BOOK_ALL, lookOf, classLook, heroStats, offline, stageNow, stageLock, givePrize, masterTitle } from './data.js';
+import { STAGES, UP_MAX, BOOK_ALL, gearP, lookOf, classLook, heroStats, offline, stageNow, stageLock, givePrize, giveGear, rollOpts, fillOpts, masterTitle } from './data.js';
 import { LINES, LINE_IDS, jobName, takeWay, takeJob, skillOf, tint } from './mu.js';
 import { skPic } from './pics.js';
 import { makeFigure, setRim } from './figure.js';
@@ -368,7 +368,6 @@ function showSkill(i, R) { // 새 스킬 하나를 허공에 써 보여요. 그�
   const say = (name, gain = 0.45, rate = 1) => { if (ctx.snd) ctx.snd.play(name, { gain, rate }); }, body = out(0, 0, 0.9), venom = R.id === 'poison', kind = n.skin || '';
   can('ring', rp, { color: c, size: 2 * S1, secs: 0.35, flat: true }); if (i === 3) ctx.shake(0.016 + j * 0.004);
   const cut = (k, big) => { h.play(k % 2 ? 'slashL' : 'slashR', { wind: 0.06 }); can('slash', out(0.6, 0, 1), { angle: k % 2 ? 2.7 : 0.4, size: big ? 2.8 : 2, color: c, secs: 0.24, width: big ? 1.4 : 1 }); say('swing', 0.4, 1 + k * 0.06); };
-  if (i === 2) { h.play('taunt', { wind: 0.12, hold: 0.25 }); can('burst', rp, { color: c, size: 2.4 + j * 0.2, secs: 0.6 }); can('glint', h.chest, { secs: 0.5, size: 1 + j * 0.1 }); say('skill', 0.6); return; } // 패시브는 몸이 빛나요
   switch (act) {
     case 'cuts': case 'flurry': for (let k = 0; k < 3; k++) wait(k * 0.11, () => cut(k, k === 2)); break;
     case 'bloom': h.play('spin', { wind: 0.16 }); can('petals', body, { n: 26, r: 2, secs: 0.9 }); for (let k = 0; k < 3; k++) wait(k * 0.1, () => cut(k)); break;
@@ -389,6 +388,15 @@ function showSkill(i, R) { // 새 스킬 하나를 허공에 써 보여요. 그�
     case 'bounce': h.play(venom ? 'palm' : 'throw', { wind: 0.08 }); { let A = out(0.3, 0, 1); for (let k = 0; k < 4; k++) { const from1 = A, B = arc(yaw + (k % 2 ? 1.1 : -0.7) * (k + 1) * 0.6, 2, 0.8); A = B; wait(k * 0.12, () => { if (kind === 'snake') can('snake', from1, B, { secs: 0.2, color: c }); else can('dart', from1, B, { secs: 0.12, color: c, size: 1.4, off: 0 }); can('impact', B, { color: c, size: 1.3 }); if (k % 2 === 0) say(venom ? 'poison' : 'throw', 0.4, 1 + k * 0.08); }); } } break;
     case 'palm': case 'blast': h.play('palm', { wind: 0.08 }); can('smoke', out(0.8, 0, 0.9), { n: 12, color: c }); can('splash', out(1.1, 0, 0.1), { color: c, size: act === 'blast' ? 3.4 : 2.2 }); can('ring', out(0.8, 0, 0.05), { color: c, size: act === 'blast' ? 5 : 3, secs: 0.4, flat: true }); if (act === 'blast') can('burst', out(1.2, 0, 0), { color: c, size: 3, secs: 0.5 }); say('palm', 0.7); break;
     case 'mist': h.play('spin', { wind: 0.14 }); can('cloud', rp, { r: Math.min(2.6, n.wide), secs: 1, color: c }); can('smoke', body, { n: 12, color: c }); say('poison', 0.7); break;
+    case 'dash': for (let k = 0; k < Math.min(3, n.hits || 1); k++) wait(k * 0.2, () => { h.play(k % 2 ? 'slashL' : 'thrust', { wind: 0.05 }); for (let s = 0; s < 4; s++) wait(s * 0.04, () => can('shade', out(s * 0.7, (k - 1) * 0.3, 0), yaw, { secs: 0.35, color: c })); can('bolt', out(0, 0, 0.8), out(2.8, (k - 1) * 0.3, 0.8), { secs: 0.24, color: c, width: 1.6 }); if (venom) can('pool', out(1.4, 0, 0.02), { kind: 'venom', r: 1.2, n: 4, secs: 1, color: c }); say('swingBig', 0.6, 1.1); }); break;
+    case 'pull': h.play('spin', { wind: 0.18 }); if (n.rope) for (let k = 0; k < 7; k++) can('lance', arc(k * 0.9, 3, 0.8), body, { secs: 0.28, color: c, size: 0.8 }); else can('vortex', rp, { r: 2.6, secs: 0.7, color: c, turns: 2 }); can('ring', rp, { color: c, size: 5.4, secs: 0.45, flat: true }); say('whirl', 0.7); break;
+    case 'rage': h.play('cheer', { wind: 0.12, hold: 0.35 }); can('burst', rp, { color: c, size: 3.2, secs: 0.8 }); can('spark', h.chest, { n: 16, color: c, power: 1.2 }); can('ring', rp, { color: c, size: 4.4, secs: 0.5, flat: true }); say('ult', 0.5, 1.15); break;
+    case 'bomb': for (let k = 0; k < Math.min(3, n.hits || 1); k++) wait(k * 0.14, () => { h.play('throw', { wind: 0.06 }); const B = out(2.2, (k - 1) * (n.hits > 1 ? 1.1 : 0), 0.1); can('dart', out(0.3, 0, 1.1), B, { secs: 0.2, color: c, size: 2.2 }); wait(0.2, () => { can('burst', B, { color: c, size: 2.6, secs: 0.5 }); can('ring', B, { color: c, size: 4.6, secs: 0.4, flat: true }); can('spark', B, { n: 12, color: '#ffd27a', power: 1.3 }); ctx.shake(0.03); say('boom', 0.6, 1.1); }); }); break;
+    case 'pet': h.play('palm', { wind: 0.1 }); { let A = out(0, 0, 0.5); for (let k = 0; k < 4; k++) { const from1 = A, B = arc(yaw + k * 1.7, 1.7, 0.6); A = B; wait(k * 0.14, () => can('snake', from1, B, { secs: 0.24, color: c, size: 1.7 })); } } say('poison', 0.6); break;
+    case 'drain': h.play('palm', { wind: 0.12, hold: 0.3 }); for (let k = 0; k < 6; k++) can('flow', arc(k * 1.05, 2.6, 0.9), h.chest, { n: 9, color: c, secs: 0.5 }); can('vortex', rp, { r: 2, secs: 0.6, color: c, turns: 1.5 }); say('whirl', 0.6, 0.8); break;
+    case 'curse': h.play('cheer', { wind: 0.12, hold: 0.3 }); can('cloud', rp, { r: 2.6, secs: 1.1, color: c }); can('ring', rp, { color: c, size: 6, secs: 0.5, flat: true }); say('poison', 0.7, 0.8); break;
+    case 'mind': h.play('draw', { wind: 0.2, hold: 0.25 }); for (let k = 0; k < 6; k++) wait(0.16 + k * 0.04, () => can('slash', out(1.6, 0, 1), { angle: k * 1.05, size: 3, color: c, secs: 0.3, width: 1.4 })); wait(0.36, () => { can('impact', out(1.6, 0, 1), { color: c, size: 3 }); ctx.shake(0.04); say('hitBig', 0.7); }); say('draw', 0.7); break;
+    case 'stab': can('shade', out(-0.8, -0.6, 0), yaw, { secs: 0.6, color: c }); can('smoke', out(-0.8, -0.6, 0.7), { n: 9, color: '#4a3f5a' }); h.play('thrust', { wind: 0.1 }); wait(0.12, () => { can('slash', out(1.1, 0, 1), { angle: 0.4, size: 3, color: c, secs: 0.3, width: 1.4 }); can('slash', out(1.1, 0, 1), { angle: 2.7, size: 3, color: c, secs: 0.34, width: 1.4 }); can('impact', out(1.1, 0, 1), { color: c, size: 2.6 }); say('hitBig', 0.6); }); break;
     default: cut(0, true);
   }
 }
@@ -508,16 +516,16 @@ window.MM_GAME = {
 
 // ───────── 처음 ─────────
 function outfit(job, lv) { // 맛보기 판(?all, ?job=3): 그 전직 단계의 레벨에 어울리는 장비와 스테이지를 갖춰 줘요. 레벨 30이면 그 지역의 마지막 스테이지에 서요
-  const top = job * PER + (lv >= JOB_LV ? PER - 1 : 0), from = Math.max(0, top - 1), L = (from + 1) * (JOB_LV / PER), up = Math.min(UP_MAX, 3 + job * 3); // 바로 앞 스테이지에서 맞춘 차림
+  const top = job * PER + (lv >= JOB_LV ? PER - 1 : 0), from = Math.max(0, top - 1), L = (from + 1) * (JOB_LV / PER), up = Math.min(UP_MAX, 5 + job * 3); // 바로 앞 스테이지에서 맞춘 차림
   Object.assign(S, { beaten: 1, job, lv, top, stage: top, coin: Math.round(3000 * 3 ** job), sk: lv >= JOB_LV ? [8, 8, 8, 8] : [1, 1, 1, 1] });
-  SLOT_IDS.forEach((k, i) => { const g = i % 3 ? 2 : 3; S.gear[k] = { g, p: (L + 0.5) * GRADE[g].k, up, s: from + 1 }; });
+  SLOT_IDS.forEach((k, i) => { const g = i % 3 ? 2 : 3; S.gear[k] = { g, p: gearP(L, g), up, s: from + 1, o: rollOpts(k, g) }; }); S.bag = []; for (let i = 0; i < 9; i++) giveGear(SLOT_IDS[i % 6], STAGES[top], [1, 2, 1, 3, 2, 1, 4, 2, 3][i]); // 인벤토리도 조금 채워 둬요
   S.own = S.own.map((n, i) => (i < top ? BOOK_ALL : 0)); S.seen.p11 = 1; if (!S.way) S.way = LINE_IDS[0];
 }
 async function boot() {
   const P = window.MM_PLATFORM;
   if (P && P.ready) await Promise.race([Promise.resolve(P.ready).catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]);
   const had = load(); if (!had || !S.seen.p11) { if (ALL) outfit(0, JOB_LV); else if (TRY) outfit(TRY - 1, JOB_LV); }
-  build('snd', () => makeSnd()); if (ctx.snd) ctx.snd.setMute(S.mute);
+  fillOpts(); build('snd', () => makeSnd()); if (ctx.snd) ctx.snd.setMute(S.mute);
   build('fx', () => makeFx(ctx)); if (ctx.fx) ctx.fx.leaves(FALL[0]);
   await place();
   build('hero', () => makeFigure({ hero: true, mask: null, weapon: 'sword', hat: 'band' }));

@@ -1,18 +1,19 @@
 // 떠돌이 검객 키우기 숫자 표: 장비, 졸개, 보스, 스테이지, 셈식. 스킬과 직업은 mu.js에 있어요. 숫자는 전부 어림이고 해 본 말로 고쳐요.
 // 파밍은 한 줄이에요: 고른 스테이지의 졸개가 그 스테이지의 장비 한 벌(여섯 칸)을 떨궈요. 거기서 맞춰 입고 보스를 이기면 다음 스테이지가 열려요.
-// 더 센 장비는 바로 갈아입고, 나머지는 저절로 은자가 돼요.
+// 주운 장비는 인벤토리에 들어가고, 거기서 골라 껴요. 등급이 좋을수록 효과가 많이 붙어요.
 import { S, level, full, capped, JOB_LV, JOB_MAX, PER, ZONE_N, STAGE_N, SLOT_IDS, stagePt, rint, rnd, chance, pick, clamp } from './core.js';
 export { SLOT_IDS };
 
 // ───────── 장비 ─────────
-// 세기(p)는 (스테이지의 장비 레벨 + 0.5) × 등급의 k. 스테이지가 높을수록, 등급이 좋을수록 세요
+// 세기(p)는 (스테이지의 장비 레벨 + 8) × 등급의 k. 스테이지가 높을수록, 등급이 좋을수록 세요. 한 번에 뛰는 폭은 작게 두고 오래 모을수록 세지게 했어요
 export const GRADE = [
   { name: '일반', color: '#c9bfa8', k: 1 },
-  { name: '고급', color: '#9ccf83', k: 1.3 },
-  { name: '희귀', color: '#8dbcf0', k: 1.7 },
-  { name: '영웅', color: '#c79bf0', k: 2.2 },
-  { name: '전설', color: '#ffb84a', k: 3 },
+  { name: '고급', color: '#9ccf83', k: 1.15 },
+  { name: '희귀', color: '#8dbcf0', k: 1.35 },
+  { name: '영웅', color: '#c79bf0', k: 1.6 },
+  { name: '전설', color: '#ffb84a', k: 2 },
 ];
+export const gearP = (lv, g, k = 1) => (lv + 8) * GRADE[g].k * k; // 그 레벨, 그 등급 장비의 세기
 // 한 벌에 이름과 빛깔 하나. 0은 처음 차림이고, 스테이지 i의 졸개는 i + 1번 벌을 떨궈요
 // n 이름, m 날과 쇠, d 장식, g 자루, w 빛(없으면 null), h 투구 모양, c·c2 투구 빛깔
 export const SETS = [
@@ -55,7 +56,7 @@ export const SETS = [
   { n: '천룡', m: '#fffbe8', d: '#e0a830', g: '#7a3a10', w: '#fff0a0', h: 'horn', c: '#ffe08a', c2: '#c9861c' },
 ];
 export const SLOT_NAME = { sword: '무기', robe: '갑옷', hat: '투구', glove: '장갑', shoe: '신발', charm: '목걸이' };
-export const SLOT_STAT = { sword: '공격력', robe: '체력', hat: '스킬 피해', glove: '공격 속도', shoe: '이동 속도', charm: '치명타' };
+export const SLOT_STAT = { sword: '공격력', robe: '체력', hat: '방어력', glove: '공격 속도', shoe: '이동 속도', charm: '치명타' };
 const NOUN = { sword: '검', poison: '권갑', dart: '비도' }, KIT = { sword: 'sword', poison: 'claw', dart: 'daggers' }; // 무기 이름과 모양은 캐릭터를 따라가요
 // 전설 장비에는 칸마다 정해진 특수 효과가 하나 붙어요. v가 그 세기예요(field.js가 써요)
 export const LEGEND = {
@@ -67,6 +68,41 @@ export const LEGEND = {
   charm: { say: '장비 드롭 50% 증가', v: 0.5 },
 };
 export const legendOn = (slot) => S.gear[slot].g === 4;
+
+// ───────── 장비 효과 ─────────
+// 등급이 좋을수록 많이 붙어요: 일반 없음, 고급 하나, 희귀 둘, 영웅 셋, 전설은 셋에 위의 특수 효과까지. 희귀부터 무기에는 꼭 속성이 붙어요
+// el: 때릴 때마다 더해지는 속성 피해(v는 공격력에 곱하는 몫). at: 붙는 칸, v: 희귀에서의 크기, say: 속성이 하는 일
+export const EL = { fire: { name: '화염', color: '#ff9a4a' }, ice: { name: '냉기', color: '#8fdcff' }, bolt: { name: '번개', color: '#ffe45a' }, venom: { name: '맹독', color: '#b6f05a' } };
+export const ELS = Object.keys(EL);
+export const OPT = {
+  fire: { name: '화염 피해', el: true, v: 0.22, at: ['sword', 'glove', 'charm'], say: '3초 동안 불탐' },
+  ice: { name: '냉기 피해', el: true, v: 0.18, at: ['sword', 'glove', 'charm'], say: '적이 느려짐' },
+  bolt: { name: '번개 피해', el: true, v: 0.18, at: ['sword', 'glove', 'charm'], say: '곁의 적 둘에게 튐' },
+  venom: { name: '맹독 피해', el: true, v: 0.18, at: ['sword', 'glove', 'charm'], say: '적을 중독시킴' },
+  atk: { name: '공격력', v: 0.06, at: ['sword', 'glove', 'charm'] },
+  hp: { name: '체력', v: 0.08, at: ['robe', 'hat', 'shoe'] },
+  crit: { name: '치명타 확률', v: 0.04, at: ['sword', 'glove', 'charm'] },
+  critK: { name: '치명타 피해', v: 0.18, at: ['sword', 'charm'] },
+  haste: { name: '공격 속도', v: 0.06, at: ['glove', 'shoe'] },
+  move: { name: '이동 속도', v: 0.07, at: ['shoe'] },
+  boss: { name: '보스 피해', v: 0.1, at: ['sword', 'hat', 'charm'] },
+  leech: { name: '처치 시 체력 회복', v: 0.012, at: ['robe', 'hat', 'glove'] },
+  dodge: { name: '회피', v: 0.04, at: ['robe', 'shoe'] },
+  cool: { name: '스킬 대기 시간 감소', v: 0.05, at: ['hat', 'robe'] },
+  coin: { name: '은자 획득', v: 0.12, at: ['robe', 'shoe', 'charm'] },
+  exp: { name: '경험치 획득', v: 0.06, at: ['hat', 'shoe'] },
+  drop: { name: '장비 드롭', v: 0.08, at: ['shoe', 'charm'] },
+};
+const OPT_N = [0, 1, 2, 3, 3], OPT_K = [0, 0.7, 1, 1.35, 1.8];
+export function rollOpts(slot, g) { // 한 장비에 속성은 하나까지
+  const out = []; let pool = Object.keys(OPT).filter((id) => OPT[id].at.includes(slot));
+  const take = (id) => { out.push([id, +(OPT[id].v * OPT_K[g] * rnd(0.85, 1.15)).toFixed(4)]); pool = pool.filter((k) => k !== id && !(OPT[id].el && OPT[k].el)); };
+  if (slot === 'sword' && g > 1) take(pick(ELS)); while (out.length < OPT_N[g] && pool.length) take(pick(pool)); return out;
+}
+export const elOf = (g) => { const o = (g.o || []).find((q) => OPT[q[0]] && OPT[q[0]].el); return o ? o[0] : ''; }; // 그 장비의 속성. 없으면 빈 글
+const ZERO = Object.fromEntries(Object.keys(OPT).map((k) => [k, 0]));
+export function optSum(gear = S.gear) { const t = { ...ZERO }; for (const k of SLOT_IDS) for (const [id, v] of gear[k].o || []) if (id in t) t[id] += v; return t; }
+export function fillOpts() { for (const k of SLOT_IDS) { const g = S.gear[k]; if (g.s && !g.o.length) g.o = rollOpts(k, g.g); } } // 효과가 없던 때의 기록에도 붙여 줘요
 
 // 옷 색은 캐릭터를 따라가고, 전직할수록 화려해져요. 깃과 어깨는 입은 벌의 빛깔이에요
 const COAT = {
@@ -106,69 +142,79 @@ export function itemLook(slot, s = S.gear[slot].s, way = S.way) {
 }
 export function lookOf(slot) { // 지금 입은 것. 갑옷은 캐릭터의 옷 색 위에 그 벌의 깃과 어깨를 얹어요
   const look = itemLook(slot), g = S.gear[slot].g; if ((slot === 'glove' || slot === 'shoe') && g > 2) look.glow = look.glow || GRADE[g].color; // 영웅과 전설은 앞 지역의 것도 빛나요
+  if (slot === 'sword') { const el = elOf(S.gear.sword); if (el) look.glow = EL[el].color; } // 무기는 속성의 빛깔로 빛나요
   if (slot !== 'robe' || !COAT[S.way]) return look;
   const mine = { ...look, ...COAT[S.way][S.job] }; for (const k of ['trim', 'pads']) if (look[k]) mine[k] = look[k]; return mine;
 }
 export const classLook = (id, job) => ({ sword: itemLook('sword', job * PER + 3, id), robe: { ...itemLook('robe', 3), ...COAT[id][job] }, hat: itemLook('hat', job ? job * PER + PER : { sword: 3, poison: 9, dart: 5 }[id]), glove: itemLook('glove', job * PER + 3), shoe: itemLook('shoe', job * PER + 3) }); // 캐릭터 고르는 화면에 서 있는 모습
 export const setName = (s) => `${SETS[s].n} 세트`;
-export const gearName = (slot, g = S.gear[slot], way = S.way) => `${SETS[g.s].n} ${slot === 'sword' ? NOUN[way] || '검' : SLOT_NAME[slot]}`;
+export const gearName = (slot, g = S.gear[slot], way = S.way) => `${slot === 'sword' && elOf(g) ? `${EL[elOf(g)].name}의 ` : ''}${SETS[g.s].n} ${slot === 'sword' ? NOUN[way] || '검' : SLOT_NAME[slot]}`;
 
 // 세트: 한 지역의 장비를 셋, 여섯 갖추면 공격력과 체력이 올라요. 뒤 지역의 세트일수록 많이 올라요. 더 뒤 지역의 장비는 앞 지역 세트에도 쳐줘서, 새 지역에서 하나씩 갈아입어도 손해가 없어요
-export const SET_STEPS = [[3, 0.08, 0.02], [6, 0.2, 0.05]]; // [갖춘 수, 첫 지역에서 오르는 몫, 지역마다 더해지는 몫]
+export const SET_STEPS = [[3, 0.05, 0.01], [6, 0.12, 0.02]]; // [갖춘 수, 첫 지역에서 오르는 몫, 지역마다 더해지는 몫]
 export const stepK = (i, z) => SET_STEPS[i][1] + SET_STEPS[i][2] * z; // 그 지역 세트의 i째 단계가 올려 주는 몫
 const zoneOfSet = (s) => (s ? Math.floor((s - 1) / PER) : -1);
 export const setCount = (z, gear = S.gear) => SLOT_IDS.filter((k) => zoneOfSet(gear[k].s) >= z).length;
 export const setBonus = (gear = S.gear) => { let best = 0; for (let z = 0; z < ZONE_N; z++) { const n = setCount(z, gear); for (let i = 0; i < SET_STEPS.length; i++) if (n >= SET_STEPS[i][0]) best = Math.max(best, stepK(i, z)); } return best; };
 // 수집: 스테이지마다 여섯 칸을 한 번씩 다 얻으면 공격력과 체력이 영영 올라요. 팔린 것도 모은 걸로 쳐요
-export const BOOK_K = 0.02, BOOK_ALL = 2 ** SLOT_IDS.length - 1;
+export const BOOK_K = 0.01, BOOK_ALL = 2 ** SLOT_IDS.length - 1;
 export const hasPiece = (i, slot) => !!(S.own[i] & (1 << SLOT_IDS.indexOf(slot)));
 export const ownCount = (i) => SLOT_IDS.filter((k) => hasPiece(i, k)).length;
 export const bookCount = () => S.own.filter((n) => n === BOOK_ALL).length;
 
 // 강화. 횟수는 칸에 남아서 장비를 갈아입어도 잃지 않아요
+let rev = 0; // 장비가 바뀔 때마다 하나씩 올라가요
 export const UP_MAX = 20;
-export const upCost = (slot) => Math.round(30 * 1.45 ** S.gear[slot].up);
+export const upCost = (slot) => Math.round(12 * 1.5 ** S.gear[slot].up) * 5;
 export const canUpGear = (slot) => S.gear[slot].up < UP_MAX && S.coin >= upCost(slot);
-export function upGear(slot) { if (!canUpGear(slot)) return false; S.coin -= upCost(slot); S.gear[slot].up++; return true; }
+export function upGear(slot) { if (!canUpGear(slot)) return false; S.coin -= upCost(slot); S.gear[slot].up++; rev++; return true; }
 
 // ───────── 능력치 ─────────
-const JOB_K = [1, 1.25, 1.6, 2, 2.5, 3.2]; // 전직마다 오르는 공격력과 체력
-const UNIT = { sword: 1.5, robe: 6.3, hat: 0.5 }, STEP = { sword: 1.6, robe: 7, hat: 0.8 }; // 세기 1과 강화 한 번이 그 칸에서 얼마인지
+const STEP_LV = JOB_LV / PER; // 스테이지 하나가 여섯 레벨이에요
+const JOB_K = [1, 1.15, 1.35, 1.6, 1.9, 2.3]; // 전직마다 오르는 공격력과 체력
+const BASE = { atk: 30, hp: 300, lv: 0.05 }; // 맨몸의 공격력과 체력, 레벨마다 오르는 몫
+const UNIT = { sword: 1.2, robe: 12, hat: 1.4 }, STEP = { sword: 1.2, robe: 12, hat: 2 }, UP_K = 0.07; // 세기 1과 강화 한 번이 그 칸에서 얼마인지, 강화 한 번에 장비가 세지는 몫
+export const DEF = 500; // 방어력이 이만큼이면 받는 피해가 절반이에요
 const SOFT = { glove: 0.045, shoe: 0.03, charm: 0.025 }; // 빠르기와 치명타는 세질수록 천천히 올라요
-const plain = (slot, g) => g.p * UNIT[slot] * (1 + 0.12 * g.up) + g.up * STEP[slot];
-const soft = (slot, g) => SOFT[slot] * Math.log2(1 + (g.p * (1 + 0.12 * g.up) + g.up * 2) / 2);
+const plain = (slot, g) => g.p * UNIT[slot] * (1 + UP_K * g.up) + g.up * STEP[slot];
+const soft = (slot, g) => SOFT[slot] * Math.log2(1 + (g.p * (1 + UP_K * g.up) + g.up * 2) / 2);
 export function heroStats(gear = S.gear, job = S.job, L = full()) {
-  const k = JOB_K[job] * (1 + setBonus(gear)) * (1 + BOOK_K * bookCount());
+  const k = JOB_K[job] * (1 + setBonus(gear)) * (1 + BOOK_K * bookCount()), o = optSum(gear), els = ELS.filter((id) => o[id] > 0).map((id) => [id, o[id]]);
   return {
-    atk: (10 + plain('sword', gear.sword)) * (1 + 0.1 * L) * k,
-    hp: (100 + plain('robe', gear.robe)) * (1 + 0.09 * L) * k,
-    gi: 1 + plain('hat', gear.hat) / 100,  // 스킬과 필살기와 중독에 곱해요
-    haste: 1 + soft('glove', gear.glove),  // 기본 공격의 빠르기
-    move: 1 + soft('shoe', gear.shoe),     // 걷는 빠르기
-    crit: soft('charm', gear.charm),       // 더해지는 치명타 확률
+    atk: (BASE.atk + plain('sword', gear.sword)) * (1 + BASE.lv * L) * k * (1 + o.atk),
+    hp: (BASE.hp + plain('robe', gear.robe)) * (1 + BASE.lv * L) * k * (1 + o.hp),
+    def: plain('hat', gear.hat),                    // 방어력. 받는 피해를 1 + def / DEF로 나눠요
+    haste: 1 + soft('glove', gear.glove) + o.haste, // 기본 공격의 빠르기
+    move: 1 + soft('shoe', gear.shoe) + o.move,     // 걷는 빠르기
+    crit: soft('charm', gear.charm) + o.crit,       // 더해지는 치명타 확률
+    critK: o.critK, boss: o.boss, leech: o.leech, dodge: Math.min(0.35, o.dodge), cool: o.cool, coin: o.coin, exp: o.exp, drop: o.drop, els, el: els.reduce((n, q) => n + q[1], 0), // 장비 효과. els는 속성마다 공격력의 몇 배인지
   };
 }
 export const jobStats = () => heroStats(S.gear, S.job + 1, (S.job + 1) * JOB_LV + 1); // 지금 전직하면 되는 능력치
-const might = (h, sk) => h.atk * (3 * h.haste + 3 * h.gi) * (1 + h.crit) + h.hp * 0.8 * h.move + 12 * sk;
-const force = (gear = S.gear) => might(heroStats(gear), S.sk.reduce((n, l) => n + l, 0)); // 반올림하지 않은 전투력. 투구나 장갑처럼 조금 오르는 것도 놓치지 않고 견줘요
+const might = (h, sk) => h.atk * (3 * h.haste + 3 * (1 + h.cool)) * (1 + h.crit * (1 + h.critK)) * (1 + h.el * 1.2 + h.boss * 0.4) + h.hp * 0.8 * h.move * (1 + h.def / DEF) * (1 + h.dodge + h.leech * 4) + h.atk * (h.coin + h.exp + h.drop) + 12 * sk;
+const NONE = { critK: 0, boss: 0, leech: 0, dodge: 0, cool: 0, coin: 0, exp: 0, drop: 0, el: 0 };
+const force = (gear = S.gear) => might(heroStats(gear), S.sk.reduce((n, l) => n + l, 0)); // 반올림하지 않은 전투력. 조금 오르는 것도 놓치지 않고 견줘요
 export const power = (gear = S.gear) => Math.round(force(gear)); // 전투력. 레벨과 장비와 스킬을 숫자 하나로
 // 그 레벨의 스테이지에서 장비를 맞춘 주인공 어림(희귀쯤, 강화도 제때). 적의 세기와 권장 전투력은 모두 여기에 맞춰요
 const DUE = Array.from({ length: ZONE_N * JOB_LV + 301 }, (_, L) => { // 마지막 직업은 레벨에 끝이 없어서 300레벨 더 셈해 둬요
  
-  const job = clamp(Math.ceil(L / JOB_LV) - 1, 0, JOB_MAX), g = { p: (L + 0.5) * 1.6, up: 1 + L / 14 }, k = JOB_K[job] * 1.15, h = { atk: (10 + plain('sword', g)) * (1 + 0.1 * L) * k, hp: (100 + plain('robe', g)) * (1 + 0.09 * L) * k, gi: 1 + plain('hat', g) / 100, haste: 1 + soft('glove', g), move: 1 + soft('shoe', g), crit: soft('charm', g) };
-  return { ...h, power: might(h, 4 + (L % JOB_LV)) };
+  const job = clamp(Math.ceil(L / JOB_LV) - 1, 0, JOB_MAX), g = { p: (L + 8) * 1.3, up: 2 + L / 12 }, k = JOB_K[job] * (1.12 + 0.05 * job), h = { atk: (BASE.atk + plain('sword', g)) * (1 + BASE.lv * L) * k, hp: (BASE.hp + plain('robe', g)) * (1 + BASE.lv * L) * k, def: plain('hat', g), haste: 1 + soft('glove', g), move: 1 + soft('shoe', g), crit: soft('charm', g) };
+  return { ...h, power: might({ ...h, ...NONE }, 4 + (L % JOB_LV)) };
 });
 const due = (L) => DUE[clamp(Math.round(L), 1, DUE.length - 1)];
-const PACE = [1, 0.7, 0.5, 0.42, 0.36, 0.32]; // 전직할수록 레벨이 천천히 올라요(어림)
+// 레벨이 오르는 빠르기(어림). PACE: 전직할수록 천천히 올라요. SLOW: 지역의 다섯 스테이지에 맞춘 여섯 레벨씩이에요
+// 앞의 셋은 시원하게 오르고, 정예(19부터)와 지역의 마지막(25부터)에서 뚝 느려져요. 노가다할 자리는 여기 둘이고, 길이는 SLOW의 뒤 두 값이 정해요
+const PACE = [0.9, 0.6, 0.42, 0.33, 0.27, 0.23], SLOW = [1, 1, 1, 0.5, 0.25];
+const pace = () => PACE[S.job] * SLOW[Math.min(PER - 1, Math.floor((level() - 1) / STEP_LV))];
 
 // ───────── 스테이지의 종류 ─────────
 // 지역마다 다섯: 보통, 소굴, 보통, 정예, 그리고 지역의 우두머리가 있는 보통. 소굴은 떼로 몰려오는 대신 장비가 적고, 정예는 몇 안 되는 대신 세고 좋은 것을 줘요
 // max·low: 한꺼번에 나와 있는 수(low는 약한 기기), pack: 한 무리의 수, hp·atk: 졸개의 세기, exp·coin: 한 마리가 주는 몫, drop: 장비가 떨어질 확률, odds: 등급이 나오는 몫
 // see: 알아채는 거리(m), gap: 여럿이 번갈아 치는 간격(초), size: 몸집, w: 한 마리를 몇 마리로 칠지(오래 좋은 것이 안 나올 때 셈), meter: 화면에 보일 [적의 수, 적의 세기, 장비] 1~3
 export const KIND = {
-  norm: { name: '사냥터', say: '적과 장비가 고르게 나옴', max: 16, low: 10, pack: [4, 5], hp: 1, atk: 1, exp: 0.26, coin: 0.32, drop: 0.1, odds: [52, 30, 14, 3.5, 0.5], see: 5.5, gap: 0.45, size: 1, w: 1, meter: [2, 1, 2] },
-  horde: { name: '소굴', say: '적 많음, 장비 적음', max: 30, low: 18, pack: [8, 10], hp: 0.42, atk: 0.42, exp: 0.13, coin: 0.2, drop: 0.026, odds: [60, 28, 10, 1.8, 0.2], see: 9, gap: 0.22, size: 0.94, w: 0.4, meter: [3, 1, 1] },
-  elite: { name: '정예', say: '적고 강함, 좋은 장비', max: 5, low: 4, pack: [1, 2], hp: 8, atk: 1.8, exp: 1.5, coin: 1.5, drop: 0.62, odds: [0, 42, 36, 18, 4], see: 5.5, gap: 0.6, size: 1.2, w: 6, meter: [1, 3, 3] },
+  norm: { name: '사냥터', say: '적과 장비가 고르게 나옴', max: 16, low: 10, pack: [4, 5], hp: 1, atk: 1, exp: 0.26, coin: 0.16, drop: 0.06, odds: [52, 30, 14, 3.5, 0.5], see: 5.5, gap: 0.45, size: 1, w: 1, meter: [2, 1, 2] },
+  horde: { name: '소굴', say: '적 많음, 장비 적음', max: 30, low: 18, pack: [8, 10], hp: 0.42, atk: 0.42, exp: 0.13, coin: 0.1, drop: 0.016, odds: [60, 28, 10, 1.8, 0.2], see: 9, gap: 0.22, size: 0.94, w: 0.4, meter: [3, 1, 1] },
+  elite: { name: '정예', say: '적고 강함, 좋은 장비', max: 5, low: 4, pack: [1, 2], hp: 8, atk: 1.8, exp: 1.5, coin: 0.75, drop: 0.38, odds: [0, 42, 36, 18, 4], see: 5.5, gap: 0.6, size: 1.2, w: 6, meter: [1, 3, 3] },
 };
 const PLAN = ['norm', 'horde', 'norm', 'elite', 'norm'];
 
@@ -222,12 +268,12 @@ export function foeStats(kind, lv, zone, K = KIND.norm) { // lv는 그 지역 �
   const k = FOES[kind], big = Math.sqrt(k.hpK), L = zone * JOB_LV + lv, h = due(L);
   return {
     hp: h.atk * MOB[zone] * k.hpK * K.hp,
-    atk: (h.hp / 32) * k.atkK * K.atk,
-    exp: (0.3 / (1 + 0.07 * (level() - 1))) * PACE[S.job] * big * K.exp, // 이기면 얻는 경험치(레벨의 몇 배인지). 주인공의 레벨과 전직 단계를 따라가서, 앞선 지역으로 먼저 가도 갑자기 빨라지지 않아요
+    atk: (h.hp / 32) * (1 + h.def / DEF) * k.atkK * K.atk,
+    exp: (0.3 / (1 + 0.07 * (level() - 1))) * pace() * big * K.exp, // 이기면 얻는 경험치(레벨의 몇 배인지). 주인공의 레벨과 전직 단계를 따라가서, 앞선 지역으로 먼저 가도 갑자기 빨라지지 않아요
     coin: Math.max(1, Math.round((rint(3, 6) + 1.2 * L) * big * K.coin)),
   };
 }
-const MOB = [1.05, 1.25, 1.7, 2.2, 3, 4.2]; // 졸개의 체력. 기본 공격 한두 번에 쓰러지게 맞춘 어림이에요
+const MOB = [1.3, 1.35, 1.45, 1.55, 1.65, 1.75]; // 졸개의 체력. 막 들어갔을 때는 두세 번, 장비를 맞추면 한두 번에 쓰러지게 맞춘 어림이에요
 export function expGap(L) { // 나보다 많이 약한 적은 경험치를 덜 주고, 센 적은 더 줘요. L은 전직까지 더한 레벨
   const g = L - full(); return g >= 0 ? Math.min(1.5, 1 + 0.08 * g) : Math.max(0.05, 0.86 ** Math.max(0, -g - 6)); // 여섯 레벨 아래까지는 그대로
 }
@@ -248,7 +294,7 @@ export const ZONES = [
 // moves: clip은 figure 동작, winds는 앞선 타격에서 다음 타격까지 걸리는 초, dmg는 atk에 곱하는 값. size: 자리의 크기, many: 내려치는 자리 수, fan: 찌르는 갈래 수, from: 이 거리부터 써요(m)
 // sign: 체력이 절반이 되면 바로 쓰는 큰 기술(그 뒤로는 섞어 써요). run: 쫓아오는 빠르기, every: 보통 공격 간격(초), arm: 보통 공격이 닿는 거리(m). el: 기술에 실리는 기운(ice, blood, fire, venom). title: 처음 이기면 받는 칭호
 export const TOLL = { // 맨 처음 객잔 앞을 막은 졸개
-  name: '귀면방 졸개', nick: '', lv: 1, hp: 170, atk: 7,
+  name: '귀면방 졸개', nick: '', lv: 1, hp: 480, atk: 20,
   fig: { robe: '#7a4a35', robe2: '#4f2d1f', sash: '#2e1a11', hat: 'dugeon', hatColor: '#3b2418', mask: 'wood', weapon: 'club', size: 1.04, bulk: 1.12, short: true },
   moves: [{ clip: 'overhead', winds: [1.05], dmg: [1] }, { clip: 'slashR', winds: [0.95], dmg: [0.9] }],
   intro: '거기 서라! 이 길을 지나려면 통행세를 내야지.', half: '이놈, 보통이 아니구나!', win: '두고 보자! 형님들이 가만두지 않을 거다!', lose: '돌아가라. 이 길은 못 지나간다.',
@@ -402,16 +448,16 @@ const PACK = [ // 스테이지마다 나오는 졸개. 되풀이한 만큼 자�
   ['hjol', 'hjol', 'hdo'], ['hjol', 'hjol', 'hdok'], ['hssang', 'hdo', 'hdok'], ['hjeong', 'hcheol'], ['hjeong', 'hssang', 'hdo'],
   ['mmusa', 'mmusa', 'mchang'], ['mmusa', 'mmusa', 'mja'], ['mja', 'msul', 'mchang'], ['mho', 'mgeo'], ['mho', 'mja', 'mmusa'],
 ];
-const STEP_LV = JOB_LV / PER; // 스테이지 하나가 여섯 레벨이에요
-const SECS = [15, 17, 19, 24, 30]; // 장비를 맞추고 보스와 싸우는 시간 어림(초)
-const FORCE = [[1.4, 1.3], [2.1, 1.4], [4.2, 1.6], [6.5, 1.9], [10, 2.3], [13.7, 3]]; // 전직 단계마다 스킬이 1초에 내는 몫과 패시브의 몫(어림)
+// 지역의 다섯 스테이지마다: 보스와 싸우는 시간 어림(초), 보스의 공격력, 권장 전투력에 곱하는 값. 도전은 늘 할 수 있지만 정예와 지역의 마지막 보스는 벽이라, 거기서 레벨과 장비와 강화를 쌓고 가야 해요
+const SECS = [14, 17, 20, 30, 45], BITE = [1, 1, 1, 1.12, 1.25], NEED = [0.85, 0.85, 0.9, 1, 1.15];
+const FORCE = [1.4, 1.75, 2.5, 3.3, 4.6, 5.8]; // 전직 단계마다 스킬 넷이 1초에 내는 몫(어림). mu.js의 TRIM과 같이 고쳐요
 const round3 = (n) => { const u = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1); return Math.round(n / u) * u; }; // 권장 전투력은 앞의 두 자리만 남겨요
 export const STAGES = WHO.map((D, i) => {
-  const zone = Math.floor(i / PER), n = i % PER, lv = STEP_LV * (n + 1), L = zone * JOB_LV + lv, kind = PLAN[n], h = due(L), [sk, ps] = FORCE[zone];
+  const zone = Math.floor(i / PER), n = i % PER, lv = STEP_LV * (n + 1), L = zone * JOB_LV + lv, kind = PLAN[n], h = due(L), sk = FORCE[zone];
   return {
     i, zone, n, kind, K: KIND[kind], no: `${zone + 1}-${n + 1}`, name: PLACE[zone][n], lv: [lv - STEP_LV + 1, lv], foes: PACK[i],
-    set: i + 1, ilv: L, need: round3(h.power * 0.85), // 여기서 나오는 벌, 그 장비의 레벨, 권장 전투력
-    boss: { ...D, stage: i, big: n === PER - 1, lv, full: L, hp: Math.round(h.atk * (1.5 * h.haste + sk * 1.6 * h.gi) * ps * 0.55 * SECS[n]), atk: h.hp * 0.06 },
+    set: i + 1, ilv: L, need: round3(h.power * NEED[n]), // 여기서 나오는 벌, 그 장비의 레벨, 권장 전투력
+    boss: { ...D, stage: i, big: n === PER - 1, lv, full: L, hp: Math.round(h.atk * (1.5 * h.haste + sk * 1.35) * 0.55 * SECS[n]), atk: h.hp * (1 + h.def / DEF) * 0.06 * BITE[n] },
   };
 });
 export const stageNow = () => STAGES[clamp(S.stage, 0, STAGES.length - 1)];
@@ -420,7 +466,11 @@ export function stageLock(i) { // 아직 못 가는 까닭. 갈 수 있으면 �
 }
 const lvIn = (z) => full() - z * JOB_LV; // 주인공의 레벨을 그 지역의 눈금으로
 const LAST = STAGE_N - 1; // 마지막 스테이지에는 끝이 없어요. 레벨 30을 넘으면 졸개도 장비도 따라 세져요
-export const foeLv = (st) => clamp(lvIn(st.zone) + rint(-1, 1), st.lv[0], st.i === LAST ? Math.max(st.lv[1], lvIn(st.zone)) : st.lv[1]); // 졸개는 스테이지 안에서 주인공 레벨을 따라와요
+// 졸개의 레벨은 스테이지마다 정해져 있어요. 막 들어가면 버겁고, 거기서 오래 사냥하면 쉬워져요. 첫 사냥터만 주인공을 따라와요
+export function foeLv(st) {
+  if (st.i === 0) return clamp(lvIn(0) + rint(-1, 1), st.lv[0], st.lv[1]);
+  const top = st.i === LAST ? Math.max(st.lv[1], lvIn(st.zone)) : st.lv[1]; return rint(top - 2, top);
+}
 const ilvOf = (st) => (st.i === LAST ? Math.max(st.ilv, full()) : st.ilv);
 
 // ───────── 얻는 것 ─────────
@@ -432,47 +482,66 @@ export function gainExp(y) { // y는 레벨의 몇 배인지. 레벨 30이면 �
 }
 export function gainCoin(n) { n = Math.round(n); S.coin += n; return n; }
 function rollGrade(odds, min = 0) { let r = rnd(odds.slice(min).reduce((a, b) => a + b, 0)); for (let g = min; g < odds.length; g++) if ((r -= odds[g]) <= 0) return g; return min; }
-const sellOf = (g, p) => Math.round(8 * (g + 1) * (1 + 0.25 * p));
+const sellOf = (g, p) => Math.round(5 * (g + 1) * (1 + 0.2 * p));
 const slotFor = (st, not = []) => { // 어느 칸이 나올지. 아직 이 스테이지의 것을 입지 않은 칸이 두 배로 잘 나와요
   const list = SLOT_IDS.filter((k) => !not.includes(k)), w = list.map((k) => (S.gear[k].s === st.set ? 1 : 2)); let r = rnd(w.reduce((a, b) => a + b, 0));
   for (let i = 0; i < list.length; i++) if ((r -= w[i]) <= 0) return list[i]; return list[0];
 };
-// 그 스테이지의 장비 하나. 더 세면 바로 갈아입고, 아니면 저절로 팔아요
-// 돌려주는 값: { slot, g, s: 어느 벌, name, better, up: 오른 전투력, coin: 판 값, fresh: 처음 모은 것인지, done: 이걸로 여섯을 다 모았는지 }
+// ───────── 인벤토리 ─────────
+// 그 스테이지의 장비 하나를 인벤토리에 넣어요. 자동 판매 등급보다 낮고 입은 것보다 약하면 바로 팔아요. 가득 차면 가장 싼 것부터 팔아요
+// 돌려주는 값: { slot, g, s: 어느 벌, name, better: 입은 것보다 센지, up: 끼면 오르는 전투력, coin: 판 값(안 팔았으면 0), fresh: 처음 모은 것인지, done: 이걸로 여섯을 다 모았는지 }
+export const BAG_MAX = 30;
+const asWorn = (it) => ({ g: it.g, p: it.p, up: S.gear[it.k].up, s: it.s, o: it.o || [] });
+export const wearing = (it) => ({ ...S.gear, [it.k]: asWorn(it) }); // 그것을 꼈을 때의 차림
+export const gainOf = (it) => force(wearing(it)) - force();
+export const priceOf = (it) => sellOf(it.g, it.p);
 export function giveGear(slot, st, g, k = rnd(0.9, 1.1)) {
-  const bit = 1 << SLOT_IDS.indexOf(slot), had = S.own[st.i], was = power(), p = (ilvOf(st) + 0.5) * GRADE[g].k * k, now = S.gear[slot], next = { g, p, up: now.up, s: st.set };
-  S.own[st.i] = had | bit; const r = { slot, g, s: st.set, name: gearName(slot, next), better: force({ ...S.gear, [slot]: next }) > force(), up: 0, coin: 0, fresh: !(had & bit), done: had !== BOOK_ALL && S.own[st.i] === BOOK_ALL };
-  if (!r.better) { r.coin = gainCoin(sellOf(g, p)); return r; }
-  if (now.p > 0) gainCoin(sellOf(now.g, now.p)); S.gear[slot] = next; r.up = Math.max(1, power() - was); return r;
+  const bit = 1 << SLOT_IDS.indexOf(slot), had = S.own[st.i], it = { k: slot, g, p: gearP(ilvOf(st), g, k), s: st.set, o: rollOpts(slot, g), n: 1 }, gain = gainOf(it); rev++;
+  S.own[st.i] = had | bit; const r = { slot, g, s: st.set, name: gearName(slot, it), better: gain > 0.5, up: Math.max(1, Math.round(gain)), coin: 0, fresh: !(had & bit), done: had !== BOOK_ALL && S.own[st.i] === BOOK_ALL };
+  if (!r.better && g < S.low) { r.coin = gainCoin(priceOf(it)); return r; }
+  S.bag.push(it); if (S.bag.length > BAG_MAX) { const list = S.bag.filter((q) => gainOf(q) <= 0.5).sort((a, b) => priceOf(a) - priceOf(b)); sell(list[0] || S.bag[0]); } return r;
 }
+let bestKey = '', best = null; // 다시 고르지 않게 기억해 둬요
+export function bestOf() { // 인벤토리에서 끼면 전투력이 가장 많이 오르는 것. 없으면 null
+  const key = `${rev}|${S.bag.length}|${full()}|${S.way}`; if (key === bestKey) return best; bestKey = key; best = null; let v = 0.5; for (const it of S.bag) { const d = gainOf(it); if (d > v) { v = d; best = it; } } return best;
+}
+export function wear(it) { // 끼고, 입고 있던 것은 그 자리에 넣어요. 돌려주는 값은 달라진 전투력
+  const i = S.bag.indexOf(it); if (i < 0) return 0; const was = power(), now = S.gear[it.k]; S.gear[it.k] = asWorn(it); rev++;
+  if (now.s) S.bag[i] = { k: it.k, g: now.g, p: now.p, s: now.s, o: now.o || [], n: 0 }; else S.bag.splice(i, 1); return power() - was;
+}
+export function wearBest() { let n = 0; for (let it = bestOf(); it && n < 20; it = bestOf()) { wear(it); n++; } return n; }
+export function sell(it) { const i = S.bag.indexOf(it); if (i < 0) return 0; S.bag.splice(i, 1); rev++; return gainCoin(priceOf(it)); }
+export const junk = () => S.bag.filter((it) => it.g < 3 && gainOf(it) <= 0.5); // 일괄 판매로 팔리는 것: 입은 것보다 약한 희귀 이하
 let dry = 0; // 장비가 안 나온 만큼. 오래 안 나오면 꼭 나와요
-const SURE = 500; // 영웅 이상 없이 이만큼 잡으면 다음 장비는 영웅이에요(어림). 소굴의 졸개는 0.4마리, 정예는 여섯 마리로 쳐요
+const DRY = 40; // 장비 없이 이만큼 잡으면 하나는 꼭 나와요
+const SURE = 800; // 영웅 이상 없이 이만큼 잡으면 다음 장비는 영웅이에요(어림). 소굴의 졸개는 0.4마리, 정예는 여섯 마리로 쳐요
 // 졸개 한 마리, 상자 하나마다 불러요. sure면 꼭 나와요. min은 가장 낮은 등급. 처음 마흔 마리까지는 잘 떨어져요
 export function rollDrop(st = stageNow(), sure = false, min = 0) {
   const K = st.K; S.dryG += K.w; dry += K.w;
-  if (!sure && !chance(K.drop * (legendOn('charm') ? 1 + LEGEND.charm.v : 1) * (S.masks <= 40 ? 3 : 1)) && dry < 24) return null;
+  if (!sure && !chance(K.drop * (1 + optSum().drop + (legendOn('charm') ? LEGEND.charm.v : 0)) * (S.masks <= 40 ? 3 : 1)) && dry < DRY) return null;
   dry = 0; const g = rollGrade(K.odds, S.dryG >= SURE ? Math.max(3, min) : min); if (g > 2) S.dryG = 0;
   return giveGear(slotFor(st), st, g);
 }
 // 보스를 이긴 상을 다 주고 무엇을 받았는지 돌려줘요. first가 거짓이면 다시 잡은 것이라 덜 줘요. gears: 받은 장비들(좋은 것부터)
-const RE = [[0, 0, 70, 26, 4], [0, 0, 45, 45, 10]]; // 다시 잡았을 때 등급이 나오는 몫: 보통 보스, 지역의 우두머리
+export const TALLY = 200; // 이만큼 잡을 때마다 처치 보상(희귀 이상 장비 하나)
+const RE = [[0, 30, 50, 18, 2], [0, 0, 60, 33, 7]]; // 다시 잡았을 때 등급이 나오는 몫: 보통 보스, 지역의 우두머리
 export function givePrize(D, first = true) {
   const st = D.stage === undefined ? null : STAGES[D.stage], L = D.full || 1, r = { first, nick: null, gears: [], pt: 0, coin: 0, exp: 0, from: level(), to: 0 };
   if (first && D.title) { S.nick = D.title; r.nick = D.title; }
   if (!st) r.gears = [giveGear('sword', STAGES[0], 2, 1)];
   else {
-    const got = [], list = first ? (D.big ? [4, 3, 3] : [3, 2, 2]) : [rollGrade(RE[D.big ? 1 : 0])]; // 처음 이기면 셋. 지역의 우두머리는 전설 하나를 꼭 줘요
+    const got = [], list = first ? (D.big ? [4, 2, 2] : [3, 1, 1]) : [rollGrade(RE[D.big ? 1 : 0])]; // 처음 이기면 셋. 지역의 우두머리는 전설 하나를 꼭 줘요
     for (const g of list) { const slot = slotFor(st, got); got.push(slot); r.gears.push(giveGear(slot, st, g, first ? 1.05 : undefined)); if (g > 2) S.dryG = 0; }
   }
   if (first && st && st.i >= S.job * PER) r.pt = stagePt(st.i); // 포인트는 mu.js가 이긴 스테이지로 셈해요
-  r.coin = gainCoin(first ? 60 + 40 * L : 20 + 12 * L);
-  r.exp = gainExp(first ? 1 : 0.5 * PACE[S.job] * expGap(L)).exp; r.to = level(); return r;
+  r.coin = gainCoin(first ? 40 + 20 * L : 10 + 6 * L);
+  r.exp = gainExp(first ? 1 : 0.5 * pace() * expGap(L)).exp; r.to = level(); return r;
 }
 // 앱을 꺼 둔 동안 고른 스테이지에서 쌓인 것. 열두 시간까지. 1분이 안 되면 null
 export function offline(ms) {
   const h = Math.min(12, ms / 3600000); if (h < 1 / 60 || S.beaten < 1) return null;
-  const st = stageNow(), K = st.K, L = st.zone * JOB_LV + foeLv(st), from = level(), lv0 = S.lv, e = gainExp(2.6 * Math.sqrt(h) * PACE[S.job] * expGap(L) * (K.meter[0] === 3 ? 1.3 : K.meter[0] === 1 ? 0.7 : 1)), coin0 = S.coin, gear = []; S.masks += Math.round(h * 46);
-  gainCoin(h * (40 + 60 * L) * rnd(0.9, 1.1));
+  const st = stageNow(), K = st.K, L = st.zone * JOB_LV + foeLv(st), from = level(), lv0 = S.lv, e = gainExp(6 * Math.sqrt(h) * pace() * expGap(L) * (K.meter[0] === 3 ? 1.3 : K.meter[0] === 1 ? 0.7 : 1)), coin0 = S.coin, gear = [], kills = Math.round(h * 200); S.masks += kills;
+  gainCoin(h * (40 + 40 * L) * rnd(0.9, 1.1));
   for (let k = 0; k < Math.min(6, Math.floor(h * 2 * K.meter[2])); k++) { const d = giveGear(slotFor(st), st, rollGrade(K.odds)); if (d.better) gear.push(d); }
-  return { hours: h, name: st.name, exp: e.exp, lv0, from, to: level(), coin: S.coin - coin0, gear };
+  return { hours: h, name: st.name, exp: e.exp, lv0, from, to: level(), coin: S.coin - coin0, gear, kills };
 }

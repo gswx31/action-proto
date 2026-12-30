@@ -88,9 +88,11 @@ const fresh = () => ({
   per: PER, // 지역마다 스테이지 수. v10까지의 기록(셋)을 알아보고 옮겨 줘요
   top: 0, stage: 0, // 보스를 이긴 스테이지 수(0~30), 지금 고른 스테이지(0~29). 표는 data.js의 STAGES
   own: Array(STAGE_N).fill(0), // 스테이지마다 모은 장비. SLOT_IDS 차례로 한 자리씩 켜져서 여섯을 다 모으면 63이에요
+  bag: [], low: 1, // 인벤토리와 자동 판매 등급. 이 등급보다 낮고 입은 것보다 약한 장비는 줍자마자 팔아요. 0이면 안 팔아요
+  bal: 13, // 숫자 판. 없으면 v12까지의 기록이라 장비의 세기를 지금 셈으로 옮겨요
   dryG: 0, // 영웅 이상 장비 없이 잡은 마리 수. 많이 쌓이면 다음 장비가 꼭 영웅이에요(data.js)
   coin: 0, // 은자
-  gear: Object.fromEntries(SLOT_IDS.map((k) => [k, { g: 0, p: 0, up: 0, s: 0 }])), // g: 등급, p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로), s: 어느 벌인지(0은 처음 차림, 스테이지 번호 + 1)
+  gear: Object.fromEntries(SLOT_IDS.map((k) => [k, { g: 0, p: 0, up: 0, s: 0, o: [] }])), // g: 등급, p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로), s: 어느 벌인지(0은 처음 차림, 스테이지 번호 + 1)
   beaten: 0, // 0이면 객잔 앞을 막은 졸개를 아직 못 이긴 것, 1이면 이긴 것
   nick: '무명검객', // 칭호
   masks: 0, jars: 0, duels: 0, lost: 0, // 처치, 깬 항아리, 이긴 보스전, 진 보스전
@@ -111,6 +113,7 @@ export const EDGE = [-6, -35, -68]; // 구역이 시작하는 z
 export const land = { realm: 0 };   // 0이면 앞의 세 지역, 1이면 뒤의 세 지역
 export const zoneAt = (z) => (z > EDGE[0] ? -1 : land.realm * 3 + (z > EDGE[1] ? 0 : z > EDGE[2] ? 1 : 2)); // -1은 객잔 마당
 
+const opts = (a) => (Array.isArray(a) ? a.filter((q) => Array.isArray(q) && typeof q[0] === 'string' && +q[1] > 0).slice(0, 4).map((q) => [q[0], +q[1]]) : []); // 장비 효과: [이름, 크기]들
 let mem = null, farAt = -1e9;
 export function load() {
   if (Q.has('new')) return false;
@@ -134,9 +137,10 @@ export function load() {
     S.per = PER; S.top = clamp(Math.floor(S.top) || 0, 0, STAGE_N); S.stage = clamp(Math.floor(S.stage) || 0, 0, Math.min(S.top, STAGE_N - 1));
     if (!Array.isArray(S.sk) || S.sk.length !== 4) S.sk = f.sk; S.sk = S.sk.map((n) => clamp(Math.floor(n) || 1, 1, 10));
     for (const k of SLOT_IDS) {
-      const g = S.gear[k] && typeof S.gear[k] === 'object' ? S.gear[k] : f.gear[k], n = (v) => Math.max(0, +v || 0);
-      S.gear[k] = { g: clamp(Math.floor(n(g.g)), 0, 4), p: n(g.p), up: Math.floor(n(g.up)), s: g.s === undefined ? (n(g.p) ? clamp(Math.round(n(g.p) / [1, 1.3, 1.7, 2.2, 3][g.g || 0] / (JOB_LV / PER)), 1, STAGE_N) : 0) : clamp(Math.floor(n(g.s)), 0, STAGE_N) }; // 옛 장비는 세기에 맞는 스테이지의 것으로 봐요
+      const g = S.gear[k] && typeof S.gear[k] === 'object' ? S.gear[k] : f.gear[k], n = (v) => Math.max(0, +v || 0), gr = clamp(Math.floor(n(g.g)), 0, 4), p = n(g.p), was = p / [1, 1.3, 1.7, 2.2, 3][gr]; // was: 등급을 뺀 옛 세기
+      S.gear[k] = { g: gr, p: p && d.bal === undefined ? (was + 7.5) * [1, 1.15, 1.35, 1.6, 2][gr] : p, up: Math.floor(n(g.up)), s: g.s === undefined ? (p ? clamp(Math.round(was / (JOB_LV / PER)), 1, STAGE_N) : 0) : clamp(Math.floor(n(g.s)), 0, STAGE_N), o: opts(g.o) }; // 옛 장비는 세기에 맞는 스테이지의 것으로 봐요
     }
+    S.bag = (Array.isArray(S.bag) ? S.bag : []).filter((g) => g && SLOT_IDS.includes(g.k) && +g.p > 0).slice(0, 30).map((g) => ({ k: g.k, g: clamp(Math.floor(+g.g) || 0, 0, 4), p: +g.p, s: clamp(Math.floor(+g.s) || 1, 1, STAGE_N), o: opts(g.o), n: g.n ? 1 : 0 })); S.low = clamp(Math.floor(S.low) || 0, 0, 3);
     S.own = f.own.map((n, i) => Math.floor(Array.isArray(S.own) && +S.own[i]) & 63);
     return true;
   } catch (e) { Object.assign(S, fresh()); return false; } // 읽다가 깨진 데가 나오면 반쯤 읽은 것을 버리고 처음부터예요
