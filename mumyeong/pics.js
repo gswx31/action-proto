@@ -122,7 +122,7 @@ ${k.gem && e.w ? `<path d="${JADE[n]}" fill="none" stroke="${e.w}" stroke-width=
 ${z === 4 ? `<circle cx="38" cy="29" r="4.3" fill="${e.w}"/><circle cx="36.7" cy="27.6" r="1.3" fill="#fff"/>` : ''}${z > 4 ? `<circle cx="32" cy="32" r="5.6" fill="${mix(e.w, '#ffffff', 0.25)}"/>${star(32, 32, 5, '#ffffff')}${both(P('M20 24Q14 22 13 15Q19 19 24 20.5Z', cap))}` : ''}${spark(z, e.w)}`;
 }
 const DRAW = { sword: swordPic, robe: robePic, hat: hatPic, glove: glovePic, shoe: shoePic, charm: charmPic };
-export const pic = (slot, s, way) => svg(DRAW[slot](itemLook(slot, s, way), s), BOX); // 장비 하나의 그림. s는 몇 번째 벌인지(data.js의 SETS), way는 무기의 모양을 정하는 캐릭터
+export const pic = (slot, s, way, uq = -1) => svg(DRAW[slot](itemLook(slot, s, way, uq), s), BOX); // 장비 하나의 그림. s는 몇 번째 벌인지(data.js의 SETS), way는 무기의 모양을 정하는 캐릭터, uq는 고유 무기면 몇째 것인지
 
 // ───────── 영웅 초상 ─────────
 // 명령판 왼쪽 칸에 들어가요. 얼굴과 갓. 검은 짙은 눈썹과 수염, 독은 푸르스름한 낯과 눈 밑 무늬, 암기는 복면과 흉터. 단계가 오를수록 뒤의 빛과 머리 모양과 뜬 것이 늘어요

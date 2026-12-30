@@ -6,7 +6,7 @@ import { S, level, capped, stagePt, ALL, JOB_LV, PER } from './core.js';
 
 export const SK_MAX = 10;
 // 스킬 창에 보이는 갈래
-const ROLE = { cuts: '근접', bloom: '주변', nova: '사방', giant: '낙하', blink: '연속 이동', wave: '직선', fly: '추적', orbit: '지속', ground: '장판', needles: '원거리', palm: '근접', bounce: '연쇄', blast: '폭발', knives: '원거리', clone: '분신', lance: '관통', point: '기절', dragon: '관통', dash: '돌진', pull: '끌어모으기', rage: '강화', bomb: '폭탄', pet: '소환', drain: '회복', curse: '약화', mind: '일격', stab: '암살' };
+const ROLE = { cuts: '근접', bloom: '주변', nova: '사방', giant: '낙하', blink: '연속 이동', wave: '직선', fly: '추적', orbit: '지속', ground: '장판', needles: '원거리', palm: '근접', bounce: '연쇄', blast: '폭발', knives: '원거리', clone: '분신', lance: '관통', point: '기절', dragon: '관통', dash: '돌진', pull: '끌어모으기', rage: '강화', bomb: '폭탄', pet: '소환', drain: '회복', curse: '약화', mind: '일격', stab: '암살', storm: '회오리' };
 export const roleOf = (slot) => { const m = skillOf(slot); return slot === 3 ? '필살기' : m.act === 'mist' ? (m.n.cut ? '약화' : '주변') : ROLE[m.act] || '공격'; };
 const P = (v) => `${Math.round(v * 100)}%`;
 const I = (d, w = 2.6) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -93,8 +93,8 @@ export const LINES = {
         { name: '섬광참', act: 'dash', cool: 10, n: { k: 3.4, hits: 3, r: 6, long: 5.5, wide: 1.4, c: '#cfdcff' }, say: '3번 연달아 돌진하며 베기', val: hit, icon: I('M3 20L19 4M12 21L28 5M21 22L37 6', 3) + F('M40 2l-8 2 5 5z') },
         { name: '무아지경', act: 'rage', cool: 17, n: { secs: 9, atk: 0.5, haste: 0.4, r: 5, c: '#7fbcff' }, say: '9초 동안 공격력과 공격 속도 크게 증가', val: boost, icon: ART.무아지경 },
         { name: '심검', act: 'mind', cool: 12, n: { k: 26, hits: 1, r: 7, more: 0.35, c: '#fff0b0' }, say: '가장 강한 적 하나를 보이지 않는 검으로 베기', val: hit, icon: ART.심검 }],
-      [{ name: '연환검', act: 'flurry', cool: 18, n: { k: 0.8, hits: 12, r: 2.6 }, say: '앞의 적들을 12번 베기', val: hit, icon: cuts(4) },
-        { name: '회풍검', act: 'burst', cool: 18, n: { k: 1.6, hits: 8, r: 2.8, wide: 3.4 }, say: '주변의 적을 8번 베기', val: hit, icon: I('M3 19Q22 16 37 3M3 12h9M28 12h9', 3) },
+      [{ name: '연환검', act: 'blink', cool: 18, n: { k: 1.15, hits: 10, r: 5, c: '#bfe4ff' }, say: '적 사이를 옮겨 다니며 10번 베기', val: hit, icon: cuts(4) },
+        { name: '회풍검', act: 'storm', cool: 18, n: { k: 1.35, hits: 10, secs: 3.5, r: 5, wide: 2.8, c: '#bfe4ff' }, say: '적을 따라다니는 회오리로 10번 베기', val: hit, icon: I('M3 19Q22 16 37 3M3 12h9M28 12h9', 3) },
         { name: '무쌍검', act: 'burst', cool: 20, n: { k: 2, hits: 12, r: 3.4, wide: 4.4 }, say: '넓은 범위를 12번 베기', val: hit, icon: I('M3 20Q22 17 37 3M37 20Q18 17 3 3', 3) + O(20, 13, 2.6) },
         { name: '만검난무', act: 'rain', cool: 20, n: { k: 1.3, hits: 30, r: 5.6, wide: 7, skin: 'sword', c: '#cfdcff' }, say: '하늘에서 검 30자루 쏟기', val: hit, icon: ART.만검난무 },
         { name: '검룡승천', act: 'dragon', cool: 20, n: { k: 6, hits: 10, r: 6, long: 11, wide: 2.8, skin: 'dragon', c: '#7fbcff' }, say: '검룡을 불러 적을 휩쓸기', val: hit, icon: ART.검룡승천 },
@@ -174,18 +174,48 @@ export const tint = (id = S.way, job = S.job) => (TINT[id] || TINT.sword)[job];
 export const line = () => LINES[S.way] || LINES.sword;
 export const styleOf = () => (LINES[S.way] ? S.way : 'sword'); // 기본 공격의 결
 export const jobName = (id = S.way, job = S.job) => (LINES[id] ? LINES[id].jobs[job] : '떠돌이');
-export const skillOf = (slot, id = S.way, job = S.job) => (LINES[id] || LINES.sword).sk[slot][job]; // 그 캐릭터의 slot째 스킬
+export const baseSkill = (slot, id = S.way, job = S.job) => (LINES[id] || LINES.sword).sk[slot][job]; // 그 캐릭터의 slot째 스킬
+export const skillOf = (slot, id, job) => (id === undefined && isGreat(slot) ? great(slot) : baseSkill(slot, id, job)); // 지금 쓰는 스킬. 캐릭터를 적어 주면 처음 배울 때의 모습이에요
+
+// ───────── 스킬의 진화 ─────────
+// 1차 전직부터는 스킬이 최고 레벨에 닿으면 이름 앞에 '진'이 붙어요. 수와 폭이 커지고, 스킬 끝에 마무리가 한 번 더 나와요
+export const isGreat = (slot, l = S.sk[slot]) => S.job > 0 && l >= SK_MAX;
+const by1 = (v) => Math.max(1, Math.round(v)), by01 = (v) => Math.round(v * 10) / 10;
+const GROW = {
+  cuts: (n) => ({ hits: n.hits + 2 }), flurry: (n) => ({ hits: n.hits + 6 }), bloom: (n) => ({ hits: n.hits + 3, wide: by01(n.wide * 1.25) }), burst: (n) => ({ hits: n.hits + 4, wide: by01(n.wide * 1.2) }), storm: (n) => ({ hits: n.hits + 5, wide: by01(n.wide * 1.25), secs: n.secs + 1.5 }),
+  nova: (n) => ({ hits: n.hits + 2, wide: by01(n.wide * 1.15) }), giant: (n) => ({ ...(n.count > 1 ? { count: n.count + 2 } : { hits: n.hits + 1 }), wide: by01(n.wide * 1.2), tall: by01(n.tall * 1.15) }), blink: (n) => ({ hits: n.hits + 6 }),
+  wave: (n) => ({ long: n.long + 2, wide: by01(n.wide * 1.5) }), fly: (n) => ({ hits: by1(n.hits * 1.5) }), orbit: (n) => ({ hits: by1(n.hits * 1.3), count: by1(n.count * 1.5), secs: n.secs + 2 }), ground: (n) => ({ hits: by1(n.hits * 1.3), secs: n.secs + 2, wide: by01(n.wide * 1.2), ...(n.count ? { count: n.count + 3 } : {}) }),
+  needles: (n) => ({ hits: n.hits + 2 }), palm: (n) => ({ wide: by01(n.wide * 1.35), tox: by1(n.tox * 1.4) }), bounce: (n) => ({ hits: n.hits + 4 }), blast: (n) => ({ wide: by01(n.wide * 1.2), more: by01(n.more * 13) / 10 }), knives: (n) => ({ hits: by1(n.hits * 1.6) }), clone: (n) => ({ hits: by1(n.hits * 1.4) }),
+  lance: (n) => ({ hits: n.hits + 2, wide: by01(n.wide * 1.2) }), point: (n) => ({ stun: n.stun + 1, secs: n.secs + 2 }), dragon: (n) => ({ hits: n.hits + 4, wide: by01(n.wide * 1.2) }), dash: (n) => ({ hits: (n.hits || 1) + 1 }), pull: (n) => ({ hits: n.hits + 2, wide: by01(n.wide * 1.2) }),
+  rage: (n) => ({ secs: n.secs + 3, ...(n.atk ? { atk: by01(n.atk * 12) / 10 } : {}), ...(n.haste ? { haste: by01(n.haste * 12) / 10 } : {}), ...(n.darts ? { darts: n.darts + 1 } : {}) }), bomb: (n) => ({ hits: n.hits + 2 }), pet: (n) => ({ hits: by1(n.hits * 1.5), secs: n.secs + 4 }),
+  mist: (n) => ({ wide: by01(n.wide * 1.3), tox: by1(n.tox * 1.4) }), curse: (n) => ({ secs: n.secs + 3, more: by01(n.more * 10 + 1.5) / 10 }), mind: (n) => ({ k: by5(n.k * 1.3) }), stab: (n) => ({ k: by5(n.k * 1.3) }), rain: (n) => ({ hits: by1(n.hits * 1.4) }), drain: (n) => ({ heal: by01(n.heal * 10 + 1) / 10, k: by5(n.k * 1.5) }),
+};
+// 칸마다의 마무리. 본래 스킬과 같은 동작이면 다음 칸의 것을 써요. 세기는 본래 스킬이 주는 피해의 절반쯤이에요
+const FIN = {
+  sword: [{ act: 'giant', n: { hits: 1, count: 1, r: 8, wide: 3.4, tall: 6, skin: 'sword' }, say: '거대한 검 낙하' }, { act: 'nova', n: { hits: 2, count: 10, r: 8, wide: 5.4, skin: 'moon' }, say: '사방으로 검기' }, { act: 'fly', n: { hits: 6, r: 8 }, say: '검 6자루 추격' }, { act: 'rain', n: { hits: 14, r: 8, wide: 6, skin: 'sword' }, say: '하늘에서 검 비' }],
+  poison: [{ act: 'bounce', n: { hits: 6, r: 8, tox: 4, skin: 'snake' }, say: '독사 습격' }, { act: 'ground', n: { hits: 8, secs: 4, r: 8, wide: 3.4, tox: 6, skin: 'venom' }, say: '독 웅덩이' }, { act: 'nova', n: { hits: 2, count: 10, r: 8, wide: 5.4, tox: 6, skin: 'venom' }, say: '사방으로 독 물결' }, { act: 'dragon', n: { hits: 6, r: 8, long: 10, wide: 2.6, tox: 8, skin: 'dragon' }, say: '독룡 돌진' }],
+  dart: [{ act: 'bounce', n: { hits: 8, r: 8, skin: 'knife' }, say: '튕기는 비도' }, { act: 'ground', n: { hits: 8, count: 12, secs: 4, r: 8, wide: 3.4, skin: 'spikes' }, say: '쇠 가시' }, { act: 'bomb', n: { hits: 3, r: 8, wide: 2.8 }, say: '폭탄 3개' }, { act: 'dragon', n: { hits: 6, r: 8, long: 10, wide: 2.2, skin: 'wheel' }, say: '거대한 표창' }],
+};
+const total = (n) => (n.k || 0) * (n.hits || 1), greats = {};
+function great(slot, id = S.way, job = S.job) {
+  if (!LINES[id]) id = 'sword'; const key = `${id}${slot}${job}`; if (greats[key]) return greats[key];
+  const m = baseSkill(slot, id, job), a = m.n, L = LINES[id], n = { ...a, ...((L.grow && L.grow[m.act]) || GROW[m.act] || ((v) => ({ hits: by1((v.hits || 1) * 1.4) })))(a) }, list = L.fin || FIN[id]; let say = m.say, e = list[slot]; for (let i = 1; e.act === m.act && i < 4; i++) e = list[(slot + i) % 4];
+  for (const k of ['hits', 'count', 'secs']) if (a[k] && a[k] !== n[k]) say = say.replace(new RegExp(`(^|[^0-9])${a[k]}(번|개|자루|초)`), `$1${n[k]}$2`); // 글 속의 수도 같이 바꿔요
+  for (const k of ['heal', 'more']) if (a[k] && a[k] !== n[k]) say = say.replace(P(a[k]), P(n[k]));
+  const sum = total(a) || total(baseSkill(0, id, job).n); return (greats[key] = { ...m, great: true, name: `진 ${m.name}`, n, say: `${say}, 마지막에 ${e.say}`, plain: say, fin: { act: e.act, say: e.say, n: { c: a.c || tint(id, job), ...e.n, k: by5((sum * (slot === 3 ? 0.35 : 0.5)) / (e.n.hits || 1)) } } });
+}
+export const greatOf = (slot) => (S.job > 0 ? great(slot) : null); // 최고 레벨에서 될 모습. 스킬 창이 미리 보여 줘요
 export const powAt = (l) => 1 + 0.06 * Math.max(0, l - 1); // 한 레벨마다 6%
 export const powOf = (slot) => powAt(S.sk[slot]);
-export const valOf = (slot, more = 0) => { const m = skillOf(slot); return m.val(powAt(S.sk[slot] + more), m.n); };
+export const valOf = (slot, more = 0) => { const l = S.sk[slot] + more, m = isGreat(slot, l) ? great(slot) : baseSkill(slot); return m.val(powAt(l), m.n); };
 // ───────── 스킬 포인트 ─────────
 export const spent = () => S.sk.reduce((n, l) => n + l - 1, 0);
 const gift = () => { let n = 0; for (let i = S.job * PER; i < S.top; i++) n += stagePt(i); return n; }; // 지금 전직 단계의 지역부터 이긴 보스들이 준 포인트. 먼저 이겨 둔 보스의 것도 전직하면 그대로 받아요
 export const pts = () => Math.max(0, level() - 1 + gift() - spent());
 export const canUp = (slot) => S.sk[slot] < SK_MAX && pts() > 0;
 export function raise(slot) { if (!canUp(slot)) return false; S.sk[slot]++; return true; }
-export function autoSpend() { // 낮은 것부터 고르게. 돌려주는 값은 올린 횟수
-  let n = 0; for (;;) { const can = [0, 1, 2, 3].filter(canUp).sort((a, b) => S.sk[a] - S.sk[b]); if (!can.length) return n; raise(can[0]); n++; }
+export function autoSpend() { // 돌려주는 값은 올린 횟수. 처음 직업은 고르게, 1차 전직부터는 하나씩 최고 레벨까지 몰아 올려요(최고 레벨에서 스킬이 진화하니까)
+  let n = 0; for (;;) { const can = [0, 3, 1, 2].filter(canUp).sort((a, b) => (S.job ? S.sk[b] - S.sk[a] : S.sk[a] - S.sk[b])); if (!can.length) return n; raise(can[0]); n++; }
 }
 
 // ───────── 캐릭터 고르기와 전직 ─────────

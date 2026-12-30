@@ -15,7 +15,7 @@ export const NOPE = [0, -5, 5, -3, 0].map((x) => ({ transform: `translateX(${x}p
 
 export const GLOW = [{ transform: 'scale(1)', textShadow: '0 0 0 rgba(255,200,90,0)' }, { transform: 'scale(1.25)', color: '#ffd976', textShadow: '0 0 13px rgba(255,196,84,.8)', offset: 0.3 }, { transform: 'scale(1)', textShadow: '0 0 0 rgba(255,200,90,0)' }];
 
-export const tagOf = (it, name) => `[${GRADE[it.g].name}${it.z ? ' 세트' : ''}] ${name}`;
+export const tagOf = (it, name) => `[${GRADE[it.g].name}] ${name}`;
 export const svg = (body, box = '0 0 24 24') => `<svg viewBox="${box}" aria-hidden="true">${body}</svg>`;
 
 export const IC = {
@@ -23,6 +23,8 @@ export const IC = {
   x: svg('<path d="M5 5L19 19M19 5L5 19" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round"/>'),
   gear: svg('<path d="M21.500 2.500L20.700 7.200L11.300 16.300L7.700 12.700L16.800 3.300Z" fill="currentColor"/><path d="M4.800 11.300L12.700 19.200" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/><path d="M8 16L3.700 20.300" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'),
   skill: svg('<path d="M2 21Q14.500 16.500 21.500 2.500Q17 17 2 21Z" fill="currentColor"/><path d="M22 21Q9.500 16.500 2.500 2.500Q7 17 22 21Z" fill="currentColor"/><path d="M12 1.500l1.100 2.900 2.900 1.100-2.900 1.100L12 9.500l-1.100-2.900L8 5.500l2.900-1.100z" fill="currentColor"/>'),
+  book: svg('<path d="M12 5.600Q7.800 2.600 1.800 3.900V19.200Q7.800 18 12 20.900Q16.200 18 22.200 19.200V3.900Q16.200 2.600 12 5.600Z" fill="currentColor"/><path d="M12 5.600V20.900" stroke="#2a1c0d" stroke-width="1.500"/><path d="M4.700 8.200Q7.500 7.800 9.500 9M4.700 11.900Q7.500 11.500 9.500 12.700M19.300 8.200Q16.500 7.800 14.500 9M19.300 11.900Q16.500 11.500 14.500 12.700" fill="none" stroke="#2a1c0d" stroke-width="1.300" stroke-linecap="round"/>'),
+  lock: svg('<path d="M7.200 11V7.600A4.800 4.800 0 0 1 16.800 7.600V11" fill="none" stroke="currentColor" stroke-width="2.400"/><rect x="4.500" y="10.500" width="15" height="11" rx="1.500" fill="currentColor"/>'),
   map: svg('<circle cx="12" cy="12" r="9.400" fill="none" stroke="currentColor" stroke-width="1.900"/><path d="M12 7.200a4.800 4.800 0 1 1-4.800 4.800" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="1.900" fill="currentColor"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/>'),
   job: svg('<path d="M12 1.500l2.700 6 6.500.7-4.900 4.300 1.400 6.400L12 15.600l-5.700 3.300 1.400-6.400L2.800 8.200l6.500-.7z" fill="currentColor"/><path d="M6 21.500h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
   up: svg('<path d="M12 3L20.500 12H15.500V20.500H8.500V12H3.500Z" fill="#c98f2e"/>'),

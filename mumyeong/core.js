@@ -89,10 +89,13 @@ const fresh = () => ({
   top: 0, stage: 0, // 보스를 이긴 스테이지 수(0~30), 지금 고른 스테이지(0~29). 표는 data.js의 STAGES
   own: Array(STAGE_N).fill(0), // 스테이지마다 모은 장비. SLOT_IDS 차례로 한 자리씩 켜져서 여섯을 다 모으면 63이에요
   bag: [], low: 4, // 인벤토리와 자동 판매 등급(0~4). 이 등급보다 낮고 입은 것보다 약한 장비는 줍자마자 팔아요. 처음은 4라서 전설 이상만 남아요. 0이면 안 팔아요
-  bal: 14, // 숫자 판. 없으면 v12까지의 기록이에요. 옛 기록이면 장비의 세기를 지금 셈으로 옮겨요(아래 load)
+  uq: Array(STAGE_N).fill(0), // 스테이지마다 얻은 고유 무기의 가장 좋은 등급(4~6). 0이면 아직 못 얻은 것
+  hunt: Array(STAGE_N).fill(0), // 고유 무기를 마지막으로 얻은 뒤 그 스테이지에서 잡은 몫. 많이 쌓이면 꼭 나와요(data.js)
+  hush: {}, // 더 좋은 장비 알림을 닫은 칸과 그 장비의 등급. 그보다 높은 등급이 나올 때까지 그 칸은 알리지 않아요
+  bal: 15, // 숫자 판. 없으면 v12까지의 기록이에요. 옛 기록이면 장비의 세기를 지금 셈으로 옮겨요(아래 load)
   dryG: 0, // 영웅 이상 장비 없이 잡은 마리 수. 많이 쌓이면 다음 장비가 꼭 영웅이에요(data.js)
   coin: 0, // 은자
-  gear: Object.fromEntries(SLOT_IDS.map((k) => [k, { g: 0, p: 0, up: 0, s: 0, o: [], z: 0 }])), // g: 등급(0~6), p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로), s: 어느 벌인지(0은 처음 차림, 스테이지 번호 + 1), z: 세트 장비면 지역 번호 + 1
+  gear: Object.fromEntries(SLOT_IDS.map((k) => [k, { g: 0, p: 0, up: 0, s: 0, o: [] }])), // g: 등급(0~6), p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로), s: 어느 벌인지(0은 처음 차림, 스테이지 번호 + 1). 잠근 장비에는 lock: 1이 붙어요(안 팔려요)
   beaten: 0, // 0이면 객잔 앞을 막은 졸개를 아직 못 이긴 것, 1이면 이긴 것
   nick: '무명검객', // 칭호
   masks: 0, jars: 0, duels: 0, lost: 0, // 처치, 깬 항아리, 이긴 보스전, 진 보스전
@@ -142,10 +145,12 @@ export function load() {
     for (const k of SLOT_IDS) {
       const g = S.gear[k] && typeof S.gear[k] === 'object' ? S.gear[k] : f.gear[k], n = (v) => Math.max(0, +v || 0), gr = clamp(Math.floor(n(g.g)), 0, G_MAX), p = n(g.p), was = p / K12[Math.min(gr, 4)]; // was: 등급을 뺀 옛 세기
       const s = g.s === undefined ? (p ? clamp(Math.round(was / (JOB_LV / PER)), 1, STAGE_N) : 0) : clamp(Math.floor(n(g.s)), 0, STAGE_N); // 옛 장비는 세기에 맞는 스테이지의 것으로 봐요
-      S.gear[k] = { g: gr, p: p && bal < 13 ? (was + 7.5) * K14[gr] : force(p, gr), up: Math.floor(n(g.up)), s, o: opts(g.o), z: bal > 13 ? clamp(Math.floor(n(g.z)), 0, ZONE_N) : gr > 1 && s ? Math.floor((s - 1) / PER) + 1 : 0 }; // 세트 장비가 따로 없던 때에 입고 있던 희귀 이상은 그 지역의 세트로 쳐요
+      S.gear[k] = { g: gr, p: p && bal < 13 ? (was + 7.5) * K14[gr] : force(p, gr), up: Math.floor(n(g.up)), s, o: opts(g.o), ...(g.lock ? { lock: 1 } : {}) };
     }
-    S.bag = (Array.isArray(S.bag) ? S.bag : []).filter((g) => g && SLOT_IDS.includes(g.k) && +g.p > 0).slice(0, 30).map((g) => { const gr = clamp(Math.floor(+g.g) || 0, 0, G_MAX); return { k: g.k, g: gr, p: force(+g.p, gr), s: clamp(Math.floor(+g.s) || 1, 1, STAGE_N), o: opts(g.o), z: clamp(Math.floor(+g.z) || 0, 0, ZONE_N), n: g.n ? 1 : 0 }; }); S.low = bal > 13 ? clamp(Math.floor(S.low) || 0, 0, 4) : 4;
+    S.bag = (Array.isArray(S.bag) ? S.bag : []).filter((g) => g && SLOT_IDS.includes(g.k) && +g.p > 0).slice(0, 30).map((g) => { const gr = clamp(Math.floor(+g.g) || 0, 0, G_MAX); return { k: g.k, g: gr, p: force(+g.p, gr), s: clamp(Math.floor(+g.s) || 1, 1, STAGE_N), o: opts(g.o), n: g.n ? 1 : 0, ...(g.lock ? { lock: 1 } : {}) }; }); S.low = bal > 13 ? clamp(Math.floor(S.low) || 0, 0, 4) : 4;
     S.own = f.own.map((n, i) => Math.floor(Array.isArray(S.own) && +S.own[i]) & 63);
+    S.uq = f.uq.map((n, i) => { const g = Math.floor(Array.isArray(S.uq) && +S.uq[i]) || 0; return g > 3 && g <= G_MAX ? g : 0; }); S.hunt = f.hunt.map((n, i) => Math.max(0, (Array.isArray(S.hunt) && +S.hunt[i]) || 0)); if (Array.isArray(S.hush)) S.hush = {};
+    for (const it of [S.gear.sword, ...S.bag.filter((q) => q.k === 'sword')]) if (it.g > 3 && it.s > 0) S.uq[it.s - 1] = Math.max(S.uq[it.s - 1], it.g); // 가지고 있는 전설 이상의 무기는 그 스테이지의 고유 무기예요
     return true;
   } catch (e) { Object.assign(S, fresh()); return false; } // 읽다가 깨진 데가 나오면 반쯤 읽은 것을 버리고 처음부터예요
 }
