@@ -1558,7 +1558,7 @@ export function makeFx(ctx) {
       if (crit) n.cls = c; else if (big && !n.crit) n.cls = c; n.crit = n.crit || crit; n.big = n.big || big; n.life = n.t + (n.big ? 0.9 : 0.7); paintNum(n); return;
     }
     if (soft || (rank < 2 && nmRush > (rank ? 20 : 9))) return;
-    const say = typeof text === 'number' ? fmtNum(text) : String(text == null ? '' : text); if (!say || !at(p, _a)) return;
+    const say = typeof text === 'number' ? fmtNum(text) : String(text == null ? '' : text) || (val > 0 ? pre + fmtNum(val) : ''); if (!say || !at(p, _a)) return; // 글 없이 val만 주면 그 수를 글로 써요
     let n = null; // 빈 자리, 없으면 덜 중한 것 가운데 가장 오래된 것
     for (let i = 0; i < NM.length; i++) { const q = NM[i]; if (!q.on) { n = q; break; } if (!n || q.rank < n.rank || (q.rank === n.rank && q.t > n.t)) n = q; }
     if (n.on && n.rank > rank) return;
