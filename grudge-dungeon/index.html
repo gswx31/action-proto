@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta name="build" content="2">
+<meta name="build" content="3">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0c0b0d">
+<meta name="theme-color" content="#0d0809">
 <link rel="icon" href="data:,">
-<title>지하 던전 RPG 시안</title>
+<title>마왕성 정복기 시안</title>
 <style>
-:root{color-scheme:dark;--bg:#0c0b0d;--ink:#e9e4dc;--dim:#8d8790;--line:#2b282e;--pane:#161418;--hp:#c8322b;--blood:#ff5a4a;--bolt:#ffd84a;--shield:#74b8ff;--thorn:#ff9b45;--crit:#ffb0a0;--grudge:#5fe0b0}
+:root{color-scheme:dark;--bg:#0d0809;--ink:#e9e4dc;--dim:#8d8790;--line:#2b282e;--pane:#161418;--hp:#c8322b;--blood:#ff5a4a;--bolt:#ffd84a;--shield:#74b8ff;--thorn:#ff9b45;--crit:#ffb0a0;--grudge:#5fe0b0}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;background:var(--bg);overscroll-behavior:none}
 body{color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;-webkit-user-select:none;user-select:none;touch-action:manipulation;font-variant-numeric:tabular-nums}
@@ -35,7 +35,13 @@ header{display:flex;justify-content:space-between;align-items:flex-start;padding
 .gap{flex:1}
 #near:empty{display:none}
 .dock{display:flex;gap:8px;align-items:flex-end}.dock .bag{flex:1;min-width:0}
-.btn.pot{flex:0 0 66px;min-height:62px;background:#7c211c}
+.globe{flex:0 0 74px;height:74px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #5a4a3a;background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.35),transparent 32%),linear-gradient(to top,#b3140f var(--h,100%),#1a0a0b 0);box-shadow:inset 0 0 14px #000}.globe b{font-size:15px;text-shadow:0 1px 3px #000,0 0 5px #000}
+.btn.skill{flex:0 0 74px;min-height:74px;border-radius:50%;font-size:14.5px;border:2px solid #d9c27a;background:linear-gradient(to top,#5d4a1c calc(100% - var(--c,0%)),#1c191f 0)}
+#pick:empty{display:none}
+.pk1{display:flex;gap:10px;align-items:center;padding:8px 8px 8px 14px;background:rgba(22,20,24,.94);border-left:4px solid var(--c);border-radius:4px 12px 12px 4px}
+.pk1.b1{--c:#7fd07a}.pk1.b2{--c:#6fa8ff}.pk1.b3{--c:#c78bff}.pk1.b4{--c:#ffab3d}
+.pk1 button{flex:1;min-width:0;min-height:44px}.pk1 small{display:block;font-size:13px;color:var(--dim);white-space:pre-wrap}
+.pk1 .go{flex:0 0 78px;text-align:center;font-weight:800;border-radius:9px;background:var(--ink);color:#141216}
 .bag .up{color:#7fd07a;font-size:12px}
 #me{flex:none;width:100%;height:124px;border-radius:12px}
 .dr{width:100%;display:flex;flex-direction:column;gap:4px;padding:14px 18px;background:#131115;border-left:5px solid #c9a24a;border-radius:4px 14px 14px 4px}
@@ -53,8 +59,9 @@ header{display:flex;justify-content:space-between;align-items:flex-start;padding
 .btn.home{border:1px solid #4a4550}
 /* 가방 */
 .bag{flex:none}.bag p{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin-bottom:5px;white-space:pre}
-.bag>div{display:flex;gap:6px}
-.bag button,.bag>div>span{flex:1 1 0;min-width:0;height:44px;border-radius:8px;background:var(--pane);display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:600;border:1px solid var(--line)}
+.bag>div{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.card li.fm{color:#ffe9a8;font-weight:700}
+.bag button,.bag>div>span{flex:1 1 0;min-width:0;height:38px;border-radius:8px;background:var(--pane);display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:600;border:1px solid var(--line)}
 .bag .b1,.row.b1,.card.b1{--c:#7fd07a}.bag .b2,.row.b2,.card.b2{--c:#6fa8ff}.bag .b3,.row.b3,.card.b3{--c:#c78bff}.bag .b4,.row.b4,.card.b4{--c:#ffab3d}.row.b0,.card.b0{--c:#5a555f}
 .bag button{border-color:var(--c);color:var(--c)}
 /* 장비 카드 */
@@ -110,8 +117,8 @@ label.nm input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14p
 <main id="app"></main>
 <div id="sheet"></div>
 <div id="toast" role="status"></div>
-<script src="data.js?v=2"></script>
-<script src="field.js?v=2"></script>
-<script src="game.js?v=2"></script>
+<script src="data.js?v=5"></script>
+<script src="field.js?v=5"></script>
+<script src="game.js?v=5"></script>
 </body>
 </html>
