@@ -168,15 +168,16 @@
     const k = { mob: 1, elite: 6, ghost: 8, mine: 4, boss: 40 }[e.k], b = greed() + st.a.find;
     R.gold += Math.round((0.6 + 0.2 * f) * k * (1 + (greed() + st.a.gold) / 100)) + (e.gold || 0);
     if (!S.w1) { S.w1 = 1; out.push(makeItem(f, 2, 'w')); } // 첫 처치에는 새 무기
-    if (e.k === 'mob') { R.dry++; if (chance(e.tr.includes('big') ? 9 : 4) || R.dry > 32) { out.push(makeItem(f, rollRarity(1, b))); R.dry = 0; } }
+    if (e.k === 'mob') { R.dry++; if (chance(e.tr.includes('big') ? 8 : 3) || R.dry > 40) { out.push(makeItem(f, rollRarity(1, b))); R.dry = 0; } }
     if (e.k === 'elite') out.push(makeItem(f, rollRarity(2, b * 1.5 + 60)));
+    if (e.lord) { out.push(makeItem(f, rollRarity(2, b * 2 + 250))); if (chance(50)) out.push(makeItem(f, rollRarity(2, b + 60))); R.gold += Math.round((4 + f) * 4); snd('legend'); }
     if (e.items) e.items.forEach((it) => out.push(it));
     if (e.k === 'mine') { S.grave = null; R.mine = e.items.map((it) => it.id); }
     if (e.k === 'boss') {
       out.push(makeItem(f, !S.boss[f] || chance(30) ? 4 : 3)); out.push(makeItem(f, rollRarity(2, b))); S.boss[f] = 1; if (f % 30 === 0) { S.wins = (S.wins || 0) + 1; snd('legend'); setTimeout(() => { if (S.run) { field.release(); tell(END); } }, 1800); } R.hp = Math.min(st.hp, R.hp + st.hp * 0.5);
       if (!S.lifts.includes(f + 1)) { S.lifts.push(f + 1); S.lift = f + 1; }
     }
-    S.exp += Math.max(1, Math.round((0.6 + 0.3 * f + 0.045 * f * f) * k)); let up = 0;
+    S.exp += Math.max(1, Math.round((0.6 + 0.3 * f + 0.045 * f * f) * k * (e.k === 'mob' ? 0.75 : 1))); let up = 0;
     while (S.exp >= need()) { S.exp -= need(); S.lv++; up++; }
     if (up) { const n = stats(R.eq).hp; R.hp = Math.min(n, R.hp + n - st.hp + n * 0.3); field.level(); snd('good'); }
     return out;
@@ -286,7 +287,7 @@
   function tell(list, done) { pages = list.slice(); told = done || null; turn(); }
   function turn() {
     const p = pages.shift(); if (!p) { const d = told; told = null; story.className = ''; story.innerHTML = ''; if (d) d(); return; }
-    story.innerHTML = `<div class="pg" data-a="story" style="background-image:url(img/${p[0]}.webp?v=10)">${pages.length ? '<button data-a="skip">건너뛰기</button>' : ''}<div>${p[2] ? '<h1>마왕성 정복기</h1>' : ''}<p>${p[1]}</p></div></div>`; story.className = 'on';
+    story.innerHTML = `<div class="pg" data-a="story" style="background-image:url(img/${p[0]}.webp?v=12)">${pages.length ? '<button data-a="skip">건너뛰기</button>' : ''}<div>${p[2] ? '<h1>마왕성 정복기</h1>' : ''}<p>${p[1]}</p></div></div>`; story.className = 'on';
   }
 
   /* ---------- 단추 ---------- */
