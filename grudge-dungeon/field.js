@@ -52,7 +52,7 @@ window.makeField = (G) => {
     const R = G.run(), f = R.f, zi = Math.floor((f - 1) / 10) % 3, z = ZONES[zi], boss = f % 10 === 0;
     const w = boss ? 620 : 900, h = boss ? 820 : 1260;
     W = { f, zi, w, h, boss, pil: [], en: [], drops: [], orbs: [], shots: [], zones: [], parts: [], nums: [], bolts: [], objs: [], t: 0,
-      portal: { x: w / 2, y: h - 80 }, stairs: boss ? [] : fork(f, rnd(130, 270), rnd(w - 270, w - 130), 100), kn: [], met: [], fire: [], corpse: [], stopT: 0, kills: 0 };
+      portal: { x: w / 2, y: h - 80 }, stairs: boss ? [] : fork(f, rnd(130, 270), rnd(w - 270, w - 130), 100), kn: [], met: [], fire: [], pools: [], corpse: [], stopT: 0, kills: 0 };
     P = { x: w / 2, y: h - 130, r: 12, a: -Math.PI / 2, cd: 0, sw: 0, swA: 0, n: 0, sh: 0, shT: 0, psn: 0, psnT: 0, ph: 0, flash: 0, mv: false, dead: 0, side: 1, sk: 0, dash: null, spin: 0, spinT: 0, tw: 0, oa: 0, fT: 0, fH: 0, mT: 1.5, home: 0 };
     refresh(); P.sh = shieldMax();
     // 칸을 나눠 무리를 놓는다. 아래 가운데 칸은 시작하는 자리라 비운다
@@ -61,7 +61,7 @@ window.makeField = (G) => {
     cells.sort(() => Math.random() - 0.5);
     const S = G.save();
     if (boss) {
-      const b = foe('boss', z.b[0], z.b[1].slice(), f, w / 2, 240, 0); b.hp = b.max = base(f).hp * 28; W.en.push(b);
+      const b = foe('boss', z.b[0], z.b[1].slice(), f, w / 2, 240, 0); b.hp = b.max = base(f).hp * 46; W.en.push(b);
       [[150, 270], [w - 150, 270], [150, 560], [w - 150, 560]].forEach(([x, y]) => W.pil.push({ x, y, r: 24 }));
     } else {
       const kind = R.kind || '', nG = kind === 'tomb' ? 3 : f >= 2 && !(S.grave && S.grave.f === f) && (S.best <= 2 || chance(45)) ? 1 : 0, nC = kind === 'vault' ? 3 : f > 1 && chance(35) ? 1 : 0;
@@ -204,11 +204,13 @@ window.makeField = (G) => {
     if (e.k !== 'mob') { stop = 0.12; shake = 9; G.buzz(40); }
     if (e.tr.includes('boom') && e.k !== 'boss') W.zones.push({ k: 'c', x: e.x, y: e.y, r: 58, t: 0, T: 0.6, dmg: e.atk * 1.7, by: e });
     if (st.a.corpse) W.corpse.push({ x: e.x, y: e.y, t: 0.09 });
+    if (st.d.pyre && W.fire.length < 70) for (let i = 0; i < 3; i++) W.fire.push({ x: e.x + rnd(-14, 14), y: e.y + rnd(-10, 10), t: 0 });
+    if (st.d.starfall && chance(e.k === 'mob' ? 14 : 100)) { const t = aim(260) || e; W.met.push({ x: t.x, y: t.y, t: 0, T: 0.45, r: 56 * wide(), dmg: st.a.meteor / 100 * 0.6 }); }
     G.snd(e.k === 'mob' ? 'hit' : 'kill');
     heal(st.hp * st.a.kill / 100 * (e.k === 'mob' ? 0.15 : 1));
     if (chance(e.k === 'mob' ? 7 : 100)) W.orbs.push({ x: e.x, y: e.y, t: 0 });
     const got = G.onKill(e); // 떨어뜨릴 장비
-    got.forEach((it, i) => { drop(it, e.x + (got.length > 1 ? Math.cos(i * TAU / got.length) * 34 : 0), e.y + (got.length > 1 ? Math.sin(i * TAU / got.length) * 34 : 0)); if (it.r === 4) { G.snd('legend'); G.buzz([30, 40, 80]); shake = 8; } });
+    got.forEach((it, i) => { drop(it, e.x + (got.length > 1 ? Math.cos(i * TAU / got.length) * 34 : 0), e.y + (got.length > 1 ? Math.sin(i * TAU / got.length) * 34 : 0)); if (it.r === 4) { txt(e.x, e.y - 50, '전설', '#ffab3d', 28); stop = Math.max(stop, 0.22); G.snd('legend'); G.buzz([30, 40, 80]); shake = 8; } });
     if (e.k === 'boss') { W.en.forEach((o) => { if (o !== e && o.k === 'mob') { o.hp = 0; o.gone = true; } }); W.zones = []; W.shots = []; W.stairs = fork(W.f, W.w / 2 - 110, W.w / 2 + 110, 110); G.onNear(); }
     refresh();
   }
@@ -236,7 +238,8 @@ window.makeField = (G) => {
     if (e.tr.includes('psn')) { P.psn = Math.min(6, P.psn + 1); P.psnT = 1; P.psnBy = e; }
     if (st.thorn) {
       W.bolts.push({ k: 'ring', x: P.x, y: P.y, r: 78, t: 0, T: 0.22, col: '#ff9b45' });
-      foes().forEach((o) => { if (Math.hypot(o.x - P.x, o.y - P.y) < 78 + o.r) { if (strike(o, st.atk * st.thorn, 'thorn', 60)) bleed(o, st.a.thornBleed); } });
+      foes().forEach((o) => { if (Math.hypot(o.x - P.x, o.y - P.y) < 78 + o.r) { if (strike(o, st.atk * st.thorn, 'thorn', 60)) bleed(o, st.a.thornBleed); if (st.d.icethorn && o.hp > 0) ice(o, 1.2); } });
+      if (st.d.stormthorn && e.hp > 0) zap(P.x, P.y - 12, e, st.a.bolt / 100);
       if (st.a.thornLs) heal(st.hp * st.a.thornLs / 100);
     }
   }
@@ -245,7 +248,9 @@ window.makeField = (G) => {
   const reach = () => ({ sword: 60, dagger: 50, axe: 64, mace: 62, spear: 100, scythe: 74, bow: 215, staff: 190 })[wt()] * (['bow', 'staff'].includes(wt()) ? 1 : wide());
   const near2 = (x, y, r) => foes().filter((e) => Math.hypot(e.x - x, e.y - y) < r + e.r);
   // 공격이 닿을 때마다 장비 옵션이 붙는다
-  function proc(e) { const a = st.a; if (chance(a.bleed)) bleed(e, 1); if (chance(a.frost)) { stun(e, 1.3); e.ice = 1.3; } if (st.wt.stun && chance(st.wt.stun)) stun(e, 0.8); }
+  function ice(e, t) { stun(e, t); if (e.stun > 0) e.ice = Math.min(t, e.stun); }
+  function zap(x, y, e, k) { W.bolts.push({ k: 'bolt', x, y, x2: e.x, y2: e.y - 8, t: 0, T: 0.2, col: '#ffd84a' }); strike(e, st.atk * k * (1 + st.a.boltDmg / 100), 'bolt'); G.snd('bolt'); }
+  function proc(e) { const a = st.a; if (chance(a.bleed)) bleed(e, 1); if (chance(a.frost)) ice(e, 1.3); if (st.wt.stun && chance(st.wt.stun)) stun(e, 0.8); }
   function fling(k, a, o) { if (W.kn.length < 90) W.kn.push(Object.assign({ k, x: P.x, y: P.y - 6, a, t: 0, T: 0.55, v: 420, r: 8, dmg: 0.9, kind: 'skill', pierce: true, hit: [] }, o)); }
   function blast(x, y, r, v, kind, col) { W.bolts.push({ k: 'ring', x, y, r, t: 0, T: 0.25, col }); burst(x, y, col, 8, r * 4); smash(x, y, r); near2(x, y, r).forEach((e) => { if (strike(e, v, kind, 60) && kind !== 'corpse') proc(e); }); }
   // 잠든 타락자는 휘두른 칼이나 번개에 휩쓸려 깨지 않는다
@@ -284,11 +289,11 @@ window.makeField = (G) => {
       for (const e of near2(k.x, k.y, k.r)) {
         if (k.hit.includes(e)) continue; k.hit.push(e);
         if (k.k === 'fire') { blast(k.x, k.y, (st.u.sun ? 96 : 48) * wide(), st.atk * k.dmg, k.kind, '#ff8a3a'); return false; }
-        if (strike(e, st.atk * k.dmg, k.kind, 25)) proc(e); if (!k.pierce) return false;
+        if (strike(e, st.atk * k.dmg, k.kind, 25)) proc(e); if (k.k === 'wave' && st.d.frostwave && e.hp > 0 && chance(45)) ice(e, 1.1); if (!k.pierce) return false;
       }
       return k.t < k.T;
     });
-    if (a.orbit) { P.oa += dt * 3.4; for (let i = 0; i < a.orbit; i++) { const q = P.oa + i * TAU / a.orbit, r = 54 * wide(); near2(P.x + Math.cos(q) * r, P.y + Math.sin(q) * r, 10).forEach((e) => { if (W.t - (e.oT || -9) > 0.4) { e.oT = W.t; if (strike(e, st.atk * 0.4, 'skill', 20)) proc(e); } }); } }
+    if (a.orbit) { P.oa += dt * 3.4; for (let i = 0; i < a.orbit; i++) { const q = P.oa + i * TAU / a.orbit, r = 54 * wide(); near2(P.x + Math.cos(q) * r, P.y + Math.sin(q) * r, 10).forEach((e) => { if (W.t - (e.oT || -9) > 0.4) { e.oT = W.t; if (strike(e, st.atk * 0.4, 'skill', 20)) proc(e); if (st.d.zapblade && chance(40)) { const o = foes().find((q2) => q2 !== e && Math.hypot(q2.x - e.x, q2.y - e.y) < 130); if (o) zap(e.x, e.y - 8, o, a.bolt / 100 * 0.6); } } }); if (st.d.fireblade && W.fire.length < 70 && chance(9)) W.fire.push({ x: P.x + Math.cos(q) * r, y: P.y + Math.sin(q) * r, t: 0.6 }); } }
     if (a.trail) {
       P.fT -= dt; if (P.mv && P.fT <= 0) { P.fT = 0.14; W.fire.push({ x: P.x, y: P.y + 6, t: 0 }); }
       P.fH -= dt; if (P.fH <= 0 && W.fire.length) { P.fH = 0.4; foes().forEach((e) => { if (W.fire.some((q) => Math.hypot(q.x - e.x, q.y - e.y) < 15 + e.r)) strike(e, st.atk * a.trail / 100 * 0.7, 'skill'); }); }
@@ -296,8 +301,8 @@ window.makeField = (G) => {
     W.fire = W.fire.filter((q) => (q.t += dt) < 2);
     if (a.meteor) { P.mT -= dt; if (P.mT <= 0) { const t = aim(230); if (t) { P.mT = 4; W.met.push({ x: t.x, y: t.y, t: 0, T: 0.5, r: 64 * wide(), dmg: a.meteor / 100 }); } } }
     const land = []; W.met = W.met.filter((q) => { q.t += dt; if (q.t < q.T) return true; land.push(q); return false; });
-    land.forEach((q) => { blast(q.x, q.y, q.r, st.atk * q.dmg, 'skill', q.arrow ? '#e9e4dc' : '#ff8a3a'); if (!q.arrow) shake = Math.max(shake, 5); });
-    const cs = W.corpse; W.corpse = []; cs.forEach((q) => { if ((q.t -= dt) > 0) W.corpse.push(q); else blast(q.x, q.y, 56 * wide(), st.atk * a.corpse / 100, 'corpse', '#c02a1e'); });
+    land.forEach((q) => { blast(q.x, q.y, q.r, st.atk * q.dmg, 'skill', q.arrow ? '#e9e4dc' : st.d.icemeteor ? '#9fdcff' : '#ff8a3a'); if (!q.arrow && st.d.icemeteor) near2(q.x, q.y, q.r).forEach((e) => ice(e, 1.6)); if (!q.arrow) shake = Math.max(shake, 5); });
+    const cs = W.corpse; W.corpse = []; cs.forEach((q) => { if ((q.t -= dt) > 0) W.corpse.push(q); else { blast(q.x, q.y, 56 * wide(), st.atk * a.corpse / 100, 'corpse', '#c02a1e'); if (st.d.bloodburst) near2(q.x, q.y, 56 * wide()).forEach((e) => bleed(e, 3)); } });
   }
   function swing(t) { attack(t); if (chance(st.a.twin)) P.tw = 0.13; }
   function attack(t) {
@@ -316,7 +321,7 @@ window.makeField = (G) => {
     const kb = { mace: 190, axe: 110, dagger: 25, spear: 60, scythe: -70 }[w] || 70;
     hit.forEach((e) => { if (strike(e, v, 'atk', kb)) proc(e); });
     if (st.u.bell && P.n % 3 === 0) hit.forEach((e) => stun(e, 1));
-    if (a.wave) fling('wave', P.a, { r: 20 * wide(), v: 380, T: 0.5, dmg: a.wave / 100 });
+    if (a.wave) for (let i = 0; i < (st.d.cross ? 4 : 1); i++) fling('wave', P.a + i * TAU / 4, { r: 20 * wide() * (st.d.bigwave ? 1.7 : 1), v: 380, T: st.d.bigwave ? 0.65 : 0.5, dmg: a.wave / 100 * (st.d.bigwave ? 1.4 : 1) });
     G.snd('hit');
     if (a.bolt && P.n % st.every === 0 && !P.dead) {
       // 번개는 가까운 적 다섯에게 이어진다
@@ -329,7 +334,7 @@ window.makeField = (G) => {
       G.snd('bolt');
     }
   }
-  function stun(e, t) { e.stun = Math.max(e.stun, e.k === 'boss' ? t * 0.35 : t); e.wind = 0; e.act = ''; }
+  function stun(e, t) { if (e.k === 'boss') { if (W.t < (e.sIm || 0) || e.act === 'spiral') return; e.sIm = W.t + 4; } e.stun = Math.max(e.stun, e.k === 'boss' ? t * 0.35 : t); e.wind = 0; e.act = ''; }
 
   /* ---------- 적 ---------- */
   function foeStep(e, dt) {
@@ -337,6 +342,7 @@ window.makeField = (G) => {
     if (e.bl) { e.blT -= dt; e.tick -= dt; if (e.tick <= 0) { e.tick += 0.5; const b = e.bl * bleedHit(e) * 0.5; e.hp -= b; txt(e.x, e.y - e.r - 6, num(b), '#ff5a4a', 12); burst(e.x, e.y, '#a81c16', 2, 60); if (chance(25)) splat(e.x, e.y, 2, 'rgba(96,12,10,.5)'); if (e.hp <= 0) return kill(e); } if (e.blT <= 0) e.bl = 0; }
     e.x += e.kx * dt; e.y += e.ky * dt; e.kx *= Math.max(0, 1 - 9 * dt); e.ky *= Math.max(0, 1 - 9 * dt);
     const dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy) || 1;
+    if (e.k === 'boss' && !e.rg && e.hp < e.max * 0.5) { e.rg = true; e.wind = 0; e.act = ''; e.cd = 0.9; e.step = 3; W.shots = []; W.bolts.push({ k: 'ring', x: e.x, y: e.y, r: 210, t: 0, T: 0.8, col: '#ff4a2a' }); burst(e.x, e.y, '#ff4a2a', 40, 320); txt(e.x, e.y - 100, '격노', '#ff4a2a', 30); shake = 12; stop = 0.15; G.snd('kill'); G.buzz(80); }
     if (!e.aw) { e.ph += dt; if (!P.dead && d < (e.k === 'boss' ? 300 : e.k === 'ghost' || e.k === 'mine' ? 105 : 165)) wake(e); return; }
     if (e.ice > 0) e.ice -= dt;
     if (e.stun > 0) { e.stun -= dt; fit(e); return; }
@@ -348,7 +354,8 @@ window.makeField = (G) => {
       if (e.wind <= 0) { e.act = ''; e.cd = e.every; } fit(e); return;
     }
     if (e.wind > 0) {
-      e.wind -= dt; if (e.wind > 0) return;
+      e.wind -= dt; if (e.act === 'spiral' && e.wind < 2.2 && (e.sT = (e.sT || 0) - dt) <= 0) { e.sT = 0.12; e.sa = (e.sa || 0) + 0.36; for (let i = 0; i < 3; i++) { const q = e.sa + i * TAU / 3; W.shots.push({ x: e.x, y: e.y - 10, vx: Math.cos(q) * 125, vy: Math.sin(q) * 125, r: 7, t: 0, dmg: e.atk * 0.7, by: e, col: '#ff6a2a' }); } }
+      if (e.wind > 0) return;
       if (e.act === 'hit' && d < e.r + P.r + e.range + 10) hitMe(e, e.atk * rnd(0.88, 1.12));
       if (e.act === 'spit') W.shots.push({ x: e.x, y: e.y - 6, vx: dx / d * 165, vy: dy / d * 165, r: 6, t: 0, dmg: e.atk, by: e, col: '#a5d64a' });
       if (e.act === 'boom') { e.gone = true; e.hp = 0; W.kills++; W.zones.push({ k: 'c', x: e.x, y: e.y, r: 62, t: 0.45, T: 0.5, dmg: e.atk * 1.7, by: e }); return; }
@@ -375,6 +382,12 @@ window.makeField = (G) => {
   function bossAct(e, d, dx, dy) {
     const rage = e.hp < e.max * 0.5; e.step = (e.step || 0) + 1;
     const set = [['slam', 'line', 'hit3'], ['ring', 'call', 'slam'], ['hit3', 'ring', 'line']][W.zi], a = set[e.step % 3];
+    if (rage && e.step % 4 === 0) {
+      if (W.zi === 0) { e.act = 'slam'; e.wind = 1.1; const q0 = Math.atan2(dy, dx); for (let i = 0; i < 6; i++) W.zones.push({ k: 'l', x: e.x, y: e.y, a: q0 + i * TAU / 6, len: 430, wd: 21, t: 0, T: 1.1, dmg: e.atk * 1.3, by: e }); }
+      if (W.zi === 1) { e.act = 'slam'; e.wind = 1; for (let i = 0; i < 6; i++) W.zones.push({ k: 'c', x: i ? rnd(70, W.w - 70) : P.x, y: i ? rnd(110, W.h - 90) : P.y, r: 58, t: 0, T: 1, dmg: e.atk * 0.8, by: e, pool: true }); }
+      if (W.zi === 2) { e.act = 'spiral'; e.wind = 2.9; e.sT = 0; W.zones.push({ k: 'c', x: e.x, y: e.y, r: 74, t: 0, T: 0.7, dmg: e.atk, by: e }); }
+      return;
+    }
     if (a === 'line') return lineUp(e, dx, dy, rage ? 0.6 : 0.8);
     e.wind = rage ? 0.75 : 1;
     if (a === 'slam') { e.act = 'slam'; W.zones.push({ k: 'c', x: e.x, y: e.y, r: 120, t: 0, T: e.wind, dmg: e.atk * 1.3, by: e }); }
@@ -434,7 +447,8 @@ window.makeField = (G) => {
       return s.t < 4 && s.x > 14 && s.y > 26 && s.x < W.w - 14 && s.y < W.h - 14 && !W.pil.some((p) => Math.hypot(p.x - s.x, p.y - s.y) < p.r);
     });
     const boom = []; W.zones = W.zones.filter((z) => { z.t += dt; if (z.t < z.T) return true; boom.push(z); return false; });
-    boom.forEach((z) => { if (z.k !== 'c') return; W.bolts.push({ k: 'ring', x: z.x, y: z.y, r: z.r, t: 0, T: 0.25, col: '#ff7a3a' }); burst(z.x, z.y, '#ff7a3a', 12, 220); shake = Math.max(shake, 4); if (!P.dead && Math.hypot(z.x - P.x, z.y - P.y) < z.r + P.r * 0.5) hitMe(z.by, z.dmg); });
+    W.pools = W.pools.filter((q) => { q.t += dt; q.c -= dt; if (q.c <= 0 && !P.dead && Math.hypot(q.x - P.x, q.y - P.y) < q.r) { q.c = 0.5; hurt(q.dmg, q.by, true); } return q.t < 7 && !q.by.gone; });
+    boom.forEach((z) => { if (z.k === 'l' && z.dmg) { const vx = P.x - z.x, vy = P.y - z.y, al = vx * Math.cos(z.a) + vy * Math.sin(z.a), sd = Math.abs(vy * Math.cos(z.a) - vx * Math.sin(z.a)); for (let i = 1; i < 9; i++) burst(z.x + Math.cos(z.a) * i * z.len / 9, z.y + Math.sin(z.a) * i * z.len / 9, '#ff7a3a', 3, 160); shake = Math.max(shake, 6); if (!P.dead && al > 0 && al < z.len && sd < z.wd + P.r * 0.4) hitMe(z.by, z.dmg); } if (z.k !== 'c') return; if (z.pool) W.pools.push({ x: z.x, y: z.y, r: z.r, t: 0, c: 0.4, dmg: z.dmg * 0.35, by: z.by }); W.bolts.push({ k: 'ring', x: z.x, y: z.y, r: z.r, t: 0, T: 0.25, col: '#ff7a3a' }); burst(z.x, z.y, '#ff7a3a', 12, 220); shake = Math.max(shake, 4); if (!P.dead && Math.hypot(z.x - P.x, z.y - P.y) < z.r + P.r * 0.5) hitMe(z.by, z.dmg); });
     W.drops = W.drops.filter((q) => {
       q.t += dt; q.wait -= dt; const d = Math.hypot(q.x - P.x, q.y - P.y);
       if (q.far && d > 60) q.far = false;
@@ -527,6 +541,7 @@ window.makeField = (G) => {
     const pt = W.portal; for (let i = 0; i < 3; i++) { c.strokeStyle = `rgba(116,184,255,${0.75 - i * 0.2})`; c.lineWidth = 3; c.beginPath(); c.ellipse(pt.x, pt.y, 26 - i * 7 + Math.sin(W.t * 3 + i) * 2, 15 - i * 4, 0, 0, TAU); c.stroke(); } label(pt.x, pt.y + 32, '귀환문', '#9fcbff');
     W.stairs.forEach((s) => { box(s.x - 27, s.y - 22, 54, 44, 4, '#0a090b'); for (let i = 0; i < 5; i++) { c.fillStyle = `rgba(190,180,165,${0.75 - i * 0.14})`; c.fillRect(s.x - 24 + i * 2, s.y + 13 - i * 8, 48 - i * 4, 5); } label(s.x, s.y + 38, s.kind ? KINDS[s.kind][0] : `마왕성 ${W.f + 1}층`, s.kind ? '#ffce5a' : '#e9e4dc', s.kind ? 15 : 12); if (s.kind) label(s.x, s.y + 54, KINDS[s.kind][1], '#ffce5a', 11.5); });
     W.zones.forEach((z) => { if (z.t < 0) return; const p = clamp(z.t / z.T, 0, 1); if (z.k === 'c') { el(z.x, z.y, z.r, z.r, 'rgba(255,60,40,.16)'); el(z.x, z.y, z.r * p, z.r * p, 'rgba(255,60,40,.3)'); c.strokeStyle = 'rgba(255,90,60,.8)'; c.lineWidth = 2; c.beginPath(); c.arc(z.x, z.y, z.r, 0, TAU); c.stroke(); } else { c.save(); c.translate(z.x, z.y); c.rotate(z.a); c.fillStyle = 'rgba(255,60,40,.18)'; c.fillRect(0, -z.wd, z.len, z.wd * 2); c.fillStyle = 'rgba(255,60,40,.32)'; c.fillRect(0, -z.wd, z.len * p, z.wd * 2); c.restore(); } });
+    W.pools.forEach((q) => { c.globalAlpha = Math.min(1, (7 - q.t) * 1.5) * 0.85; el(q.x, q.y, q.r, q.r * 0.96, '#4a0c0c'); el(q.x, q.y, q.r * 0.82, q.r * 0.78, '#6e1412'); el(q.x + Math.sin(W.t * 3 + q.x) * q.r * 0.3, q.y + Math.cos(W.t * 2.3) * q.r * 0.3, 6, 5, '#a8241c'); }); c.globalAlpha = 1;
     W.fire.forEach((q) => { c.globalAlpha = 1 - q.t / 2; const z = 9 + Math.sin(W.t * 14 + q.x) * 2; el(q.x, q.y, z + 5, z * 0.7, 'rgba(255,90,30,.45)'); el(q.x, q.y - 3, z * 0.6, z * 0.8, '#ffae42'); }); c.globalAlpha = 1;
     W.drops.forEach((q) => { const col = RC[q.it.r], hh = [0, 34, 60, 95, 150][q.it.r]; const g = c.createLinearGradient(0, q.y - hh, 0, q.y); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, col); c.globalAlpha = 0.6 + Math.sin(W.t * 4) * 0.15; c.fillStyle = g; c.fillRect(q.x - 4, q.y - hh, 8, hh); c.globalAlpha = 1; const j = q.t < 0.35 ? Math.sin(q.t / 0.35 * Math.PI) * 30 : 0; c.save(); c.translate(q.x, q.y - j); el(0, 2, 11, 5, 'rgba(0,0,0,.45)'); if (q.it.s === 'w') { c.rotate(-0.6); c.translate(-14, 0); blade(q.it.t, col); } else if (q.it.s === 'r') { c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.arc(0, -3, 6, 0, TAU); c.stroke(); } else box(-8, -11, 16, 14, q.it.s === 'h' ? 8 : 3, col); c.restore(); });
     W.orbs.forEach((o) => { el(o.x, o.y - 4 + Math.sin(o.t * 5) * 2, 5, 5, '#e2453c'); el(o.x - 1.5, o.y - 6 + Math.sin(o.t * 5) * 2, 1.6, 1.6, '#ffb0a0'); });
@@ -554,8 +569,8 @@ window.makeField = (G) => {
       if (k.k === 'arrow') { c.strokeStyle = '#d9c8a0'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(-16, 0); c.lineTo(6, 0); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(12, 0); c.lineTo(4, -4); c.lineTo(4, 4); c.fill(); } else if (k.k === 'knife') blade('dagger', '#ffe9a8'); else { c.globalAlpha = 0.85 * (1 - k.t / k.T * 0.7); c.fillStyle = k.k === 'lance' ? '#ffe9a8' : '#a8dcff'; c.beginPath(); if (k.k === 'lance') { c.moveTo(k.r * 2, 0); c.lineTo(-k.r * 2, -k.r * 0.6); c.lineTo(-k.r, 0); c.lineTo(-k.r * 2, k.r * 0.6); } else { c.arc(-k.r * 0.7, 0, k.r * 1.2, -1.1, 1.1); c.quadraticCurveTo(k.r * 0.2, 0, -k.r * 0.7 + k.r * 1.2 * Math.cos(1.1), -k.r * 1.2 * Math.sin(1.1)); } c.fill(); }
       c.restore();
     });
-    W.met.forEach((q) => { if (q.t < 0) return; const p = clamp(q.t / q.T, 0, 1), h = (1 - p) * 230; if (q.arrow) { c.strokeStyle = '#ffe9a8'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(q.x, q.y - h - 26); c.lineTo(q.x, q.y - h); c.stroke(); } else { el(q.x, q.y, q.r * p, q.r * p * 0.6, 'rgba(255,190,80,.25)'); el(q.x + h * 0.4, q.y - h, 20, 20, 'rgba(255,120,40,.4)'); el(q.x + h * 0.4, q.y - h, 13, 13, '#8a3a1c'); el(q.x + h * 0.4 - 3, q.y - h + 3, 7, 7, '#ffb04a'); } });
-    if (st.a.orbit && !P.dead) for (let i = 0; i < st.a.orbit; i++) { const q = P.oa + i * TAU / st.a.orbit, r = 54 * wide(); c.save(); c.translate(P.x + Math.cos(q) * r, P.y - 6 + Math.sin(q) * r); c.rotate(q + Math.PI / 2); c.translate(-12, 0); blade('dagger', '#cfe6ff'); c.restore(); }
+    W.met.forEach((q) => { if (q.t < 0) return; const p = clamp(q.t / q.T, 0, 1), h = (1 - p) * 230; if (q.arrow) { c.strokeStyle = '#ffe9a8'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(q.x, q.y - h - 26); c.lineTo(q.x, q.y - h); c.stroke(); } else { el(q.x, q.y, q.r * p, q.r * p * 0.6, 'rgba(255,190,80,.25)'); el(q.x + h * 0.4, q.y - h, 20, 20, 'rgba(255,120,40,.4)'); el(q.x + h * 0.4, q.y - h, 13, 13, st.d.icemeteor ? '#4a8ab0' : '#8a3a1c'); el(q.x + h * 0.4 - 3, q.y - h + 3, 7, 7, st.d.icemeteor ? '#d8f2ff' : '#ffb04a'); } });
+    if (st.a.orbit && !P.dead) for (let i = 0; i < st.a.orbit; i++) { const q = P.oa + i * TAU / st.a.orbit, r = 54 * wide(); c.save(); c.translate(P.x + Math.cos(q) * r, P.y - 6 + Math.sin(q) * r); c.rotate(q + Math.PI / 2); c.translate(-12, 0); blade('dagger', st.d.zapblade ? '#ffe27a' : st.d.fireblade ? '#ff9a4a' : '#cfe6ff'); c.restore(); }
     W.shots.forEach((s) => { el(s.x, s.y, s.r + 3, s.r + 3, 'rgba(255,255,255,.18)'); el(s.x, s.y, s.r, s.r, s.col); el(s.x - 2, s.y - 2, s.r * 0.35, s.r * 0.35, '#fff'); });
     W.parts.forEach((p) => { c.globalAlpha = 1 - p.t / p.T; c.fillStyle = p.col; c.fillRect(p.x - p.z / 2, p.y - p.z / 2, p.z, p.z); }); c.globalAlpha = 1;
     // 횃불이 닿는 데까지만 밝다

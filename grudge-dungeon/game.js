@@ -80,8 +80,8 @@
       if (it.u) u[it.u] = true;
       gr += it.gr;
     });
-    const wt = WTYPE[(eq.w && eq.w.t) || 'sword'];
-    return { a, u, gr, wt, atk: atk * (1 + a.atkp / 100), hp: hp * (1 + a.hpp / 100), aps: wt.aps * (1 + a.aspd / 100), crit: 5 + a.crit, cd: 1.6 + a.cdmg / 100,
+    const wt = WTYPE[(eq.w && eq.w.t) || 'sword'], d = {}; Object.keys(DUO).forEach((k) => { if (a[DUO[k][1]] && a[DUO[k][2]]) d[k] = true; });
+    return { a, u, d, gr, wt, atk: atk * (1 + a.atkp / 100), hp: hp * (1 + a.hpp / 100), aps: wt.aps * (1 + a.aspd / 100), crit: 5 + a.crit, cd: 1.6 + a.cdmg / 100,
       ls: a.ls * (u.hunger ? 3 : 1) / 100, red: Math.min(0.7, a.red / 100), thorn: a.thorn * (u.warden ? 3 : 1) / 100, cap: u.awl ? 9999 : 10,
       every: u.storm ? 2 : 3, bag: 8 + (u.thief ? 3 : 0) };
   }
@@ -94,7 +94,7 @@
     dps += s.aps / s.every * s.atk * a.bolt / 100 * (1 + a.boltDmg / 100) * (s.u.eye ? 1 + 0.2 * st : 1);
     dps += s.thorn * s.atk / 1.5;
     dps += s.atk / 100 * (s.aps * a.wave + a.orbit * 40 + a.corpse * 0.6 + a.trail * 0.8 + a.meteor * 0.35);
-    dps *= (1 + a.twin / 100) * (1 + a.wide / 100 * 0.6);
+    dps *= (1 + a.twin / 100) * (1 + a.wide / 100 * 0.6) * (1 + 0.12 * Object.keys(s.d).length);
     dps *= 1 + a.low / 100 * 0.3 + (a.shield ? a.shDmg / 100 * 0.4 : 0) + a.full / 100 * 2.5 + (s.u.spite ? 0.06 * s.gr : 0) + (s.u.greedy ? 0.4 : 0) + a.first / 100 * 0.2 + (s.u.exec ? 0.2 : 0);
     const stun = (a.bolt ? a.boltStun / 100 * 0.3 : 0) + (s.u.bell ? 0.35 : 0) + (s.wt.stun || 0) / 200 + a.frost / 100;
     const ehp = s.hp * (1 + a.shield / 100) / (1 - s.red) * (1 + s.ls * 5 + a.kill / 100 + (s.thorn ? a.thornLs / 30 : 0) + stun + (s.u.headless ? 0.35 : 0) + (s.u.coffin ? 0.2 : 0));
@@ -212,8 +212,10 @@
   const hl = (t) => esc(t).replace(/출혈/g, '<em class="k-bl">출혈</em>').replace(/번개/g, '<em class="k-bo">번개</em>').replace(/보호막/g, '<em class="k-sh">보호막</em>').replace(/반격/g, '<em class="k-th">반격</em>').replace(/치명타/g, '<em class="k-cr">치명타</em>').replace(/마기/g, '<em class="k-gr">마기</em>');
   const nameOf = (it) => `<span class="r${it.r}">${esc(it.n)}${it.plus ? ' +' + it.plus : ''}</span>${it.gr ? ` <em class="k-gr">마기 ${it.gr}</em>` : ''}`;
   const lines = (it) => `<li>${mainName(it)} +${num(mainVal(it))}${it.t && it.t !== 'sword' ? ` <small>공격 속도 ${WTYPE[it.t].aps}</small>` : ''}</li>` + (it.t ? `<li>스킬 ${WSK[it.t][0]}</li>` : '') + it.af.map(([k, v]) => `<li${ISFORM.has(k) ? ' class="fm"' : ''}>${hl(AF[k][0].replace('{v}', v))}</li>`).join('') + (it.u ? `<li class="uni">${hl(UNI[it.u].p)}</li>` : '');
+  // 이 장비를 끼면 켜지는 조합
+  const duoOf = (it) => { const eq = Object.assign({}, myEq(), { [it.s]: it }), on = stats(eq).d; return Object.keys(on).filter((k) => it.af.some(([q]) => DUO[k].indexOf(q) > 0)); };
   const histOf = (it) => (it.hist.length ? `<ol class="hist">${it.hist.slice(-5).map(([n, f]) => `<li><span>${esc(n || S.name || '이름 없는 자')}</span><span>마왕성 ${f}층 사망</span></li>`).join('')}</ol>` : '');
-  const card = (it, cap) => `<div class="card b${it.r}"><p class="cap">${cap || RAR[it.r] + ' ' + SLOTS[it.s]}<span>Lv.${it.lv}</span></p><h3>${nameOf(it)}</h3><ul>${lines(it)}</ul>${histOf(it)}</div>`;
+  const card = (it, cap) => `<div class="card b${it.r}"><p class="cap">${cap || RAR[it.r] + ' ' + SLOTS[it.s]}<span>Lv.${it.lv}</span></p><h3>${nameOf(it)}</h3><ul>${lines(it)}${duoOf(it).map((k) => `<li class="duo">조합 ${DUO[k][0]}</li>`).join('')}</ul>${histOf(it)}</div>`;
   const diffTag = (it) => { const d = Math.round(delta(it)); return `<span class="df ${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">전투력 ${d > 0 ? '+' : ''}${num(d)}</span>`; };
   function runView() {
     app.className = 'run'; hudKey = '';
@@ -247,10 +249,10 @@
     app.className = 'town'; S.run = null;
     const row = (it, s) => (it ? `<button class="row b${it.r}" data-a="it:${it.id}"><small>${SLOTS[it.s]}</small><span>${nameOf(it)}</span><i>${s ? '' : diffTag(it).replace('전투력 ', '')}</i></button>` : `<div class="row none"><small>${SLOTS[s]}</small><span>없음</span></div>`);
     const st = S.store.slice().sort((a, b) => b.r - a.r || b.gr - a.gr || b.lv - a.lv), junk = S.store.filter((it) => it.r <= 2 && !it.gr);
-    const g = S.grave;
+    const g = S.grave, mine = stats(S.eq);
     app.innerHTML = `<header><div class="fl"><small>${esc(S.name || '이름 없는 자')}</small><strong>전투력 ${num(power(S.eq))}</strong></div><div class="hr"><span>Lv.${S.lv}</span><span>골드 ${num(S.gold)}</span></div></header>
       <div class="bar xp"><i style="width:${clamp(S.exp / need(), 0, 1) * 100}%"></i></div>
-      <canvas id="me"></canvas><div class="scroll"><div class="ttl"><h4>장비</h4><button data-a="codex">전설 ${S.seen.length}/${Object.keys(UNI).length}</button></div>${Object.keys(SLOTS).map((s) => row(S.eq[s], s)).join('')}
+      <canvas id="me"></canvas><div class="scroll"><div class="ttl"><h4>장비</h4><button data-a="codex">전설 ${S.seen.length}/${Object.keys(UNI).length}</button></div>${Object.keys(SLOTS).map((s) => row(S.eq[s], s)).join('')}${Object.keys(mine.d).length ? `<div class="duos">${Object.keys(mine.d).map((k) => `<span>${DUO[k][0]}</span>`).join('')}</div>` : ''}
       <div class="ttl"><h4>창고 ${S.store.length}</h4>${junk.length ? `<button data-a="junk">희귀 이하 모두 판매  ${num(junk.reduce((a, it) => a + price(it), 0))}</button>` : ''}</div>${st.map((it) => row(it)).join('')}
       <div class="ttl"><h4>기록</h4><button data-a="tale">이야기</button><button data-a="mute">소리 ${S.mute ? '꺼짐' : '켜짐'}</button></div><p class="rec">최고 ${S.best}층  사망 ${S.deaths}회${S.wins ? '  마왕 처치 ' + S.wins + '회' : ''}</p></div>
       ${g ? `<p class="grave">타락한 나  마왕성 ${g.f}층  장비 ${g.items.length}개</p>` : ''}
@@ -262,8 +264,16 @@
   function openSheet(html) { field.release(); sheet.innerHTML = `<div class="pane">${html}</div>`; sheet.className = 'on'; }
   function itemSheet(id) {
     const worn = Object.values(S.eq).find((x) => x && x.id === id), it = worn || S.store.find((x) => x.id === id); if (!it) return closeSheet();
-    const cur = !worn && S.eq[it.s], c = plusCost(it), max = it.plus >= 15;
-    openSheet(`<div class="scroll">${card(it)}${worn ? '' : `<p class="cmp">${diffTag(it)}</p>`}${cur ? card(cur, '착용 중') : ''}</div><div class="acts"><button class="btn" data-a="close">닫기</button>${worn ? '' : `<button class="btn" data-a="sell:${id}">판매<small>${num(price(it))}</small></button>`}<button class="btn" data-a="plus:${id}" ${max || S.gold < c ? 'disabled' : ''}>강화<small>${max ? '최대' : num(c)}</small></button>${worn ? '' : `<button class="btn main" data-a="eq:${id}">착용</button>`}</div>`);
+    const cur = !worn && S.eq[it.s], c = plusCost(it), max = it.plus >= 15, can = cur && cur.r >= 2 && formOf(it);
+    openSheet(`<div class="scroll">${card(it)}${worn ? '' : `<p class="cmp">${diffTag(it)}</p>`}${cur ? card(cur, '착용 중') : ''}</div><div class="acts">${can ? '' : '<button class="btn" data-a="close">닫기</button>'}${can ? `<button class="btn" data-a="mark:${id}">각인</button>` : ''}${worn ? '' : `<button class="btn" data-a="sell:${id}">판매<small>${num(price(it))}</small></button>`}<button class="btn" data-a="plus:${id}" ${max || S.gold < c ? 'disabled' : ''}>강화<small>${max ? '최대' : num(c)}</small></button>${worn ? '' : `<button class="btn main" data-a="eq:${id}">착용</button>`}</div>`);
+  }
+  // 각인: 창고 장비를 부수고 그 공격 방식을 지금 낀 같은 부위 장비에 옮긴다
+  const formOf = (it) => (it.r >= 2 ? it.af.find(([k]) => ISFORM.has(k)) : null);
+  const markCost = (it) => Math.round(price(it) * 1.5 + 30);
+  function marked(cur, it) { const f = formOf(it), old = formOf(cur), af = cur.af.filter((x) => x !== old && x[0] !== f[0]); return Object.assign({}, cur, { af: [f.slice(), ...af] }); }
+  function markSheet(id) {
+    const it = S.store.find((x) => x.id === id), cur = it && S.eq[it.s]; if (!cur || !formOf(it)) return closeSheet(); const c = markCost(it), n = marked(cur, it);
+    openSheet(`<div class="scroll">${card(n, '각인 후')}<p class="cmp">${diffTag(n)}</p><p class="cmp lose">${esc(it.n)} 파괴</p></div><div class="acts"><button class="btn" data-a="it:${id}">취소</button><button class="btn main" data-a="domark:${id}" ${S.gold < c ? 'disabled' : ''}>각인<small>${num(c)}</small></button></div>`);
   }
   function bagSheet(id) {
     const R = S.run, it = R.bag.find((x) => x.id === id); if (!it) return closeSheet();
@@ -287,14 +297,14 @@
   function tell(list, done) { pages = list.slice(); told = done || null; turn(); }
   function turn() {
     const p = pages.shift(); if (!p) { const d = told; told = null; story.className = ''; story.innerHTML = ''; if (d) d(); return; }
-    story.innerHTML = `<div class="pg" data-a="story" style="background-image:url(img/${p[0]}.webp?v=12)">${pages.length ? '<button data-a="skip">건너뛰기</button>' : ''}<div>${p[2] ? '<h1>마왕성 정복기</h1>' : ''}<p>${p[1]}</p></div></div>`; story.className = 'on';
+    story.innerHTML = `<div class="pg" data-a="story" style="background-image:url(img/${p[0]}.webp?v=14)">${pages.length ? '<button data-a="skip">건너뛰기</button>' : ''}<div>${p[2] ? '<h1>마왕성 정복기</h1>' : ''}<p>${p[1]}</p></div></div>`; story.className = 'on';
   }
 
   /* ---------- 단추 ---------- */
   // 탐험 중 착용: 벗은 것이 이번 탐험에서 주운 것이면 가방으로, 집에서 가져온 것이면 집에 남는다
   function wearRun(it) {
-    const R = S.run, old = R.eq[it.s], h0 = stats(R.eq).hp, home = S.eq[it.s];
-    R.eq[it.s] = it;
+    const R = S.run, old = R.eq[it.s], h0 = stats(R.eq).hp, home = S.eq[it.s], d0 = stats(R.eq).d;
+    R.eq[it.s] = it; const nd = Object.keys(stats(R.eq).d).filter((k) => !d0[k]); if (nd.length) { toast('조합  ' + nd.map((k) => DUO[k][0]).join(', ')); snd('legend'); }
     const cap = stats(R.eq).bag;
     if (old && !(home && home.id === old.id)) R.bag.push(old);
     while (R.bag.length > cap) field.toss(R.bag.pop());
@@ -317,6 +327,8 @@
     eq: (v) => { const i = S.store.findIndex((x) => x.id === +v); if (i < 0) return; const it = S.store.splice(i, 1)[0], o = S.eq[it.s]; S.eq[it.s] = it; if (o) S.store.push(o); save(); closeSheet(); townView(); },
     sell: (v) => { const i = S.store.findIndex((x) => x.id === +v); if (i < 0) return; S.gold += price(S.store.splice(i, 1)[0]); save(); closeSheet(); townView(); },
     plus: (v) => { const it = Object.values(S.eq).concat(S.store).find((x) => x && x.id === +v); if (!it) return; const c = plusCost(it); if (it.plus >= 15 || S.gold < c) return; S.gold -= c; it.plus++; snd('good'); save(); townView(); itemSheet(it.id); },
+    mark: (v) => markSheet(+v),
+    domark: (v) => { const i = S.store.findIndex((x) => x.id === +v), it = S.store[i], cur = it && S.eq[it.s]; if (!cur || !formOf(it) || S.gold < markCost(it)) return; S.gold -= markCost(it); S.eq[it.s] = marked(cur, it); S.store.splice(i, 1); snd('legend'); buzz(40); save(); townView(); itemSheet(cur.id); },
     junk: () => { S.store = S.store.filter((it) => { if (it.r <= 2 && !it.gr) { S.gold += price(it); return false; } return true; }); save(); townView(); },
   };
   function after() { closeSheet(); hidePick(); hud(true); }

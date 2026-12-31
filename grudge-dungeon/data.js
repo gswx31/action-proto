@@ -83,6 +83,11 @@ const GHOSTS = ['검은고양이', '야근요정', '두부한모', '김도끼', 
 
 // 무기 스킬: 하나씩, 재사용 대기 시간(초)
 const WSK = { sword: ['돌진 베기', 6], dagger: ['칼날 부채', 6], axe: ['회오리', 9], mace: ['대지 강타', 8], spear: ['꿰뚫기', 6], scythe: ['영혼 수확', 8], bow: ['화살비', 8], staff: ['불꽃 고리', 7] };
+// 조합: 공격 방식 옵션 둘을 함께 끼면 저절로 켜진다. 하는 일은 field.js 의 st.d
+const DUO = {
+  cross: ['사방 검기', 'wave', 'twin'], frostwave: ['서리 검기', 'wave', 'frost'], bigwave: ['참마 검기', 'wave', 'wide'], zapblade: ['번개 칼날', 'orbit', 'bolt'], fireblade: ['화염 칼날', 'orbit', 'trail'],
+  icemeteor: ['얼음 운석', 'meteor', 'frost'], starfall: ['유성우', 'meteor', 'corpse'], pyre: ['화장', 'trail', 'corpse'], bloodburst: ['피의 연쇄', 'bleed', 'corpse'], icethorn: ['얼음 가시', 'thorn', 'frost'], stormthorn: ['벼락 가시', 'thorn', 'bolt'],
+};
 // 정예가 지니는 힘. 움직임은 field.js 의 modStep
 const MODS = { lava: '용암의', frost: '서리의', blink: '그림자', split: '분열하는', haste: '질주하는', ward: '수호하는' };
 // 성소: 닿으면 20초 동안
