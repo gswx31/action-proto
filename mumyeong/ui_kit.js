@@ -20,7 +20,6 @@ export const svg = (body, box = '0 0 24 24') => `<svg viewBox="${box}" aria-hidd
 
 export const IC = {
   snd: svg('<path d="M3.500 9.300H7.200L12.200 4.800V19.200L7.200 14.700H3.500Z" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round"><path class="on" d="M15.300 9.200Q17.300 12 15.300 14.800M18.100 6.700Q21.900 12 18.100 17.300"/><path class="off" d="M15.600 9.400L20.800 14.600M20.800 9.400L15.600 14.600"/></g>'),
-  opt: svg('<circle cx="12" cy="12" r="5.600" fill="none" stroke="currentColor" stroke-width="3.200"/><path d="M12 2V5M12 19V22M2 12H5M19 12H22M4.900 4.900L7.100 7.100M16.900 16.900L19.100 19.100M4.900 19.100L7.100 16.900M16.900 7.100L19.100 4.900" stroke="currentColor" stroke-width="3.200" stroke-linecap="round"/>'),
   x: svg('<path d="M5 5L19 19M19 5L5 19" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round"/>'),
   gear: svg('<path d="M21.500 2.500L20.700 7.200L11.300 16.300L7.700 12.700L16.800 3.300Z" fill="currentColor"/><path d="M4.800 11.300L12.700 19.200" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/><path d="M8 16L3.700 20.300" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'),
   skill: svg('<path d="M2 21Q14.500 16.500 21.500 2.500Q17 17 2 21Z" fill="currentColor"/><path d="M22 21Q9.500 16.500 2.500 2.500Q7 17 22 21Z" fill="currentColor"/><path d="M12 1.500l1.100 2.900 2.900 1.100-2.900 1.100L12 9.500l-1.100-2.900L8 5.500l2.900-1.100z" fill="currentColor"/>'),

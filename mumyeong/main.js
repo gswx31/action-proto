@@ -1,7 +1,7 @@
 // 무명검객 본체: 그림판과 카메라, 캐릭터 고르기와 전직, 지역 이동, 보스전 앞뒤, 저장, 누르기, 토스 틀과 말 주고받기
-import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, toScreen, report, load, save, level, capped, pf, track, Q, ALL, TRY, GO, RE, WHO, JOB_LV, JOB_MAX, PER, fmtNum, SLOT_IDS, land, zoneAt, newDecks } from './core.js';
+import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, toScreen, report, load, save, level, capped, pf, track, Q, ALL, TRY, GO, RE, WHO, JOB_LV, JOB_MAX, PER, fmtNum, SLOT_IDS, land, zoneAt } from './core.js';
 import { STAGES, UP_MAX, BOOK_ALL, gearP, lookOf, classLook, heroStats, offline, stageNow, stageLock, givePrize, rivalPrize, giveGear, rollOpts, fillOpts, masterTitle } from './data.js';
-import { LINES, LINE_IDS, jobName, takeWay, takeJob, reborn, skillOf, autoSpend, tint } from './mu.js';
+import { LINES, LINE_IDS, jobName, takeWay, takeJob, reborn, skillOf, tint } from './mu.js';
 import { wayOpen, canReborn, RE_TOP, speed, autoBoss } from './grow.js';
 import { WAYS, wayMix } from './ways.js';
 import { skPic } from './pics.js';
@@ -572,9 +572,9 @@ window.MM_GAME = {
 // ───────── 처음 ─────────
 function outfit(job, lv, at = -1) { // 맛보기 판(?all, ?job=3): 그 전직 단계의 레벨에 어울리는 장비와 스테이지를 갖춰 줘요. 레벨 30이면 그 지역의 마지막 스테이지에 서요. at을 주면 그 스테이지예요(?zone=9)
   const top = at >= 0 ? at : job * PER + (lv >= JOB_LV ? PER - 1 : 0), from = Math.max(0, top - 1), L = (from + 1) * (JOB_LV / PER), up = Math.min(UP_MAX, Math.max(5 + job * 3, Math.round(2 + L / 12))); // 바로 앞 스테이지에서 맞춘 차림
-  Object.assign(S, { beaten: 1, job, lv, top, stage: top, coin: Math.round(3000 * 3 ** job), kl: lv >= JOB_LV && at < 0 ? Object.fromEntries([0, 1, 2, 3].map((i) => [job * 4 + i, 8])) : {}, decks: newDecks(job), dk: 0, ptop: Math.min(top, job * PER) });
+  Object.assign(S, { beaten: 1, job, lv, top, stage: top, coin: Math.round(3000 * 3 ** job) });
   SLOT_IDS.forEach((k, i) => { const g = i % 3 ? 2 : 3; S.gear[k] = { g, p: gearP(L, g), up, s: from + 1, o: rollOpts(k, g) }; }); const low = S.low; S.bag = []; S.low = 0; for (const [i, g] of [[0, 4], [5, 6], [1, 5], [2, 4], [3, 3], [4, 2], [5, 1], [0, 5]]) giveGear(SLOT_IDS[i], STAGES[Math.max(0, i ? top : top - 1)], g); S.low = low; // 인벤토리에 등급마다 하나씩 넣어 둬요
-  S.own = S.own.map((n, i) => (i < top - 1 ? BOOK_ALL : n)); S.uq = S.uq.map((n, i) => (i < top - 1 && i % 2 ? 4 : n)); S.seen.p11 = 1; if (!S.way) S.way = WHO || LINE_IDS[0]; if (at >= 0) autoSpend();
+  S.own = S.own.map((n, i) => (i < top - 1 ? BOOK_ALL : n)); S.uq = S.uq.map((n, i) => (i < top - 1 && i % 2 ? 4 : n)); S.seen.p11 = 1; if (!S.way) S.way = WHO || LINE_IDS[0];
 }
 const step = (k) => new Promise((ok) => { if (window.LOAD) window.LOAD(k); requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 120); }); // 불러오는 막대를 채우고, 그것이 그려질 틈을 한 번 줘요
 async function boot() {

@@ -6,7 +6,7 @@ import {
 import {
   FOES, FOE_SAY, FOE_CRY, ZONES, STAGES, TOLL, GRADE, inkOf, crownG, LEGEND, legendOn, legK, uniqOf, stageNow, foeLv, lvShow, rivalOf, gainKey, TALLY, EL as ELM, DEF, masterTitle, heroStats, foeStats, expGap, gainExp, gainCoin, rollDrop, power,
 } from './data.js';
-import { skillOf, powOf, numOf, endPow, codeOf, kindOf, styleOf, line, tint } from './mu.js';
+import { skillOf, powOf, numOf, endPow, styleOf, line, tint } from './mu.js';
 import { makeFigure } from './figure.js';
 import { makeActsA } from './acts_a.js';
 import { makeActsB } from './acts_b.js';
@@ -377,7 +377,7 @@ export function makeField(ctx) {
   let foe = null, cd = 0, fightT = 0, beatT = 0, lastClip = 'slashL', combo = 0, comboT = 0, turnT = 0;
   const swings = []; for (let i = 0; i < 8; i++) swings.push({ on: false, t: 0, foe: null, q: null, last: false, clip: '' });
   let rage = null, boltAt = 0; // 켜져 있는 강화 스킬, 번개가 다시 튈 수 있는 때
-  const cool = [0, 0, 0, 0], held = [-1, -1, -1, -1], next4 = [0, 0, 0, 0]; let castT = 0, order = -1, orderT = 0, ripe = 0, hopT = 0, blowT = 0; // ripe: 필살기가 다 찬 채 싸운 시간, hopT: 다시 물러나기까지, blowT: 기본 공격 동작이 남은 시간(맞아도 움찔하지 않아요)
+  const cool = [0, 0, 0, 0]; let castT = 0, order = -1, orderT = 0, ripe = 0, hopT = 0, blowT = 0; // ripe: 필살기가 다 찬 채 싸운 시간, hopT: 다시 물러나기까지, blowT: 기본 공격 동작이 남은 시간(맞아도 움찔하지 않아요)
   let born = '';                           // 마지막으로 들판에 나온 캐릭터와 전직 단계
   let brood = null;                        // 지금 세우고 있는 무리
   // 스킬마다 남은 재사용 시간, 스킬을 쓰는 동안, 손으로 누른 스킬
@@ -816,7 +816,7 @@ export function makeField(ctx) {
     fightT += dt; if (!f.boss && ((order < 0 && d > Math.max(T.from, 6) + 3.2) || fightT > (f.big ? 60 : 15))) { if (fightT > 15) calm(f, 3); endFight(); return; } // 떨어졌거나 결판이 안 나면 그만둬요
     if (fleeFloor(dt)) return; // 보스와 우두머리와 정예의 큰 공격
     const off = turnTo(me, Math.atan2(dx, dz), HERO.turnFight, dt), open = d < 2.4 || nav.clear(me.x, me.z, f.x, f.z, 0), sees = open || eyes(f, d); // open: 곧장 걸어갈 수 있는지, sees: 여기서 칠 수 있는지
-    let ult = false; for (let i = 0; i < 4; i++) if (kindOf(i) === 3 && cool[i] <= 0) ult = true; if (ult) ripe += dt; else ripe = 0; // 필살기가 찬 뒤로 흐른 시간
+    if (cool[3] <= 0) ripe += dt; else ripe = 0; // 필살기가 찬 뒤로 흐른 시간
     if (T.gap > 2 && S.auto && !f.boss && castT <= 0 && hopT <= 0 && crowd(2.1) > 0) hop();
     const near = open ? T.gap : sees ? T.from : 1.4, want = d > near + 0.15 ? Math.min((d > near + 2.5 ? HERO.run : HERO.walk) * stat.move, (d - near) * 5) : d < (T.gap > 2 ? 1.5 : 0.85) ? -1.1 : 0;
     speedTo(me, want > 0 && wary(f, dx / d, dz / d) ? 0 : castT > 0 ? want * 0.35 : want, 14, 18, dt);
@@ -833,22 +833,21 @@ export function makeField(ctx) {
   }
   // 자동 사냥이 쓸 스킬. 닿는 것 가운데 특별한 것(강화나 끌기), 필살기, 넓은 것, 빠른 것 차례로 채워지는 대로 써요. 어느 칸에 끼웠는지는 상관없어요
   const HOP = [0, 0.6, -0.6, 1.2, -1.2]; // 물러날 쪽. 뒤부터 차례로 물어봐요
-  const FIRST = [3, 2, 0, 1], turns = [0, 1, 2, 3]; // 갈래마다의 차례
+  const TURNS = [2, 3, 1, 0]; // 쓰는 차례: 특별한 것, 필살기, 넓은 것, 빠른 것
   const GATHER = new Set(['storm', 'bloom', 'mist', 'burst', 'rain', 'nova', 'orbit', 'ground', 'giant', 'blast', 'pull', 'drain', 'curse', 'rage']); // 둘레를 쓸어 담는 스킬. 무리가 다 몰려올 때까지 잠깐 기다려요
   const LONG = new Set(['orbit', 'ground']); // 몇 초 동안 이어지는 스킬. 둘 이상일 때 켜요
-  const openR = (k) => (cool[k] <= 0 && kindOf(k) !== 3 && !GATHER.has(kinOf(k)) ? Math.min(6, skillOf(k).n.r) : 0);
+  const openR = (k) => (cool[k] <= 0 && k !== 3 && !GATHER.has(kinOf(k)) ? Math.min(6, skillOf(k).n.r) : 0);
   const reach = () => (S.auto ? Math.max(kit().from, openR(0), openR(1), openR(2), openR(3)) : kit().from); // 싸움을 거는 거리. 멀리 닿는 스킬이 차 있으면 그것부터 날리며 다가가요
   function think(f, d) {
     const heavy = f.boss || f.rich || f.big, thick = heavy || f.hp - f.due > stat.atk * 0.3, far = Math.max(4.6, kit().gap + 2), many = crowd(far), all = crowd(far + 1.4); // 멀리서 싸우는 쪽은 더 멀리까지 세요
-    turns.sort((a, b) => FIRST[kindOf(a)] - FIRST[kindOf(b)] || codeOf(b) - codeOf(a));
-    for (const k of turns) {
+    for (const k of TURNS) {
       const n = skillOf(k).n, a = kinOf(k); if (cool[k] > 0 || d > n.r + 0.2) continue;
-      if (kindOf(k) === 2) { // 특별한 스킬은 저마다 쓰는 때가 달라요
+      if (k === 2) { // 특별한 스킬은 저마다 쓰는 때가 달라요
         const go = a === 'rage' ? !rage && (heavy || many > 2) : a === 'pull' ? (f.boss || many > 2) && fightT > 0.4 : a === 'drain' ? ctx.heroHp < stat.hp * 0.7 || heavy : a === 'curse' ? heavy || many > 2 : a === 'mind' || a === 'stab' ? heavy || (thick && many > 1) : thick || many > 1;
         if (go) return k; continue;
       }
       if (GATHER.has(a) && !f.boss && fightT < 1.6 && crowd(n.wide) < Math.min(3, all)) continue;
-      if (LONG.has(a) ? heavy || many > 1 : kindOf(k) === 3 ? heavy || many > 2 || (thick && (many > 1 || ripe > 5)) : (thick || many > 1) && !(n.cut && f.weak > 1.5) && !(n.stun && f.open > 1.5)) return k;
+      if (LONG.has(a) ? heavy || many > 1 : k === 3 ? heavy || many > 2 || (thick && (many > 1 || ripe > 5)) : (thick || many > 1) && !(n.cut && f.weak > 1.5) && !(n.stun && f.open > 1.5)) return k;
     }
     return -1;
   }
@@ -1025,7 +1024,7 @@ export function makeField(ctx) {
   }
   function mend(k, color) { const n = stat.hp * k; ctx.heroHp = Math.min(stat.hp, ctx.heroHp + n); fx('num', overHead(), `+${fmtNum(n)}`, { cls: 'heal big' }); fx('burst', V(me.x, me.y + 0.05, me.z), { color, size: 2, secs: 0.6 }); snd('level', { gain: 0.35, rate: 1.2 }); }
   function cast(k, f) {
-    const m = skillOf(k), big = kindOf(k) === 3, C = m.n.c || tint(); order = -1; cool[k] = coolOf(k); label(m.name, big);
+    const m = skillOf(k), big = k === 3, C = m.n.c || tint(); order = -1; cool[k] = coolOf(k); label(m.name, big);
     fx('ring', V(me.x, me.y + 0.06, me.z), { color: C, size: big ? 3.2 : 1.8, secs: big ? 0.6 : 0.35, flat: true });
     if (big) { beam(C, 0.8, 0.8); fx('burst', V(me.x, me.y + 0.05, me.z), { color: C, size: 2.6 + S.job * 0.5 }); snd('ult', { gain: 0.9 }); buzz(22); } else snd('skill', { gain: 0.5 });
     const t = guard(DO[m.act] || DO.cuts, f, numOf(k), powOf(k)) || 0.4, ends = m.fins; if (uq) later(0.25, () => proc('skill', f));
@@ -1755,7 +1754,7 @@ export function makeField(ctx) {
     if (!ready() || !grab()) return;
     flushTimers(); flushLoot(); active = true; since = 0; shunned.clear(); openGates(); nav.wipe(); dropBoss();
     stat = heroStats(); uqSet(); if (!(ctx.heroHp > 0)) ctx.heroHp = stat.hp;
-    if (born !== S.way + S.job) { born = S.way + S.job; cool.fill(0); held.fill(-1); } // 전직했으면 새 스킬은 처음부터 다 쓸 수 있어요
+    if (born !== S.way + S.job) { born = S.way + S.job; cool.fill(0); } // 전직했으면 새 스킬은 처음부터 다 쓸 수 있어요
     calmHero(0.5); syncBoss(); scatter(); ui('refresh');
   }
   function leave() {
@@ -1769,7 +1768,7 @@ export function makeField(ctx) {
   // ───────── 매 프레임 ─────────
   function step(dt) {
     if (!active || !world || !(dt >= 0) || !grab()) return;
-    dt = Math.min(dt, 0.1); clock += dt; for (let i = 0; i < 4; i++) { const c = codeOf(i); if (c !== held[i]) { const at = held.indexOf(c); next4[i] = at >= 0 ? cool[at] : held[i] < 0 ? 0 : coolOf(i); } else next4[i] = cool[i]; } for (let i = 0; i < 4; i++) { cool[i] = next4[i]; held[i] = codeOf(i); } // 바꿔 끼운 스킬은 쿨타임부터 시작해요. 칸만 맞바꾼 것은 남은 시간이 따라가요
+    dt = Math.min(dt, 0.1); clock += dt;
     const live = ctx.mode === 'field' || ctx.mode === 'end'; // 제목과 캐릭터 고르기 화면에서는 서성이기만 해요
     if (live) since += dt;
     hits = 0; frame++; watchGates(dt); if (live) runTimers(dt); // 타이머로 닿는 타격도 이 프레임의 수에 같이 세요
@@ -1794,7 +1793,6 @@ export function makeField(ctx) {
     summon, quiet, clear: () => !brood && !foes.some((f) => f.alive), // 던전과 탑이 써요. clear: 살아 있는 적이 하나도 없는지
     heal(k) { if (!ready() || !me || act === 'down') return; ctx.heroHp = Math.min(stat.hp, ctx.heroHp + stat.hp * k); fx('num', overHead(0, 0.1), '', { cls: 'heal', val: Math.max(1, stat.hp * k), pre: '+' }); },
     get fighting() { return bossOn(); },
-    dots: { foes, get me() { return me; }, get boss() { return boss; }, get loot() { return glow && glow.loot; } }, // 미니맵이 읽는 자리. 읽기만 해요
     get owed() { return owed; },
     get busy() { return act === 'meet' || act === 'down' || bossOn(); },
     padOf(yard) { return ready() ? padOf(yard) : { x: 0, z: 4 }; },

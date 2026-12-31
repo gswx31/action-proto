@@ -186,7 +186,7 @@ export const GEAR_CSS = `
 .h-bh .f{background:linear-gradient(180deg,#ff8a5c,#cf3b24 48%,#8f1f14)}
 .h-root.boss .h-toasts{top:calc(var(--st) + 176px)}
 
-/* 스킬 창: 네 줄이 다예요 */
+/* 스킬 창: 네 줄이 다예요. 누르는 것은 없어요 */
 .h-mi{display:block}
 .h-mj{flex:none;display:flex;align-items:baseline;gap:9px;padding:0 3px 8px;font-size:15px;color:var(--ik2)}
 .h-mj b{font-size:20px;line-height:1.2;color:#a2361f}
@@ -195,14 +195,9 @@ export const GEAR_CSS = `
 .h-mr .h-mi{width:60px;height:50px;padding:10px 6px}
 .h-mn{display:flex;align-items:baseline;gap:7px;white-space:nowrap}
 .h-mn b{font-size:18px;line-height:1.3}
-.h-mn i{display:inline-block;font:700 16px/1 var(--fh);color:#a2361f}
 .h-mn em{margin-left:auto;font-size:13px;color:var(--ik2)}
 .h-ms{font-size:14.5px;line-height:1.35;color:var(--ik2)}
 .h-mv{font-size:14.5px;line-height:1.4;color:var(--ink)}
-.h-mv b{color:#a2361f;font-size:15px}
-.h-mu{flex:none;width:52px;height:52px}
-.h-mr .h-mu{font:700 27px/1 var(--fh)}
-.h-mu.no{opacity:.32}
 `;
 
 const cell = (n) => `<button class="h-b h-ic0" data-b="${n}" type="button"><i class="h-pic"></i><em></em></button>`;

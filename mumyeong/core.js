@@ -82,19 +82,13 @@ const KEY0 = RE >= 0 ? `mumyeong:re${RE}` : ALL ? 'mumyeong:all' : GO ? `mumyeon
 export const JOB_LV = 30, JOB_MAX = 5; // 이 레벨에 전직해요. 전직은 다섯 번이고, 마지막 직업은 레벨에 끝이 없어요
 export const PER = 5, ZONE_N = 20, STAGE_N = ZONE_N * PER; // 지역마다 스테이지 다섯, 지역 스물이라 모두 백이에요. 앞의 여섯 지역은 전직 단계와 짝이고, 그 뒤는 마지막 직업으로 올라가요
 export const SLOT_IDS = ['sword', 'robe', 'hat', 'glove', 'shoe', 'charm']; // 장비 여섯 칸: 무기, 갑옷, 투구, 장갑, 신발, 목걸이
-export const stagePt = (i) => (i % PER === PER - 1 ? 2 : 1); // 그 스테이지의 보스를 처음 이기면 받는 스킬 포인트
-export const SK_MAX = 20, SK_TOP = 150; // 스킬의 최고 레벨. 전직하기 전에는 20까지, 마지막 직업은 150까지예요
-export const powAt = (l) => 1 + 0.08 * Math.min(SK_MAX - 1, Math.max(0, l - 1)) + 0.012 * Math.max(0, l - SK_MAX); // 스킬 레벨이 피해에 곱하는 값
 export const FORCE = [1.4, 1.75, 2.5, 3.3, 4.6, 5.8]; // 전직 단계마다 스킬 넷이 1초에 내는 몫(어림)
-export const newDecks = (job) => [0, 1, 2].map(() => [0, 1, 2, 3].map((k) => job * 4 + k)); // 스킬 프리셋 셋. 스킬의 번호는 전직 단계 × 4 + 갈래(0 빠른 것, 1 넓은 것, 2 특별한 것, 3 필살기)예요
 export const bareGear = () => Object.fromEntries(SLOT_IDS.map((k) => [k, { g: 0, p: 0, up: 0, s: 0, o: [] }])); // 처음 차림
 const fresh = () => ({
   v: 1,
   lv: 1, // 레벨(1~30). 소수점은 다음 레벨까지 찬 경험치
   job: 0, // 전직 단계(0~5). 전직하면 캐릭터를 다시 고르고 lv는 1로 돌아가요
   way: '', // 지금 캐릭터(mu.js의 LINES): sword, poison, dart와 MORE_WAYS. 비어 있으면 맨 처음에 골라요
-  kl: {}, decks: newDecks(0), dk: 0, // 스킬 번호마다의 레벨(안 올린 것은 비어 있어요), 프리셋 셋, 지금 쓰는 프리셋. 전직하면 레벨은 처음부터예요
-  ptop: 0, // 지금 직업을 시작할 때 이겨 둔 스테이지 수. 그 뒤에 이긴 보스만 스킬 포인트를 줘요(mu.js)
   per: PER, // 지역마다 스테이지 수. v10까지의 기록(셋)을 알아보고 옮겨 줘요
   top: 0, stage: 0, // 보스를 이긴 스테이지 수(0~100), 지금 고른 스테이지(0~99). 표는 data.js의 STAGES
   own: Array(STAGE_N).fill(0), // 스테이지마다 모은 장비. SLOT_IDS 차례로 한 자리씩 켜져서 여섯을 다 모으면 63이에요
@@ -124,6 +118,7 @@ export const S = fresh();
 export const level = () => Math.floor(S.lv + 1e-9);
 export const full = () => S.job * JOB_LV + level(); // 전직까지 더한 레벨. 셈은 모두 이 수로 해서 전직해도 약해지지 않아요
 export const capped = () => S.job < JOB_MAX && level() >= JOB_LV; // 전직해야 더 오르는 레벨
+export const skillPow = (l = level()) => { const n = 1.2 * (Math.max(1, l) - 1); return 1 + 0.02 * Math.min(76, n) + 0.003 * Math.max(0, n - 76); }; // 스킬의 피해에 곱하는 값. 이 직업의 레벨을 따라 스킬 넷이 같이 세져요(Lv.30이면 1.7배, Lv.64부터는 천천히)
 
 // ───────── 땅 ─────────
 // 스테이지마다 제 땅이 하나씩 있어요(world.js의 setTheme). 첫 땅에만 객잔 마당이 딸려 있어요. 땅을 바꾸는 것은 main.js의 settle 한 곳에서만 해요
@@ -148,7 +143,7 @@ export function load() {
     const d = JSON.parse(raw), f = fresh();
     if (!d || d.v !== 1) return false;
     for (const k in f) if (d[k] !== undefined && d[k] !== null && typeof d[k] === typeof f[k]) S[k] = d[k];
-    if (d.job === undefined) { S.beaten = Math.min(S.beaten, 1); S.way = ''; } // v9까지의 기록: 레벨과 장비와 은자는 그대로 두고, 캐릭터는 다시 고르고, 스킬 포인트는 다 돌려주고, 스테이지는 처음부터 올라가요
+    if (d.job === undefined) { S.beaten = Math.min(S.beaten, 1); S.way = ''; } // v9까지의 기록: 레벨과 장비와 은자는 그대로 두고, 캐릭터는 다시 고르고, 스테이지는 처음부터 올라가요
     if (!['', 'sword', 'poison', 'dart', ...MORE_WAYS].includes(S.way)) S.way = '';
     S.job = clamp(Math.floor(S.job) || 0, 0, JOB_MAX); S.lv = Math.max(1, S.lv || 1); if (S.job < JOB_MAX) S.lv = Math.min(S.lv, JOB_LV);
     if (d.per === undefined) { // v10까지는 지역마다 스테이지가 셋이었어요. 이긴 데까지를 다섯짜리 자리로 옮겨요
@@ -156,13 +151,6 @@ export function load() {
       S.top = Math.floor(t / 3) * PER + [0, 1, 3][t % 3]; S.stage = Math.floor(n / 3) * PER + [0, 2, 4][n % 3]; S.own = f.own;
     }
     S.per = PER; S.top = clamp(Math.floor(S.top) || 0, 0, STAGE_N); S.stage = clamp(Math.floor(S.stage) || 0, 0, Math.min(S.top, STAGE_N - 1));
-    { // 스킬 레벨과 프리셋. 옛 기록은 스킬 넷의 레벨만 있었어요
-      const n4 = S.job * 4 + 4, kl = d.kl && typeof d.kl === 'object' ? d.kl : Object.fromEntries((Array.isArray(d.sk) ? d.sk : []).slice(0, 4).map((n, i) => [S.job * 4 + i, n])); S.kl = {};
-      for (const c in kl) { const k = Math.floor(+c), l = clamp(Math.floor(+kl[c]) || 1, 1, S.job < JOB_MAX ? SK_MAX : SK_TOP); if (k >= 0 && k < n4 && l > 1) S.kl[k] = l; }
-      const good = (a) => Array.isArray(a) && a.length === 4 && new Set(a).size === 4 && a.every((c) => Number.isInteger(c) && c >= 0 && c < n4);
-      S.decks = Array.isArray(d.decks) && d.decks.length === 3 && d.decks.every(good) ? d.decks.map((a) => a.slice()) : newDecks(S.job); S.dk = clamp(Math.floor(S.dk) || 0, 0, 2);
-      S.ptop = d.ptop === undefined ? Math.min(S.top, S.job * PER) : clamp(Math.floor(S.ptop) || 0, 0, S.top);
-    }
     S.fell = Math.max(0, +S.fell || 0); S.spd = clamp(Math.floor(S.spd) || 0, 0, 4); if (d.still === undefined) S.still = S.mute;
     const bal = d.bal === undefined ? 12 : Math.floor(+d.bal) || 0; S.bal = f.bal;
     const force = (p, gr) => (bal > 13 ? p : (p / K13[Math.min(gr, 4)]) * K14[gr]); // 등급이 다섯이던 때의 세기를 지금 셈으로

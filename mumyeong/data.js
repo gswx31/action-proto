@@ -1,7 +1,7 @@
 // 검객 키우기 RPG 숫자 표: 장비, 졸개, 보스, 스테이지, 셈식. 스킬과 직업은 mu.js에 있어요. 숫자는 전부 어림이고 해 본 말로 고쳐요.
 // 파밍은 한 줄이에요: 고른 스테이지의 졸개가 그 스테이지의 장비 한 벌(여섯 칸)을 떨궈요. 거기서 맞춰 입고 보스를 이기면 다음 스테이지가 열려요.
 // 주운 장비는 인벤토리에 들어가고, 거기서 골라 껴요. 등급이 좋을수록 효과가 많이 붙어요. 스테이지마다 거기서만 나오는 고유 전설 무기가 하나씩 있어요(uniq.js).
-import { S, level, full, capped, JOB_LV, JOB_MAX, PER, ZONE_N, STAGE_N, SLOT_IDS, stagePt, rint, rnd, chance, pick, clamp, arena, FORCE, powAt } from './core.js';
+import { S, level, full, capped, JOB_LV, JOB_MAX, PER, ZONE_N, STAGE_N, SLOT_IDS, rint, rnd, chance, pick, clamp, arena, FORCE, skillPow } from './core.js';
 import { UNIQ, uniqSay } from './uniq.js';
 import { WARE, WORD } from './names.js';
 import { FAR } from './far.js';
@@ -219,7 +219,7 @@ export const jobStats = () => heroStats(S.gear, S.job + 1, (S.job + 1) * JOB_LV 
 const skillK = (z) => FORCE[z] || FORCE[JOB_MAX] * (1 + 0.12 * (z - JOB_MAX)); // 그 지역에 맞춘 주인공이 스킬로 1초에 내는 몫(어림)
 // 전투력 = 1초에 주는 피해와 버티는 힘을 곱한 값의 제곱근. 보스전은 먼저 쓰러뜨리면 이기는 싸움이라 두 힘의 곱으로 갈려요. 그래서 권장 전투력을 넘기면 정말로 이길 만해요
 const might = (h, kit) => 2 * Math.sqrt(h.atk * (1.5 * h.haste + kit / (1 - Math.min(0.5, h.cool))) * (1 + (0.05 + h.crit) * (0.6 + h.critK)) * (1 + h.el * 1.2 + h.boss * 0.6) * h.hp * (1 + h.def / DEF) * (1 + h.dodge + h.leech * 4));
-const deckPow = () => (S.decks[S.dk].reduce((n, c) => n + powAt(S.kl[c] || 1), 0) / 4) * (1 + qiV('skill')); // 지금 프리셋의 스킬 넷이 레벨과 내공으로 세진 몫
+const deckPow = () => skillPow() * (1 + qiV('skill')); // 스킬이 레벨과 내공으로 세진 몫
 const NONE = { critK: 0, boss: 0, leech: 0, dodge: 0, cool: 0, coin: 0, exp: 0, drop: 0, el: 0 };
 const FLAIR = { sword: 0.12, robe: 0.06, hat: 0.06, glove: 0.06, shoe: 0.03, charm: 0.03 }, flair = (gear) => SLOT_IDS.reduce((n, k) => n + FLAIR[k] * legK(gear[k].g), 1); // 전설부터 붙는 특수 효과도 전투력에 넣어요(어림). 안 넣으면 특수 효과가 없는 장비가 더 좋다고 나와요
 const force = (gear = S.gear) => might(heroStats(gear), FORCE[S.job] * deckPow()) * flair(gear); // 반올림하지 않은 전투력. 조금 오르는 것도 놓치지 않고 견줘요
@@ -587,7 +587,7 @@ export const TALLY = 500; // 이만큼 잡을 때마다 처치 보상(희귀 이
 const RE = [[0, 30, 50, 17.6, 2, 0.35, 0.05], [0, 0, 58, 33, 7.5, 1.3, 0.2]]; // 다시 잡았을 때 등급이 나오는 몫: 보통 보스, 지역의 우두머리
 export const crownG = (st) => (st.zone > 13 ? 6 : st.zone > 2 ? 5 : 4); // 지역의 우두머리를 처음 이기면 꼭 주는 등급: 앞의 세 지역은 전설, 그 뒤는 신화, 귀신 마을부터는 불멸
 export function givePrize(D, first = true) {
-  const st = D.stage === undefined ? null : STAGES[D.stage], L = D.full || 1, r = { first, nick: null, gears: [], pt: 0, coin: 0, exp: 0, from: level(), to: 0 };
+  const st = D.stage === undefined ? null : STAGES[D.stage], L = D.full || 1, r = { first, nick: null, gears: [], coin: 0, exp: 0, from: level(), to: 0 };
   if (first && D.title) { S.nick = D.title; r.nick = D.title; }
   if (!st) r.gears = [giveGear('sword', STAGES[0], 2, 1)];
   else {
@@ -595,7 +595,6 @@ export function givePrize(D, first = true) {
     for (const g of list) { const slot = lucky || (first && g > 3) ? 'sword' : slotFor(st, got); got.push(slot); r.gears.push(giveGear(slot, st, g, first ? 1.05 : undefined)); if (g > 2) S.dryG = 0; }
   }
   if (first && st) r.keys = gainKey(D.big ? 2 : 1);
-  if (first && st) r.pt = stagePt(st.i); // 포인트는 mu.js가 이긴 스테이지로 셈해요
   r.coin = gainCoin(first ? 40 + 20 * L : 10 + 6 * L);
   r.exp = gainKills(first ? Math.min(killsAt(full()) * 0.5, 400) : 40 * expGap(L)).exp; r.to = level(); return r;
 }
