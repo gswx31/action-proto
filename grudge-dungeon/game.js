@@ -9,7 +9,7 @@
   const Q = new URLSearchParams(location.search);
   const KEY = 'grudge-dungeon:v2';
   const DEMO = Q.has('new') || Q.has('deep') || Q.has('w');
-  const app = $('#app'), sheet = $('#sheet'), toastEl = $('#toast');
+  const app = $('#app'), sheet = $('#sheet'), toastEl = $('#toast'), story = $('#story');
   const rnd = (a, b) => a + Math.random() * (b - a);
   const ri = (a, b) => Math.floor(rnd(a, b + 1));
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -173,7 +173,7 @@
     if (e.items) e.items.forEach((it) => out.push(it));
     if (e.k === 'mine') { S.grave = null; R.mine = e.items.map((it) => it.id); }
     if (e.k === 'boss') {
-      out.push(makeItem(f, !S.boss[f] || chance(30) ? 4 : 3)); out.push(makeItem(f, rollRarity(2, b))); S.boss[f] = 1; if (f % 30 === 0) { S.wins = (S.wins || 0) + 1; toast('마왕성 정복'); snd('legend'); } R.hp = Math.min(st.hp, R.hp + st.hp * 0.5);
+      out.push(makeItem(f, !S.boss[f] || chance(30) ? 4 : 3)); out.push(makeItem(f, rollRarity(2, b))); S.boss[f] = 1; if (f % 30 === 0) { S.wins = (S.wins || 0) + 1; snd('legend'); setTimeout(() => { if (S.run) { field.release(); tell(END); } }, 1800); } R.hp = Math.min(st.hp, R.hp + st.hp * 0.5);
       if (!S.lifts.includes(f + 1)) { S.lifts.push(f + 1); S.lift = f + 1; }
     }
     S.exp += Math.max(1, Math.round((0.6 + 0.3 * f + 0.045 * f * f) * k)); let up = 0;
@@ -189,7 +189,7 @@
     onDying: (by) => { S.run.phase = 'dead'; S.run.by = by; closeSheet(); save(); buzz([60, 40, 160]); snd('die'); if (window.Playtest) Playtest.event('death', { by }); },
     onDie: () => die(S.run.by),
     onNear: () => exits(), onHome: () => goHome(),
-    onHud: () => { hud(false); const g = $('#globe'); if (g) { const v = Math.max(0, Math.ceil(S.run.hp)), p = Math.round(v / stats(S.run.eq).hp * 100) + '%'; if (g.dataset.v !== v + p) { g.dataset.v = v + p; g.style.setProperty('--h', p); g.firstChild.textContent = num(v); } } const b = $('#skill'); if (b) { const v = Math.ceil(field.cool() * 50) * 2 + '%'; if (b.dataset.v !== v) { b.dataset.v = v; b.style.setProperty('--c', v); } } }, paused: () => !!sheet.className || document.hidden,
+    onHud: () => { hud(false); const g = $('#globe'); if (g) { const v = Math.max(0, Math.ceil(S.run.hp)), p = Math.round(v / stats(S.run.eq).hp * 100) + '%'; if (g.dataset.v !== v + p) { g.dataset.v = v + p; g.style.setProperty('--h', p); g.firstChild.textContent = num(v); } } const b = $('#skill'); if (b) { const v = Math.ceil(field.cool() * 50) * 2 + '%'; if (b.dataset.v !== v) { b.dataset.v = v; b.style.setProperty('--c', v); } } }, paused: () => !!sheet.className || !!story.className || document.hidden,
   });
   // 고급 이하이면서 지금 낀 것보다 약하면(희귀부터는 공격 방식이 달라지니 직접 고르게 둔다) 줍는 순간 팔린다. 가방을 채워 세지는 조합이면 팔지 않는다
   function junk(it) { if (it.r > 1 || it.gr) return false; const s = stats(S.run.eq); return !s.a.full && !s.u.greedy && delta(it) <= 0.5; }
@@ -208,7 +208,7 @@
   const carried = () => { const R = S.run; return R.bag.length + Object.keys(R.eq).filter((s) => R.eq[s] && (!S.eq[s] || S.eq[s].id !== R.eq[s].id)).length; };
 
   /* ---------- 화면 ---------- */
-  const hl = (t) => esc(t).replace(/화상/g, '<em class="k-bl">화상</em>').replace(/번개/g, '<em class="k-bo">번개</em>').replace(/보호막/g, '<em class="k-sh">보호막</em>').replace(/반격/g, '<em class="k-th">반격</em>').replace(/치명타/g, '<em class="k-cr">치명타</em>').replace(/마기/g, '<em class="k-gr">마기</em>');
+  const hl = (t) => esc(t).replace(/출혈/g, '<em class="k-bl">출혈</em>').replace(/번개/g, '<em class="k-bo">번개</em>').replace(/보호막/g, '<em class="k-sh">보호막</em>').replace(/반격/g, '<em class="k-th">반격</em>').replace(/치명타/g, '<em class="k-cr">치명타</em>').replace(/마기/g, '<em class="k-gr">마기</em>');
   const nameOf = (it) => `<span class="r${it.r}">${esc(it.n)}${it.plus ? ' +' + it.plus : ''}</span>${it.gr ? ` <em class="k-gr">마기 ${it.gr}</em>` : ''}`;
   const lines = (it) => `<li>${mainName(it)} +${num(mainVal(it))}${it.t && it.t !== 'sword' ? ` <small>공격 속도 ${WTYPE[it.t].aps}</small>` : ''}</li>` + (it.t ? `<li>스킬 ${WSK[it.t][0]}</li>` : '') + it.af.map(([k, v]) => `<li${ISFORM.has(k) ? ' class="fm"' : ''}>${hl(AF[k][0].replace('{v}', v))}</li>`).join('') + (it.u ? `<li class="uni">${hl(UNI[it.u].p)}</li>` : '');
   const histOf = (it) => (it.hist.length ? `<ol class="hist">${it.hist.slice(-5).map(([n, f]) => `<li><span>${esc(n || S.name || '이름 없는 자')}</span><span>마왕성 ${f}층 사망</span></li>`).join('')}</ol>` : '');
@@ -251,7 +251,7 @@
       <div class="bar xp"><i style="width:${clamp(S.exp / need(), 0, 1) * 100}%"></i></div>
       <canvas id="me"></canvas><div class="scroll"><div class="ttl"><h4>장비</h4><button data-a="codex">전설 ${S.seen.length}/${Object.keys(UNI).length}</button></div>${Object.keys(SLOTS).map((s) => row(S.eq[s], s)).join('')}
       <div class="ttl"><h4>창고 ${S.store.length}</h4>${junk.length ? `<button data-a="junk">희귀 이하 모두 판매  ${num(junk.reduce((a, it) => a + price(it), 0))}</button>` : ''}</div>${st.map((it) => row(it)).join('')}
-      <div class="ttl"><h4>기록</h4><button data-a="mute">소리 ${S.mute ? '꺼짐' : '켜짐'}</button></div><p class="rec">최고 ${S.best}층  사망 ${S.deaths}회${S.wins ? '  마왕 처치 ' + S.wins + '회' : ''}</p></div>
+      <div class="ttl"><h4>기록</h4><button data-a="tale">이야기</button><button data-a="mute">소리 ${S.mute ? '꺼짐' : '켜짐'}</button></div><p class="rec">최고 ${S.best}층  사망 ${S.deaths}회${S.wins ? '  마왕 처치 ' + S.wins + '회' : ''}</p></div>
       ${g ? `<p class="grave">타락한 나  마왕성 ${g.f}층  장비 ${g.items.length}개</p>` : ''}
       ${S.lifts.length > 1 ? `<div class="lifts">${S.lifts.slice().sort((a, b) => a - b).map((f) => `<button class="${f === S.lift ? 'on' : ''}" data-a="lift:${f}">${f}층</button>`).join('')}</div>` : ''}
       <div class="acts"><button class="btn main" data-a="enter">마왕성 ${S.lift}층 입장</button></div>`;
@@ -279,6 +279,16 @@
     runView();
   }
 
+  /* ---------- 이야기 그림 ---------- */
+  const OPEN = [['castle', '해가 사라진 지 삼 년.\n남은 마을은 이곳 하나뿐이다.', 1], ['throne', '성 꼭대기에는\n마왕 아스카론이 앉아 있다.'], ['fallen', '성에 들어간 용사는 많았다.\n죽은 자는 타락하여 성을 지킨다.']];
+  const END = [['throne', '마왕 아스카론이 쓰러졌다.\n해는 아직 뜨지 않는다.']];
+  let pages = [], told = null;
+  function tell(list, done) { pages = list.slice(); told = done || null; turn(); }
+  function turn() {
+    const p = pages.shift(); if (!p) { const d = told; told = null; story.className = ''; story.innerHTML = ''; if (d) d(); return; }
+    story.innerHTML = `<div class="pg" data-a="story" style="background-image:url(img/${p[0]}.webp?v=10)">${pages.length ? '<button data-a="skip">건너뛰기</button>' : ''}<div>${p[2] ? '<h1>마왕성 정복기</h1>' : ''}<p>${p[1]}</p></div></div>`; story.className = 'on';
+  }
+
   /* ---------- 단추 ---------- */
   // 탐험 중 착용: 벗은 것이 이번 탐험에서 주운 것이면 가방으로, 집에서 가져온 것이면 집에 남는다
   function wearRun(it) {
@@ -290,6 +300,7 @@
     const h1 = stats(R.eq).hp; R.hp = clamp(R.hp + Math.max(0, h1 - h0) * (R.hp / h0), 1, h1); field.refresh();
   }
   const A = {
+    story: () => turn(), skip: () => { pages = []; turn(); }, tale: () => tell(OPEN),
     go: (v) => { if (!S.run || S.run.phase !== 'run') return; if (v === 'home') { field.recall(); return exits(); } const k = field.exits()[+v]; if (k !== undefined) descend(k); }, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => {
       const i = $('#nmIn'), o = lastEnd;
       if (i) { const n = i.value.replace(/\s+/g, ' ').trim().slice(0, 8); if (n) S.name = n; }
@@ -320,6 +331,7 @@
   });
   document.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || e.repeat) return;
+    if (story.className) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); turn(); } else if (e.key === 'Escape') A.skip(); return; }
     const i = '123456789'.indexOf(e.key); const bs = (sheet.className ? sheet : app).querySelectorAll('.dr,.acts .btn,.skill');
     if (e.key.length === 1 && i >= 0 && bs[i]) bs[i].click();
   });
@@ -338,5 +350,6 @@
   }
   if (Q.has('w') && WTYPE[Q.get('w')]) { const it = makeItem(S.lv, 3, 'w'); it.t = Q.get('w'); it.n = pick(PRE) + ' ' + WTYPE[it.t].n; S.eq.w = it; S.w1 = 1; }
   if (window.Playtest) Playtest.init({ slug: 'grudge-dungeon', title: '마왕성 정복기' });
-  if (first && S.lift === 1) enter(); else { if (window.Playtest) Playtest.setIdle(!S.run); show(); }
+  const begin = () => { if (first && S.lift === 1) enter(); else { if (window.Playtest) Playtest.setIdle(!S.run); show(); } };
+  if (S.told || Q.has('deep') || Q.has('w')) begin(); else { if (window.Playtest) Playtest.setIdle(true); tell(OPEN, () => { S.told = 1; save(); begin(); }); }
 })();

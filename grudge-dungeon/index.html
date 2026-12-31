@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta name="build" content="7">
+<meta name="build" content="8">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0809">
 <link rel="icon" href="data:,">
 <title>마왕성 정복기 시안</title>
 <style>
-:root{color-scheme:dark;--bg:#0d0809;--ink:#e9e4dc;--dim:#8d8790;--line:#2b282e;--pane:#161418;--hp:#c8322b;--burn:#ff5a4a;--bolt:#ffd84a;--shield:#74b8ff;--thorn:#ff9b45;--crit:#ffb0a0;--grudge:#5fe0b0}
+:root{color-scheme:dark;--bg:#0d0809;--ink:#ddd2c2;--dim:#91867e;--line:#2b282e;--pane:#161418;--hp:#c8322b;--burn:#e8493a;--bolt:#ffd84a;--shield:#74b8ff;--thorn:#ff9b45;--crit:#ffb0a0;--grudge:#5fe0b0}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;background:var(--bg);overscroll-behavior:none}
 body{color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;-webkit-user-select:none;user-select:none;touch-action:manipulation;font-variant-numeric:tabular-nums}
@@ -18,6 +18,10 @@ button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 em,i,u,s{font-style:normal;text-decoration:none}
 h2,h3,h4,p,ul,ol{margin:0;padding:0;list-style:none}
 #app{position:relative;height:100dvh;max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:12px;overflow:hidden;padding:calc(14px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom))}
+#app.town,#app.end{background:linear-gradient(rgba(13,8,9,.3),rgba(13,8,9,.88) 46%,#0d0809 80%),url(img/castle.webp?v=10) center top/cover}
+#app.end.lost{background-image:linear-gradient(rgba(13,8,9,.25),rgba(13,8,9,.72) 60%,#0d0809),url(img/fallen.webp?v=10)}
+#app.town header,#app.end{text-shadow:0 1px 3px #000,0 0 10px #000}
+.fl strong,.big,.btn,.card h3,.dr h2,#story{font-family:"Nanum Myeongjo","Noto Serif KR","Noto Serif CJK KR",AppleMyungjo,Batang,serif}
 #app.town{padding-bottom:calc(50px + env(safe-area-inset-bottom))}
 header{display:flex;justify-content:space-between;align-items:flex-start;padding-right:88px}
 .fl small{display:block;color:var(--dim);font-size:13px}
@@ -33,7 +37,7 @@ header{display:flex;justify-content:space-between;align-items:flex-start;padding
 #app.run button{pointer-events:auto}
 #app.run header{text-shadow:0 1px 3px #000,0 0 8px #000}#app.run .hr{color:var(--ink)}
 .gap{flex:1}
-#near .btn{min-height:50px;font-size:15.5px;padding:4px 4px;background:rgba(38,30,32,.93)}#near .main{background:var(--ink)}#near .home{flex:0 0 68px}#near .way{border:1px solid #ffce5a;color:#ffce5a}
+#near .btn{min-height:50px;font-size:15.5px;padding:4px 4px;background:rgba(38,30,32,.93)}#near .main{background:linear-gradient(#74201a,#430f0d)}#near .home{flex:0 0 68px}#near .way{border:1px solid #ffce5a;color:#ffce5a}
 .dock{display:flex;gap:8px;align-items:flex-end}.dock .bag{flex:1;min-width:0}
 .globe{flex:0 0 74px;height:74px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #5a4a3a;background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.35),transparent 32%),linear-gradient(to top,#b3140f var(--h,100%),#1a0a0b 0);box-shadow:inset 0 0 14px #000}.globe b{font-size:15px;text-shadow:0 1px 3px #000,0 0 5px #000}
 .btn.skill{flex:0 0 74px;min-height:74px;border-radius:50%;font-size:14.5px;border:2px solid #d9c27a;background:linear-gradient(to top,#5d4a1c calc(100% - var(--c,0%)),#1c191f 0)}
@@ -41,7 +45,7 @@ header{display:flex;justify-content:space-between;align-items:flex-start;padding
 .pk1{display:flex;gap:10px;align-items:center;padding:8px 8px 8px 14px;background:rgba(22,20,24,.94);border-left:4px solid var(--c);border-radius:4px 12px 12px 4px}
 .pk1.b1{--c:#7fd07a}.pk1.b2{--c:#6fa8ff}.pk1.b3{--c:#c78bff}.pk1.b4{--c:#ffab3d}
 .pk1 button{flex:1;min-width:0;min-height:44px}.pk1 small{display:block;font-size:13px;color:var(--dim);white-space:pre-wrap}
-.pk1 .go{flex:0 0 78px;text-align:center;font-weight:800;border-radius:9px;background:var(--ink);color:#141216}
+.pk1 .go{flex:0 0 78px;text-align:center;font-weight:800;border-radius:9px;background:linear-gradient(#74201a,#430f0d);border:1px solid #9a6a3a;color:#f0dcc0}
 .bag .up{color:#7fd07a;font-size:12px}
 #me{flex:none;width:100%;height:124px;border-radius:12px}
 .dr{width:100%;display:flex;flex-direction:column;gap:4px;padding:14px 18px;background:#131115;border-left:5px solid #c9a24a;border-radius:4px 14px 14px 4px}
@@ -54,7 +58,7 @@ header{display:flex;justify-content:space-between;align-items:flex-start;padding
 .btn{flex:1 1 0;min-height:58px;padding:6px 8px;border-radius:12px;background:#26232a;text-align:center;font-size:18px;font-weight:700;line-height:1.25}
 .btn small{display:block;font-size:12.5px;font-weight:500;color:var(--dim);white-space:pre-wrap}
 .btn:active{background:#35313a}.btn:disabled{opacity:.4;cursor:default}
-.btn.main{background:var(--ink);color:#141216}.btn.main small{color:#5c5660}
+.btn.main{background:linear-gradient(#74201a,#430f0d);border:1px solid #9a6a3a;color:#f0dcc0}.btn.main small{color:#c9a58c}
 .btn.x{flex:0 0 58px}
 .btn.home{border:1px solid #4a4550}
 /* 가방 */
@@ -79,7 +83,7 @@ header{display:flex;justify-content:space-between;align-items:flex-start;padding
 .df.up{color:#7fd07a}.df.dn{color:var(--burn)}
 /* 마을 */
 .ttl{display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px}
-.ttl:first-child{margin-top:0}
+.ttl:first-child{margin-top:0}.ttl h4{margin-right:auto}.ttl button+button{margin-left:6px}
 .ttl h4{font-size:15px;color:var(--dim);font-weight:600}
 .ttl button{min-height:34px;padding:0 12px;border-radius:8px;background:#26232a;font-size:13.5px;white-space:pre}
 .row{width:100%;display:flex;align-items:center;gap:10px;min-height:46px;padding:6px 12px;margin-bottom:5px;background:var(--pane);border-left:4px solid var(--c,#2b282e);border-radius:3px 9px 9px 3px;font-weight:600}
@@ -108,6 +112,12 @@ label.nm input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14p
 .pane{width:100%;max-width:480px;max-height:86dvh;display:flex;flex-direction:column;gap:12px;padding:16px 16px calc(16px + env(safe-area-inset-bottom));background:#1d1a20;border-radius:18px 18px 0 0}
 .pane .card{background:#131115}
 .cx{padding:10px 0;border-bottom:1px solid var(--line)}.cx small{margin-left:8px;color:var(--dim)}.cx p{font-size:15px}.cx.no{opacity:.45}
+#story{position:fixed;inset:0;z-index:40;display:none;background:#050304}#story.on{display:block}
+.pg{position:relative;width:100%;height:100%;max-width:480px;margin:0 auto;display:flex;align-items:flex-end;background:center/cover no-repeat;cursor:pointer;animation:pg .9s ease-out}
+.pg>div{width:100%;padding:120px 26px calc(54px + env(safe-area-inset-bottom));text-align:center;text-shadow:0 2px 6px #000,0 0 14px #000;background:linear-gradient(transparent,rgba(5,3,4,.88) 62%)}
+.pg h1{margin:0 0 14px;font-size:42px;line-height:1.1;font-weight:800;letter-spacing:.02em;color:#e0b98a}.pg p{font-size:19px;line-height:1.7;white-space:pre-line}
+.pg button{position:absolute;right:14px;top:calc(14px + env(safe-area-inset-top));min-height:44px;padding:0 14px;color:#c9bdae;font-size:15px;text-shadow:0 1px 4px #000}
+@keyframes pg{from{opacity:0}}@media (prefers-reduced-motion:reduce){.pg{animation:none}}
 #toast{position:fixed;left:50%;top:calc(92px + env(safe-area-inset-top));z-index:30;transform:translate(-50%,-10px);padding:9px 18px;border-radius:10px;background:var(--ink);color:#141216;font-weight:700;white-space:pre;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
@@ -116,9 +126,10 @@ label.nm input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14p
 <body>
 <main id="app"></main>
 <div id="sheet"></div>
+<div id="story"></div>
 <div id="toast" role="status"></div>
-<script src="data.js?v=9"></script>
-<script src="field.js?v=9"></script>
-<script src="game.js?v=9"></script>
+<script src="data.js?v=10"></script>
+<script src="field.js?v=10"></script>
+<script src="game.js?v=10"></script>
 </body>
 </html>
