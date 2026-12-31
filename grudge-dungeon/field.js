@@ -50,7 +50,7 @@ window.makeField = (G) => {
     const w = boss ? 620 : 900, h = boss ? 820 : 1260;
     W = { f, zi, w, h, boss, pil: [], en: [], drops: [], orbs: [], shots: [], zones: [], parts: [], nums: [], bolts: [], objs: [], t: 0,
       portal: { x: w / 2, y: h - 80 }, stairs: boss ? [] : fork(f, rnd(130, 270), rnd(w - 270, w - 130), 100), kn: [], met: [], fire: [], corpse: [], stopT: 0, kills: 0 };
-    P = { x: w / 2, y: h - 130, r: 12, a: -Math.PI / 2, cd: 0, sw: 0, swA: 0, n: 0, sh: 0, shT: 0, psn: 0, psnT: 0, ph: 0, flash: 0, mv: false, dead: 0, side: 1, sk: 0, dash: null, spin: 0, spinT: 0, tw: 0, oa: 0, fT: 0, fH: 0, mT: 1.5 };
+    P = { x: w / 2, y: h - 130, r: 12, a: -Math.PI / 2, cd: 0, sw: 0, swA: 0, n: 0, sh: 0, shT: 0, psn: 0, psnT: 0, ph: 0, flash: 0, mv: false, dead: 0, side: 1, sk: 0, dash: null, spin: 0, spinT: 0, tw: 0, oa: 0, fT: 0, fH: 0, mT: 1.5, home: 0 };
     refresh(); P.sh = shieldMax();
     // 칸을 나눠 무리를 놓는다. 아래 가운데 칸은 시작하는 자리라 비운다
     const cells = [];
@@ -408,6 +408,8 @@ window.makeField = (G) => {
         for (let i = 0; i < 6; i++) { const m = pick(ZONES[W.zi].m), q = i * TAU / 6, e = foe('mob', m[0], m[1] ? [m[1]] : [], W.f, o.x + Math.cos(q) * 105, o.y + Math.sin(q) * 105, 99); e.aw = true; e.stun = 0.6; fit(e); W.en.push(e); burst(e.x, e.y, '#d45cff', 8); }
       }
     });
+    // 귀환은 2초를 버텨야 된다. 맞아도 끊기지 않지만 그 사이에 죽을 수 있다
+    if (P.home > 0 && !P.dead) { P.home -= dt; if (P.home <= 0) G.onHome(); }
   }
   function fx(dt) {
     W.nums = W.nums.filter((n) => (n.t += dt) < 0.75);
@@ -494,6 +496,7 @@ window.makeField = (G) => {
       if (k === 3) {
         if (P.dead) { c.save(); c.translate(P.x, P.y); c.rotate(Math.min(1, P.dead * 4) * 1.5); fig(c, 0, 0, Object.assign(heroLook(R.eq), { a: 0, sw: 0, side: 1, ph: 0, mv: false })); c.restore(); if (P.dead > 0.5) { c.globalAlpha = clamp((P.dead - 0.5) * 1.6, 0, 0.9); fig(c, P.x, P.y - (P.dead - 0.5) * 34, { body: '#2f7a62', skin: '#a8f0d6', cape: '#1d5646', helm: '#3f9a7c', eye: '#04130e', w: heroLook(R.eq).w, wc: '#a8f0d6', a: 0, sw: 0, side: 1, ph: 0, mv: false }); c.globalAlpha = 1; } } else {
           arc(); fig(c, P.x, P.y, Object.assign(heroLook(R.eq), { a: P.sw > 0 ? P.swA : P.a, sw: P.sw, side: P.side, ph: P.mv ? P.ph : W.t * 5, mv: P.mv, white: P.flash > 0.05 }));
+          if (P.home > 0) { const q = 1 - P.home / 2; el(P.x, P.y + 8, 34, 17, 'rgba(116,184,255,.22)'); c.lineCap = 'round'; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.5)'; c.beginPath(); c.arc(P.x, P.y - 12, 36, 0, TAU); c.stroke(); c.strokeStyle = '#8fc6ff'; c.beginPath(); c.arc(P.x, P.y - 12, 36, -Math.PI / 2, -Math.PI / 2 + TAU * q); c.stroke(); }
           if (P.sh > 0) { const q = clamp(P.sh / (shieldMax() || 1), 0, 1); el(P.x, P.y - 10, 24, 27, `rgba(116,184,255,${0.08 + q * 0.14})`); c.strokeStyle = `rgba(150,205,255,${0.35 + q * 0.5})`; c.lineWidth = 2; c.beginPath(); c.ellipse(P.x, P.y - 10, 24, 27, 0, 0, TAU); c.stroke(); }
         }
       }
@@ -558,7 +561,7 @@ window.makeField = (G) => {
   addEventListener('resize', size);
 
   return {
-    start, stop: stopAll, refresh, skill, cool: () => (P ? P.sk / WSK[wt()][1] : 0), next: build, exits: () => W.stairs.map((q) => q.kind),
+    start, stop: stopAll, refresh, skill, cool: () => (P ? P.sk / WSK[wt()][1] : 0), next: build, homing: () => !!P && P.home > 0, recall: () => { if (!P.dead) P.home = P.home > 0 ? 0 : 2; }, exits: () => W.stairs.map((q) => q.kind),
     // 떠날 때 바닥에 남은 것. 일부러 내려놓은 것은 뺀다
     sweep: () => { const l = W.drops.filter((q) => !q.far && G.canPick(q.it)); l.forEach((q) => { if (G.canPick(q.it)) { G.onPick(q.it); W.drops.splice(W.drops.indexOf(q), 1); } }); },
     release: () => { inp.on = false; inp.keys = {}; },

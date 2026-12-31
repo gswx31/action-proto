@@ -188,7 +188,7 @@
     onPick: (it) => { seen(it); if (junk(it)) { const g = price(it); S.run.gold += g; return g; } S.run.bag.push(it); hud(true); showPick(it); return 0; },
     onDying: (by) => { S.run.phase = 'dead'; S.run.by = by; closeSheet(); save(); buzz([60, 40, 160]); snd('die'); if (window.Playtest) Playtest.event('death', { by }); },
     onDie: () => die(S.run.by),
-    onNear: () => exits(),
+    onNear: () => exits(), onHome: () => goHome(),
     onHud: () => { hud(false); const g = $('#globe'); if (g) { const v = Math.max(0, Math.ceil(S.run.hp)), p = Math.round(v / stats(S.run.eq).hp * 100) + '%'; if (g.dataset.v !== v + p) { g.dataset.v = v + p; g.style.setProperty('--h', p); g.firstChild.textContent = num(v); } } const b = $('#skill'); if (b) { const v = Math.ceil(field.cool() * 50) * 2 + '%'; if (b.dataset.v !== v) { b.dataset.v = v; b.style.setProperty('--c', v); } } }, paused: () => !!sheet.className || document.hidden,
   });
   // 고급 이하이면서 지금 낀 것보다 약하면(희귀부터는 공격 방식이 달라지니 직접 고르게 둔다) 줍는 순간 팔린다. 가방을 채워 세지는 조합이면 팔지 않는다
@@ -203,7 +203,7 @@
   // 아래에 늘 떠 있는 단추: 귀환, 다음 층으로, 갈림길
   function exits() {
     const n = $('#near'); if (!n) return; const x = field.exits(), f = S.run.f + 1;
-    n.innerHTML = `<button class="btn home " data-a="go:home">귀환<small>장비 ${carried()}</small></button>` + x.map((k, i) => { const nm = k ? KINDS[k][0] : f % 10 === 0 ? '보스' : '다음 층'; return `<button class="btn ${k ? 'way' : 'main'}" data-a="go:${i}">${nm}${!k && f % 10 === 0 ? '에게' : k === 'horde' || k === 'vault' ? '로' : '으로'}<small>${k ? KINDS[k][1] : f + '층'}</small></button>`; }).join('');
+    n.innerHTML = `<button class="btn home " data-a="go:home">${field.homing() ? '귀환 중<small>취소</small>' : `귀환<small>장비 ${carried()}</small>`}</button>` + x.map((k, i) => { const nm = k ? KINDS[k][0] : f % 10 === 0 ? '보스' : '다음 층'; return `<button class="btn ${k ? 'way' : 'main'}" data-a="go:${i}">${nm}${!k && f % 10 === 0 ? '에게' : k === 'horde' || k === 'vault' ? '로' : '으로'}<small>${k ? KINDS[k][1] : f + '층'}</small></button>`; }).join('');
   }
   const carried = () => { const R = S.run; return R.bag.length + Object.keys(R.eq).filter((s) => R.eq[s] && (!S.eq[s] || S.eq[s].id !== R.eq[s].id)).length; };
 
@@ -290,7 +290,7 @@
     const h1 = stats(R.eq).hp; R.hp = clamp(R.hp + Math.max(0, h1 - h0) * (R.hp / h0), 1, h1); field.refresh();
   }
   const A = {
-    go: (v) => { if (!S.run || S.run.phase !== 'run') return; if (v === 'home') return goHome(); const k = field.exits()[+v]; if (k !== undefined) descend(k); }, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => {
+    go: (v) => { if (!S.run || S.run.phase !== 'run') return; if (v === 'home') { field.recall(); return exits(); } const k = field.exits()[+v]; if (k !== undefined) descend(k); }, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => {
       const i = $('#nmIn'), o = lastEnd;
       if (i) { const n = i.value.replace(/\s+/g, ' ').trim().slice(0, 8); if (n) S.name = n; }
       lastEnd = null; save(); townView();
