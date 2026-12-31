@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta name="build" content="29">
+<meta name="build" content="30">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>떠돌이 검객 키우기 시안</title>
+<title>검객 키우기 RPG 시안</title>
 <meta name="description" content="사냥터에서 장비를 모으고 보스를 쓰러뜨리는 무협 RPG">
-<meta property="og:title" content="떠돌이 검객 키우기 시안">
+<meta property="og:title" content="검객 키우기 RPG 시안">
 <meta property="og:description" content="사냥터에서 장비를 모으고 보스를 쓰러뜨리는 무협 RPG">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#17120d">
@@ -18,53 +18,53 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Song+Myung&family=Gowun+Dodum&display=swap" media="print" onload="this.media='all'">
-<script type="importmap">{"imports":{"./acts_a.js":"./acts_a.js?v=12301823","./acts_b.js":"./acts_b.js?v=12301823","./acts_c.js":"./acts_c.js?v=12301823","./audio.js":"./audio.js?v=12301823","./book_ui.js":"./book_ui.js?v=12301823","./core.js":"./core.js?v=12301823","./data.js":"./data.js?v=12301823","./far.js":"./far.js?v=12301823","./field.js":"./field.js?v=12301823","./figure.js":"./figure.js?v=12301823","./fx.js":"./fx.js?v=12301823","./fx_big.js":"./fx_big.js?v=12301823","./fx_way.js":"./fx_way.js?v=12301823","./gear_ui.js":"./gear_ui.js?v=12301823","./grow.js":"./grow.js?v=12301823","./land_1.js":"./land_1.js?v=12301823","./land_2.js":"./land_2.js?v=12301823","./land_3.js":"./land_3.js?v=12301823","./land_4.js":"./land_4.js?v=12301823","./land_5.js":"./land_5.js?v=12301823","./land_6.js":"./land_6.js?v=12301823","./landkit.js":"./landkit.js?v=12301823","./lands.js":"./lands.js?v=12301823","./main.js":"./main.js?v=12301823","./minimap.js":"./minimap.js?v=12301823","./mu.js":"./mu.js?v=12301823","./names.js":"./names.js?v=12301823","./old_land.js":"./old_land.js?v=12301823","./pics.js":"./pics.js?v=12301823","./qi_ui.js":"./qi_ui.js?v=12301823","./rival.js":"./rival.js?v=12301823","./screen.js":"./screen.js?v=12301823","./shop_ui.js":"./shop_ui.js?v=12301823","./signs.js":"./signs.js?v=12301823","./ui_kit.js":"./ui_kit.js?v=12301823","./uniq.js":"./uniq.js?v=12301823","./uniq_art.js":"./uniq_art.js?v=12301823","./uniq_run.js":"./uniq_run.js?v=12301823","./way_beast.js":"./way_beast.js?v=12301823","./way_bow.js":"./way_bow.js?v=12301823","./way_dao.js":"./way_dao.js?v=12301823","./way_fan.js":"./way_fan.js?v=12301823","./way_fist.js":"./way_fist.js?v=12301823","./way_spear.js":"./way_spear.js?v=12301823","./way_twin.js":"./way_twin.js?v=12301823","./ways.js":"./ways.js?v=12301823","./world.js":"./world.js?v=12301823","./world_lite.js":"./world_lite.js?v=12301823"}}</script>
-<link rel="modulepreload" href="./acts_a.js?v=12301823">
-<link rel="modulepreload" href="./acts_b.js?v=12301823">
-<link rel="modulepreload" href="./acts_c.js?v=12301823">
-<link rel="modulepreload" href="./audio.js?v=12301823">
-<link rel="modulepreload" href="./book_ui.js?v=12301823">
-<link rel="modulepreload" href="./core.js?v=12301823">
-<link rel="modulepreload" href="./data.js?v=12301823">
-<link rel="modulepreload" href="./far.js?v=12301823">
-<link rel="modulepreload" href="./field.js?v=12301823">
-<link rel="modulepreload" href="./figure.js?v=12301823">
-<link rel="modulepreload" href="./fx.js?v=12301823">
-<link rel="modulepreload" href="./fx_big.js?v=12301823">
-<link rel="modulepreload" href="./fx_way.js?v=12301823">
-<link rel="modulepreload" href="./gear_ui.js?v=12301823">
-<link rel="modulepreload" href="./grow.js?v=12301823">
-<link rel="modulepreload" href="./land_1.js?v=12301823">
-<link rel="modulepreload" href="./land_2.js?v=12301823">
-<link rel="modulepreload" href="./land_3.js?v=12301823">
-<link rel="modulepreload" href="./land_4.js?v=12301823">
-<link rel="modulepreload" href="./land_5.js?v=12301823">
-<link rel="modulepreload" href="./land_6.js?v=12301823">
-<link rel="modulepreload" href="./landkit.js?v=12301823">
-<link rel="modulepreload" href="./lands.js?v=12301823">
-<link rel="modulepreload" href="./minimap.js?v=12301823">
-<link rel="modulepreload" href="./mu.js?v=12301823">
-<link rel="modulepreload" href="./names.js?v=12301823">
-<link rel="modulepreload" href="./old_land.js?v=12301823">
-<link rel="modulepreload" href="./pics.js?v=12301823">
-<link rel="modulepreload" href="./qi_ui.js?v=12301823">
-<link rel="modulepreload" href="./rival.js?v=12301823">
-<link rel="modulepreload" href="./screen.js?v=12301823">
-<link rel="modulepreload" href="./shop_ui.js?v=12301823">
-<link rel="modulepreload" href="./signs.js?v=12301823">
-<link rel="modulepreload" href="./ui_kit.js?v=12301823">
-<link rel="modulepreload" href="./uniq.js?v=12301823">
-<link rel="modulepreload" href="./uniq_art.js?v=12301823">
-<link rel="modulepreload" href="./uniq_run.js?v=12301823">
-<link rel="modulepreload" href="./way_beast.js?v=12301823">
-<link rel="modulepreload" href="./way_bow.js?v=12301823">
-<link rel="modulepreload" href="./way_dao.js?v=12301823">
-<link rel="modulepreload" href="./way_fan.js?v=12301823">
-<link rel="modulepreload" href="./way_fist.js?v=12301823">
-<link rel="modulepreload" href="./way_spear.js?v=12301823">
-<link rel="modulepreload" href="./way_twin.js?v=12301823">
-<link rel="modulepreload" href="./ways.js?v=12301823">
-<link rel="modulepreload" href="./world.js?v=12301823">
+<script type="importmap">{"imports":{"./acts_a.js":"./acts_a.js?v=12310912","./acts_b.js":"./acts_b.js?v=12310912","./acts_c.js":"./acts_c.js?v=12310912","./audio.js":"./audio.js?v=12310912","./book_ui.js":"./book_ui.js?v=12310912","./core.js":"./core.js?v=12310912","./data.js":"./data.js?v=12310912","./far.js":"./far.js?v=12310912","./field.js":"./field.js?v=12310912","./figure.js":"./figure.js?v=12310912","./fx.js":"./fx.js?v=12310912","./fx_big.js":"./fx_big.js?v=12310912","./fx_way.js":"./fx_way.js?v=12310912","./gear_ui.js":"./gear_ui.js?v=12310912","./grow.js":"./grow.js?v=12310912","./land_1.js":"./land_1.js?v=12310912","./land_2.js":"./land_2.js?v=12310912","./land_3.js":"./land_3.js?v=12310912","./land_4.js":"./land_4.js?v=12310912","./land_5.js":"./land_5.js?v=12310912","./land_6.js":"./land_6.js?v=12310912","./landkit.js":"./landkit.js?v=12310912","./lands.js":"./lands.js?v=12310912","./main.js":"./main.js?v=12310912","./minimap.js":"./minimap.js?v=12310912","./mu.js":"./mu.js?v=12310912","./names.js":"./names.js?v=12310912","./old_land.js":"./old_land.js?v=12310912","./pics.js":"./pics.js?v=12310912","./qi_ui.js":"./qi_ui.js?v=12310912","./rival.js":"./rival.js?v=12310912","./screen.js":"./screen.js?v=12310912","./shop_ui.js":"./shop_ui.js?v=12310912","./signs.js":"./signs.js?v=12310912","./ui_kit.js":"./ui_kit.js?v=12310912","./uniq.js":"./uniq.js?v=12310912","./uniq_art.js":"./uniq_art.js?v=12310912","./uniq_run.js":"./uniq_run.js?v=12310912","./way_beast.js":"./way_beast.js?v=12310912","./way_bow.js":"./way_bow.js?v=12310912","./way_dao.js":"./way_dao.js?v=12310912","./way_fan.js":"./way_fan.js?v=12310912","./way_fist.js":"./way_fist.js?v=12310912","./way_spear.js":"./way_spear.js?v=12310912","./way_twin.js":"./way_twin.js?v=12310912","./ways.js":"./ways.js?v=12310912","./world.js":"./world.js?v=12310912","./world_lite.js":"./world_lite.js?v=12310912"}}</script>
+<link rel="modulepreload" href="./acts_a.js?v=12310912">
+<link rel="modulepreload" href="./acts_b.js?v=12310912">
+<link rel="modulepreload" href="./acts_c.js?v=12310912">
+<link rel="modulepreload" href="./audio.js?v=12310912">
+<link rel="modulepreload" href="./book_ui.js?v=12310912">
+<link rel="modulepreload" href="./core.js?v=12310912">
+<link rel="modulepreload" href="./data.js?v=12310912">
+<link rel="modulepreload" href="./far.js?v=12310912">
+<link rel="modulepreload" href="./field.js?v=12310912">
+<link rel="modulepreload" href="./figure.js?v=12310912">
+<link rel="modulepreload" href="./fx.js?v=12310912">
+<link rel="modulepreload" href="./fx_big.js?v=12310912">
+<link rel="modulepreload" href="./fx_way.js?v=12310912">
+<link rel="modulepreload" href="./gear_ui.js?v=12310912">
+<link rel="modulepreload" href="./grow.js?v=12310912">
+<link rel="modulepreload" href="./land_1.js?v=12310912">
+<link rel="modulepreload" href="./land_2.js?v=12310912">
+<link rel="modulepreload" href="./land_3.js?v=12310912">
+<link rel="modulepreload" href="./land_4.js?v=12310912">
+<link rel="modulepreload" href="./land_5.js?v=12310912">
+<link rel="modulepreload" href="./land_6.js?v=12310912">
+<link rel="modulepreload" href="./landkit.js?v=12310912">
+<link rel="modulepreload" href="./lands.js?v=12310912">
+<link rel="modulepreload" href="./minimap.js?v=12310912">
+<link rel="modulepreload" href="./mu.js?v=12310912">
+<link rel="modulepreload" href="./names.js?v=12310912">
+<link rel="modulepreload" href="./old_land.js?v=12310912">
+<link rel="modulepreload" href="./pics.js?v=12310912">
+<link rel="modulepreload" href="./qi_ui.js?v=12310912">
+<link rel="modulepreload" href="./rival.js?v=12310912">
+<link rel="modulepreload" href="./screen.js?v=12310912">
+<link rel="modulepreload" href="./shop_ui.js?v=12310912">
+<link rel="modulepreload" href="./signs.js?v=12310912">
+<link rel="modulepreload" href="./ui_kit.js?v=12310912">
+<link rel="modulepreload" href="./uniq.js?v=12310912">
+<link rel="modulepreload" href="./uniq_art.js?v=12310912">
+<link rel="modulepreload" href="./uniq_run.js?v=12310912">
+<link rel="modulepreload" href="./way_beast.js?v=12310912">
+<link rel="modulepreload" href="./way_bow.js?v=12310912">
+<link rel="modulepreload" href="./way_dao.js?v=12310912">
+<link rel="modulepreload" href="./way_fan.js?v=12310912">
+<link rel="modulepreload" href="./way_fist.js?v=12310912">
+<link rel="modulepreload" href="./way_spear.js?v=12310912">
+<link rel="modulepreload" href="./way_twin.js?v=12310912">
+<link rel="modulepreload" href="./ways.js?v=12310912">
+<link rel="modulepreload" href="./world.js?v=12310912">
 <link rel="modulepreload" href="../shared/vendor/three-0.187.0/three.module.min.js">
 <style>
   :root {
@@ -85,13 +85,13 @@
   #veil.on { opacity: 1; pointer-events: auto; }
   #load { position: fixed; inset: 0; z-index: 7; background: var(--lac) url(img/load_p.webp) 50% 30% / cover no-repeat; transition: opacity .5s; }
   #load::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,5,3,.4), rgba(8,5,3,0) 30%, rgba(8,5,3,0) 64%, rgba(8,5,3,.86)); }
-  #load b, .gt { position: absolute; left: 50%; top: calc(var(--st) + max(7vh, 54px)); width: min(86vw, 42vh, 460px); aspect-ratio: 752 / 339; transform: translateX(-50%); background: url(img/title_2.webp) 50% / contain no-repeat; color: transparent; font-size: 1px; } /* 금빛 이름. 제목 화면에서도 같은 자리에 서요 */
+  #load b, .gt { position: absolute; left: 50%; top: calc(var(--st) + max(5.5vh, 40px)); width: min(94vw, 43vh, 500px); aspect-ratio: 755 / 435; transform: translateX(-50%); background: url(img/title_2.webp) 50% / contain no-repeat; color: transparent; font-size: 1px; } /* 이름. '키우기'와 'RPG'를 가장 크게 써요. 제목 화면에서도 같은 자리에 서요 */
   #load i { position: absolute; left: 50%; bottom: calc(var(--sb) + 9vh); width: min(74vw, 560px); height: 18px; transform: translateX(-50%); overflow: hidden; background: #0b0806; border-radius: 3px; box-shadow: inset 0 2px 5px #000; outline: 2px solid #a8671a; outline-offset: 2px; filter: drop-shadow(0 3px 9px #000); }
   #load i::after { content: ""; position: absolute; inset: 1px; border-radius: 2px; transform: scaleX(var(--k, .04)); transform-origin: 0 50%; transition: transform .3s ease-out; background: linear-gradient(180deg, #fff3bd, #ffd873 24%, #dda23a 54%, #a8671a 80%, #5e310c); }
   #load span { position: absolute; left: 12px; right: 12px; bottom: calc(var(--sb) + 9vh + 32px); text-align: center; font-size: 15px; line-height: 1.4; color: #f3dfae; text-shadow: 0 1px 4px #000, 0 0 10px #000; }
   @media (orientation: landscape) {
     #load { background-image: url(img/load_l.webp); background-position: 50% 40%; }
-    #load b, .gt { top: calc(var(--st) + 4.5vh); width: min(60vw, 118vh, 860px); aspect-ratio: 1009 / 204; background-image: url(img/title_1.webp); }
+    #load b, .gt { top: calc(var(--st) + 4.5vh); width: min(62vw, 118vh, 880px); aspect-ratio: 1103 / 273; background-image: url(img/title_1.webp); }
   }
   @media (min-width: 700px) and (min-height: 500px) { #load::after { content: ""; position: absolute; inset: 0; border: 40px solid transparent; border-image: url(img/frame.webp) 76 / 40px stretch; } } /* 넓은 화면에는 쇠 테두리를 둘러요 */
   #load.off { opacity: 0; pointer-events: none; }
@@ -99,10 +99,10 @@
 </style>
 </head>
 <body>
-<canvas id="cv" aria-label="떠돌이 검객 키우기 게임 화면"></canvas>
+<canvas id="cv" aria-label="검객 키우기 RPG 게임 화면"></canvas>
 <div id="ui"></div>
 <div id="veil"></div>
-<div id="load"><b>떠돌이 검객 키우기</b><i></i><span>불러오는 중</span></div>
+<div id="load"><b>검객 키우기 RPG</b><i></i><span>불러오는 중</span></div>
 <script>
 (() => { // 불러오는 막대. 파일을 받는 만큼 차고, 나머지는 main.js가 한 단계마다 채워요
   const bar = document.querySelector('#load i'), need = document.querySelectorAll('link[rel=modulepreload]').length + 1, got = new Set(); let at = 0.04;
@@ -111,6 +111,6 @@
 })();
 </script>
 <script src="../shared/playtest.js"></script>
-<script type="module" src="./main.js?v=12301823"></script>
+<script type="module" src="./main.js?v=12310912"></script>
 </body>
 </html>

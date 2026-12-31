@@ -595,6 +595,6 @@ async function boot() {
   try { await Promise.race([gl.compileAsync(scene, cam), new Promise((ok) => setTimeout(ok, 2500))]); } catch (e) { /* 못 미리 만들면 그릴 때 만들어요 */ }
   if (window.LOAD) window.LOAD(1); last = performance.now(); requestAnimationFrame(frame);
   requestAnimationFrame(() => requestAnimationFrame(() => { loadEl.classList.add('off'); setTimeout(() => loadEl.remove(), 700); }));
-  kit('init', { slug: 'mumyeong', title: '떠돌이 검객 키우기' }); kit('setIdle', true); seatRate(); pf('opened');
+  kit('init', { slug: 'mumyeong', title: '검객 키우기 RPG' }); kit('setIdle', true); seatRate(); pf('opened');
 }
 boot().catch((e) => { report(e, '처음'); const s = loadEl.querySelector('span'); if (s) s.textContent = '실행 중 오류가 발생했습니다. 새로고침해 주세요'; });
