@@ -188,7 +188,7 @@
     onPick: (it) => { seen(it); if (junk(it)) { const g = price(it); S.run.gold += g; return g; } S.run.bag.push(it); hud(true); showPick(it); return 0; },
     onDying: (by) => { S.run.phase = 'dead'; S.run.by = by; closeSheet(); save(); buzz([60, 40, 160]); snd('die'); if (window.Playtest) Playtest.event('death', { by }); },
     onDie: () => die(S.run.by),
-    onNear: (k, kind) => { const n = $('#near'); if (n) n.innerHTML = !k ? '' : `<button class="btn home" data-a="home">귀환<small>골드 ${num(S.run.gold)}  장비 ${carried()}</small></button>` + (k === 'stairs' ? `<button class="btn main" data-a="down:${kind}">마왕성 ${S.run.f + 1}층${kind ? ' ' + KINDS[kind][0] : ''}<small>장비 등급 +${greed() + 6}%</small></button>` : ''); },
+    onNear: () => exits(), onArrive: (k, kind) => { if (k === 'home') goHome(); else descend(kind); },
     onHud: () => { hud(false); const g = $('#globe'); if (g) { const v = Math.max(0, Math.ceil(S.run.hp)), p = Math.round(v / stats(S.run.eq).hp * 100) + '%'; if (g.dataset.v !== v + p) { g.dataset.v = v + p; g.style.setProperty('--h', p); g.firstChild.textContent = num(v); } } const b = $('#skill'); if (b) { const v = Math.ceil(field.cool() * 50) * 2 + '%'; if (b.dataset.v !== v) { b.dataset.v = v; b.style.setProperty('--c', v); } } }, paused: () => !!sheet.className || document.hidden,
   });
   // 고급 이하이면서 지금 낀 것보다 약하면(희귀부터는 공격 방식이 달라지니 직접 고르게 둔다) 줍는 순간 팔린다. 가방을 채워 세지는 조합이면 팔지 않는다
@@ -199,6 +199,11 @@
     const p = $('#pick'); if (!p) return; const up = delta(it) > 0.5;
     p.innerHTML = `<div class="pk1 b${it.r}"><button data-a="bag:${it.id}"><b>${nameOf(it)}</b><small>${SLOTS[it.s]}  ${diffTag(it)}</small></button>${up ? `<button class="go" data-a="bwear:${it.id}">착용</button>` : ''}</div>`;
     clearTimeout(pickT); pickT = setTimeout(hidePick, up ? 6000 : 2500);
+  }
+  // 아래에 늘 떠 있는 단추: 귀환, 다음 층으로, 갈림길
+  function exits() {
+    const n = $('#near'); if (!n) return; const x = field.exits(), f = S.run.f + 1;
+    n.innerHTML = `<button class="btn home ${x.on === 'home' ? 'on' : ''}" data-a="go:home">귀환<small>장비 ${carried()}</small></button>` + x.s.map((k, i) => { const nm = k ? KINDS[k][0] : f % 10 === 0 ? '보스' : '다음 층'; return `<button class="btn ${k ? 'way' : 'main'} ${x.on === 's' + i ? 'on' : ''}" data-a="go:${i}">${nm}${!k && f % 10 === 0 ? '에게' : k === 'horde' || k === 'vault' ? '로' : '으로'}<small>${k ? KINDS[k][1] : f + '층'}</small></button>`; }).join('');
   }
   const carried = () => { const R = S.run; return R.bag.length + Object.keys(R.eq).filter((s) => R.eq[s] && (!S.eq[s] || S.eq[s].id !== R.eq[s].id)).length; };
 
@@ -225,6 +230,7 @@
     if (!all) return;
     const st = stats(R.eq), n = Math.max(st.bag, R.bag.length);
     $('#bag').innerHTML = `<p><span>가방 ${R.bag.length}/${st.bag}</span><span>전투력 ${num(power(R.eq))}</span></p><div>${Array.from({ length: n }, (_, i) => { const it = R.bag[i]; return it ? `<button class="b${it.r}" data-a="bag:${it.id}">${SLOTS[it.s]}${delta(it) > 0.5 ? '<b class="up">▲</b>' : ''}</button>` : '<span></span>'; }).join('')}</div>`;
+    exits();
     $('#skill').textContent = WSK[(R.eq.w && R.eq.w.t) || 'sword'][0];
   }
   let lastEnd = null;
@@ -284,7 +290,7 @@
     const h1 = stats(R.eq).hp; R.hp = clamp(R.hp + Math.max(0, h1 - h0) * (R.hp / h0), 1, h1); field.refresh();
   }
   const A = {
-    down: descend, home: goHome, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => {
+    go: (v) => { if (S.run && S.run.phase === 'run') { field.head(v); exits(); } }, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => {
       const i = $('#nmIn'), o = lastEnd;
       if (i) { const n = i.value.replace(/\s+/g, ' ').trim().slice(0, 8); if (n) S.name = n; }
       lastEnd = null; save(); townView();

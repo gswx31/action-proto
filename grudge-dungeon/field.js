@@ -21,7 +21,7 @@ window.makeField = (G) => {
   const base = (f) => ({ hp: 14 + 5.5 * f + 0.4 * f * f, atk: 2.2 + 0.65 * f + 0.022 * f * f });
 
   let cv = null, c = null, sc = 1, vh = 700, dpr = 1, ground = null;
-  let W = null, P = null, st = null, raf = 0, last = 0, stop = 0, shake = 0, near = '';
+  let W = null, P = null, st = null, raf = 0, last = 0, stop = 0, shake = 0;
   const inp = { on: false, id: -1, sx: 0, sy: 0, x: 0, y: 0, idle: 9, keys: {} };
 
   /* ---------- 층 만들기 ---------- */
@@ -50,7 +50,7 @@ window.makeField = (G) => {
     const w = boss ? 620 : 900, h = boss ? 820 : 1260;
     W = { f, zi, w, h, boss, pil: [], en: [], drops: [], orbs: [], shots: [], zones: [], parts: [], nums: [], bolts: [], objs: [], t: 0,
       portal: { x: w / 2, y: h - 80 }, stairs: boss ? [] : fork(f, rnd(130, 270), rnd(w - 270, w - 130), 100), kn: [], met: [], fire: [], corpse: [], stopT: 0, kills: 0 };
-    P = { x: w / 2, y: h - 130, r: 12, a: -Math.PI / 2, cd: 0, sw: 0, swA: 0, n: 0, sh: 0, shT: 0, psn: 0, psnT: 0, ph: 0, flash: 0, mv: false, dead: 0, side: 1, sk: 0, dash: null, spin: 0, spinT: 0, tw: 0, oa: 0, fT: 0, fH: 0, mT: 1.5 };
+    P = { x: w / 2, y: h - 130, r: 12, a: -Math.PI / 2, cd: 0, sw: 0, swA: 0, n: 0, sh: 0, shT: 0, psn: 0, psnT: 0, ph: 0, flash: 0, mv: false, dead: 0, side: 1, sk: 0, dash: null, spin: 0, spinT: 0, tw: 0, oa: 0, fT: 0, fH: 0, mT: 1.5, goal: null };
     refresh(); P.sh = shieldMax();
     // 칸을 나눠 무리를 놓는다. 아래 가운데 칸은 시작하는 자리라 비운다
     const cells = [];
@@ -85,7 +85,7 @@ window.makeField = (G) => {
     }
     (R.ground || []).forEach((it) => drop(it, P.x + rnd(-50, 50), P.y - 40, 0));
     W.en.forEach((e) => fit(e));
-    paintGround(); inp.idle = 0; near = ''; stop = 0; shake = 0;
+    paintGround(); inp.idle = 0; stop = 0; shake = 0;
   }
   // 마기가 쌓인 장비를 든 남의 타락자
   function wraith(f, q) {
@@ -172,7 +172,7 @@ window.makeField = (G) => {
     if (chance(e.k === 'mob' ? 7 : 100)) W.orbs.push({ x: e.x, y: e.y, t: 0 });
     const got = G.onKill(e); // 떨어뜨릴 장비
     got.forEach((it, i) => { drop(it, e.x + (got.length > 1 ? Math.cos(i * TAU / got.length) * 34 : 0), e.y + (got.length > 1 ? Math.sin(i * TAU / got.length) * 34 : 0)); if (it.r === 4) { G.snd('legend'); G.buzz([30, 40, 80]); shake = 8; } });
-    if (e.k === 'boss') { W.en.forEach((o) => { if (o !== e && o.k === 'mob') { o.hp = 0; o.gone = true; } }); W.zones = []; W.shots = []; W.stairs = fork(W.f, W.w / 2 - 110, W.w / 2 + 110, 110); }
+    if (e.k === 'boss') { W.en.forEach((o) => { if (o !== e && o.k === 'mob') { o.hp = 0; o.gone = true; } }); W.zones = []; W.shots = []; W.stairs = fork(W.f, W.w / 2 - 110, W.w / 2 + 110, 110); G.onNear(); }
     refresh();
   }
   function hurt(d, by, quiet) {
@@ -373,7 +373,7 @@ window.makeField = (G) => {
       let mx = 0, my = 0; const k = inp.keys;
       if (inp.on) { const dx = inp.x - inp.sx, dy = inp.y - inp.sy, d = Math.hypot(dx, dy); if (d > 7) { mx = dx / d; my = dy / d; } inp.idle = 0; }
       if (k.l || k.r || k.u || k.d) { mx = (k.r ? 1 : 0) - (k.l ? 1 : 0); my = (k.d ? 1 : 0) - (k.u ? 1 : 0); const m = Math.hypot(mx, my) || 1; mx /= m; my /= m; inp.idle = 0; }
-      inp.idle += dt; if (inp.idle > 0.7) [mx, my] = autoMove();
+      inp.idle += dt; if (P.goal) { if (mx || my) { P.goal = null; G.onNear(); } else [mx, my] = go(P.goal.o, 10); } else if (inp.idle > 0.7) [mx, my] = autoMove();
       P.mv = !!(mx || my); if (P.mv) { P.x += mx * 165 * dt; P.y += my * 165 * dt; P.ph += dt * 13; if (P.sw < 0.4) P.a = Math.atan2(my, mx); } fit(P);
       if (P.flash > 0) P.flash -= dt;
       P.sw = Math.max(0, P.sw - dt * Math.max(4.5, st.aps * 2));
@@ -408,8 +408,8 @@ window.makeField = (G) => {
         for (let i = 0; i < 6; i++) { const m = pick(ZONES[W.zi].m), q = i * TAU / 6, e = foe('mob', m[0], m[1] ? [m[1]] : [], W.f, o.x + Math.cos(q) * 105, o.y + Math.sin(q) * 105, 99); e.aw = true; e.stun = 0.6; fit(e); W.en.push(e); burst(e.x, e.y, '#d45cff', 8); }
       }
     });
-    const at = (o) => o && Math.hypot(o.x - P.x, o.y - P.y) < 46, si = W.stairs.findIndex(at), now = P.dead ? '' : si >= 0 ? 's' + si : at(W.portal) ? 'portal' : '';
-    if (now !== near) { near = now; G.onNear(!now ? '' : si >= 0 ? 'stairs' : 'portal', si >= 0 ? W.stairs[si].kind : ''); }
+    // 단추로 고른 출구에 닿으면 들어간다
+    if (P.goal && !P.dead && Math.hypot(P.goal.o.x - P.x, P.goal.o.y - P.y) < 30) { const g = P.goal; P.goal = null; G.onArrive(g.k, g.o.kind || ''); }
   }
   function fx(dt) {
     W.nums = W.nums.filter((n) => (n.t += dt) < 0.75);
@@ -560,7 +560,10 @@ window.makeField = (G) => {
   addEventListener('resize', size);
 
   return {
-    start, stop: stopAll, refresh, skill, cool: () => (P ? P.sk / WSK[wt()][1] : 0), next: () => { build(); G.onNear(''); },
+    start, stop: stopAll, refresh, skill, cool: () => (P ? P.sk / WSK[wt()][1] : 0), next: build,
+    exits: () => ({ s: W.stairs.map((q) => q.kind), on: !P.goal ? '' : P.goal.k === 'home' ? 'home' : 's' + W.stairs.indexOf(P.goal.o) }),
+    // 'home' 은 가까운 출구로, 숫자는 그 계단으로 달려간다
+    head: (k) => { if (P.dead) return; const o = k === 'home' ? W.stairs.concat(W.portal).reduce((m, q) => (Math.hypot(q.x - P.x, q.y - P.y) < Math.hypot(m.x - P.x, m.y - P.y) ? q : m)) : W.stairs[+k]; if (!o) return; P.goal = P.goal && P.goal.o === o && (P.goal.k === 'home') === (k === 'home') ? null : { k: k === 'home' ? 'home' : 'stairs', o }; },
     release: () => { inp.on = false; inp.keys = {}; },
     toss: (it) => { drop(it, P.x, P.y + 6, 0.4); W.drops[W.drops.length - 1].far = true; }, // 내려놓은 것은 한 번 멀어져야 다시 줍는다
     ground: () => (W ? W.drops.map((d) => d.it) : []),
