@@ -410,7 +410,7 @@ export function makeField(ctx) {
   const bossOn = () => !!boss && boss.state === 'fight';
 
   // 들판 시계로 secs초 뒤에 부르기. must면 다른 데로 넘어갈 때도 빠뜨리지 않고 바로 불러요
-  const later = (secs, fn, must = false) => { timers.push({ t: secs, fn, must }); };
+  const later = (secs, fn, must = false) => { timers.push({ t: secs > 0 ? secs : 0, fn, must }); }; // 시간이 숫자가 아니면 바로 불러요. 그대로 두면 영영 안 불려서 피해가 사라져요
   function runTimers(dt) {
     const due = [];
     for (let i = timers.length - 1; i >= 0; i--) { const q = timers[i]; if ((q.t -= dt) <= 0) { timers.splice(i, 1); due.push(q); } }
@@ -897,7 +897,7 @@ export function makeField(ctx) {
   // 날아가서 박히는 것 하나. 닿을 때 피해가 들어가요
   function knife(o, q, opt = EMPTY) {
     o.due += q.dmg; const at = V(o.x, o.y + o.fig.height * 0.62, o.z);
-    const p = opt.from || me.fig.palm, secs = opt.blade ? 0.17 : clamp(Math.hypot(at.x - p.x, at.z - p.z) / 26, 0.1, 0.22), color = opt.color || line().color; fx(opt.blade ? 'sword' : 'dart', p, at, { secs, color, size: opt.size || 1 });
+    const p = opt.from || me.fig.palm, s = p.x === undefined ? me : p, secs = opt.blade ? 0.17 : clamp(Math.hypot(at.x - s.x, at.z - s.z) / 26, 0.1, 0.22), color = opt.color || line().color; fx(opt.blade ? 'sword' : 'dart', p, at, { secs, color, size: opt.size || 1 });
     later(secs, () => { o.due = Math.max(0, o.due - q.dmg); if (o.alive && ok()) strike(o, q, opt); });
   }
   // 한 번 베기. 칼이 닿는 때는 여기서 세고, 인형에는 같은 wind를 넘겨서 소리와 그림과 피해가 한순간에 맞아요

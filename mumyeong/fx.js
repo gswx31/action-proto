@@ -902,7 +902,7 @@ export function makeFx(ctx) {
   const DT = pool(DART, () => ({ a: V(), b: V(), t: 0, secs: 1, s: 1, c: GOLD }));
   function dart(from, to, o) { // secs초 뒤에 to에 닿아요. off: 맞는 자리가 흩어지는 폭
     const { secs = 0.16, color = '#e8f1ff', size = 1, off = 0.1 } = o || {}; if (!at(from, _a) || !at(to, _b)) return;
-    const d = DT.take(); d.a.copy(_a); d.b.set(_b.x + rnd(-off, off), _b.y + rnd(-off, off), _b.z); d.t = 0; d.secs = Math.max(0.03, secs); d.s = size * reach(_a); d.c = colorOf(color);
+    const d = DT.take(); d.a.copy(_a); d.b.set(_b.x + rnd(-off, off), _b.y + rnd(-off, off), _b.z); d.t = 0; d.secs = secs > 0.03 ? secs : 0.03; d.s = size * reach(_a); d.c = colorOf(color);
   }
   function moveDarts(dt) {
     for (let i = DT.n - 1; i >= 0; i--) { const d = DT.a[i]; d.t += dt; if (d.t >= d.secs) DT.drop(i); }
