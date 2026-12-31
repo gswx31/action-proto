@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta name="build" content="1">
+<meta name="build" content="2">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c0b0d">
@@ -27,52 +27,22 @@ header{display:flex;justify-content:space-between;align-items:flex-start;padding
 .mid{display:flex;flex-direction:column;justify-content:safe center;gap:10px}
 .k-bl{color:var(--blood)}.k-bo{color:var(--bolt)}.k-sh{color:var(--shield)}.k-th{color:var(--thorn)}.k-cr{color:var(--crit)}.k-ps{color:#a5d64a}.k-gr{color:var(--grudge)}
 .r0{color:#b9b4ab}.r1{color:#7fd07a}.r2{color:#6fa8ff}.r3{color:#c78bff}.r4{color:#ffab3d}
-/* 문 */
-.doors{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
-.dr{flex:1 1 0;min-height:112px;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:14px 18px;background:var(--pane);border-left:5px solid #4a4550;border-radius:4px 14px 14px 4px}
-.dr:active{background:#221f26}
-.dr h2{font-size:25px;line-height:1.2;font-weight:800;letter-spacing:-.02em}
-.dr .st{color:var(--dim);font-size:15px;white-space:pre-wrap}
-.dr .rw{font-size:16px;font-weight:600;white-space:pre-wrap}
-.dr.elite{border-color:#c78bff}.dr.boss{border-color:var(--hp)}.dr.boss h2{font-size:32px}.dr.spirit{border-color:var(--grudge)}.dr.spirit h2{color:var(--grudge)}.dr.spring{border-color:var(--shield)}.dr.chest{border-color:#ffab3d}
-.perk .dr{flex:none}
-.trs{display:flex;flex-wrap:wrap;gap:6px}
-.trs span{padding:2px 9px;border-radius:5px;background:#2a262e;font-size:13px;color:#d8d2ca}
-/* 막대 */
+/* 던전 */
+#app.run>*{position:relative;z-index:1;pointer-events:none}
+#app.run>#cv{position:absolute;inset:0;z-index:0;width:100%;height:100%;pointer-events:auto;touch-action:none}
+#app.run button{pointer-events:auto}
+#app.run header{text-shadow:0 1px 3px #000,0 0 8px #000}#app.run .hr{color:var(--ink)}
+.gap{flex:1}
+#near:empty{display:none}
+.dock{display:flex;gap:8px;align-items:flex-end}.dock .bag{flex:1;min-width:0}
+.btn.pot{flex:0 0 66px;min-height:62px;background:#7c211c}
+.bag .up{color:#7fd07a;font-size:12px}
+#me{flex:none;width:100%;height:124px;border-radius:12px}
+.dr{width:100%;display:flex;flex-direction:column;gap:4px;padding:14px 18px;background:#131115;border-left:5px solid #c9a24a;border-radius:4px 14px 14px 4px}
+.dr:active{background:#2a262e}.dr h2{font-size:22px;line-height:1.2;font-weight:800}.dr .rw{font-size:16px;font-weight:600}
 .bar{position:relative;height:16px;background:#221f25;border-radius:4px;overflow:hidden}
-.bar i,.bar u,.bar s{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
-.bar i{background:var(--hp)}
-.bar u{background:#f3e3c8;transition:width .45s .12s ease-out}
-.bar s{top:auto;height:5px;background:var(--shield)}
-.meb i{background:#d9d3c8}.low .meb i{background:var(--blood)}
-.xp{height:5px;flex:none}.xp i{background:#d9d3c8}
-.sub{display:flex;justify-content:space-between;font-size:15px;font-weight:600;min-height:23px;gap:8px}
-.sub em{margin-left:8px}
-.low .sub>span:first-child{color:var(--blood)}
-/* 싸움: 이름이 곧 적이다 */
-.arena{position:relative;flex:1 1 auto;min-height:0;display:flex;align-items:center}
-.foe{width:100%;display:flex;flex-direction:column;gap:12px}
-.foe .nm{font-size:clamp(38px,13vw,62px);line-height:1.08;font-weight:900;letter-spacing:-.04em;display:flex;flex-wrap:wrap}
-.foe .nm b{display:inline-block;transition:transform .7s cubic-bezier(.3,.1,.8,.6),opacity .7s}
-.foe .nm .sp{width:.3em}
-.boss .foe .nm{color:var(--blood)}.spirit .foe .nm{color:var(--grudge)}
-.foe.hit .nm{animation:hit .16s}.foe.big .nm{animation:big .26s}
-.foe.dead .nm b{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}
-.foe.dead .bar,.foe.dead .trs,.foe.dead .sub{opacity:0;transition:opacity .2s}
-.me.hit{animation:hurt .2s}
-@keyframes hit{0%{transform:translateX(7px)}50%{transform:translateX(-4px)}}
-@keyframes big{0%{transform:translateX(16px) skewX(-9deg);color:#fff}40%{transform:translateX(-9px)}75%{transform:translateX(4px)}}
-@keyframes hurt{0%{transform:translateY(6px)}60%{transform:translateY(-2px)}}
-#pops{position:absolute;inset:0;pointer-events:none}
-#pops span{position:absolute;top:22%;transform:translateX(-50%);font-size:24px;font-weight:800;white-space:nowrap;text-shadow:0 2px 0 #000,0 0 6px #000;animation:pop .75s ease-out forwards}
-#pops .crit{font-size:40px}
-#pops .small{font-size:16px}
-#pops .miss{color:var(--dim);font-size:18px}
-#pops .mine{top:auto;bottom:0}
-#pops .hurt{color:var(--blood)}#pops .heal{color:#8fe08a}#pops .gold{color:#ffab3d;top:52%;left:50%!important}
-@keyframes pop{0%{transform:translate(-50%,10px) scale(1.5);opacity:1}18%{transform:translate(-50%,0) scale(1)}70%{opacity:1}100%{transform:translate(-50%,-46px);opacity:0}}
-.dying{animation:dying .9s forwards}
-@keyframes dying{to{opacity:0;filter:grayscale(1)}}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.xp{height:5px;flex:none}.xp i{background:#d9c27a}
 /* 단추 */
 .acts{flex:none;display:flex;gap:8px}
 .btn{flex:1 1 0;min-height:58px;padding:6px 8px;border-radius:12px;background:#26232a;text-align:center;font-size:18px;font-weight:700;line-height:1.25}
@@ -133,7 +103,6 @@ label.nm input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14p
 .cx{padding:10px 0;border-bottom:1px solid var(--line)}.cx small{margin-left:8px;color:var(--dim)}.cx p{font-size:15px}.cx.no{opacity:.45}
 #toast{position:fixed;left:50%;top:calc(92px + env(safe-area-inset-top));z-index:30;transform:translate(-50%,-10px);padding:9px 18px;border-radius:10px;background:var(--ink);color:#141216;font-weight:700;white-space:pre;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
 #toast.on{opacity:1;transform:translate(-50%,0)}
-@media (prefers-reduced-motion:reduce){.foe.hit .nm,.foe.big .nm,.me.hit{animation:none}}
 </style>
 <script src="../shared/playtest.js"></script>
 </head>
@@ -141,7 +110,8 @@ label.nm input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14p
 <main id="app"></main>
 <div id="sheet"></div>
 <div id="toast" role="status"></div>
-<script src="data.js?v=1"></script>
-<script src="game.js?v=1"></script>
+<script src="data.js?v=2"></script>
+<script src="field.js?v=2"></script>
+<script src="game.js?v=2"></script>
 </body>
 </html>
