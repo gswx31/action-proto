@@ -140,10 +140,10 @@
   function leaveFloor() { const m = leftMine(); if (m.length) S.grave = { f: S.run.f, items: m, gold: 0 }; S.run.ground = []; S.run.mine = []; }
   function descend(kind) {
     const R = S.run; if (!R || R.phase !== 'run') return;
-    leaveFloor(); hidePick(); R.kind = KINDS[kind] ? kind : ''; R.f++; R.streak++; S.best = Math.max(S.best, R.f); field.next(); save(); hud(true); toast(`마왕성 ${R.f}층` + (R.kind ? '  ' + KINDS[R.kind][0] : ''));
+    field.sweep(); leaveFloor(); hidePick(); R.kind = KINDS[kind] ? kind : ''; R.f++; R.streak++; S.best = Math.max(S.best, R.f); field.next(); save(); hud(true); toast(`마왕성 ${R.f}층` + (R.kind ? '  ' + KINDS[R.kind][0] : ''));
   }
   function goHome() {
-    const R = S.run; if (!R || R.phase !== 'run') return; leaveFloor(); field.stop();
+    const R = S.run; if (!R || R.phase !== 'run') return; field.sweep(); leaveFloor(); field.stop();
     const got = R.bag.slice();
     Object.keys(R.eq).forEach((s) => { const n = R.eq[s], o = S.eq[s]; if (n && (!o || o.id !== n.id)) { got.push(n); if (o) S.store.push(o); S.eq[s] = n; } });
     R.bag.forEach((it) => S.store.push(it));
@@ -188,7 +188,7 @@
     onPick: (it) => { seen(it); if (junk(it)) { const g = price(it); S.run.gold += g; return g; } S.run.bag.push(it); hud(true); showPick(it); return 0; },
     onDying: (by) => { S.run.phase = 'dead'; S.run.by = by; closeSheet(); save(); buzz([60, 40, 160]); snd('die'); if (window.Playtest) Playtest.event('death', { by }); },
     onDie: () => die(S.run.by),
-    onNear: () => exits(), onArrive: (k, kind) => { if (k === 'home') goHome(); else descend(kind); },
+    onNear: () => exits(),
     onHud: () => { hud(false); const g = $('#globe'); if (g) { const v = Math.max(0, Math.ceil(S.run.hp)), p = Math.round(v / stats(S.run.eq).hp * 100) + '%'; if (g.dataset.v !== v + p) { g.dataset.v = v + p; g.style.setProperty('--h', p); g.firstChild.textContent = num(v); } } const b = $('#skill'); if (b) { const v = Math.ceil(field.cool() * 50) * 2 + '%'; if (b.dataset.v !== v) { b.dataset.v = v; b.style.setProperty('--c', v); } } }, paused: () => !!sheet.className || document.hidden,
   });
   // 고급 이하이면서 지금 낀 것보다 약하면(희귀부터는 공격 방식이 달라지니 직접 고르게 둔다) 줍는 순간 팔린다. 가방을 채워 세지는 조합이면 팔지 않는다
@@ -203,7 +203,7 @@
   // 아래에 늘 떠 있는 단추: 귀환, 다음 층으로, 갈림길
   function exits() {
     const n = $('#near'); if (!n) return; const x = field.exits(), f = S.run.f + 1;
-    n.innerHTML = `<button class="btn home ${x.on === 'home' ? 'on' : ''}" data-a="go:home">귀환<small>장비 ${carried()}</small></button>` + x.s.map((k, i) => { const nm = k ? KINDS[k][0] : f % 10 === 0 ? '보스' : '다음 층'; return `<button class="btn ${k ? 'way' : 'main'} ${x.on === 's' + i ? 'on' : ''}" data-a="go:${i}">${nm}${!k && f % 10 === 0 ? '에게' : k === 'horde' || k === 'vault' ? '로' : '으로'}<small>${k ? KINDS[k][1] : f + '층'}</small></button>`; }).join('');
+    n.innerHTML = `<button class="btn home " data-a="go:home">귀환<small>장비 ${carried()}</small></button>` + x.map((k, i) => { const nm = k ? KINDS[k][0] : f % 10 === 0 ? '보스' : '다음 층'; return `<button class="btn ${k ? 'way' : 'main'}" data-a="go:${i}">${nm}${!k && f % 10 === 0 ? '에게' : k === 'horde' || k === 'vault' ? '로' : '으로'}<small>${k ? KINDS[k][1] : f + '층'}</small></button>`; }).join('');
   }
   const carried = () => { const R = S.run; return R.bag.length + Object.keys(R.eq).filter((s) => R.eq[s] && (!S.eq[s] || S.eq[s].id !== R.eq[s].id)).length; };
 
@@ -290,7 +290,7 @@
     const h1 = stats(R.eq).hp; R.hp = clamp(R.hp + Math.max(0, h1 - h0) * (R.hp / h0), 1, h1); field.refresh();
   }
   const A = {
-    go: (v) => { if (S.run && S.run.phase === 'run') { field.head(v); exits(); } }, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => {
+    go: (v) => { if (!S.run || S.run.phase !== 'run') return; if (v === 'home') return goHome(); const k = field.exits()[+v]; if (k !== undefined) descend(k); }, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => {
       const i = $('#nmIn'), o = lastEnd;
       if (i) { const n = i.value.replace(/\s+/g, ' ').trim().slice(0, 8); if (n) S.name = n; }
       lastEnd = null; save(); townView();

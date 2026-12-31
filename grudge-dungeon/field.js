@@ -50,7 +50,7 @@ window.makeField = (G) => {
     const w = boss ? 620 : 900, h = boss ? 820 : 1260;
     W = { f, zi, w, h, boss, pil: [], en: [], drops: [], orbs: [], shots: [], zones: [], parts: [], nums: [], bolts: [], objs: [], t: 0,
       portal: { x: w / 2, y: h - 80 }, stairs: boss ? [] : fork(f, rnd(130, 270), rnd(w - 270, w - 130), 100), kn: [], met: [], fire: [], corpse: [], stopT: 0, kills: 0 };
-    P = { x: w / 2, y: h - 130, r: 12, a: -Math.PI / 2, cd: 0, sw: 0, swA: 0, n: 0, sh: 0, shT: 0, psn: 0, psnT: 0, ph: 0, flash: 0, mv: false, dead: 0, side: 1, sk: 0, dash: null, spin: 0, spinT: 0, tw: 0, oa: 0, fT: 0, fH: 0, mT: 1.5, goal: null };
+    P = { x: w / 2, y: h - 130, r: 12, a: -Math.PI / 2, cd: 0, sw: 0, swA: 0, n: 0, sh: 0, shT: 0, psn: 0, psnT: 0, ph: 0, flash: 0, mv: false, dead: 0, side: 1, sk: 0, dash: null, spin: 0, spinT: 0, tw: 0, oa: 0, fT: 0, fH: 0, mT: 1.5 };
     refresh(); P.sh = shieldMax();
     // 칸을 나눠 무리를 놓는다. 아래 가운데 칸은 시작하는 자리라 비운다
     const cells = [];
@@ -373,7 +373,7 @@ window.makeField = (G) => {
       let mx = 0, my = 0; const k = inp.keys;
       if (inp.on) { const dx = inp.x - inp.sx, dy = inp.y - inp.sy, d = Math.hypot(dx, dy); if (d > 7) { mx = dx / d; my = dy / d; } inp.idle = 0; }
       if (k.l || k.r || k.u || k.d) { mx = (k.r ? 1 : 0) - (k.l ? 1 : 0); my = (k.d ? 1 : 0) - (k.u ? 1 : 0); const m = Math.hypot(mx, my) || 1; mx /= m; my /= m; inp.idle = 0; }
-      inp.idle += dt; if (P.goal) { if (mx || my) { P.goal = null; G.onNear(); } else [mx, my] = go(P.goal.o, 10); } else if (inp.idle > 0.7) [mx, my] = autoMove();
+      inp.idle += dt; if (inp.idle > 0.7) [mx, my] = autoMove();
       P.mv = !!(mx || my); if (P.mv) { P.x += mx * 165 * dt; P.y += my * 165 * dt; P.ph += dt * 13; if (P.sw < 0.4) P.a = Math.atan2(my, mx); } fit(P);
       if (P.flash > 0) P.flash -= dt;
       P.sw = Math.max(0, P.sw - dt * Math.max(4.5, st.aps * 2));
@@ -408,8 +408,6 @@ window.makeField = (G) => {
         for (let i = 0; i < 6; i++) { const m = pick(ZONES[W.zi].m), q = i * TAU / 6, e = foe('mob', m[0], m[1] ? [m[1]] : [], W.f, o.x + Math.cos(q) * 105, o.y + Math.sin(q) * 105, 99); e.aw = true; e.stun = 0.6; fit(e); W.en.push(e); burst(e.x, e.y, '#d45cff', 8); }
       }
     });
-    // 단추로 고른 출구에 닿으면 들어간다
-    if (P.goal && !P.dead && Math.hypot(P.goal.o.x - P.x, P.goal.o.y - P.y) < 30) { const g = P.goal; P.goal = null; G.onArrive(g.k, g.o.kind || ''); }
   }
   function fx(dt) {
     W.nums = W.nums.filter((n) => (n.t += dt) < 0.75);
@@ -560,10 +558,9 @@ window.makeField = (G) => {
   addEventListener('resize', size);
 
   return {
-    start, stop: stopAll, refresh, skill, cool: () => (P ? P.sk / WSK[wt()][1] : 0), next: build,
-    exits: () => ({ s: W.stairs.map((q) => q.kind), on: !P.goal ? '' : P.goal.k === 'home' ? 'home' : 's' + W.stairs.indexOf(P.goal.o) }),
-    // 'home' 은 가까운 출구로, 숫자는 그 계단으로 달려간다
-    head: (k) => { if (P.dead) return; const o = k === 'home' ? W.stairs.concat(W.portal).reduce((m, q) => (Math.hypot(q.x - P.x, q.y - P.y) < Math.hypot(m.x - P.x, m.y - P.y) ? q : m)) : W.stairs[+k]; if (!o) return; P.goal = P.goal && P.goal.o === o && (P.goal.k === 'home') === (k === 'home') ? null : { k: k === 'home' ? 'home' : 'stairs', o }; },
+    start, stop: stopAll, refresh, skill, cool: () => (P ? P.sk / WSK[wt()][1] : 0), next: build, exits: () => W.stairs.map((q) => q.kind),
+    // 떠날 때 바닥에 남은 것. 일부러 내려놓은 것은 뺀다
+    sweep: () => { const l = W.drops.filter((q) => !q.far && G.canPick(q.it)); l.forEach((q) => { if (G.canPick(q.it)) { G.onPick(q.it); W.drops.splice(W.drops.indexOf(q), 1); } }); },
     release: () => { inp.on = false; inp.keys = {}; },
     toss: (it) => { drop(it, P.x, P.y + 6, 0.4); W.drops[W.drops.length - 1].far = true; }, // 내려놓은 것은 한 번 멀어져야 다시 줍는다
     ground: () => (W ? W.drops.map((d) => d.it) : []),
