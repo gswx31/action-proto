@@ -599,6 +599,24 @@ export function rivalPrize(D) { // 희귀 이상 장비 둘과 은자와 경험�
   for (let k = 0; k < 2; k++) { const u = lucky && !k, slot = u ? 'sword' : slotFor(st, got), g = rollGrade(u ? UQ_G : RE[1]); got.push(slot); if (g > 2) S.dryG = 0; gears.push(giveGear(slot, st, g, 1.05)); }
   return { gears, keys: gainKey(1), coin: gainCoin(30 + 18 * st.ilv), exp: gainKills(60 * expGap(D.full)).exp };
 }
+// ───────── 무한의 탑 ─────────
+// 층마다 지금 사냥터의 졸개가 떼로 몰려오고, 다섯 층마다 떠돌이 고수(rival.js)가 하나 막아서요. 층이 곧 적의 레벨이라 어느 사냥터에서 들어가도 세기는 같아요
+// lv0·lv: 1층의 레벨과 한 층에 오르는 레벨, n: 한 층의 졸개 수(고수 앞으로 갈수록 둘씩 늘어요), boss: 몇 층마다 고수인지, hp·atk: 졸개의 세기에 곱하는 값, secs: 고수를 이기는 데 드는 초(어림), coin: 층을 깨면 주는 은자(밑값, 레벨마다), rest: 다음 층까지의 틈(초), stall: 이만큼 아무도 못 잡으면 먼 적을 가까이 다시 불러요
+export const TOWER = { lv0: 4, lv: 2, n: 12, boss: 5, hp: 1, atk: 1, secs: 12, coin: [10, 6], rest: 0.9, stall: 12 };
+const towerL = (f) => TOWER.lv0 + TOWER.lv * f, towerZ = (L) => Math.max(0, Math.ceil(L / JOB_LV) - 1);
+export const towerBossAt = (f) => f % TOWER.boss === 0, towerN = (f) => TOWER.n + 2 * (f % TOWER.boss), towerCoin = (f) => Math.round((TOWER.coin[0] + TOWER.coin[1] * towerL(f)) * (towerBossAt(f) ? 3 : 1));
+export function towerStage(f) { // f층의 가짜 스테이지. 땅과 졸개의 생김새는 고른 스테이지의 것이고 세기만 그 층의 것이에요. zone은 고른 스테이지의 것을 그대로 둬서(졸개의 말, 지도와 도감이 여는 탭) 지역의 벽은 K에 곱해 넣어요
+  const home = stageHome(), L = towerL(f), zt = towerZ(L), zh = home.zone, lv = L - zh * JOB_LV, H = KIND.horde;
+  const K = { ...H, max: 16, low: 10, pack: [6, 8], see: 16, drop: 0, hp: (H.hp * TOWER.hp * mobK(zt) * wall(zt)) / (mobK(zh) * wall(zh)), atk: (H.atk * TOWER.atk * wallA(zt)) / wallA(zh) };
+  return { ...home, arena: 'tower', floor: f, kind: 'horde', K, lv: [lv, lv] };
+}
+export function towerBoss(f, R) { // 다섯 층마다 막아서는 고수. 난입 고수(rivalOf)와 같은 셈이고 레벨만 그 층의 것이에요
+  const L = towerL(f), z = towerZ(L), h = due(L);
+  return { ...R, trial: true, stage: stageHome().i, big: false, lv: lvShow(z, L - z * JOB_LV), full: L, hp: Math.round(h.atk * (1.5 * h.haste + skillK(z) * 1.35) * 0.55 * TOWER.secs * wall(z)), atk: h.hp * (1 + h.def / DEF) * 0.055 * wallA(z) };
+}
+export function towerPrize() { // 고수를 이긴 층에서 주는 장비 하나. 고른 스테이지의 것이고 희귀 이상이에요
+  const st = stageHome(), g = rollGrade(RE[1]); if (g > 2) S.dryG = 0; return giveGear(slotFor(st), st, g, 1.05);
+}
 // ───────── 은자로 사는 것 ─────────
 // 장비 상자: 고른 칸의 장비가 나와요. 지금 스테이지의 것이라 무기의 전설 이상은 그 스테이지의 고유 무기예요. 열 개를 한꺼번에 열면 하나는 꼭 영웅 이상이에요
 export const BOX = [0, 0, 68, 27, 4.2, 0.7, 0.1]; // 등급이 나오는 몫(%)

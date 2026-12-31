@@ -123,7 +123,7 @@ export const skillPow = (l = level()) => { const n = 1.2 * (Math.max(1, l) - 1);
 // 스테이지마다 제 땅이 하나씩 있어요(world.js의 setTheme). 첫 땅에만 객잔 마당이 딸려 있어요. 땅을 바꾸는 것은 main.js의 settle 한 곳에서만 해요
 export const EDGE = [-6, -35, -68]; // 옛 땅의 구역이 시작하는 z. 첫 값은 마당이 끝나는 자리예요
 export const land = { i: 0, zone: 0, yard: true }; // 지금 서 있는 땅: 몇째 스테이지의 것인지, 어느 지역인지, 마당이 딸렸는지
-export const arena = { on: '', st: null, left: 0, rich: 0 }; // 던전과 탑에 들어가 있을 때(trial_run.js). on: 무엇인지, st: 사냥터를 대신하는 가짜 스테이지, left: 아직 안 나온 적의 수, rich: 아직 안 나온 우두머리의 수
+export const arena = { on: '', st: null, left: 0, rich: 0, floor: 0 }; // 던전과 탑에 들어가 있을 때(trial_run.js). on: 무엇인지, st: 사냥터를 대신하는 가짜 스테이지, left: 아직 안 나온 적의 수, rich: 아직 안 나온 우두머리의 수, floor: 탑의 지금 층
 export const zoneAt = (z) => (land.yard && z > EDGE[0] ? -1 : land.zone); // -1은 객잔 마당
 
 const opts = (a) => (Array.isArray(a) ? a.filter((q) => Array.isArray(q) && typeof q[0] === 'string' && +q[1] > 0).slice(0, 4).map((q) => [q[0], +q[1]]) : []); // 장비 효과: [이름, 크기]들

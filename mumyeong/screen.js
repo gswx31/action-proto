@@ -2,8 +2,8 @@
 // 3D는 건드리지 않아요. ctx.root 안에 DOM만 넣어요. 클래스와 움직임 이름은 h-로 시작하고, on이나 ok 같은 상태 이름은 h- 클래스에 붙여서만 써요.
 // refresh()는 바뀐 값만 DOM에 써요. 화면 시간은 느려짐이 없는 진짜 시간(time.raw)으로 흘러요.
 // 화면에 뜨는 글은 실제 게임에서 쓰는 짧은 말로만 써요: 단추와 이름표는 낱말, 알림은 '은자가 부족합니다' 꼴. 풀어 쓴 설명은 넣지 않아요.
-import { S, save, wipe, bus, view, time, toScreen, report, buzz, clamp, lerp, smooth, damp, rnd, V, fmtNum, level, capped, JOB_LV, JOB_MAX, PER, pf, hasPf } from './core.js';
-import { GRADE, inkOf, SLOT_IDS, ownCount, gearName, uniqOf, uniqName, canUpGear, boxCost, offer, hushIt, gainOf, power, ZONES, masterTitle, STAGES, stageNow, stageLock, heroStats, jobStats } from './data.js';
+import { S, save, wipe, bus, view, time, toScreen, report, buzz, clamp, lerp, smooth, damp, rnd, V, fmtNum, level, capped, JOB_LV, JOB_MAX, PER, pf, hasPf, arena } from './core.js';
+import { GRADE, inkOf, SLOT_IDS, ownCount, gearName, uniqOf, uniqName, canUpGear, boxCost, offer, hushIt, gainOf, power, ZONES, masterTitle, STAGES, stageNow, stageLock, heroStats, jobStats, towerK } from './data.js';
 import { LINES, LINE_IDS, roleOf, jobName, skillOf, rankOf, nextOf, valOf, line, tint } from './mu.js';
 import { COIN } from './signs.js';
 import { make, put, putH, tog, setX, anim, stop, POP, NOPE, GLOW, tagOf, svg, IC, cut, ring, GOLD, headHTML, trayHTML, railOf } from './ui_kit.js';
@@ -183,6 +183,9 @@ const CSS = `${GEAR_CSS}
 .h-next.low .h-hq{display:block}
 .h-next.low.ok .h-go{background:linear-gradient(180deg,#7a4a2c,#4a2716);color:#ffe3b0}
 .h-next.low.ok .h-go::after{display:none}
+/* 무한의 탑 안: 같은 줄에 층과 남은 적, 나가기 */
+.h-next.tw .h-rt b{color:#e6dcff}
+.h-next.tw .h-mk{opacity:1;padding:3px 4px;color:#c9b3ff}
 
 /* 명령판: 왼쪽에 초상과 체력, 가운데 스킬 네 칸, 오른쪽 장비 여섯 칸, 맨 아래 단추 일곱 */
 .h-cmd{--ch:46px;--sw:56px;--gw:44px;--fw:47px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px 8px;padding:10px 9px 9px}
@@ -334,6 +337,14 @@ const CSS = `${GEAR_CSS}
 .h-zt.no{color:rgba(244,239,226,.45)}
 .h-zt.on{border-color:#ffe08a;background:${GOLD};color:#2a1c0d;box-shadow:0 0 0 1px #120c07,0 0 9px rgba(255,205,100,.45)}
 .h-zt .h-red{right:-3px;top:-5px;width:13px;height:13px}
+/* 이동 창 맨 위의 무한의 탑 한 줄 */
+.h-twr{flex:none;display:flex;align-items:center;gap:9px;width:100%;min-height:56px;margin-top:8px;padding:5px 8px 5px 9px;border:2px solid #6a5a9c;background:linear-gradient(180deg,rgba(46,36,76,.8),rgba(20,14,34,.92));box-shadow:0 0 0 1px #120c07,inset 0 2px 6px rgba(0,0,0,.5);text-align:left;color:#f4efe2}
+.h-twr .h-mk{width:32px;height:34px;padding:2px 3px;color:#c9b3ff}
+.h-twr .h-rt b{color:#e6dcff}
+.h-twr .h-rt em{color:rgba(244,239,226,.76);font-variant-numeric:tabular-nums}
+.h-twr .h-go{background:${GOLD};color:#2a1c0d}
+.h-twr.in{border-color:#ffe08a}
+.h-twr.in .h-go{background:rgba(241,230,205,.14);color:var(--dim)}
 .h-cells{display:grid;gap:5px;padding-top:2px}
 .h-cell{display:flex;align-items:center;gap:9px;width:100%;min-height:70px;padding:5px 9px 5px 6px;border:2px solid #7d5b26;background:linear-gradient(180deg,rgba(20,15,10,.5),rgba(20,15,10,.78));box-shadow:0 0 0 1px #120c07,inset 0 2px 6px rgba(0,0,0,.5);text-align:left;color:#f4efe2}
 .h-c0{flex:none;width:44px;height:48px;display:grid;place-items:center;--gc:#7d5b26}
@@ -605,6 +616,7 @@ ${FOUR.map(() => '<div class="h-mr"><i class="h-mi"></i><div class="h-gt"><p cla
 <section class="h-sheet h-set h-stn" role="dialog" aria-label="옵션">${headHTML('옵션', '')}
 <div class="h-scroll"><p class="h-sr"><b>소리</b><button class="h-b h-big h-lac" type="button"></button></p><p class="h-sr"><b>진동</b><button class="h-b h-big h-lac" type="button"></button></p><p class="h-sr"><b>진행 기록</b><button class="h-b h-big h-lac" type="button"></button></p></div></section>
 <section class="h-sheet h-map h-stn" role="dialog" aria-label="스테이지 이동">${headHTML('이동', '<em></em>')}
+<button class="h-b h-twr" type="button"><i class="h-mk">${IC.tower}</i><span class="h-rt"><b>무한의 탑</b><em></em></span><i class="h-go"></i></button>
 <div class="h-zts">${ZONES.map((z, k) => `<button class="h-b h-zt" data-z="${k}" type="button"><b>${z.short}</b><small></small><span class="h-red" hidden></span></button>`).join('')}</div>
 <div class="h-scroll"><div class="h-cells">${Array.from({ length: PER }, () => '<button class="h-b h-cell" type="button"><span class="h-cel h-c0"><i class="h-mk"></i><u class="h-tag"></u></span><span class="h-c1"><b class="h-cn1"><u></u><span></span></b><span class="h-cd1"><em class="h-kd"></em><span></span></span><span class="h-cl"></span><span class="h-cu"></span></span><span class="h-c2"><b class="h-cg"></b><span>권장 전투력</span><b class="h-cp"></b></span></button>').join('')}</div></div></section>
 <section class="h-away h-off h-stn" role="dialog" aria-label="방치 보상"><h2>방치 보상</h2><span class="h-seal"></span><p class="h-awt"></p><ul class="h-list"></ul><button class="h-b h-big h-ok h-gold h-lac" type="button">받기</button></section>
@@ -712,6 +724,12 @@ export function makeUi(ctx) {
   function higher() { const i = Math.min(S.top, STAGES.length - 1); return i > S.stage ? STAGES[i] : null; } // 갈 수 있는 더 높은 스테이지
   // 다음에 할 일 한 줄. 고른 스테이지의 보스고, 이긴 보스가 다시 나오길 기다리는 동안에는 더 높은 스테이지예요. 싸우는 동안에는 치우고 위쪽 체력 줄만 보여요
   function drawNext() {
+    const tw = !!arena.on; tog(D.next, 'tw', tw);
+    if (tw) { // 무한의 탑 안: 층과 남은 적, 나가기. 고수와 싸우는 층에서는 그 이름이에요
+      const tn = field('left') || 0, tb = field('bossBar'), tt = `무한의 탑 ${arena.floor}층`, ts = tn > 0 ? `남은 적 ${tn}` : tb ? tb.name : '', tkey = `tw|${tt}|${ts}`; if (tkey === nx.key) return;
+      nx.key = tkey; nx.who = tt; nx.ok = false; nx.low = false; nx.up = null; dirty = true;
+      D.next.hidden = false; putH(nx.mk, IC.tower); put(nx.t, tt); put(nx.s, ts); put(nx.go, '나가기'); tog(D.next, 'ok', false); tog(D.next, 'wait', false); tog(D.next, 'low', false); return;
+    }
     const b = bossNow(), m = b.D, wait = b.state === 'wait', beat = m.stage < S.top, done = beat && capped(), up = wait || done ? higher() : null;
     const hide = b.state === 'meet' || b.state === 'fight' || (done && !up), ok = !!up || !wait, need = up || wait ? 0 : STAGES[m.stage].need, mine = need ? power() : 0, low = mine < need; // 전직을 미루고 있으면 이긴 보스 대신 다음 스테이지로 가는 줄이에요. 레벨이나 전투력이 모자라도 도전은 늘 할 수 있어요
     const who = up ? up.name : masterTitle(m), sub = up ? `다음 스테이지 | ${up.K.name}` : wait ? '재등장 대기 중' : `권장 전투력 ${low ? `${fmtNum(mine)}/` : ''}${fmtNum(need)}`; // 모자라면 얼마나 모았는지도 보여요
@@ -722,7 +740,7 @@ export function makeUi(ctx) {
     if (ripe) anim(D.next, [{ transform: 'none' }, { transform: 'translateY(-7px) scale(1.02)', offset: 0.4 }, { transform: 'none' }], 520); // 방금 보스가 다시 나왔거나 권장 전투력을 채웠어요
   }
   press(q('.h-go', D.job), () => { if (capped()) call('openPick', S.job + 1); });
-  press(D.next, () => { if (nx.up) call('travel', nx.up.i, false); else if (bossNow().state === 'wait') toast('보스 재등장 대기 중'); else field('challenge'); });
+  press(D.next, () => { if (arena.on) call('towerQuit'); else if (nx.up) call('travel', nx.up.i, false); else if (bossNow().state === 'wait') toast('보스 재등장 대기 중'); else field('challenge'); });
 
   // 인벤토리에 더 센 장비가 있으면 카드로 알려요. '장착'을 누르면 바로 끼고, '닫기'를 누르면 그 칸은 더 높은 등급이 나올 때까지 알리지 않아요
   const ft = { mk: q('.h-mk', D.fit), t: q('b', D.fit), s: q('em', D.fit), key: '', it: null };
@@ -835,13 +853,16 @@ export function makeUi(ctx) {
     if (stageLock(i)) { poor(o.e, stageLock(i)); return; }
     close(); call('travel', i, false);
   }
+  const twr = { e: q('.h-twr', sheets.map), s: q('.h-twr em', sheets.map), go: q('.h-twr .h-go', sheets.map) };
+  press(twr.e, () => { close(); call(arena.on ? 'towerQuit' : 'towerGo'); });
   function drawMap() {
-    const now = stageNow().i, nxt = higher(), mine = power(); put(mapN, ZONES[mapZ].name);
+    const now = stageNow().i, nxt = higher(), mine = power(), tk = Math.round(towerK() * 100); put(mapN, ZONES[mapZ].name);
+    twr.e.hidden = !(S.top > 0); tog(twr.e, 'in', !!arena.on); put(twr.go, arena.on ? '나가기' : '도전'); put(twr.s, arena.on ? `${arena.floor}층 도전 중` : `최고 ${S.tower}층${tk ? ` | 공격력, 체력 +${tk}%` : ''}`); // 무한의 탑: 가장 높이 깬 층과 그 층까지 쌓인 능력치
     tabs.forEach((o, z) => { tog(o.e, 'on', z === mapZ); tog(o.e, 'no', z * PER > S.top); put(o.n, `${clamp(S.top - z * PER, 0, PER)}/${PER}`); o.red.hidden = !nxt || nxt.zone !== z || z === mapZ; });
     for (const o of cells) {
       const T = STAGES[mapZ * PER + o.n], lk = !!stageLock(T.i), here = T.i === now, n = ownCount(T.i);
       tog(o.e, 'on', here); tog(o.e, 'no', lk); tog(o.e, 'own', n === SLOT_IDS.length && S.uq[T.i] > 0); tog(o.tag, 'in', here); tog(o.tag, 'lk', lk);
-      put(o.tag, here ? (S.auto ? '사냥 중' : '현재') : lk ? '잠김' : T.i < S.top ? '격파' : '');
+      put(o.tag, here ? (S.auto && !arena.on ? '사냥 중' : '현재') : lk ? '잠김' : T.i < S.top ? '격파' : '');
       putH(o.mk, maskPic(T.boss.fig.mask)); put(o.no, T.no); put(o.name, T.name); put(o.kd, T.K.name); tog(o.kd, 'horde', T.kind === 'horde'); tog(o.kd, 'elite', T.kind === 'elite');
       put(o.say, T.kind === 'norm' ? '' : T.K.say); put(o.who, `보스 ${masterTitle(T.boss)}`); put(o.uq, uniqName(T.i)); o.uq.style.setProperty('--uc', UNIQ[T.i].c); tog(o.uq, 'has', S.uq[T.i] > 0); put(o.gear, `도감 ${n + (S.uq[T.i] ? 1 : 0)}/7`); put(o.need, fmtNum(T.need)); tog(o.need, 'can', mine >= T.need); o.e.setAttribute('aria-label', `${T.no} ${T.name}`);
     }
@@ -858,7 +879,7 @@ export function makeUi(ctx) {
       if (subs[sheet] && subs[sheet].red[name]) for (const o of [sheets[sheet], sheets[name]]) { o.style.transition = 'none'; setTimeout(() => { o.style.transition = ''; }, 60); } // 짝인 창끼리는 미끄러지지 않고 바로 바뀌어요
       tog(sheets[sheet], 'on', false);
     }
-    sheet = name; st = heroStats(); if (name === 'map') mapZ = stageNow().zone; if (name === 'book') book.aim(); if (name === 'shop') { shop.aim(); S.seen.shop = 1; } DRAW[name]();
+    sheet = name; st = heroStats(); if (name === 'map') { mapZ = stageNow().zone; if (S.top > 0) S.seen.tower = 1; } if (name === 'book') book.aim(); if (name === 'shop') { shop.aim(); S.seen.shop = 1; } DRAW[name]();
     const sc = q('.h-scroll', sheets[name]); sc.scrollTop = 0; tog(sheets[name], 'on', true); scrim(); play('page', { delay: 0.03 });
     if (name === 'map') { const c = q('.h-cell.on', sheets.map), t = tabs[mapZ].e; if (c) sc.scrollTop = Math.max(0, c.offsetTop - sc.offsetTop - 120); rail(t, false); }
     if (name === 'book') { S.seen.book = 1; const c = qa('.bk-row', sheets.book)[stageNow().n]; if (c) sc.scrollTop = Math.max(0, c.offsetTop - sc.offsetTop - 60); }
@@ -1139,6 +1160,7 @@ export function makeUi(ctx) {
   function news() { // 새 직업은 창이 닫힌 뒤에 알려요. 열린 스테이지는 main.js가 알려요
     if (busy()) return;
     if (qiOpen() && !S.seen.re) { S.seen.re = 1; save(); zone('환생 개방'); log('환생 개방', '상점 > 내공', '#9fdcff'); play('gong', { gain: 0.5 }); }
+    if (S.top > 0 && !S.seen.tw) { S.seen.tw = 1; save(); log('무한의 탑 개방', '이동', '#c9b3ff'); } // 첫 보스를 이긴 뒤에 한 번만 알려요
     if (jobWas >= 0 && S.job > jobWas) log(S.job >= JOB_MAX ? '마지막 전직 완료' : `${S.job}차 전직 완료`, jobName(), tint()); jobWas = S.job;
     if (topWas >= 0 && S.top > topWas) { const T = STAGES[S.top]; if (!T) log('모든 스테이지 완료'); } topWas = S.top;
   }
@@ -1152,7 +1174,7 @@ export function makeUi(ctx) {
     const jb = jobName(); if (D.jb._s !== jb) { const was = D.jb._s; put(D.jb, jb); if (was) anim(D.jb, GLOW, 1100, { delay: 300 }); }
     const rB = !S.seen.book && S.own.some((v) => v > 0), qi1 = qiOpen(), rQ = qi1 && ((!S.re && canReborn()) || QI_IDS.some((id) => canLearn(id))), rS = !S.seen.shop && S.coin >= boxCost(); // 붉은 점: 도감을 처음 볼 때, 처음 환생할 수 있을 때와 살 내공이 있을 때, 상점을 처음 볼 때
     D.red.hidden = !(rB || offer() || SLOT_IDS.some(canUpGear)); D.redS.hidden = !(rS || rQ); subs.bag.red.book.hidden = !rB; subs.shop.red.qi.hidden = !rQ; if (subs.shop.bar.hidden === qi1) subs.shop.bar.hidden = !qi1; drawFit();
-    D.redM.hidden = !higher(); // 더 높은 스테이지가 열려 있어요
+    D.redM.hidden = !(higher() || (S.top > 0 && !S.seen.tower)); // 더 높은 스테이지가 열려 있거나, 무한의 탑을 아직 안 봤어요
     drawBrews();
     drawPower();
     tog(D.auto, 'on', S.auto); const abo = S.auto && S.abo && qiLv('auto') > 0; if (D.abo.hidden === abo) D.abo.hidden = !abo; const sp = qiLv('speed') > 0; if (D.spd.hidden === sp) { D.spd.hidden = !sp; dirty = true; } if (sp) { put(D.spn, `×${speed()}`); tog(D.spd, 'on', speed() > 1); } if (D.auto._p !== S.auto) { D.auto._p = S.auto; D.auto.setAttribute('aria-pressed', S.auto); }

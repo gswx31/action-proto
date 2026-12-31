@@ -19,7 +19,7 @@ import { BREW, brewStep, autoBoss, qiV } from './grow.js';
 import { WAYS, WAY_LIST, WAY_KIN, wayMap } from './ways.js';
 
 // ═════════ 숫자 모음. 느낌을 바꾸고 싶으면 여기만 고치면 돼요 ═════════
-const ARENA_Z = -30, KEY = { rich: 0.14, big: 0.015 }; // 던전과 탑의 방 한가운데, 우두머리와 정예가 열쇠를 떨굴 확률
+const KEY = { rich: 0.14, big: 0.015 }; // 우두머리와 정예가 열쇠를 떨굴 확률
 const HERO = {
   walk: 3.6,        // 다니는 빠르기(m/s). 성큼성큼 가볍게 뛰는 걸음이에요
   run: 5.4,         // 먼 길을 가거나 손으로 보낼 때 서두르는 빠르기
@@ -488,6 +488,14 @@ export function makeField(ctx) {
     return true;
   }
   const inYard = () => zoneAt(me.z) < 0, atHome = () => land.i === stageNow().i; // 객잔 마당에 있는지, 고른 스테이지의 땅에 와 있는지
+  // 던전과 탑에서 서는 한가운데: 포탈과 보스 자리의 가운데에서 가장 가까운 터예요. 땅마다 한 번만 찾아요. 터는 졸개가 서는 자리라 막혀 있지 않아요
+  let midAt = null, midOf = null;
+  function arenaMid() {
+    const L = world.land; if (midOf === L && midAt) return midAt;
+    const cx = (L.pad.x + L.master.x) / 2, cz = (L.pad.z + L.master.z) / 2; let best = null, bd = 1e9;
+    for (const p of L.spots || []) { const d = Math.hypot(p.x - cx, p.z - cz); if (d < bd) { bd = d; best = p; } }
+    midOf = L; return (midAt = best ? { x: best.x, z: best.z } : { x: L.pad.x, z: L.pad.z });
+  }
   // 포탈 자리. 땅마다 들머리에 하나씩 있고, 첫 땅에는 마당에도 하나 있어요. 땅을 바꾸는 것은 main.js의 settle이에요
   function padOf(yard = false) {
     if (!yard) return world.land.pad; if (yardPad) return yardPad;
@@ -594,7 +602,7 @@ export function makeField(ctx) {
     }
     if (lost && since > 5 && wipes <= 0) banish(lost); // 갈 수 없는 졸개는 치우고 다시 뿌려요
     if (best) { setGoal('foe', best.x, best.z, 1, true); goal.foe = best; }
-    else if (arena.on && world.land && Math.hypot(me.x, me.z - ARENA_Z) > 3.5) setGoal('spot', 0, ARENA_Z, 1, true); // 던전과 탑에서는 적이 없으면 가운데로 돌아가요
+    else if (arena.on && world.land) { const c = arenaMid(); if (Math.hypot(me.x - c.x, me.z - c.z) > 3.5) setGoal('spot', c.x, c.z, 1, true); } // 던전과 탑에서는 적이 없으면 가운데로 돌아가요
   }
 
   // ───────── 주인공: 상태마다 ─────────
@@ -1359,12 +1367,12 @@ export function makeField(ctx) {
     if (castT <= 0 && cd > 0.12 && blowT <= 0 && !swinging()) me.fig.play('hit', { wind: 0.04 });
   }
   function fall(by) { // 쓰러졌어요. 잃는 것은 없고, 잠깐 뒤 같은 지역에서 다시 시작해요
-    const D = bossOn() ? boss.D : null; if (D && !D.rival) bossWait = 120; const left = D ? clamp(boss.hp / boss.max, 0, 1) : 0, secs = bossT;
+    const D = bossOn() ? boss.D : null; if (D && !D.rival && !D.trial) bossWait = 120; const left = D ? clamp(boss.hp / boss.max, 0, 1) : 0, secs = bossT;
     clearGoal(); act = 'down'; foe = null; order = -1; castT = 0; stopAura(); rageOff(); dropTraps(); marks.clear(); clearRuns(); flowOff(); for (const s of swings) s.on = false; for (const f of foes) if (!f.boss) f.blow = null;
     me.fig.play('fall', { wind: 0.1 }); snd('down', { gain: 0.9 }); time.slow(0.3, 0.5); shake(0.03); buzz(40);
     fx('word', '패배', { p: overHead(0, 0.2), cls: 'big', secs: 1.5 }); if (D) ui('voice', D, D.lose, 2.8);
     if (level() + S.job * JOB_LV !== downLv) { downLv = level() + S.job * JOB_LV; downs = 0; }
-    downs++; const drop = !D && downs > 1 && S.stage > 0 && !arena.on; if (drop) { if (autoBoss() && (S.stage === S.top || S.fell)) S.fell = power(); let i = S.stage - 1; while (i > 0 && STAGES[i].kind === 'elite') i--; S.stage = i; downs = 0; } // 같은 레벨에서 거듭 쓰러지면 앞 스테이지로 물러나요. 정예 스테이지는 건너뛰어요
+    if (!arena.on) downs++; const drop = !D && downs > 1 && S.stage > 0 && !arena.on; if (drop) { if (autoBoss() && (S.stage === S.top || S.fell)) S.fell = power(); let i = S.stage - 1; while (i > 0 && STAGES[i].kind === 'elite') i--; S.stage = i; downs = 0; } // 같은 레벨에서 거듭 쓰러지면 앞 스테이지로 물러나요. 정예 스테이지는 건너뛰어요
     later(1.6, () => { if (act === 'down' && ctx.heroDown) ctx.heroDown(D, left, secs, drop); }, true);
   }
   function fleeFoe(f, dt) { // 튕겨 날아가 한 번 구르고, 연기처럼 사라져요
@@ -1494,7 +1502,7 @@ export function makeField(ctx) {
     later(0.7, () => { if (boss === b && b.alive) ui('voice', D, D.intro, 3); });
   }
   function summon(D) { // 던전과 탑의 보스
-    if (!active || act === 'down' || bossOn()) return false; if (act === 'sit') act = 'idle'; const p = (world.land && world.land.master) || beside() || { x: me.x, z: me.z - 4 }, near = gapOf(me, p) < 3 ? beside() || p : p; descend(D, near.x, near.z); return true;
+    if (!active || act === 'down' || bossOn()) return false; if (act === 'sit') act = 'idle'; const p = beside() || (world.land && world.land.master) || { x: me.x, z: me.z - 4 }; descend(D, p.x, p.z); return true; // 싸우던 자리 바로 곁에 내려서요
   }
   function quiet() { // 도전이 끝났어요. 남은 적을 다 치워요
     dropTraps(); brood = null; arena.left = arena.rich = 0; for (let i = foes.length - 1; i >= 0; i--) { const f = foes[i]; if (f.boss) continue; if (f.alive && f.d < HIDE) fx('smoke', V(f.x, f.y + 0.7, f.z), { n: 8 }); removeFoe(i); }
@@ -1783,6 +1791,9 @@ export function makeField(ctx) {
   return {
     enter, leave, tap, update, challenge, press, warp, forged() { forged = true; },
     summon, quiet, clear: () => !brood && !foes.some((f) => f.alive), // 던전과 탑이 써요. clear: 살아 있는 적이 하나도 없는지
+    mid: () => (ready() && world.land ? arenaMid() : { x: 0, z: -30 }), // 던전과 탑에서 설 한가운데
+    left: () => arena.left + foes.reduce((n, f) => n + (f.alive && !f.boss ? 1 : 0), 0), // 이 층에 남은 졸개의 수(아직 안 나온 것까지)
+    regroup() { if (!active || !arena.on) return; for (const f of foes.slice()) if (f.alive && !f.boss && f.mode === 'idle') banish(f); }, // 한참 못 잡았을 때: 아직 알아채지 못한 적을 치워요. 치운 만큼 다른 터에 다시 나와요
     heal(k) { if (!ready() || !me || act === 'down') return; ctx.heroHp = Math.min(stat.hp, ctx.heroHp + stat.hp * k); fx('num', overHead(0, 0.1), '', { cls: 'heal', val: Math.max(1, stat.hp * k), pre: '+' }); },
     get fighting() { return bossOn(); },
     get owed() { return owed; },
