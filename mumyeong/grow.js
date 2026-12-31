@@ -40,7 +40,7 @@ export function brewStep(dt) { let end = ''; for (const id in S.br) if ((S.br[id
 // ───────── 환생 ─────────
 export const RE_TOP = 10, RE_EXP = 0.3; // 환생하려면 이번 생에 이겨야 하는 스테이지 수(2-5의 보스까지), 환생할 때마다 느는 경험치 획득
 export const qiOpen = () => S.re > 0 || S.top >= RE_TOP; // 내공 상점이 열렸는지
-export const canReborn = () => S.beaten > 0 && S.top >= RE_TOP;
+export const canReborn = () => S.top >= RE_TOP;
 export const qiGain = () => Math.round(10 * 1.35 ** ((Math.max(RE_TOP, S.top) - RE_TOP) / PER) * (1 + qiV('gain'))); // 한 지역을 더 갈 때마다 1.35배
 export const wayNeed = (id) => (HEROES.includes(id) ? '내공 상점에서 해금' : ''); // 잠긴 캐릭터에 적는 조건
 export const wayOpen = (id) => ALL || TRY > 0 || GO > 0 || !wayNeed(id) || qiLv(id) > 0;

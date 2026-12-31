@@ -327,13 +327,6 @@ export const ZONES = [
 // 스테이지마다 하나씩 서른이에요. 레벨과 체력과 공격력은 아래 STAGES가 정해요. call: 가까이 가면 거는 말
 // moves: clip은 figure 동작, winds는 앞선 타격에서 다음 타격까지 걸리는 초, dmg는 atk에 곱하는 값. size: 자리의 크기, many: 내려치는 자리 수, fan: 찌르는 갈래 수, from: 이 거리부터 써요(m)
 // sign: 체력이 절반이 되면 바로 쓰는 큰 기술(그 뒤로는 섞어 써요). run: 쫓아오는 빠르기, every: 보통 공격 간격(초), arm: 보통 공격이 닿는 거리(m). el: 기술에 실리는 기운(ice, blood, fire, venom). title: 처음 이기면 받는 칭호
-export const TOLL = { // 맨 처음 객잔 앞을 막은 졸개
-  name: '귀면방 졸개', nick: '', lv: 1, hp: 480, atk: 20,
-  fig: { robe: '#7a4a35', robe2: '#4f2d1f', sash: '#2e1a11', hat: 'dugeon', hatColor: '#3b2418', mask: 'wood', weapon: 'club', size: 1.04, bulk: 1.12, short: true },
-  moves: [{ clip: 'overhead', winds: [1.05], dmg: [1] }, { clip: 'slashR', winds: [0.95], dmg: [0.9] }],
-  intro: '거기 서라! 이 길을 지나려면 통행세를 내야지.', half: '이놈, 보통이 아니구나!', win: '두고 보자! 형님들이 가만두지 않을 거다!', lose: '돌아가라. 이 길은 못 지나간다.',
-  title: '강호초출',
-};
 const WHO = [
   // ── 객잔 앞길 ──
   { name: '만복', call: '거기, 잠깐 서 보게.', nick: '현상금 사냥꾼', fig: { robe: '#8b6f47', robe2: '#5a4327', sash: '#3a5a4a', hat: 'dugeon', hatColor: '#6b5636', mask: 'pale', weapon: 'club', size: 1, bulk: 1.2, cape: 'straw', short: true },
@@ -586,15 +579,13 @@ export function rollDrop(st = stageNow(), sure = false, min = 0, want = '') { //
 export const TALLY = 500; // 이만큼 잡을 때마다 처치 보상(희귀 이상 장비 하나)
 const RE = [[0, 30, 50, 17.6, 2, 0.35, 0.05], [0, 0, 58, 33, 7.5, 1.3, 0.2]]; // 다시 잡았을 때 등급이 나오는 몫: 보통 보스, 지역의 우두머리
 export const crownG = (st) => (st.zone > 13 ? 6 : st.zone > 2 ? 5 : 4); // 지역의 우두머리를 처음 이기면 꼭 주는 등급: 앞의 세 지역은 전설, 그 뒤는 신화, 귀신 마을부터는 불멸
+export function firstBlade() { S.gear.sword = { ...S.gear.sword, g: 2, p: gearP(ilvOf(STAGES[0]), 2), s: STAGES[0].set, o: rollOpts('sword', 2) }; rev++; } // 캐릭터를 처음 고르면 들고 시작하는 무기
 export function givePrize(D, first = true) {
-  const st = D.stage === undefined ? null : STAGES[D.stage], L = D.full || 1, r = { first, nick: null, gears: [], coin: 0, exp: 0, from: level(), to: 0 };
+  const st = STAGES[D.stage], L = D.full || 1, r = { first, nick: null, gears: [], coin: 0, exp: 0, from: level(), to: 0 };
   if (first && D.title) { S.nick = D.title; r.nick = D.title; }
-  if (!st) r.gears = [giveGear('sword', STAGES[0], 2, 1)];
-  else {
-    const lucky = !first && chance(D.big ? 0.1 : 0.05), got = [], list = first ? (D.big ? [crownG(st), 2, 2] : [3, 1, 1]) : [lucky ? rollGrade(UQ_G) : rollGrade(RE[D.big ? 1 : 0])]; // 처음 이기면 셋. 지역의 우두머리는 그 스테이지의 고유 무기를 꼭 줘요. 다시 이기면 하나이고, 가끔 고유 무기예요
-    for (const g of list) { const slot = lucky || (first && g > 3) ? 'sword' : slotFor(st, got); got.push(slot); r.gears.push(giveGear(slot, st, g, first ? 1.05 : undefined)); if (g > 2) S.dryG = 0; }
-  }
-  if (first && st) r.keys = gainKey(D.big ? 2 : 1);
+  const lucky = !first && chance(D.big ? 0.1 : 0.05), got = [], list = first ? (D.big ? [crownG(st), 2, 2] : [3, 1, 1]) : [lucky ? rollGrade(UQ_G) : rollGrade(RE[D.big ? 1 : 0])]; // 처음 이기면 셋. 지역의 우두머리는 그 스테이지의 고유 무기를 꼭 줘요. 다시 이기면 하나이고, 가끔 고유 무기예요
+  for (const g of list) { const slot = lucky || (first && g > 3) ? 'sword' : slotFor(st, got); got.push(slot); r.gears.push(giveGear(slot, st, g, first ? 1.05 : undefined)); if (g > 2) S.dryG = 0; }
+  if (first) r.keys = gainKey(D.big ? 2 : 1);
   r.coin = gainCoin(first ? 40 + 20 * L : 10 + 6 * L);
   r.exp = gainKills(first ? Math.min(killsAt(full()) * 0.5, 400) : 40 * expGap(L)).exp; r.to = level(); return r;
 }
@@ -631,7 +622,7 @@ export function reforge(slot, line) { // 은자를 내고 새 효과 둘을 돌�
 export function setLine(slot, line, q) { S.gear[slot].o[line] = q; rev++; }
 // 앱을 꺼 둔 동안 고른 스테이지에서 쌓인 것. 열두 시간까지(내공으로 늘려요). 1분이 안 되면 null
 export function offline(ms) {
-  const h = Math.min(restH(), ms / 3600000); if (h < 1 / 60 || S.beaten < 1) return null;
+  const h = Math.min(restH(), ms / 3600000); if (h < 1 / 60) return null;
   const st = stageHome(), K = st.K, L = st.zone * JOB_LV + foeLv(st), from = level(), lv0 = S.lv, o = allSum(S.gear, false), k = 1 + qiV('idle'), n = 1000 * h ** 0.65 * k; // n: 보통 졸개로 친 수, k: 내공의 방치 보상
   const e = gainKills(n * (1 + o.exp) * expGap(L) * (K.exp / K.w / KIND.norm.exp)), coin0 = S.coin, gear = [], kills = Math.round(n / K.w); S.masks += kills;
   gainCoin(h ** 0.65 * (60 + 40 * L) * (1 + o.coin) * k * rnd(0.9, 1.1));

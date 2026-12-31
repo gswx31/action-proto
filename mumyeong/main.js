@@ -1,6 +1,6 @@
 // 무명검객 본체: 그림판과 카메라, 캐릭터 고르기와 전직, 지역 이동, 보스전 앞뒤, 저장, 누르기, 토스 틀과 말 주고받기
 import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, toScreen, report, load, save, level, capped, pf, track, Q, ALL, TRY, GO, RE, WHO, JOB_LV, JOB_MAX, PER, fmtNum, SLOT_IDS, land, zoneAt } from './core.js';
-import { STAGES, UP_MAX, BOOK_ALL, gearP, lookOf, classLook, heroStats, offline, stageNow, stageLock, givePrize, rivalPrize, giveGear, rollOpts, fillOpts, masterTitle } from './data.js';
+import { STAGES, UP_MAX, BOOK_ALL, gearP, lookOf, classLook, heroStats, offline, stageNow, stageLock, givePrize, firstBlade, rivalPrize, giveGear, rollOpts, fillOpts, masterTitle } from './data.js';
 import { LINES, LINE_IDS, jobName, takeWay, takeJob, reborn, skillOf, tint } from './mu.js';
 import { wayOpen, canReborn, RE_TOP, speed, autoBoss } from './grow.js';
 import { WAYS, wayMix } from './ways.js';
@@ -162,24 +162,26 @@ function setMode(m) { ctx.mode = m; if (ctx.ui) ctx.ui.mode(m); kit('setIdle', m
 function snapStart() { focus.copy(ctx.hero.root.position); ahead.set(0, 0, 0); }
 function place3(x, z, yaw) { const r = ctx.hero.root; r.position.set(x, ctx.world.groundY(x, z), z); r.rotation.y = yaw; ctx.hero.loop('idle'); }
 const fullHp = () => { ctx.heroHp = heroStats().hp; };
-const tollFight = (ms) => { if (!S.beaten) setTimeout(() => { if (ctx.mode === 'field' && !S.beaten) ctx.field.challenge(); }, ms); }; // 처음에는 길을 막은 졸개부터
+// 고른 스테이지의 포탈 앞(boss면 보스 앞)에 세우고 바로 사냥을 열어요. 제목에서 들어올 때, 캐릭터를 처음 고른 뒤, 스테이지를 옮길 때, 쓰러졌다 일어날 때 불러요
+function landHero(boss = false) {
+  settle(stageNow().i); const at = (boss && ctx.field.bossSpot()) || ctx.field.padOf(); place3(at.x, at.z, Math.PI);
+  if (ctx.mode !== 'field') setMode('field'); ctx.field.enter(); ctx.field.warp(); mood = -1; snapFocus(); save(); airNow();
+}
 
 // 지역 이동: 포탈에서 고른 스테이지로. toBoss면 그 스테이지의 보스 앞에 내려서 바로 싸워요
 function travel(i, toBoss = false) { // 막는 것은 앞 보스뿐이에요. 레벨은 보지 않아요
-  if (ctx.mode !== 'field' || !S.beaten || !STAGES[i]) return false;
+  if (ctx.mode !== 'field' || !STAGES[i]) return false;
   const why = stageLock(i); if (why) { ctx.ui.toast(why); return false; }
   if (!veiling) { ctx.field.warp(); if (ctx.snd) ctx.snd.play('portal', { gain: 0.7 }); }
   return veil(() => {
-    ctx.ui.closeAll(); ctx.field.leave(); if (!won) bossOff(); if (i !== S.stage) S.fell = 0; S.stage = i; settle(i);
-    const at = (toBoss && ctx.field.bossSpot()) || ctx.field.padOf();
-    place3(at.x, at.z, Math.PI); ctx.field.enter(); ctx.field.warp(); mood = -1; snapFocus(); save(); airNow();
+    ctx.ui.closeAll(); ctx.field.leave(); if (!won) bossOff(); if (i !== S.stage) S.fell = 0; S.stage = i; landHero(toBoss);
     ctx.ui.zone(STAGES[i].name); ctx.ui.refresh();
     if (toBoss) setTimeout(() => { if (ctx.mode === 'field') ctx.field.challenge(); }, 250);
   });
 }
 
 function farm(i) { // 도감의 '파밍하러 가기': 그 스테이지로 가서 자동으로 사냥해요. 벌써 거기 있으면 창만 닫고 사냥을 켜요
-  if (ctx.mode !== 'field' || !S.beaten || !STAGES[i]) return; const why = stageLock(i); if (why) { ctx.ui.toast(why); return; }
+  if (ctx.mode !== 'field' || !STAGES[i]) return; const why = stageLock(i); if (why) { ctx.ui.toast(why); return; }
   const here = S.stage === i && land.i === i && zoneAt(ctx.hero.root.position.z) >= 0; S.auto = true; save(); ctx.ui.closeAll(); if (!here) { travel(i); return; }
   ctx.ui.toast('자동 사냥 시작', 1.4); ctx.ui.refresh();
 }
@@ -188,13 +190,9 @@ function farm(i) { // 도감의 '파밍하러 가기': 그 스테이지로 가�
 const opened = (i) => { if (STAGES[i] && ctx.ui && ctx.ui.log) ctx.ui.log('스테이지 개방', STAGES[i].name, '#ffe08a'); };
 const full30 = () => S.job * JOB_LV + level(); // 순위에 올리는 수: 전직까지 더한 레벨
 let won = null; // 이기고 아직 닫지 않은 결과: { D, first, secs }
-function bossBegin(D) { if (D.stage === undefined || D.rival) return; bout = D; kit('fightStart'); track('boss_start', { who: masterTitle(D) }); }
+function bossBegin(D) { if (D.rival) return; bout = D; kit('fightStart'); track('boss_start', { who: masterTitle(D) }); }
 function bossOff() { if (bout) kitEnd('quit', bout, 0, {}); } // 싸우다 말고 멀리 떠났어요
 function bossOver(D, ok, secs = 0) { // 진 것은 heroDown으로 와요
-  if (D.stage === undefined) { // 객잔 앞을 막은 첫 상대. 문이 열리고 창 없이 이어 가요
-    S.beaten = 1; if (ctx.world.openGate) ctx.world.openGate(0);
-    const r = givePrize(D, true); ctx.dressHero(); fullHp(); save(); for (const g of r.gears) ctx.ui.gear(g); ctx.ui.refresh(); opened(0); track('toll_win'); return;
-  }
   if (D.rival) { // 난입 고수. 창 없이 왼쪽 알림으로만 알리고 사냥을 이어 가요
     const r = rivalPrize(D); ctx.dressHero(); fullHp(); save(); for (const g of r.gears) { ctx.ui.gear(g); if (g.done) ctx.ui.log('도감 완성', g.book, '#f3d48a'); } ctx.ui.log('은자 획득', '', '', `+${fmtNum(r.coin)}`); ctx.ui.refresh(); track('rival_win', { who: masterTitle(D) }); return;
   }
@@ -217,13 +215,11 @@ function winDone(next) { // 이긴 창을 닫았어요. next면 다음 스테이
 function heroDown(D, left = 0, secs = 0, drop = false) { // 잃는 것 없이 그 지역 포탈 앞에서 체력을 채우고 다시 서요
   const go = () => {
     if (ctx.mode === 'pick' || rite) return; // 쓰러지자마자 전직 화면을 열었어요. 돌아올 때 체력을 채워요
-    const toll = !S.beaten; if (D && !D.rival) S.lost++;
-    ctx.ui.closeAll(); ctx.field.leave(); settle(toll ? 0 : stageNow().i);
-    const at = toll ? ctx.world.start : ctx.field.padOf();
-    place3(at.x, at.z, Math.PI); fullHp(); ctx.field.enter(); if (!toll) ctx.field.warp(); mood = -1; snapFocus(); save(); airNow();
+    if (D && !D.rival) S.lost++;
+    ctx.ui.closeAll(); ctx.field.leave(); fullHp(); landHero();
     if (D) ctx.ui.toast(`${D.rival ? '난입 고수' : '보스'} 체력 ${Math.max(1, Math.ceil(left * 100))}% 남음`); else if (drop) ctx.ui.toast(`${stageNow().name} 사냥터로 이동`);
-    ctx.ui.refresh(); tollFight(1200);
-    if (D && D.rival) track('rival_lose', { who: masterTitle(D) }); else if (D && D.stage !== undefined) { track('boss_lose', { who: masterTitle(D), secs: Math.round(secs) }); kitEnd('lose', D, secs, { 남은체력: Math.ceil(left * 100) }); }
+    ctx.ui.refresh();
+    if (D && D.rival) track('rival_lose', { who: masterTitle(D) }); else if (D) { track('boss_lose', { who: masterTitle(D), secs: Math.round(secs) }); kitEnd('lose', D, secs, { 남은체력: Math.ceil(left * 100) }); }
   };
   if (!veil(go)) setTimeout(go, 300);
 }
@@ -301,18 +297,18 @@ function flair(c, job, out, color) { // 3차부터는 고르는 화면에서도 
   else can('giant', out(-1.3, 0, 0), { kind: c.id === 'sword' ? 'sword' : c.id === 'poison' ? 'orb' : 'wheel', size: c.id === 'sword' ? 3.2 : 1.8, secs: 0.35, stay: 0.6, color });
 }
 function closePick() { clearCrew(); pickJob = -1; again = false; ctx.ui.closePick(); ctx.hero.root.visible = true; }
-function confirmPick() { // 고른 캐릭터로 다시 태어나요. 레벨 1과 새 스킬 넷으로 마당에서 시작해요. 전직이면 장비와 은자가 그대로고, 환생이면 장비도 처음부터예요
+function confirmPick() { // 고른 캐릭터로 다시 태어나요. 레벨 1과 새 스킬 넷으로 시작해요. 처음 고르면 바로 사냥터에 서고, 전직과 환생은 마당에서 연출을 본 뒤에 사냥터로 가요. 전직이면 장비와 은자가 그대로고, 환생이면 장비도 처음부터예요
   if (ctx.mode !== 'pick') return;
   const re = again, first = pickJob === 0 && !re, id = chosen;
   veil(() => {
     const got = re ? reborn(id) : 0; if (re ? !got : !(first ? takeWay(id) : takeJob(id))) { closePick(); backToField(); return; }
     if (ALL && !first && !re) outfit(S.job, JOB_LV);
     const i = S.job * PER, why = first || re ? '' : stageLock(i); if (!first && !re && !why && S.stage < i) S.stage = i; // 더 높은 데를 골라 두었으면 지켜요. 앞 지역의 보스가 남았으면 거기부터 마저 이겨야 해요
-    closePick(); if (first) ctx.dressHero(); fullHp(); const st = ctx.world.start; place3(st.x, st.z, 0.845);
+    closePick(); if (first) { firstBlade(); ctx.dressHero(); } fullHp(); const st = ctx.world.start; place3(st.x, st.z, 0.845);
     mood = -1; save(); airNow(); track(re ? 'rebirth' : first ? 'way_pick' : 'job_up', { way: id, job: S.job, re: S.re });
     if (!first) { if (!re) pf('submitScore', full30()); beginRite(why, got); return; }
-    glide(1.7); snapStart(); setMode('field'); ctx.field.enter(); ctx.field.ascend(jobName(), LINES[id].color); ctx.ui.zone(jobName()); ctx.ui.refresh(); // 새 직업 이름이 크게 떠요
-    if (away) welcome(away); away = 0; tollFight(1200);
+    landHero(); ctx.field.ascend(jobName(), LINES[id].color); ctx.ui.zone(jobName()); ctx.ui.refresh(); // 직업 이름이 크게 뜨고, 그 자리에서 사냥이 시작돼요
+    away = 0; // 처음 고르는 사람은 자리를 비운 몫이 없어요
   }, true);
 }
 
@@ -457,7 +453,7 @@ function showSkill(i, R) { // 새 스킬 하나를 허공에 써 보여요. 그�
 }
 function endRite() { // 끝났거나 눌러서 건너뛰었어요. 새 모습으로 땅에 내려 세우고 들판을 열어요
   const R = rite; if (!R) return; rite = null; const r = ctx.hero.root; r.position.y = R.y; r.rotation.y = 0.845; if (pillar) for (const m of pillar) m.visible = false; riteEl.classList.remove('on');
-  if (!R.half) try { ctx.dressHero(); } catch (e) { report(e, '전직 옷'); } glide(0.9); snapStart(); setMode('field'); ctx.field.enter(); ctx.ui.refresh(); claim(); if (R.why) setTimeout(() => ctx.ui.toast(R.why), 500); if (R.got) { ctx.ui.log('환생', jobName(), tint(), `내공력 +${fmtNum(R.got)}`); setTimeout(() => ctx.ui.toast(`내공력 +${fmtNum(R.got)} 획득`, 2.6), 500); } setTimeout(() => { if (ctx.mode === 'field' && land.i !== S.stage && !ctx.ui.blocking && !ctx.ui.anyOpen) travel(S.stage); }, 1100);
+  if (!R.half) try { ctx.dressHero(); } catch (e) { report(e, '전직 옷'); } glide(0.9); snapStart(); setMode('field'); ctx.field.enter(); ctx.ui.refresh(); claim(); if (R.why) setTimeout(() => ctx.ui.toast(R.why), 500); if (R.got) { ctx.ui.log('환생', jobName(), tint(), `내공력 +${fmtNum(R.got)}`); setTimeout(() => ctx.ui.toast(`내공력 +${fmtNum(R.got)} 획득`, 2.6), 500); } setTimeout(() => { if (ctx.mode === 'field' && (land.i !== S.stage || zoneAt(ctx.hero.root.position.z) < 0) && !ctx.ui.blocking && !ctx.ui.anyOpen) travel(S.stage); }, 1100);
 }
 function backToField() { settle(wasAt); setMode('field'); ctx.field.enter(); snapFocus(); mood = -1; airNow(); ctx.ui.refresh(); claim(); }
 function cancelPick() { if (ctx.mode !== 'pick' || (pickJob < 1 && !again)) return false; return veil(() => { closePick(); backToField(); }); } // 맨 처음에는 꼭 골라야 해요
@@ -466,11 +462,10 @@ bus.on('endClose', () => setMode('field'));
 function start() {
   if (started || ctx.mode !== 'title') return; started = true;
   const s = ctx.snd; if (s) { s.wake(); s.preload(); s.play('draw', { gain: 0.6 }); } airNow();
-  away = S.at ? Date.now() - S.at : 0;
+  away = S.at && S.way ? Date.now() - S.at : 0;
   save(); track('start', { lv: level(), job: S.job, stage: S.stage, bg: full ? 1 : 0 });
   if (!S.way) { openPick(0); return; }
-  glide(1.7); snapStart(); setMode('field');
-  if (away) welcome(away); away = 0; tollFight(1500);
+  veil(() => { ctx.field.leave(); landHero(); ctx.ui.zone(stageNow().name); ctx.ui.refresh(); claim(); }); // 하던 사냥터에서 바로 이어 해요
 }
 function claim() { const ms = away; away = 0; if (ms) welcome(ms); } // 고르는 화면이나 전직 연출에서 자리를 비운 몫
 function welcome(ms) { const r = offline(ms); if (!r) return; ctx.dressHero(); fullHp(); ctx.ui.away(r); save(); }
@@ -572,7 +567,7 @@ window.MM_GAME = {
 // ───────── 처음 ─────────
 function outfit(job, lv, at = -1) { // 맛보기 판(?all, ?job=3): 그 전직 단계의 레벨에 어울리는 장비와 스테이지를 갖춰 줘요. 레벨 30이면 그 지역의 마지막 스테이지에 서요. at을 주면 그 스테이지예요(?zone=9)
   const top = at >= 0 ? at : job * PER + (lv >= JOB_LV ? PER - 1 : 0), from = Math.max(0, top - 1), L = (from + 1) * (JOB_LV / PER), up = Math.min(UP_MAX, Math.max(5 + job * 3, Math.round(2 + L / 12))); // 바로 앞 스테이지에서 맞춘 차림
-  Object.assign(S, { beaten: 1, job, lv, top, stage: top, coin: Math.round(3000 * 3 ** job) });
+  Object.assign(S, { job, lv, top, stage: top, coin: Math.round(3000 * 3 ** job) });
   SLOT_IDS.forEach((k, i) => { const g = i % 3 ? 2 : 3; S.gear[k] = { g, p: gearP(L, g), up, s: from + 1, o: rollOpts(k, g) }; }); const low = S.low; S.bag = []; S.low = 0; for (const [i, g] of [[0, 4], [5, 6], [1, 5], [2, 4], [3, 3], [4, 2], [5, 1], [0, 5]]) giveGear(SLOT_IDS[i], STAGES[Math.max(0, i ? top : top - 1)], g); S.low = low; // 인벤토리에 등급마다 하나씩 넣어 둬요
   S.own = S.own.map((n, i) => (i < top - 1 ? BOOK_ALL : n)); S.uq = S.uq.map((n, i) => (i < top - 1 && i % 2 ? 4 : n)); S.seen.p11 = 1; if (!S.way) S.way = WHO || LINE_IDS[0];
 }
@@ -589,7 +584,6 @@ async function boot() {
   build('ui', () => makeUi(ctx));
   build('field', () => makeField(ctx)); await step(0.95);
   const st = ctx.world.start; ctx.hero.root.position.set(st.x, ctx.world.groundY(st.x, st.z), st.z); ctx.hero.root.rotation.y = 0.35; ctx.hero.loop('idle');
-  if (ctx.world.openGate && S.beaten > 0) ctx.world.openGate(0); // 다른 지역에는 포탈로 가요
   settle(0); snapFocus(); setMode('title'); ctx.field.enter(); run('빛기둥', makePillar); // 빛기둥은 미리 만들어 두어야 전직할 때 안 멈칫해요
   dusk(0.016); camera(0.016, 0.016); ctx.world.update(0.016, ctx.hero.root.position);
   try { await Promise.race([gl.compileAsync(scene, cam), new Promise((ok) => setTimeout(ok, 2500))]); } catch (e) { /* 못 미리 만들면 그릴 때 만들어요 */ }

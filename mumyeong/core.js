@@ -100,7 +100,6 @@ const fresh = () => ({
   dryG: 0, // 영웅 이상 장비 없이 잡은 마리 수. 많이 쌓이면 다음 장비가 꼭 영웅이에요(data.js)
   coin: 0, // 은자
   gear: bareGear(), // g: 등급(0~6), p: 세기(data.js), up: 그 칸을 강화한 횟수(갈아입어도 그대로), s: 어느 벌인지(0은 처음 차림, 스테이지 번호 + 1). 잠근 장비에는 lock: 1(안 팔려요), 재련한 장비에는 rf: [바꾸는 줄, 횟수]가 붙어요
-  beaten: 0, // 0이면 객잔 앞을 막은 졸개를 아직 못 이긴 것, 1이면 이긴 것
   nick: '무명검객', // 칭호
   masks: 0, jars: 0, duels: 0, lost: 0, // 처치, 깬 항아리, 이긴 보스전, 진 보스전
   secs: 0, // 논 시간
@@ -143,7 +142,7 @@ export function load() {
     const d = JSON.parse(raw), f = fresh();
     if (!d || d.v !== 1) return false;
     for (const k in f) if (d[k] !== undefined && d[k] !== null && typeof d[k] === typeof f[k]) S[k] = d[k];
-    if (d.job === undefined) { S.beaten = Math.min(S.beaten, 1); S.way = ''; } // v9까지의 기록: 레벨과 장비와 은자는 그대로 두고, 캐릭터는 다시 고르고, 스테이지는 처음부터 올라가요
+    if (d.job === undefined) S.way = ''; // v9까지의 기록: 레벨과 장비와 은자는 그대로 두고, 캐릭터는 다시 고르고, 스테이지는 처음부터 올라가요
     if (!['', 'sword', 'poison', 'dart', ...MORE_WAYS].includes(S.way)) S.way = '';
     S.job = clamp(Math.floor(S.job) || 0, 0, JOB_MAX); S.lv = Math.max(1, S.lv || 1); if (S.job < JOB_MAX) S.lv = Math.min(S.lv, JOB_LV);
     if (d.per === undefined) { // v10까지는 지역마다 스테이지가 셋이었어요. 이긴 데까지를 다섯짜리 자리로 옮겨요

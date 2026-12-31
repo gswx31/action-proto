@@ -66,7 +66,7 @@ export function makeBookUi(U, sheet) {
     put(all, `${done}/${STAGES.length * 2}`);
     const t = bookSum(), got = Object.keys(t).filter((k) => t[k] > 0); putH(sum, got.length ? got.map((k) => `<span>${gain([k, t[k]])}</span>`).join('') : '<em>완성한 도감 없음</em>');
     tabs.forEach((o, z) => { tog(o.e, 'on', z === zone); tog(o.e, 'no', z * PER > S.top); put(o.n, `${seen(z)}/${PER * 2}`); });
-    const now = S.beaten > 0 ? stageNow().i : -1;
+    const now = stageNow().i;
     rows.forEach((o, n) => {
       const i = zone * PER + n, T = STAGES[i], B = bookOf(i), u = UNIQ[i], own = ownCount(i), lk = !!stageLock(i), hunt = i === now && S.auto, key = `${S.way}|${i}`;
       if (o.key !== key) { o.key = key; SLOT_IDS.forEach((k, j) => { o.p[j].innerHTML = pic(k, T.set, S.way); o.p[j].setAttribute('aria-label', SLOT_NAME[k]); }); o.p[6].innerHTML = pic('sword', T.set, S.way, i); o.e.style.setProperty('--uc', u.c); put(o.no, T.no); put(o.name, T.name); }
