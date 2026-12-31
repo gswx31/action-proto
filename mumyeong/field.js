@@ -1482,10 +1482,10 @@ export function makeField(ctx) {
   function rivalStep(dt) {
     if (arena.on || (S.top < RIVAL.top && !S.job) || !hunting() || bossOn() || (boss && boss.state !== 'stand') || (ctx.ui && ctx.ui.blocking) || !(act === 'fight' || act === 'beat' || act === 'idle' || (act === 'move' && goal.auto)) || (rivalT -= dt) > 0) return;
     if (ctx.heroHp < stat.hp * 0.6 || castT > 0 || since < 8) { rivalT = 1; return; } // 지쳤거나 스킬을 쓰는 중이면 잠깐 기다려 줘요
-    const at = around(); if (!at) { rivalT = 4; return; }
+    const at = beside(); if (!at) { rivalT = 4; return; }
     rivalT = rnd(RIVAL.every[0], RIVAL.every[1]); const D = rivalOf(stageNow(), talk(RIVALS, rivalBox)); ui('log', '고수 난입', masterTitle(D), '#ff9a5a'); ui('zone', '고수 난입'); descend(D, at.x, at.z);
   }
-  function around() { // 곁에 내려설 자리
+  function beside() { // 곁에 내려설 자리. around는 적을 고르는 함수의 이름이라 여기에 쓰면 안 돼요
     for (let k = 0, a = rnd(TAU); k < 10; k++, a += 0.63) { const x = me.x + Math.sin(a) * RIVAL.r, z = me.z + Math.cos(a) * RIVAL.r; if (!world.blocked(x, z) && nav.clear(me.x, me.z, x, z, 0)) return { x, z }; } return null;
   }
   function descend(D, x, z) { // 하늘에서 떨어져 내려서 바로 싸워요
@@ -1494,7 +1494,7 @@ export function makeField(ctx) {
     later(0.7, () => { if (boss === b && b.alive) ui('voice', D, D.intro, 3); });
   }
   function summon(D) { // 던전과 탑의 보스
-    if (!active || act === 'down' || bossOn()) return false; if (act === 'sit') act = 'idle'; const p = (world.land && world.land.master) || around() || { x: me.x, z: me.z - 4 }, near = gapOf(me, p) < 3 ? around() || p : p; descend(D, near.x, near.z); return true;
+    if (!active || act === 'down' || bossOn()) return false; if (act === 'sit') act = 'idle'; const p = (world.land && world.land.master) || beside() || { x: me.x, z: me.z - 4 }, near = gapOf(me, p) < 3 ? beside() || p : p; descend(D, near.x, near.z); return true;
   }
   function quiet() { // 도전이 끝났어요. 남은 적을 다 치워요
     dropTraps(); brood = null; arena.left = arena.rich = 0; for (let i = foes.length - 1; i >= 0; i--) { const f = foes[i]; if (f.boss) continue; if (f.alive && f.d < HIDE) fx('smoke', V(f.x, f.y + 0.7, f.z), { n: 8 }); removeFoe(i); }

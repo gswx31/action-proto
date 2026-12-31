@@ -26,7 +26,7 @@ function sealIn(nick) {
 }
 const TILT = [[-2, 1.05], [1.6, 0.97], [-1.2, 1.06], [2, 1]]; // 붓글씨처럼 글자마다 기울기와 크기를 조금씩 달리해요
 const vert = (t) => [...t].map((c, i) => `<i style="--r:${TILT[i % 4][0]}deg;--z:${TILT[i % 4][1]};--d:${i}">${c}</i>`).join('');
-const GAME = '검객 키우기 RPG'; // 게임 이름. index.html에 적힌 이름과 같게 맞춰요(스토어판은 build.mjs가 이 줄을 바꿔요). 화면에 보이는 금빛 이름은 img/title_1.webp와 title_2.webp예요. 이름이 바뀌면 python/mumyeong에서 node art/logo.mjs 로 다시 뽑아요
+const GAME = '무협 키우기 RPG'; // 게임 이름. index.html에 적힌 이름과 같게 맞춰요(스토어판은 build.mjs가 이 줄을 바꿔요). 화면에 보이는 금빛 이름은 img/title_1.webp와 title_2.webp예요. 이름이 바뀌면 python/mumyeong에서 node art/logo.mjs 로 다시 뽑아요
 
 // ───────── 그림판으로 그리는 바탕: 한지와 붓 자국 ─────────
 function hanji() {
