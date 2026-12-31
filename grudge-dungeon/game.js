@@ -93,11 +93,11 @@
     let dps = hit * s.aps * (1 + crit * (s.cd - 1)) + s.atk * 0.1 * st * (1 + a.bleedDmg / 100) * (s.u.burst ? 1.6 : 1);
     dps += s.aps / s.every * s.atk * a.bolt / 100 * (1 + a.boltDmg / 100) * (s.u.eye ? 1 + 0.2 * st : 1);
     dps += s.thorn * s.atk / 1.5;
-    dps += s.atk / 100 * (s.aps * a.wave + a.orbit * 40 + a.corpse * 0.6 + a.trail * 0.8 + a.meteor * 0.35);
+    dps += s.atk / 100 * (s.aps * a.wave + a.orbit * 40 + a.corpse * 0.6 + a.trail * 1.12 + a.meteor * 0.35);
     dps *= (1 + a.twin / 100) * (1 + a.wide / 100 * 0.6) * (1 + 0.12 * Object.keys(s.d).length);
     dps *= 1 + a.low / 100 * 0.3 + (a.shield ? a.shDmg / 100 * 0.4 : 0) + a.full / 100 * 2.5 + (s.u.spite ? 0.06 * s.gr : 0) + (s.u.greedy ? 0.4 : 0) + a.first / 100 * 0.2 + (s.u.exec ? 0.2 : 0);
     const stun = (a.bolt ? a.boltStun / 100 * 0.3 : 0) + (s.u.bell ? 0.35 : 0) + (s.wt.stun || 0) / 200 + a.frost / 100;
-    const ehp = s.hp * (1 + a.shield / 100) / (1 - s.red) * (1 + s.ls * 5 + a.kill / 100 + (s.thorn ? a.thornLs / 30 : 0) + stun + (s.u.headless ? 0.35 : 0) + (s.u.coffin ? 0.2 : 0));
+    const ehp = s.hp * (1 + a.shield / 100) / (1 - s.red) * (1 + s.ls * 5 + a.kill / 150 + (s.thorn ? a.thornLs / 30 : 0) + stun + (s.u.headless ? 0.35 : 0) + (s.u.coffin ? 0.2 : 0));
     return Math.sqrt(dps * ehp) * 4;
   }
   const myEq = () => (S.run ? S.run.eq : S.eq);
@@ -129,14 +129,14 @@
   const zone = (f) => ZONES[Math.floor((f - 1) / 10) % 3];
   const need = () => 20 + 14 * S.lv + 3 * S.lv * S.lv;
   const greed = () => S.run.streak * 6;
-  let saveT = 0, hudKey = '';
+  let saveT = 0, hudKey = '', hudLv = 0;
   function enter() {
     const f = S.lift;
     S.run = { f, streak: 0, dry: 0, gold: 0, bag: [], eq: Object.assign({}, S.eq), hp: 0, revived: false, ground: [], mine: [], phase: 'run', t0: Date.now() };
     S.run.hp = stats(S.run.eq).hp; S.best = Math.max(S.best, f); save(); show();
   }
   // 되찾다 만 내 장비는 그 층의 타락자에게 돌아간다
-  function leftMine() { const R = S.run; return field.ground().filter((it) => R.mine.includes(it.id)); }
+  function leftMine() { const R = S.run; return (field.ground() || R.ground || []).filter((it) => R.mine.includes(it.id)); }
   function leaveFloor() { const m = leftMine(); if (m.length) S.grave = { f: S.run.f, items: m, gold: 0 }; S.run.ground = []; S.run.mine = []; }
   function descend(kind) {
     const R = S.run; if (!R || R.phase !== 'run') return;
@@ -166,15 +166,15 @@
     const R = S.run, st = stats(R.eq), f = R.f, out = [];
     if (e.call) return out;
     const k = { mob: 1, elite: 6, ghost: 8, mine: 4, boss: 40 }[e.k], b = greed() + st.a.find;
-    R.gold += Math.round((0.6 + 0.2 * f) * k * (1 + (greed() + st.a.gold) / 100)) + (e.gold || 0);
+    R.gold += Math.floor((0.6 + 0.2 * f) * k * (1 + (greed() + st.a.gold) / 100) + Math.random()) + (e.gold || 0); // 끝수는 확률로 올려서 골드 옵션이 잡졸에게도 먹는다
     if (!S.w1) { S.w1 = 1; out.push(makeItem(f, 2, 'w')); } // 첫 처치에는 새 무기
     if (e.k === 'mob') { R.dry++; if (chance(e.tr.includes('big') ? 8 : 3) || R.dry > 40) { out.push(makeItem(f, rollRarity(1, b))); R.dry = 0; } }
     if (e.k === 'elite') out.push(makeItem(f, rollRarity(2, b * 1.5 + 60)));
-    if (e.lord) { out.push(makeItem(f, rollRarity(2, b * 2 + 250))); if (chance(50)) out.push(makeItem(f, rollRarity(2, b + 60))); R.gold += Math.round((4 + f) * 4); snd('legend'); }
+    if (e.lord) { out.push(makeItem(f, rollRarity(2, b * 2 + 250))); if (chance(50)) out.push(makeItem(f, rollRarity(2, b + 60))); R.gold += Math.round((4 + f) * 4 * (1 + st.a.gold / 100)); snd('legend'); }
     if (e.items) e.items.forEach((it) => out.push(it));
     if (e.k === 'mine') { S.grave = null; R.mine = e.items.map((it) => it.id); }
     if (e.k === 'boss') {
-      out.push(makeItem(f, !S.boss[f] || chance(30) ? 4 : 3)); out.push(makeItem(f, rollRarity(2, b))); S.boss[f] = 1; if (f % 30 === 0) { S.wins = (S.wins || 0) + 1; snd('legend'); setTimeout(() => { if (S.run) { field.release(); tell(END); } }, 1800); } R.hp = Math.min(st.hp, R.hp + st.hp * 0.5);
+      out.push(makeItem(f, !S.boss[f] || chance(30) ? 4 : 3)); out.push(makeItem(f, rollRarity(2, b))); S.boss[f] = 1; R.won = f; if (f % 30 === 0) { S.wins = (S.wins || 0) + 1; snd('legend'); setTimeout(() => { field.release(); tell(END); }, 1800); } R.hp = Math.min(st.hp, R.hp + st.hp * 0.5);
       if (!S.lifts.includes(f + 1)) { S.lifts.push(f + 1); S.lift = f + 1; }
     }
     S.exp += Math.max(1, Math.round((0.6 + 0.3 * f + 0.045 * f * f) * k * (e.k === 'mob' ? 0.75 : 1))); let up = 0;
@@ -187,7 +187,7 @@
     chest: () => [makeItem(S.run.f, rollRarity(2, greed() + 40 + stats(S.run.eq).a.find))],
     canPick: (it) => S.run.bag.length < stats(S.run.eq).bag || junk(it),
     onPick: (it) => { seen(it); if (junk(it)) { const g = price(it); S.run.gold += g; return g; } S.run.bag.push(it); hud(true); showPick(it); return 0; },
-    onDying: (by) => { S.run.phase = 'dead'; S.run.by = by; closeSheet(); save(); buzz([60, 40, 160]); snd('die'); if (window.Playtest) Playtest.event('death', { by }); },
+    onDying: (by) => { S.run.phase = 'dead'; S.run.by = by; S.run.ground = field.ground(); closeSheet(); save(); buzz([60, 40, 160]); snd('die'); if (window.Playtest) Playtest.event('death', { by }); },
     onDie: () => die(S.run.by),
     onNear: () => exits(), onHome: () => goHome(),
     onHud: () => { hud(false); const g = $('#globe'); if (g) { const v = Math.max(0, Math.ceil(S.run.hp)), p = Math.round(v / stats(S.run.eq).hp * 100) + '%'; if (g.dataset.v !== v + p) { g.dataset.v = v + p; g.style.setProperty('--h', p); g.firstChild.textContent = num(v); } } const b = $('#skill'); if (b) { const v = Math.ceil(field.cool() * 50) * 2 + '%'; if (b.dataset.v !== v) { b.dataset.v = v; b.style.setProperty('--c', v); } } }, paused: () => !!sheet.className || !!story.className || document.hidden,
@@ -226,7 +226,7 @@
     if (S.best === 1 && !S.deaths) toast('화면을 끌어 이동');
   }
   function hud(all) {
-    const R = S.run; if (!R || app.className !== 'run') return;
+    const R = S.run; if (!R || app.className !== 'run') return; if (hudLv !== S.lv) { hudLv = S.lv; all = true; }
     const now = Date.now(); if (all || now - saveT > 1500) { saveT = now; if (R.phase === 'run') R.ground = field.ground(); save(); }
     const key = [R.f, S.lv, R.gold, S.exp].join();
     if (all || key !== hudKey) { hudKey = key; $('#hz').textContent = zone(R.f).n; $('#hf').textContent = `마왕성 ${R.f}층`; $('#hl').textContent = 'Lv.' + S.lv; $('#hg').textContent = '골드 ' + num(R.gold); $('#hx').style.width = clamp(S.exp / need(), 0, 1) * 100 + '%'; }
@@ -234,7 +234,7 @@
     const st = stats(R.eq), n = Math.max(st.bag, R.bag.length);
     $('#bag').innerHTML = `<p><span>가방 ${R.bag.length}/${st.bag}</span><span>전투력 ${num(power(R.eq))}</span></p><div>${Array.from({ length: n }, (_, i) => { const it = R.bag[i]; return it ? `<button class="b${it.r}" data-a="bag:${it.id}">${SLOTS[it.s]}${delta(it) > 0.5 ? '<b class="up">▲</b>' : ''}</button>` : '<span></span>'; }).join('')}</div>`;
     exits();
-    $('#skill').textContent = WSK[(R.eq.w && R.eq.w.t) || 'sword'][0];
+    $('#skill').textContent = WSK[(R.eq.w && R.eq.w.t) || 'sword'][0]; field.edges();
   }
   let lastEnd = null;
   function endView(o) {
@@ -246,7 +246,7 @@
       ${!o.home && !S.name ? '<label class="nm">묘비에 새길 이름<input id="nmIn" maxlength="8" autocomplete="off" placeholder="이름 없는 자"></label>' : ''}</div><div class="acts"><button class="btn main" data-a="town">마을로</button></div>`;
   }
   function townView() {
-    app.className = 'town'; S.run = null;
+    const at = app.className === 'town' ? app.querySelector('.scroll').scrollTop : 0; app.className = 'town'; S.run = null;
     const row = (it, s) => (it ? `<button class="row b${it.r}" data-a="it:${it.id}"><small>${SLOTS[it.s]}</small><span>${nameOf(it)}</span><i>${s ? '' : diffTag(it).replace('전투력 ', '')}</i></button>` : `<div class="row none"><small>${SLOTS[s]}</small><span>없음</span></div>`);
     const st = S.store.slice().sort((a, b) => b.r - a.r || b.gr - a.gr || b.lv - a.lv), junk = S.store.filter((it) => it.r <= 2 && !it.gr);
     const g = S.grave, mine = stats(S.eq);
@@ -258,7 +258,7 @@
       ${g ? `<p class="grave">타락한 나  마왕성 ${g.f}층  장비 ${g.items.length}개</p>` : ''}
       ${S.lifts.length > 1 ? `<div class="lifts">${S.lifts.slice().sort((a, b) => a - b).map((f) => `<button class="${f === S.lift ? 'on' : ''}" data-a="lift:${f}">${f}층</button>`).join('')}</div>` : ''}
       <div class="acts"><button class="btn main" data-a="enter">마왕성 ${S.lift}층 입장</button></div>`;
-    field.portrait($('#me'), S.eq);
+    field.portrait($('#me'), S.eq); app.querySelector('.scroll').scrollTop = at; const on = app.querySelector('.lifts .on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 70;
   }
   function closeSheet() { sheet.className = ''; sheet.innerHTML = ''; }
   function openSheet(html) { field.release(); sheet.innerHTML = `<div class="pane">${html}</div>`; sheet.className = 'on'; }
@@ -270,7 +270,8 @@
   // 각인: 창고 장비를 부수고 그 공격 방식을 지금 낀 같은 부위 장비에 옮긴다
   const formOf = (it) => (it.r >= 2 ? it.af.find(([k]) => ISFORM.has(k)) : null);
   const markCost = (it) => Math.round(price(it) * 1.5 + 30);
-  function marked(cur, it) { const f = formOf(it), old = formOf(cur), af = cur.af.filter((x) => x !== old && x[0] !== f[0]); return Object.assign({}, cur, { af: [f.slice(), ...af] }); }
+  const NEED = { awl: 'bleed', storm: 'bolt', warden: 'thorn' };
+  function marked(cur, it) { const f = formOf(it), old = cur.af.find((x) => x[0] === f[0]) || cur.af.find(([k]) => ISFORM.has(k) && k !== NEED[cur.u]), af = cur.af.filter((x) => x !== old); return Object.assign({}, cur, { af: [f.slice(), ...af] }); }
   function markSheet(id) {
     const it = S.store.find((x) => x.id === id), cur = it && S.eq[it.s]; if (!cur || !formOf(it)) return closeSheet(); const c = markCost(it), n = marked(cur, it);
     openSheet(`<div class="scroll">${card(n, '각인 후')}<p class="cmp">${diffTag(n)}</p><p class="cmp lose">${esc(it.n)} 파괴</p></div><div class="acts"><button class="btn" data-a="it:${id}">취소</button><button class="btn main" data-a="domark:${id}" ${S.gold < c ? 'disabled' : ''}>각인<small>${num(c)}</small></button></div>`);
@@ -297,19 +298,21 @@
   function tell(list, done) { pages = list.slice(); told = done || null; turn(); }
   function turn() {
     const p = pages.shift(); if (!p) { const d = told; told = null; story.className = ''; story.innerHTML = ''; if (d) d(); return; }
-    story.innerHTML = `<div class="pg" data-a="story" style="background-image:url(img/${p[0]}.webp?v=14)">${pages.length ? '<button data-a="skip">건너뛰기</button>' : ''}<div>${p[2] ? '<h1>마왕성 정복기</h1>' : ''}<p>${p[1]}</p></div></div>`; story.className = 'on';
+    story.innerHTML = `<div class="pg" data-a="story" style="background-image:url(img/${p[0]}.webp?v=15)">${pages.length ? '<button data-a="skip">건너뛰기</button>' : ''}<div>${p[2] ? '<h1>마왕성 정복기</h1>' : ''}<p>${p[1]}</p></div></div>`; story.className = 'on';
   }
 
   /* ---------- 단추 ---------- */
   // 탐험 중 착용: 벗은 것이 이번 탐험에서 주운 것이면 가방으로, 집에서 가져온 것이면 집에 남는다
   function wearRun(it) {
-    const R = S.run, old = R.eq[it.s], h0 = stats(R.eq).hp, home = S.eq[it.s], d0 = stats(R.eq).d;
+    const R = S.run, old = R.eq[it.s], h0 = stats(R.eq).hp, home = S.eq[it.s], d0 = stats(R.eq).d; let n = 0;
     R.eq[it.s] = it; const nd = Object.keys(stats(R.eq).d).filter((k) => !d0[k]); if (nd.length) { toast('조합  ' + nd.map((k) => DUO[k][0]).join(', ')); snd('legend'); }
     const cap = stats(R.eq).bag;
     if (old && !(home && home.id === old.id)) R.bag.push(old);
-    while (R.bag.length > cap) field.toss(R.bag.pop());
-    const h1 = stats(R.eq).hp; R.hp = clamp(R.hp + Math.max(0, h1 - h0) * (R.hp / h0), 1, h1); field.refresh();
+    while (R.bag.length > cap) { const low = R.bag.reduce((m, x) => (price(x) < price(m) ? x : m)); R.bag.splice(R.bag.indexOf(low), 1); field.toss(low); n++; }
+    if (n) toast(`가방이 넘쳐 ${n}개를 내려놓았습니다`);
+    const h1 = stats(R.eq).hp; R.hp = clamp(R.hp * h1 / h0, 1, h1); field.refresh();
   }
+  const live = () => !!S.run && S.run.phase === 'run';
   const A = {
     story: () => turn(), skip: () => { pages = []; turn(); }, tale: () => tell(OPEN),
     go: (v) => { if (!S.run || S.run.phase !== 'run') return; if (v === 'home') { field.recall(); return exits(); } const k = field.exits()[+v]; if (k !== undefined) descend(k); }, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => {
@@ -320,9 +323,9 @@
     },
     enter: () => { enter(); },
     lift: (v) => { S.lift = +v; save(); townView(); },
-    bag: (v) => bagSheet(+v),
-    bdrop: (v) => { const R = S.run, i = R.bag.findIndex((x) => x.id === +v); if (i >= 0) R.gold += price(R.bag.splice(i, 1)[0]); after(); },
-    bwear: (v) => { const R = S.run, i = R.bag.findIndex((x) => x.id === +v); if (i >= 0) wearRun(R.bag.splice(i, 1)[0]); after(); },
+    bag: (v) => { if (live()) bagSheet(+v); },
+    bdrop: (v) => { if (!live()) return; const R = S.run, i = R.bag.findIndex((x) => x.id === +v); if (i >= 0) R.gold += price(R.bag.splice(i, 1)[0]); after(); },
+    bwear: (v) => { if (!live()) return; const R = S.run, i = R.bag.findIndex((x) => x.id === +v); if (i >= 0) wearRun(R.bag.splice(i, 1)[0]); after(); },
     it: (v) => itemSheet(+v), close: closeSheet, codex, mute: () => { S.mute = !S.mute; save(); townView(); },
     eq: (v) => { const i = S.store.findIndex((x) => x.id === +v); if (i < 0) return; const it = S.store.splice(i, 1)[0], o = S.eq[it.s]; S.eq[it.s] = it; if (o) S.store.push(o); save(); closeSheet(); townView(); },
     sell: (v) => { const i = S.store.findIndex((x) => x.id === +v); if (i < 0) return; S.gold += price(S.store.splice(i, 1)[0]); save(); closeSheet(); townView(); },
@@ -333,8 +336,10 @@
   };
   function after() { closeSheet(); hidePick(); hud(true); }
   // 걷는 손가락이 화면에 있어도 스킬이 나가게 누르는 순간 받는다
-  document.addEventListener('pointerdown', (e) => { if (e.target.closest('#skill')) A.skill(); });
+  let tapT = -9999;
+  document.addEventListener('pointerdown', (e) => { if (e.target.closest('#skill')) return A.skill(); const b = !e.isPrimary && e.target.closest('[data-a]'); if (b) { tapT = performance.now(); b.click(); } });
   document.addEventListener('click', (e) => {
+    if (e.isTrusted && performance.now() - tapT < 400) return; // 위에서 이미 눌렀다
     if (e.target === sheet) return closeSheet();
     const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
     const s = b.dataset.a, i = s.indexOf(':'), k = i < 0 ? s : s.slice(0, i);
@@ -343,11 +348,14 @@
     if (A[k]) A[k](i < 0 ? '' : s.slice(i + 1), b);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' || e.repeat) return;
-    if (story.className) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); turn(); } else if (e.key === 'Escape') A.skip(); return; }
+    if (e.target.tagName === 'INPUT' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (story.className) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); turn(); } else if (e.key === 'Escape') A.skip(); return; }
+    if (e.key === 'Escape' && sheet.className) return closeSheet();
     const i = '123456789'.indexOf(e.key); const bs = (sheet.className ? sheet : app).querySelectorAll('.dr,.acts .btn,.skill');
     if (e.key.length === 1 && i >= 0 && bs[i]) bs[i].click();
   });
+
+  addEventListener('resize', () => { const m = $('#me'); if (m) field.portrait(m, S.eq); });
 
   /* ---------- 시작 ---------- */
   S = load();
