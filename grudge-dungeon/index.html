@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta name="build" content="6">
+<meta name="build" content="7">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0809">
 <link rel="icon" href="data:,">
 <title>마왕성 정복기 시안</title>
 <style>
-:root{color-scheme:dark;--bg:#0d0809;--ink:#e9e4dc;--dim:#8d8790;--line:#2b282e;--pane:#161418;--hp:#c8322b;--blood:#ff5a4a;--bolt:#ffd84a;--shield:#74b8ff;--thorn:#ff9b45;--crit:#ffb0a0;--grudge:#5fe0b0}
+:root{color-scheme:dark;--bg:#0d0809;--ink:#e9e4dc;--dim:#8d8790;--line:#2b282e;--pane:#161418;--hp:#c8322b;--burn:#ff5a4a;--bolt:#ffd84a;--shield:#74b8ff;--thorn:#ff9b45;--crit:#ffb0a0;--grudge:#5fe0b0}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;background:var(--bg);overscroll-behavior:none}
 body{color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;-webkit-user-select:none;user-select:none;touch-action:manipulation;font-variant-numeric:tabular-nums}
@@ -25,7 +25,7 @@ header{display:flex;justify-content:space-between;align-items:flex-start;padding
 .hr{display:flex;flex-direction:column;align-items:flex-end;font-size:14px;color:var(--dim);white-space:nowrap}
 .scroll{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .mid{display:flex;flex-direction:column;justify-content:safe center;gap:10px}
-.k-bl{color:var(--blood)}.k-bo{color:var(--bolt)}.k-sh{color:var(--shield)}.k-th{color:var(--thorn)}.k-cr{color:var(--crit)}.k-ps{color:#a5d64a}.k-gr{color:var(--grudge)}
+.k-bl{color:var(--burn)}.k-bo{color:var(--bolt)}.k-sh{color:var(--shield)}.k-th{color:var(--thorn)}.k-cr{color:var(--crit)}.k-ps{color:#a5d64a}.k-gr{color:var(--grudge)}
 .r0{color:#b9b4ab}.r1{color:#7fd07a}.r2{color:#6fa8ff}.r3{color:#c78bff}.r4{color:#ffab3d}
 /* 던전 */
 #app.run>*{position:relative;z-index:1;pointer-events:none}
@@ -76,7 +76,7 @@ header{display:flex;justify-content:space-between;align-items:flex-start;padding
 .hist{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:13.5px;color:var(--dim)}
 .hist li{display:flex;justify-content:space-between;padding:1px 0}
 .cmp{padding:9px 0;text-align:center;font-weight:800;font-size:18px}
-.df.up{color:#7fd07a}.df.dn{color:var(--blood)}
+.df.up{color:#7fd07a}.df.dn{color:var(--burn)}
 /* 마을 */
 .ttl{display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px}
 .ttl:first-child{margin-top:0}
@@ -96,7 +96,7 @@ header{display:flex;justify-content:space-between;align-items:flex-start;padding
 .lifts .on{background:#3a3540;color:var(--ink)}
 /* 끝 */
 .big{font-size:64px;line-height:1;font-weight:900;letter-spacing:-.04em}
-.lost .big{color:var(--blood)}
+.lost .big{color:var(--burn)}
 .wh{font-size:17px;white-space:pre-wrap}.wh.dim{color:var(--dim);font-size:15px}
 .cap2{margin-top:10px;font-size:14px;color:var(--dim)}
 .got li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-weight:600}
@@ -117,8 +117,8 @@ label.nm input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14p
 <main id="app"></main>
 <div id="sheet"></div>
 <div id="toast" role="status"></div>
-<script src="data.js?v=8"></script>
-<script src="field.js?v=8"></script>
-<script src="game.js?v=8"></script>
+<script src="data.js?v=9"></script>
+<script src="field.js?v=9"></script>
+<script src="game.js?v=9"></script>
 </body>
 </html>
