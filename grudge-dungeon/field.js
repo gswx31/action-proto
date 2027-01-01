@@ -13,14 +13,8 @@ window.makeField = (G) => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const num = (n) => Math.round(n).toLocaleString('ko-KR');
   const RC = ['#b9b4ab', '#7fd07a', '#6fa8ff', '#c78bff', '#ffab3d'];
-  const LOOK = [
-    { g: '#1f1c1d', s: '#272324', d: '#151213', w: '#332d2e', p: '#453d3c' },
-    { g: '#241719', s: '#2e1d1f', d: '#180f11', w: '#3f2224', p: '#552d2e' },
-    { g: '#181315', s: '#211a1b', d: '#0e0b0c', w: '#2c201b', p: '#553a1e' },
-    { g: '#141320', s: '#1b1a2c', d: '#0b0a14', w: '#262444', p: '#4d4688' },
-  ];
   const HOT = { g: '#2b120e', s: '#381812', d: '#180907', w: '#4f1d13', p: '#8a3420' }; // 지옥문 안
-  const look = () => (W.hell ? HOT : LOOK[W.zi]);
+  const look = () => (W.hell ? HOT : W.look);
   const base = (f) => { const k = 1 + LOOT.danger * Math.min(20, G.run().streak || 0); return { hp: (14 + 5.5 * f + 0.4 * f * f) * k, atk: (2.2 + 0.65 * f + 0.022 * f * f) * k }; }; // 오래 머물수록 조금씩 더 세다
 
   let cv = null, c = null, sc = 1, vh = 700, dpr = 1, ground = null;
@@ -57,19 +51,19 @@ window.makeField = (G) => {
   function build() {
     const R = G.run(), f = R.f, zi = Math.floor((f - 1) / 10) % ZONES.length, z = ZONES[zi], boss = f % 10 === 0, won = boss && R.won === f;
     const kind = boss ? '' : R.kind || '', pit = kind === 'hell', shut = pit && R.done !== f, small = boss || pit; // shut: 이겨 낼 때까지 나갈 수 없는 지옥문
-    const w = small ? 620 : 900, h = small ? 820 : 1260;
-    W = { f, zi, w, h, boss, pil: [], en: [], drops: [], orbs: [], shots: [], zones: [], parts: [], nums: [], bolts: [], objs: [], t: 0,
-      portal: { x: w / 2, y: h - 80 }, stairs: won || (pit && !shut) ? fork(f, w / 2 - 110, w / 2 + 110, 110) : small ? [] : fork(f, rnd(130, 270), rnd(w - 270, w - 130), 100), kn: [], met: [], fire: [], pools: [], corpse: [], stopT: 0, kills: 0, hT: R.chase && !small ? 6 : 0,
+    const pl = pit ? { t: 'brick', p: 'stone', c: [] } : placeOf(f, kind), mk = small ? '' : pl.m[f % pl.m.length], sh = SHAPES[mk], w = small ? 620 : sh.w, h = small ? 820 : sh.h, sx = Math.min(w / 2 - 110, 320); // 자리와 방 모양은 place.js
+    W = { f, zi, w, h, boss, pl, mk, look: { g: pl.c[0], s: pl.c[1], d: pl.c[2], w: pl.c[3], p: pl.c[4] }, traps: [], pil: [], en: [], drops: [], orbs: [], shots: [], zones: [], parts: [], nums: [], bolts: [], objs: [], t: 0,
+      portal: { x: w / 2, y: h - 80 }, stairs: won || (pit && !shut) ? fork(f, w / 2 - 110, w / 2 + 110, 110) : small ? [] : fork(f, w / 2 - rnd(sx * 0.6, sx), w / 2 + rnd(sx * 0.6, sx), 100), kn: [], met: [], fire: [], pools: [], corpse: [], stopT: 0, kills: 0, hT: R.chase && !small ? 6 : 0,
       coin: [], ban: null, cut: null, hits: 0, dawn: won && zi === 3 ? 9 : 0, hell: pit ? { on: shut, t: shut ? HELL.time : 0, n: 1.8, e: 2 } : null };
     document.body.classList.toggle('bs', boss);
-    title(pit ? KINDS.hell[0] : `마왕성 ${f}층`, boss || (pit && !shut) ? '' : pit ? `${HELL.time}초 생존` : kind ? KINDS[kind][0] : z.n, small ? '#ff6a4a' : kind ? '#ffce5a' : '#e9e4dc');
+    if (!small && !kind && (f - 1) % 10 % 3 === 0) title(pl.n, `마왕성 ${f}층`); else title(pit ? KINDS.hell[0] : `마왕성 ${f}층`, pit && !shut ? '' : pit ? `${HELL.time}초 생존` : kind ? KINDS[kind][0] : pl.n, small ? '#ff6a4a' : kind ? '#ffce5a' : '#e9e4dc'); // 새 자리에 들어서면 그 이름이 크게 뜬다
     P = { x: w / 2, y: h - 130, r: 12, a: -Math.PI / 2, cd: 0, sw: 0, swA: 0, n: 0, sh: 0, shT: 0, psn: 0, psnT: 0, ph: 0, flash: 0, mv: false, dead: 0, side: 1, sk: 0, dash: null, spin: 0, spinT: 0, tw: 0, oa: 0, fT: 0, fH: 0, mT: 1.5, home: 0, fed: 0, ult: null, roll: null, rc: 0 };
     refresh(); P.sh = shieldOwn(); dogIn(P.x - 34, P.y + 16); folkIn(P.x + 34, P.y + 22);
-    // 칸을 나눠 무리를 놓는다. 아래 가운데 칸은 시작하는 자리라 비운다
+    // 칸을 나눠 무리를 놓는다. 시작하는 자리 둘레는 비운다
     const cells = [];
-    if (!small) for (let cx = 0; cx < 3; cx++) for (let cy = 0; cy < 4; cy++) if (!(cx === 1 && cy === 3)) cells.push({ x: (cx + 0.5) * w / 3 + rnd(-50, 50), y: (cy + 0.5) * h / 4 + rnd(-50, 50) });
+    if (!small) for (let cx = 0; cx < sh.nx; cx++) for (let cy = 0; cy < sh.ny; cy++) { const x = (cx + 0.5) * w / sh.nx, y = (cy + 0.5) * h / sh.ny; if (Math.hypot(x - P.x, y - P.y) > 230) cells.push({ x: x + rnd(-45, 45), y: y + rnd(-45, 45) }); }
     cells.sort(() => Math.random() - 0.5);
-    const S = G.save(), posts = () => [[150, 270], [w - 150, 270], [150, 560], [w - 150, 560]].forEach(([x, y]) => W.pil.push({ x, y, r: 24 }));
+    const S = G.save(), posts = () => [[150, 270], [w - 150, 270], [150, 560], [w - 150, 560]].forEach(([x, y]) => W.pil.push({ x, y, r: 24, s: pl.p, v: Math.random() }));
     if (boss) {
       const b = foe('boss', z.b[0], z.b[1].slice(), f, w / 2, 240, 0); b.hp = b.max = base(f).hp * 46; if (!won) W.en.push(b);
       posts();
@@ -91,11 +85,10 @@ window.makeField = (G) => {
           const e = foe(el ? 'elite' : 'mob', n, tr ? [tr] : [], f, q.x + rnd(-85, 85), q.y + rnd(-85, 85), i + 1); if (el) empower(e, f > 20 ? 2 : 1); W.en.push(e);
         }
       });
-      for (let i = 0; i < 11; i++) {
-        const p = { x: rnd(60, w - 60), y: rnd(60, h - 60), r: rnd(17, 30) };
-        if (Math.hypot(p.x - P.x, p.y - P.y) > 130 && W.stairs.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 90) && !W.objs.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < 80)) W.pil.push(p);
-      }
       if (chance(60)) W.objs.push({ k: 'shrine', s: pick(Object.keys(SHRINE)), x: rnd(120, w - 120), y: rnd(200, h - 330) });
+      layTraps(pl, f);
+      const post = (x, y, r) => { const p = { x, y, r, s: pl.p, v: Math.random() }; if (x > 40 && x < w - 40 && Math.hypot(x - P.x, y - P.y) > 130 && W.stairs.every((q) => Math.hypot(x - q.x, y - q.y) > 90) && !W.objs.some((o) => Math.hypot(o.x - x, o.y - y) < 80) && W.traps.every((q) => trapGap(q, p) > r + 12)) W.pil.push(p); };
+      if (mk === 'lane') for (let y = 190; y < h - 230; y += 205) { post(100, y, 23); post(w - 100, y, 23); } else if (mk === 'court') { for (let i = 0; i < 10; i++) post(w / 2 + Math.cos(i * TAU / 10 + 0.3) * 372, h * 0.46 + Math.sin(i * TAU / 10 + 0.3) * 342, 24); if (kind !== 'arena') post(w / 2, h * 0.46, 32); } else if (mk === 'grove') { for (let j = 0; j < 8; j++) for (let i = 0; i < 5; i++) post(115 + i * 168 + (j % 2 ? 84 : 0) + rnd(-15, 15), 180 + j * 135 + rnd(-15, 15), rnd(15, 20)); } else for (let i = 0; i < 11; i++) post(rnd(60, w - 60), rnd(60, h - 60), rnd(17, 30));
       for (let i = 0; i < 6; i++) { const x = rnd(60, w - 60), y = rnd(80, h - 220), n = ri(2, 4); for (let j = 0; j < n; j++) W.objs.push({ k: 'urn', x: x + rnd(-24, 24), y: y + rnd(-18, 18), z: rnd(0.8, 1.15) }); }
       W.objs.forEach((o) => { const r = { urn: 12, shrine: 12, altar: 26, shop: 20, cage: 30 }[o.k]; if (r) { o.r = r; fit(o); } });
       W.goal = Math.ceil(W.en.filter((e) => e.k === 'mob' || e.k === 'elite').length * 0.7); W.got = 0;
@@ -195,12 +188,9 @@ window.makeField = (G) => {
   }
   function paintGround() {
     const L = look(); ground = document.createElement('canvas'); ground.width = W.w; ground.height = W.h;
-    const g = ground.getContext('2d'); g.fillStyle = L.g; g.fillRect(0, 0, W.w, W.h);
-    for (let y = 0; y < W.h; y += 46) for (let x = (y / 46 % 2) * -30; x < W.w; x += 60) {
-      const v = Math.random(); g.fillStyle = v < 0.18 ? L.d : v < 0.4 ? L.s : L.g; g.fillRect(x + 1, y + 1, 58, 44);
-      if (v > 0.9) { g.strokeStyle = L.d; g.lineWidth = 2; g.beginPath(); g.moveTo(x + 10, y + 8); g.lineTo(x + 28, y + 24); g.lineTo(x + 22, y + 40); g.stroke(); }
-    }
-    for (let i = 0; i < (W.hell ? 15 : 3 + W.zi * 4); i++) { // 바닥 틈으로 비치는 용암
+    const g = ground.getContext('2d');
+    paintPlace(g, W, L, W.pl, W.mk);
+    for (let i = 0; i < (W.hell ? 15 : W.pl.mark ? 0 : 1 + W.zi * 3); i++) { // 바닥 틈으로 비치는 용암
       let x = rnd(60, W.w - 60), y = rnd(60, W.h - 60); const pts = [[x, y]]; for (let k = 0; k < 5; k++) { x += rnd(-34, 34); y += rnd(6, 30); pts.push([x, y]); }
       (W.zi === 3 && !W.hell ? [['rgba(96,80,255,.15)', 17], ['rgba(126,108,255,.42)', 5], ['#c4baff', 1.6]] : [['rgba(255,70,20,.13)', 17], ['rgba(255,90,30,.4)', 5], ['#ffb04a', 1.6]]).forEach(([col, lw]) => { g.strokeStyle = col; g.lineWidth = lw; g.lineJoin = 'round'; g.beginPath(); pts.forEach((q, k) => (k ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.stroke(); });
     }
@@ -596,11 +586,49 @@ window.makeField = (G) => {
     const [mx, my] = go(P, F.mv ? 44 : 64, F), v = d > 150 ? 250 : 178, k = Math.min(1, 10 * dt); F.vx += (mx * v - F.vx) * k; F.vy += (my * v - F.vy) * k; F.x += F.vx * dt; F.y += F.vy * dt; fit(F); const s = Math.hypot(F.vx, F.vy); F.mv = s > 24; if (F.mv) { F.ph += dt * 13; F.a = Math.atan2(F.vy, F.vx); } else F.a = P.x >= F.x ? 0 : Math.PI;
   }
 
+  /* ---------- 함정 ---------- */
+  function layTraps(pl, f) {
+    const ks = trapKinds(f, pl), n = ks.length ? (W.mk === 'lane' ? 4 : 3) + (f > 40 ? 1 : 0) : 0, mid = { x: W.w / 2, y: W.h * 0.46, r: 32 };
+    for (let i = 0; i < n; i++) for (let j = 0; j < 30; j++) {
+      const k = ks[i % ks.length], q = { k, s: 0, t: rnd(0.5, 2.3), p: 0 };
+      if (k === 'flame') { q.f = chance(50) ? 1 : -1; q.x = q.f > 0 ? 34 : W.w - 34; q.y = rnd(250, W.h - 330); q.w = 46; q.len = Math.min(380, W.w * 0.52); } else if (k === 'saw') { q.up = chance(40); q.len = rnd(230, 320); q.r = 21; q.a = rnd(0, TAU); q.x = q.up ? rnd(120, W.w - 120) : rnd(q.len / 2 + 60, W.w - q.len / 2 - 60); q.y = q.up ? rnd(230 + q.len / 2, W.h - 330 - q.len / 2) : rnd(250, W.h - 330); q.cx = q.x; q.cy = q.y; } else { q.x = rnd(120, W.w - 120); q.y = rnd(260, W.h - 340); if (k === 'spike') q.w = 104; else q.r = 104; }
+      if (trapGap(q, P) < 130 || (W.mk === 'court' && trapGap(q, mid) < 50) || W.stairs.some((o) => trapGap(q, o) < 70) || W.objs.some((o) => trapGap(q, o) < 40) || W.traps.some((o) => Math.hypot(o.x - q.x, o.y - q.y) < 190)) continue;
+      W.traps.push(q); if (k === 'flame') W.pil.push(q.head = { x: q.x, y: q.y, r: 18, s: 'head', f: q.f }); break;
+    }
+  }
+  const TRAPPER = Object.fromEntries(Object.keys(TRAP).map((k) => [k, { k: 'trap', n: TRAP[k].n, atk: 0, tr: [] }])); // 쓰러진 까닭에 적히는 이름
+  function trapStep(dt) {
+    W.traps.forEach((q) => {
+      const T = TRAP[q.k], d0 = Math.hypot(q.x - P.x, q.y - P.y), saw = q.k === 'saw';
+      if (saw) { q.a += dt * 290 / q.len; const z = Math.sin(q.a) * q.len / 2; q.cx = q.up ? q.x : q.x + z; q.cy = q.up ? q.y + z : q.y; if ((q.sn = (q.sn || 0) - dt) <= 0 && Math.hypot(q.cx - P.x, q.cy - P.y) < 120) { q.sn = 1; G.snd('saw'); } } else {
+        q.t -= dt; const l = [T.rest, T.warn, T.on]; if (q.t <= 0) { q.s = (q.s + 1) % 3; q.t += l[q.s]; if (q.head) q.head.hot = q.s > 0; if (q.s && d0 < 340) G.snd(q.s === 2 ? q.k : q.k === 'vortex' ? 'pull' : 'trap'); if (q.s === 2 && q.k === 'vortex' && d0 < 500) { W.bolts.push({ k: 'ring', x: q.x, y: q.y, r: q.r, t: 0, T: 0.35, col: '#b4a2ff' }); burst(q.x, q.y, '#b4a2ff', 26, 330); shake = Math.max(shake, 4); } } q.p = clamp(1 - q.t / l[q.s], 0, 1);
+      }
+      if (d0 > 640) return;
+      if (q.k === 'vortex' && q.s === 1) { // 빨아들인다
+        const suck = (o, v) => { const x = q.x - o.x, y = q.y - o.y, d = Math.hypot(x, y); if (d > 12 && d < q.r * 1.5) { o.x += x / d * v * dt; o.y += y / d * v * dt; fit(o); } };
+        W.en.forEach((e) => { if (e.aw && !e.gone) suck(e, (e.k === 'mob' ? 150 : 60) * (0.5 + q.p)); }); if (!P.dead && !P.dash && !P.ult && !P.roll) suck(P, 56);
+      }
+      if (!saw && (q.s !== 2 || q.p > 0.85)) return;
+      if (!P.dead && W.t - (P.tT || -9) > T.gap && trapGap(q, P, true) <= P.r * 0.35) { P.tT = W.t; hurt(st.hp * T.me, TRAPPER[q.k]); }
+      W.en.slice().forEach((e) => { // 깨어 있는 적만 다친다. 잠든 무리가 저절로 줄지는 않는다
+        if (e.gone || e.hp <= 0 || !e.aw || e.k === 'boss' || P.dead || W.t - (e.tT || -9) < T.gap || trapGap(q, e, true) > e.r * 0.5) return; e.tT = W.t; const v = e.max * (e.k === 'mob' ? T.mob : T.elite); e.hp -= v; e.flash = 0.09; txt(e.x, e.y - e.r - 14, num(v), '#ffb45a', 15); burst(e.x, e.y - 6, '#a81c16', 5); splat(e.x, e.y, 3, 'rgba(96,12,10,.5)'); if (e.hp <= 0) kill(e);
+      });
+    });
+  }
+  // 저절로 사냥할 때는 켜지려는 함정에서 비켜선다
+  function shy() {
+    for (const q of W.traps) {
+      const x = P.x - q.x, y = P.y - q.y, sx = x < 0 ? -1 : 1, sy = y < 0 ? -1 : 1;
+      if (q.k === 'saw') { if (trapGap(q, P, true) < 46) return q.up ? [sx, 0] : [0, sy]; } else if (q.s && trapGap(q, P) < P.r) { if (q.k === 'flame') return [0, sy]; if (q.k === 'spike') return Math.abs(x) > Math.abs(y) ? [sx, 0] : [0, sy]; const d = Math.hypot(x, y) || 1; return [x / d, y / d || 1]; }
+    }
+    return null;
+  }
+
   /* ---------- 한 걸음 ---------- */
   function autoMove() {
     // 손을 떼고 있으면 알아서 사냥한다. 잠든 타락자와 상자는 건드리지 않는다
     const R = G.run(), dist = (o) => Math.hypot(o.x - P.x, o.y - P.y), prey = W.en.filter((e) => e.aw || e.k === 'mob' || e.k === 'elite' || e.k === 'boss');
-    const awake = prey.some((e) => e.aw), low = R.hp < st.hp * 0.35;
+    const awake = prey.some((e) => e.aw), low = R.hp < st.hp * 0.35, aside = shy(); if (aside) return aside;
     if ((R.ult || 0) >= 100) { const nr = foes().filter((e) => e.aw && dist(e) < 200 + e.r); if (nr.length >= 8 || nr.some((e) => e.k === 'boss' || e.lord || e.hunt || e.k === 'ghost' || e.k === 'mine')) ult(); }
     if (P.sk <= 0) { const nr = foes().filter((e) => dist(e) < 100 + e.r); if (nr.length >= 3 || nr.some((e) => e.k !== 'mob')) skill(); }
     const best = (a) => a.reduce((m, o) => (!m || dist(o) < dist(m) ? o : m), null);
@@ -648,7 +676,7 @@ window.makeField = (G) => {
       if (st.a.shield) { P.shT += dt; if (P.shT > 8 && P.sh < shieldOwn()) { P.sh = shieldOwn(); P.shT = 0; } }
       if (P.psn) { P.psnT -= dt; if (P.psnT <= 0) { P.psnT = 1; const n = P.psn--; hurt(P.psnBy.atk * 0.12 * n, P.psnBy, true); } }
     }
-    W.en.slice().forEach((e) => { if (!e.gone) foeStep(e, dt); }); W.en = W.en.filter((e) => !e.gone);
+    W.en.slice().forEach((e) => { if (!e.gone) foeStep(e, dt); }); if (W.traps.length) trapStep(dt); W.en = W.en.filter((e) => !e.gone);
     dogStep(dt); folkStep(dt);
     const sh = W.shots, keep = sh.filter((s) => {
       if (W.shots !== sh) return false; // 맞는 사이에 보스가 쓰러져 다 비워졌다
@@ -801,6 +829,7 @@ window.makeField = (G) => {
     W.stairs.forEach((s) => {
       if (s.kind === 'hell') { el(s.x, s.y - 8, 46 + Math.sin(W.t * 3) * 3, 40, 'rgba(255,60,20,.16)'); box(s.x - 30, s.y - 44, 60, 66, 6, '#1a0705'); for (let i = 0; i < 4; i++) { c.strokeStyle = `rgba(255,${90 + i * 40},40,${0.95 - i * 0.18})`; c.lineWidth = 3; c.beginPath(); c.ellipse(s.x, s.y - 10, 24 - i * 6 + Math.sin(W.t * 5 + i) * 1.6, 29 - i * 7, 0, 0, TAU); c.stroke(); } label(s.x, s.y + 40, KINDS.hell[0], '#ff6a4a', 16); label(s.x, s.y + 57, KINDS.hell[1], '#ffce5a', 11.5); return; }
       box(s.x - 27, s.y - 22, 54, 44, 4, '#0a090b'); for (let i = 0; i < 5; i++) { c.fillStyle = `rgba(190,180,165,${0.75 - i * 0.14})`; c.fillRect(s.x - 24 + i * 2, s.y + 13 - i * 8, 48 - i * 4, 5); } label(s.x, s.y + 38, s.kind ? KINDS[s.kind][0] : `마왕성 ${W.f + 1}층`, s.kind ? '#ffce5a' : '#e9e4dc', s.kind ? 15 : 12); if (s.kind) label(s.x, s.y + 54, KINDS[s.kind][1], '#ffce5a', 11.5); });
+    W.traps.forEach((q) => { if (Math.abs(q.y - cy - vh / 2) < vh / 2 + 220) drawTrap(c, q, W.t); });
     W.zones.forEach((z) => { if (z.t < 0) return; const p = clamp(z.t / z.T, 0, 1); if (z.met) { const hh = (1 - p) * 240; el(z.x + hh * 0.4, z.y - hh, 19, 19, 'rgba(95,224,176,.35)'); el(z.x + hh * 0.4, z.y - hh, 12, 12, '#1d5646'); el(z.x + hh * 0.4 - 3, z.y - hh + 3, 6, 6, '#a8f0d6'); } if (z.k === 'c') { el(z.x, z.y, z.r, z.r, 'rgba(255,60,40,.16)'); el(z.x, z.y, z.r * p, z.r * p, 'rgba(255,60,40,.3)'); c.strokeStyle = 'rgba(255,90,60,.8)'; c.lineWidth = 2; c.beginPath(); c.arc(z.x, z.y, z.r, 0, TAU); c.stroke(); } else if (z.k === 'r') { const band = (r, col) => { c.fillStyle = col; c.beginPath(); c.arc(z.x, z.y, r, 0, TAU); if (z.r1) c.arc(z.x, z.y, z.r1, 0, TAU, true); c.fill(); }; band(z.r2, 'rgba(255,60,40,.17)'); band(z.r1 + (z.r2 - z.r1) * p, 'rgba(255,60,40,.3)'); c.strokeStyle = 'rgba(255,90,60,.8)'; c.lineWidth = 2; c.beginPath(); c.arc(z.x, z.y, z.r2, 0, TAU); c.stroke(); } else { c.save(); c.translate(z.x, z.y); c.rotate(z.a); c.fillStyle = 'rgba(255,60,40,.18)'; c.fillRect(0, -z.wd, z.len, z.wd * 2); c.fillStyle = 'rgba(255,60,40,.32)'; c.fillRect(0, -z.wd, z.len * p, z.wd * 2); c.restore(); } });
     W.pools.forEach((q) => { if (q.fire) { c.globalAlpha = Math.min(1, (q.T - q.t) * 1.6); const z = 10 + Math.sin(W.t * 13 + q.x) * 2; el(q.x, q.y, z + 6, z * 0.75, 'rgba(60,200,150,.4)'); el(q.x, q.y - 3, z * 0.6, z * 0.85, '#8ff0cc'); return; } c.globalAlpha = Math.min(1, (7 - q.t) * 1.5) * 0.85; el(q.x, q.y, q.r, q.r * 0.96, '#4a0c0c'); el(q.x, q.y, q.r * 0.82, q.r * 0.78, '#6e1412'); el(q.x + Math.sin(W.t * 3 + q.x) * q.r * 0.3, q.y + Math.cos(W.t * 2.3) * q.r * 0.3, 6, 5, '#a8241c'); }); c.globalAlpha = 1;
     W.fire.forEach((q) => { c.globalAlpha = 1 - q.t / 2; const z = 9 + Math.sin(W.t * 14 + q.x) * 2; el(q.x, q.y, z + 5, z * 0.7, 'rgba(255,90,30,.45)'); el(q.x, q.y - 3, z * 0.6, z * 0.8, '#ffae42'); }); c.globalAlpha = 1;
@@ -810,7 +839,7 @@ window.makeField = (G) => {
     const L = look();
     all.forEach(([, k, o]) => {
       if (o.y < cy - 90 || o.y > cy + vh + 120) return;
-      if (k === 0) { el(o.x, o.y + 4, o.r * 1.15, o.r * 0.6, 'rgba(0,0,0,.4)'); box(o.x - o.r, o.y - 44, o.r * 2, 48, 6, L.w); box(o.x - o.r - 3, o.y - 52, o.r * 2 + 6, 13, 4, L.p); c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(o.x + o.r * 0.3, o.y - 38, o.r * 0.7, 40); }
+      if (k === 0) return drawPil(c, o, L, W.t);
       if (k === 1 && o.k === 'urn') { if (o.used) { el(o.x - 4, o.y + 3, 5, 2, '#4a372a'); el(o.x + 5, o.y + 5, 4, 1.8, '#3c2c22'); } else { const z = o.z; el(o.x, o.y + 6 * z, 9 * z, 3.5 * z, 'rgba(0,0,0,.4)'); el(o.x, o.y - 3 * z, 8 * z, 9 * z, '#6a4c38'); el(o.x - 2.5 * z, o.y - 5 * z, 2.4 * z, 4.5 * z, '#85634a'); box(o.x - 5 * z, o.y - 15 * z, 10 * z, 4 * z, 1.5, '#503828'); } return; }
       if (k === 1 && o.k === 'shrine') { const q = SHRINE[o.s]; el(o.x, o.y + 6, 22, 9, 'rgba(0,0,0,.45)'); box(o.x - 17, o.y - 4, 34, 11, 2, '#4a4346'); box(o.x - 9, o.y - 28, 18, 26, 2, '#5c5458'); box(o.x - 13, o.y - 34, 26, 8, 2, '#6d6468'); if (!o.used) { c.globalAlpha = 0.28; el(o.x, o.y - 42, 17, 19, q[1]); c.globalAlpha = 1; el(o.x, o.y - 41 + Math.sin(W.t * 6), 6, 9, q[1]); el(o.x, o.y - 39, 2.6, 4.5, '#fff2d0'); label(o.x, o.y + 24, q[0] + '의 성소', q[1]); } return; }
       if (k === 1 && o.k === 'altar') {
