@@ -31,7 +31,7 @@ export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const fitDist = (fov, aspect, w, h) => { const t = Math.tan((fov * Math.PI) / 360); return Math.max(h / (2 * t), w / (2 * t * aspect)); };
 
 // ───────── 화면과 시각(main.js가 채워요) ─────────
-export const view = { w: 390, h: 844, dpr: 1, aspect: 0.46, portrait: true, low: false, few: false, touch: false, top0: 0, bot0: 0 }; // top0, bot0: 세로 화면에서 위쪽 판의 아래 끝과 아래쪽 판의 위 끝(px). 그 사이가 싸움이 보이는 자리예요(screen.js가 재요)
+export const view = { w: 390, h: 844, dpr: 1, aspect: 0.46, portrait: true, low: false, few: false, touch: false, rest: false, top0: 0, bot0: 0 }; // rest: 절전 모드인지(rest_ui.js). top0, bot0: 세로 화면에서 위쪽 판의 아래 끝과 아래쪽 판의 위 끝(px). 그 사이가 싸움이 보이는 자리예요(screen.js가 재요)
 export const time = {
   t: 0, dt: 0, raw: 0, scale: 1, // t: 게임 시각(초), dt: 느려짐이 들어간 프레임 시간, raw: 진짜 프레임 시간
   _to: 0, _k: 1,
@@ -112,7 +112,7 @@ const fresh = () => ({
   fell: 0, // 보스 자동 진행 중에 거듭 쓰러져 물러났을 때의 전투력. 그보다 세지면 가장 높은 스테이지로 돌아가요. 0이면 물러나 있지 않아요
   tower: 0, // 무한의 탑에서 오른 층(trial_run.js). 환생해도 그대로예요
   jing: 0, xin: 0, // 경지(grow.js의 JING)와 모아 둔 심득. 환생해도 그대로예요
-  qs: 0, qn: 0, // 임무(quest.js): 지금 몇째인지, 그 임무를 받은 뒤로 한 몫. 환생해도 이어져요
+  qs: 0, qn: 0, noq: false, // 임무(quest.js): 지금 몇째인지, 그 임무를 받은 뒤로 한 몫, 화면에서 껐는지. 환생해도 이어져요
   seen: {}, // 한 번씩만 보여 준 것
   at: 0, // 마지막으로 저장한 때
 });
@@ -207,7 +207,7 @@ export function dotTex() { // 가운데가 밝은 둥근 번짐
 // 진동. 토스 안에서는 토스 진동, 웹에서는 안드로이드만 돼요
 let lastBuzz = 0;
 export function buzz(ms = 8) {
-  const n = performance.now(), far = hasPf('haptic'); if (n - lastBuzz < (far ? 90 : 45) || S.still) return; lastBuzz = n;
+  const n = performance.now(), far = hasPf('haptic'); if (n - lastBuzz < (far ? 90 : 45) || S.still || view.rest) return; lastBuzz = n;
   if (far) { pf('haptic', ms < 12 ? 'tickWeak' : ms < 26 ? 'basicMedium' : 'success'); return; }
   try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* 없음 */ }
 }

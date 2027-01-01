@@ -1551,6 +1551,7 @@ export function makeFx(ctx) {
   }
   const topOf = (n) => (view.top0 || 0) + n.fs * 0.75;
   function num(p, text, o) {
+    if (view.rest) return; // 절전 모드에서는 아무것도 안 보여요
     const { cls = '', key = null, val = 0, pre = '', soft = false } = o || {}, c = String(cls), crit = c.includes('crit'), big = crit || c.includes('big'), kind = (KINDS.exec(c) || ['hit'])[0];
     const rank = big || kind === 'gold' ? 2 : kind === 'exp' || kind === 'hurt' ? 1 : 0, sums = key !== null && val > 0;
     if (sums) for (let i = 0; i < NM.length; i++) {
@@ -1582,6 +1583,7 @@ export function makeFx(ctx) {
   }
 
   function word(text, o) {
+    if (view.rest) return;
     const { p = null, cls = '', secs = 0.8, color = '' } = o || {}, s = String(text == null ? '' : text);
     if (!s) return;
     const held = !!at(p, _a);

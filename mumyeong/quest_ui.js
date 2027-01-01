@@ -31,7 +31,7 @@ export function makeQuestUi(U, e) {
   const { q, press, play, call, field, toast } = U, no = q('.qs-a b', e), ic = q('.qs-a i', e), pay = q('.qs-a em', e), t = q('.qs-b b', e), n = q('.qs-b em', e), bar = q('.qs-c i', e);
   let at = -1, was = false, size = '';
   function draw() { // 키나 폭이 달라졌으면 참
-    const on = !!S.way; if (e.hidden === on) e.hidden = !on; if (!on) return false;
+    const on = !!S.way && !S.noq; if (e.hidden === on) e.hidden = !on; if (!on) return false;
     const o = questInfo(), fresh = o.no !== at, x = o.pay.xin; put(no, `임무 ${o.no}`); putH(ic, x ? MIND : COIN); put(pay, fmtNum(x || o.pay.coin)); put(t, o.text); put(n, o.ok ? '받기' : o.n > 1 ? `${fmtNum(o.now)}/${fmtNum(o.n)}` : ''); setX(bar, o.now / o.n); tog(e, 'ok', o.ok);
     if (fresh) { if (at >= 0) anim(e, [{ transform: 'translateX(-40px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 320); at = o.no; }
     if (o.ok && !was && !fresh) { play('level', { gain: 0.22, rate: 1.2 }); anim(e, [{ transform: 'none' }, { transform: 'translateX(9px) scale(1.05)', offset: 0.35 }, { transform: 'none' }], 460); } was = o.ok;

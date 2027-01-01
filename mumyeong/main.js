@@ -11,6 +11,7 @@ import { makeSnd } from './audio.js';
 import { makeField } from './field.js';
 import { makeTrial } from './trial_run.js';
 import { makeUi } from './screen.js';
+import { makeDove } from './dove.js';
 import { oldLand } from './old_land.js';
 
 const $ = (id) => document.getElementById(id);
@@ -497,22 +498,26 @@ function run(name, fn) { // 한 군데가 고장 나도 나머지는 돌아가�
   if (faults[name] > 40) return;
   try { fn(); } catch (e) { faults[name] = (faults[name] || 0) + 1; if (faults[name] < 6) report(e, name); }
 }
-let last = 0, slowN = 0, slowT = 0, warmUp = 2;
+let last = 0, slowN = 0, slowT = 0, warmUp = 2, slept = false; // slept: 절전 모드여서 그림을 안 그렸는지
 function frame(t) {
   requestAnimationFrame(frame);
-  const raw0 = (t - last) / 1000; last = t; if (!(raw0 > 0) || document.hidden) return;
+  const raw0 = (t - last) / 1000; if (view.rest && raw0 < 0.048) return; last = t; if (!(raw0 > 0) || document.hidden) return; // 절전 모드에서는 1초에 스무 번만 셈하고 그리지 않아요
   const raw = Math.min(raw0, 0.1); time.raw = raw; time.scale = performance.now() < time._to ? time._k : 1; time.dt = raw * time.scale; time.t += time.dt;
-  const dt = time.dt, hero = ctx.hero, k = ctx.mode === 'field' ? speed() : 1, n = Math.ceil(k); // k: 배속. 빨라진 만큼 잘게 나눠 여러 번 셈해요
+  const dt = time.dt, hero = ctx.hero, k = ctx.mode === 'field' ? speed() : 1, n = Math.max(Math.ceil(k), view.rest ? Math.ceil((dt * k) / 0.034) : 1); // k: 배속. 빨라진 만큼 잘게 나눠 여러 번 셈해요. 드문드문 셈하는 절전 모드에서도 한 번의 폭은 평소만큼만 둬요
   if (ctx.mode === 'pick') run('고르기', () => pickStep(dt)); else if (rite) { run('전직', () => { try { riteStep(raw); } catch (e) { report(e, '전직 연출'); endRite(); } }); run('주인공', () => hero.update(dt)); } else for (let i = 0; i < n && (!i || ctx.mode === 'field'); i++) { run('들판', () => ctx.field.update((dt * k) / n)); run('탑', () => ctx.trial.step((dt * k) / n)); run('주인공', () => hero.update((dt * k) / n)); }
-  run('카메라', () => camera(dt, raw));
-  run('때', () => dusk(raw));
-  run('세상', () => ctx.world.update(dt, ctx.mode === 'pick' && crew.length ? (crew[order.indexOf(chosen)] || crew[0]).fig.root.position : hero.root.position));
+  const see = !view.rest; if (see && slept) { snapFocus(); warmUp = 1.5; } slept = !see;
+  if (see) {
+    run('카메라', () => camera(dt, raw));
+    run('때', () => dusk(raw));
+    run('세상', () => ctx.world.update(dt, ctx.mode === 'pick' && crew.length ? (crew[order.indexOf(chosen)] || crew[0]).fig.root.position : hero.root.position));
+    if (ctx.dove) run('전서구', () => ctx.dove.step(raw));
+  }
   run('효과', () => ctx.fx.update(dt * k));
   run('화면', () => { ctx.ui.update(dt); showRate(); });
-  run('그리기', () => gl.render(scene, cam));
+  if (see) run('그리기', () => gl.render(scene, cam));
   if (started) {
     S.secs += raw; if ((autosave += raw) > 5) { autosave = 0; save(); }
-    pace(raw0);
+    if (see) pace(raw0);
   }
 }
 // 버거우면 먼저 해상도를, 그래도 버거우면 그림자를, 그래도 버거우면 한꺼번에 나오는 적의 수를 낮춰요
@@ -530,7 +535,7 @@ for (const n of ['touchend', 'click', 'keydown']) addEventListener(n, wake, { pa
 cv.addEventListener('pointerdown', (e) => {
   if (e.button > 0) return; e.preventDefault();
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
-  if (ctx.mode === 'field') run('누르기', () => ctx.field.tap(e.clientX, e.clientY)); else if (ctx.mode === 'pick') run('고르기 누르기', () => tapCrew(e.clientX, e.clientY));
+  if (ctx.mode === 'field') run('누르기', () => { if (!(ctx.dove && ctx.dove.tap(e.clientX, e.clientY))) ctx.field.tap(e.clientX, e.clientY); }); else if (ctx.mode === 'pick') run('고르기 누르기', () => tapCrew(e.clientX, e.clientY));
 });
 const tapAt = V(), tapPx = { x: 0, y: 0, behind: false };
 function tapCrew(x, y) { // 서 있는 캐릭터를 바로 눌러도 골라져요
@@ -557,7 +562,7 @@ addEventListener('keydown', (e) => { // 스킬과 창 글쇠는 screen.js가 맡
     return;
   }
   if (rite) { if ((enter || e.code === 'Escape') && !e.repeat && rite.t > 0.35) { e.preventDefault(); rite.skip = true; } return; }
-  if (ctx.mode !== 'field' || (ctx.ui && ctx.ui.anyOpen)) return;
+  if (ctx.mode !== 'field' || view.rest || (ctx.ui && ctx.ui.anyOpen)) return;
   if (WAY[e.code]) { e.preventDefault(); if (!held.has(e.code)) { held.add(e.code); walkKeys(); } }
 });
 addEventListener('keyup', (e) => { held.delete(e.code); });
@@ -579,7 +584,7 @@ window.MM_GAME = {
   setInsets(i) { const s = document.documentElement.style; for (const [k, n] of [['--st', 'top'], ['--sr', 'right'], ['--sb', 'bottom'], ['--sl', 'left']]) s.setProperty(k, `${Math.max(0, (i && i[n]) || 0)}px`); dispatchEvent(new Event('resize')); },
   back() { // 안드로이드 뒤로 가기. 닫을 것이 있으면 닫고 참을 돌려줘요
     if (rite) { rite.skip = true; return true; }
-    if (ctx.mode === 'pick') return !!cancelPick();
+    if (ctx.mode === 'pick') return !!cancelPick(); if (view.rest) return ctx.ui.wakeUp();
     if (ctx.ui && ctx.ui.anyOpen) { ctx.ui.closeAll(); if (won) winDone(false); return true; }
     return false;
   },
@@ -604,7 +609,7 @@ async function boot() {
   build('hero', () => makeFigure({ hero: true, mask: null, weapon: 'sword', hat: 'band' }));
   scene.add(ctx.hero.root); ctx.dressHero(); ctx.heroHp = heroStats().hp;
   build('ui', () => makeUi(ctx));
-  build('field', () => makeField(ctx)); build('trial', () => makeTrial(ctx)); await step(0.95);
+  build('field', () => makeField(ctx)); build('trial', () => makeTrial(ctx)); build('dove', () => makeDove(ctx)); await step(0.95);
   const st = ctx.world.start; ctx.hero.root.position.set(st.x, ctx.world.groundY(st.x, st.z), st.z); ctx.hero.root.rotation.y = 0.35; ctx.hero.loop('idle');
   settle(0); snapFocus(); setMode('title'); ctx.field.enter(); run('빛기둥', makePillar); // 빛기둥은 미리 만들어 두어야 전직할 때 안 멈칫해요
   dusk(0.016); camera(0.016, 0.016); ctx.world.update(0.016, ctx.hero.root.position);

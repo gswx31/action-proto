@@ -13,6 +13,7 @@ import { BOOK_CSS, BOOK_HTML, makeBookUi } from './book_ui.js';
 import { SHOP_CSS, SHOP_HTML, makeShopUi } from './shop_ui.js';
 import { QI_CSS, QI_HTML, makeQiUi } from './qi_ui.js';
 import { QUEST_CSS, QUEST_HTML, makeQuestUi } from './quest_ui.js';
+import { REST_CSS, REST_HTML, makeRestUi } from './rest_ui.js';
 import { BREW, BREW_IDS, brewLeft, qiOpen, qiGain, canReborn, canLearn, QI_IDS, qiLv, speed, restH, RE_EXP, RE_TOP, wayOpen, wayNeed, jingNow, jingNext, jingK, canBreak, breakJing } from './grow.js';
 import { UNIQ } from './uniq.js';
 
@@ -582,7 +583,7 @@ const CSS = `${GEAR_CSS}
 ${BOOK_CSS}
 ${SHOP_CSS}
 ${QI_CSS}
-${QUEST_CSS}
+${QUEST_CSS}${REST_CSS}
 /* 경지: 스킬 창 맨 위의 한 칸. 심득을 모아 돌파해요 */
 .h-jg{--jc:#b9b2a4;flex:none;display:flex;align-items:center;gap:10px;margin:0 0 9px;padding:7px 8px 9px 11px;border:2px solid color-mix(in srgb,var(--jc) 72%,#3a2a14);background:linear-gradient(180deg,color-mix(in srgb,var(--jc) 24%,#17110c),#120d09);box-shadow:0 0 0 1px #120c07,inset 0 2px 6px rgba(0,0,0,.5)}
 .h-jgt{flex:1;min-width:0}
@@ -609,7 +610,7 @@ const HTML = `
 <div class="h-sh h-sh1"></div><div class="h-sh h-sh2"></div>
 <div class="h-live"></div>
 <div class="h-tl h-lac"><p class="h-nk"><b></b><span class="h-nick"></span></p><span class="h-pw">전투력<b></b></span><u class="h-pu"></u><span class="h-cn" aria-label="은자"><i>${COIN}</i><b></b></span></div>
-${QUEST_HTML}
+${QUEST_HTML}${REST_HTML}
 <div class="h-brs">${BREW_IDS.map((id) => `<span class="h-br" style="--bc:${BREW[id].color}" hidden><i></i><b></b></span>`).join('')}</div>
 <div class="h-stk"><p><i>${FLAME}</i><b></b></p><span>연속 처치</span></div>
 <div class="h-tr"><button class="h-b h-mute h-lac" type="button">${IC.snd}</button></div>
@@ -637,7 +638,7 @@ ${QI_HTML}
 <div class="h-scroll">
 ${FOUR.map(() => '<div class="h-mr"><i class="h-mi"></i><div class="h-gt"><p class="h-mn"><b></b><em></em></p><p class="h-ms"></p><p class="h-mv"></p><p class="h-mx"></p></div></div>').join('')}</div></section>
 <section class="h-sheet h-set h-stn" role="dialog" aria-label="옵션">${headHTML('옵션', '')}
-<div class="h-scroll"><p class="h-sr"><b>소리</b><button class="h-b h-big h-lac" type="button"></button></p><p class="h-sr"><b>진동</b><button class="h-b h-big h-lac" type="button"></button></p><p class="h-sr"><b>진행 기록</b><button class="h-b h-big h-lac" type="button"></button></p></div></section>
+<div class="h-scroll"><p class="h-sr"><b>소리</b><button class="h-b h-big h-lac" type="button"></button></p><p class="h-sr"><b>진동</b><button class="h-b h-big h-lac" type="button"></button></p><p class="h-sr"><b>임무 표시</b><button class="h-b h-big h-lac" type="button"></button></p><p class="h-sr"><b>절전 모드</b><button class="h-b h-big h-gold h-lac" type="button">시작</button></p><p class="h-sr"><b>진행 기록</b><button class="h-b h-big h-lac" type="button"></button></p></div></section>
 <section class="h-sheet h-map h-stn" role="dialog" aria-label="스테이지 이동">${headHTML('이동', '<em></em>')}
 <button class="h-b h-twr" type="button"><i class="h-mk">${IC.tower}</i><span class="h-rt"><b>무한의 탑</b><em></em></span><i class="h-go"></i></button>
 <div class="h-zts">${ZONES.map((z, k) => `<button class="h-b h-zt" data-z="${k}" type="button"><b>${z.short}</b><small></small><span class="h-red" hidden></span></button>`).join('')}</div>
@@ -840,17 +841,19 @@ export function makeUi(ctx) {
   function drawMute() { tog(D.mute, 'no', S.mute); const l = S.mute ? '소리 켜기' : '소리 끄기'; if (D.mute._l !== l) { D.mute._l = l; D.mute.setAttribute('aria-label', l); } }
   press(D.mute, () => { S.mute = !S.mute; if (ctx.snd && ctx.snd.setMute) ctx.snd.setMute(S.mute); save(); drawMute(); play('tap'); }, true);
   for (const e of qa('.h-ab[data-w]')) press(e, () => open(e.dataset.w));
-  // 옵션(이동 창의 둘째 탭): 소리, 진동, 처음부터 다시 시작(두 번 눌러야 지워져요)
-  const [optS, optV, optW] = qa('.h-sr button', sheets.opt); let wipeAt = 0; // wipeAt: 이때까지 한 번 더 누르면 지워요
-  function drawOpt() { put(optS, S.mute ? '꺼짐' : '켜짐'); tog(optS, 'no', S.mute); put(optV, S.still ? '꺼짐' : '켜짐'); tog(optV, 'no', S.still); const arm = performance.now() < wipeAt; put(optW, WIPE[arm ? 1 : 0]); tog(optW, 'arm', arm); }
+  // 옵션(이동 창의 둘째 탭): 소리, 진동, 임무 표시, 절전 모드, 처음부터 다시 시작(두 번 눌러야 지워져요)
+  const [optS, optV, optQ, optZ, optW] = qa('.h-sr button', sheets.opt); let wipeAt = 0; // wipeAt: 이때까지 한 번 더 누르면 지워요
+  function drawOpt() { put(optS, S.mute ? '꺼짐' : '켜짐'); tog(optS, 'no', S.mute); put(optV, S.still ? '꺼짐' : '켜짐'); tog(optV, 'no', S.still); put(optQ, S.noq ? '꺼짐' : '켜짐'); tog(optQ, 'no', S.noq); const arm = performance.now() < wipeAt; put(optW, WIPE[arm ? 1 : 0]); tog(optW, 'arm', arm); }
   press(optS, () => { S.mute = !S.mute; if (ctx.snd && ctx.snd.setMute) ctx.snd.setMute(S.mute); save(); drawMute(); drawOpt(); play('tap'); }, true);
   press(optV, () => { S.still = !S.still; save(); drawOpt(); buzz(20); });
+  press(optQ, () => { S.noq = !S.noq; save(); drawOpt(); refresh(); dirty = true; });
+  press(optZ, () => rest.start());
   press(optW, () => { if (performance.now() < wipeAt) { wipe(); location.reload(); return; } wipeAt = performance.now() + 3500; drawOpt(); setTimeout(drawOpt, 3600); });
 
   // ───────── 장비 창은 gear_ui.js에 있어요 ─────────
   const poor = (e, text) => { anim(e, NOPE, 260); toast(text, 1.6); };
   const U = { ctx, root: R, q, qa, press, play, toast, poor, refresh: () => refresh(), log: (...a) => log(...a), close: () => close(), fit: (it) => bag.fit(it), field, call, open: (name, tab) => { if (tab) shop.turn(tab); open(name); } }; // 떼어 낸 창이 쓰는 도구
-  const bag = makeGearUi(U, sheets.bag), book = makeBookUi(U, sheets.book), shop = makeShopUi(U, sheets.shop), qi = makeQiUi(U, sheets.qi), quest = makeQuestUi(U, q('.h-qst'));
+  const bag = makeGearUi(U, sheets.bag), book = makeBookUi(U, sheets.book), shop = makeShopUi(U, sheets.shop), qi = makeQiUi(U, sheets.qi), quest = makeQuestUi(U, q('.h-qst')), rest = makeRestUi(U, () => { lock = performance.now() + 350; dirty = true; refresh(); });
   // 장비와 도감, 상점과 내공, 이동과 옵션은 짝이에요. 창 위의 탭으로 오가요
   const subs = {};
   for (const pair of [[['bag', '장비'], ['book', '도감']], [['shop', '상점'], ['qi', '내공']], [['map', '이동'], ['opt', '옵션']]]) for (const [name] of pair) {
@@ -928,7 +931,7 @@ export function makeUi(ctx) {
   const CAST = { KeyQ: 0, Digit1: 0, Numpad1: 0, KeyW: 1, Digit2: 1, Numpad2: 1, KeyE: 2, Digit3: 2, Numpad3: 2, KeyR: 3, Space: 3, Digit4: 3, Numpad4: 3 }, OPEN = { KeyB: 'bag', KeyK: 'mu', KeyC: 'book', KeyS: 'shop', KeyN: 'qi', KeyP: 'map', KeyO: 'opt' };
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    const c = e.code;
+    const c = e.code; if (rest.on) { e.preventDefault(); rest.stop(); return; } // 절전 모드는 아무 글쇠로나 꺼져요
     if (pickOn) return; // 캐릭터 고르기의 글쇠는 main.js가 맡아요
     if (c === 'Escape') { if (sheet) close(); else if (awayOn) closeAway(); else if (winOn) closeWin(false); else if (endOn) moreWalk(); return; }
     if (c === 'Enter' && performance.now() > lock) { if (winOn) { e.preventDefault(); closeWin(true); } else if (awayOn) { e.preventDefault(); closeAway(); } return; }
@@ -936,6 +939,7 @@ export function makeUi(ctx) {
     if (OPEN[c]) { play('tap'); open(OPEN[c]); return; }
     if (c === 'KeyA') { play('tap'); toggleAuto(); return; }
     if (c === 'KeyF') { play('tap'); nextSpeed(); return; }
+    if (c === 'KeyZ') { play('tap'); rest.start(); return; }
     if (CAST[c] !== undefined && !sheet && S.way) { e.preventDefault(); cast(CAST[c]); }
   });
 
@@ -945,6 +949,7 @@ export function makeUi(ctx) {
   function away(res) {
     if (!res) return;
     if (cur !== 'field') { awayQ = res; return; } // 들판이 나오면 그때 보여요
+    rest.stop();
     close(); awayQ = null;
     const L = [li(IC.chi, '경험치', `+${fmtNum(res.exp)}`)];
     if (res.to > res.from) L.push(li(IC.up, '레벨 업', `Lv.${res.to}`));
@@ -1056,7 +1061,7 @@ export function makeUi(ctx) {
     anim(o.e, [{ transform: 'translateX(-26px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
   }
   function gear(r) { // 얻은 장비. 인벤토리에 들어갔거나 자동 판매로 은자가 됐어요
-    if (!r || !GRADE[r.g]) return; const kind = r.u >= 0 ? `${GRADE[r.g].name} 고유 무기` : `${GRADE[r.g].name} 장비`, ink = inkOf(r);
+    if (!r || !GRADE[r.g]) return; rest.gear(r); const kind = r.u >= 0 ? `${GRADE[r.g].name} 고유 무기` : `${GRADE[r.g].name} 장비`, ink = inkOf(r);
     if (!r.coin) log(`${kind} 획득`, r.name, ink); else log(`${kind} 판매`, r.name, ink, `은자 +${fmtNum(r.coin)}`);
   }
   // 연속 처치. 한 프레임에 여럿 잡아도 화면은 한 번만 고쳐요
@@ -1219,7 +1224,7 @@ export function makeUi(ctx) {
   }
   function mode(m) {
     const was = cur; cur = m; R.dataset.m = m; tog(R, 'h-low', view.low); drawMute();
-    if (m !== 'end') hideEnd();
+    if (m !== 'end') hideEnd(); if (m !== 'field') rest.stop();
     if (m === 'title') drawTitle();
     if (m === 'field' || m === 'title') closePick();
     if (m !== 'field') { close(); closeAway(); clearLive(); return; }
@@ -1234,7 +1239,7 @@ export function makeUi(ctx) {
 
   function update(dt) {
     if (cur !== 'field') return;
-    const r = Math.min(0.1, time.raw > 0 ? time.raw : dt || 0);
+    const r = Math.min(0.1, time.raw > 0 ? time.raw : dt || 0); rest.step(r);
     if ((poll -= r) <= 0) { poll = 0.25; refresh(); }
     if (dirty) measure();
     roll(r); hpBar(r); coolDown(); bossHp(r);
@@ -1248,5 +1253,5 @@ export function makeUi(ctx) {
   }
 
   mode(ctx.mode || 'title');
-  return { mode, refresh, toast, log, streak, gear, zone, bubble, voice, plates, away, end, win, pick, closePick, open, closeAll, get anyOpen() { return !!sheet || awayOn || winOn || endOn; }, get blocking() { return awayOn || winOn || endOn; }, update };
+  return { mode, refresh, toast, log, streak, gear, zone, bubble, voice, plates, away, end, win, pick, closePick, open, closeAll, get anyOpen() { return !!sheet || awayOn || winOn || endOn; }, get blocking() { return awayOn || winOn || endOn; }, wakeUp: () => rest.stop(), update };
 }
