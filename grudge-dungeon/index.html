@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta name="build" content="23">
+<meta name="build" content="24">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0809">
@@ -76,9 +76,12 @@ header{position:relative;display:flex;justify-content:space-between;align-items:
 .bag button,.bag>div>span{flex:1 1 0;min-width:0;height:38px;border-radius:8px;background:var(--pane);display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:600;border:1px solid var(--line)}
 .bag .b1,.row.b1,.card.b1{--c:#7fd07a}.bag .b2,.row.b2,.card.b2{--c:#6fa8ff}.bag .b3,.row.b3,.card.b3{--c:#c78bff}.bag .b4,.row.b4,.card.b4{--c:#ffab3d}.row.b0,.card.b0{--c:#5a555f}
 .bag button{border-color:var(--c);color:var(--c)}
+.bag .ic{width:31px;height:31px}.bag .b4 .ic{filter:drop-shadow(0 0 4px rgba(255,171,61,.85))}.bag em{position:absolute;left:4px;bottom:0;font-size:11px;font-weight:800;color:var(--grudge);text-shadow:0 1px 2px #000}
+.ic{flex:none;overflow:visible;color:var(--c,#b9b4ab)}.b0 .ic{color:#b9b4ab}.row small .ic{display:block;width:29px;height:29px}.row.none .ic{opacity:.28}.got .ic{width:25px;height:25px}
+.pk1 .in{display:flex;align-items:center;gap:12px}.pk1 .in .ic{width:36px;height:36px}.pk1 .in span span{display:inline}
 /* 장비 카드 */
 .card{padding:14px 16px;background:var(--pane);border-top:3px solid var(--c);border-radius:4px 4px 12px 12px}
-.card .cap{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
+.card{position:relative}.card>.ic{position:absolute;right:16px;top:38px;width:46px;height:46px}.card .cap{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
 .card h3{font-size:21px;font-weight:800;letter-spacing:-.02em;margin:2px 0 8px}
 .card h3 em{font-size:16px}
 .card ul li{padding:2px 0;font-size:16px}
@@ -119,8 +122,8 @@ nav .dot::after{content:"";position:absolute;right:9px;top:8px;width:8px;height:
 .lost .big{color:var(--burn)}
 .wh{font-size:17px;white-space:pre-wrap}.wh.dim{color:var(--dim);font-size:15px}
 .cap2{margin-top:10px;font-size:14px;color:var(--dim)}
-.got li{display:flex;justify-content:space-between;gap:10px;margin-top:4px;padding:7px 11px;border-left:3px solid var(--c,#5a555f);border-radius:4px;background:linear-gradient(90deg,var(--g,rgba(140,134,148,.16)),rgba(19,17,21,.5) 75%);font-weight:600;animation:gotin .3s both;animation-delay:calc(.25s + var(--i,0)*.09s)}
-.got li span+em{margin-right:auto}.got .b1{--c:#7fd07a;--g:rgba(127,208,122,.16)}.got .b2{--c:#6fa8ff;--g:rgba(111,168,255,.2)}.got .b3{--c:#c78bff;--g:rgba(199,139,255,.24)}.got .b4{--c:#ffab3d;--g:rgba(255,171,61,.34);animation:gotin .3s both,shine .9s ease-out both;animation-delay:calc(.25s + var(--i,0)*.09s),calc(.4s + var(--i,0)*.09s)}
+.got li{display:flex;align-items:center;gap:10px;margin-top:4px;padding:7px 11px;border-left:3px solid var(--c,#5a555f);border-radius:4px;background:linear-gradient(90deg,var(--g,rgba(140,134,148,.16)),rgba(19,17,21,.5) 75%);font-weight:600;animation:gotin .3s both;animation-delay:calc(.25s + var(--i,0)*.09s)}
+.got li>b,.got.jb li>span{margin-left:auto}.got .b1{--c:#7fd07a;--g:rgba(127,208,122,.16)}.got .b2{--c:#6fa8ff;--g:rgba(111,168,255,.2)}.got .b3{--c:#c78bff;--g:rgba(199,139,255,.24)}.got .b4{--c:#ffab3d;--g:rgba(255,171,61,.34);animation:gotin .3s both,shine .9s ease-out both;animation-delay:calc(.25s + var(--i,0)*.09s),calc(.4s + var(--i,0)*.09s)}
 @keyframes gotin{from{opacity:0;transform:translateX(-22px)}}@keyframes shine{from{box-shadow:0 0 0 1px rgba(255,206,110,.95)}to{box-shadow:0 0 26px 12px rgba(255,171,61,0)}}@media (prefers-reduced-motion:reduce){.got li{animation:none!important}}
 .sum{display:flex;gap:7px;margin-top:8px}.sum p{flex:1;padding:8px 4px 7px;border-radius:9px;background:rgba(19,17,21,.72);text-align:center}.sum small{display:block;font-size:12.5px;color:var(--dim)}.sum b{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}
 label.nm{display:block;margin-top:14px;font-size:14px;color:var(--dim)}
@@ -132,7 +135,7 @@ label.nm input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14p
 .pane .card{background:#131115}
 .say{color:#c9bdae;font-size:15px;margin:-2px 0 10px}.acts.shop .btn{font-size:15px;padding:6px 2px;white-space:nowrap}.acts.shop .x{flex-basis:50px}
 .ttl .better{background:#1a2a18;color:#9fe598;border:1px solid #4d7a46}.btn.best{flex:none;margin-top:8px;background:#172416;border:1px solid #4d7a46;color:#a9eda2}.btn.best small{color:#7fd07a}
-.cx{padding:10px 0;border-bottom:1px solid var(--line)}.cx small{margin-left:8px;color:var(--dim)}.cx p{font-size:15px}.cx.no{opacity:.45}
+.cx{position:relative;padding:10px 0 10px 48px;border-bottom:1px solid var(--line)}.cx .ic{position:absolute;left:5px;top:13px;width:32px;height:32px;color:#ffab3d}.cx.no .ic{color:#77717d}.cx small{margin-left:8px;color:var(--dim)}.cx p{font-size:15px}.cx.no{opacity:.45}
 #story{position:fixed;inset:0;z-index:40;display:none;background:#050304}#story.on{display:block}
 .pg{position:relative;width:100%;height:100%;max-width:480px;margin:0 auto;display:flex;align-items:flex-end;background:center/cover no-repeat;cursor:pointer;animation:pg .9s ease-out}
 .pg>div{width:100%;padding:120px 26px calc(54px + env(safe-area-inset-bottom));text-align:center;text-shadow:0 2px 6px #000,0 0 14px #000;background:linear-gradient(transparent,rgba(5,3,4,.88) 62%)}
@@ -149,11 +152,12 @@ label.nm input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14p
 <div id="sheet"></div>
 <div id="story"></div>
 <div id="toast" role="status"></div>
-<script src="data.js?v=28"></script>
-<script src="place.js?v=28"></script>
-<script src="foes.js?v=28"></script>
-<script src="sound.js?v=28"></script>
-<script src="field.js?v=28"></script>
-<script src="game.js?v=28"></script>
+<script src="data.js?v=29"></script>
+<script src="place.js?v=29"></script>
+<script src="foes.js?v=29"></script>
+<script src="icon.js?v=29"></script>
+<script src="sound.js?v=29"></script>
+<script src="field.js?v=29"></script>
+<script src="game.js?v=29"></script>
 </body>
 </html>

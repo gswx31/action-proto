@@ -737,16 +737,7 @@ window.makeField = (G) => {
   /* ---------- 임시 그림 ---------- */
   const el = (x, y, rx, ry, col) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, TAU); c.fill(); };
   const box = (x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); c.fill(); };
-  function blade(t, col) {
-    c.lineCap = 'round'; c.strokeStyle = '#6b4a2e'; c.lineWidth = 3.4; c.beginPath(); c.moveTo(0, 0); c.lineTo({ axe: 24, mace: 24, spear: 40, scythe: 32, staff: 30, bow: 1 }[t] || 7, 0); c.stroke();
-    if (t === 'spear') { c.fillStyle = col; c.beginPath(); c.moveTo(38, -4.5); c.lineTo(54, 0); c.lineTo(38, 4.5); c.fill(); return; }
-    if (t === 'scythe') { c.fillStyle = col; c.beginPath(); c.moveTo(29, -2); c.quadraticCurveTo(44, 6, 36, 26); c.quadraticCurveTo(37, 10, 27, 3); c.fill(); return; }
-    if (t === 'staff') { el(33, 0, 9, 9, 'rgba(255,150,60,.35)'); el(33, 0, 5.5, 5.5, col); return; }
-    if (t === 'bow') { c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.arc(2, 0, 15, -1.25, 1.25); c.stroke(); c.strokeStyle = '#eee'; c.lineWidth = 1; c.beginPath(); c.moveTo(6.7, -14.2); c.lineTo(6.7, 14.2); c.stroke(); return; }
-    if (t === 'axe') { c.fillStyle = col; c.beginPath(); c.moveTo(18, -2); c.quadraticCurveTo(22, -14, 33, -11); c.quadraticCurveTo(29, 0, 33, 11); c.quadraticCurveTo(22, 14, 18, 2); c.fill(); } else if (t === 'mace') { el(28, 0, 8, 8, col); c.fillStyle = col; for (let i = 0; i < 6; i++) { const a = i * TAU / 6; c.beginPath(); c.arc(28 + Math.cos(a) * 8.5, Math.sin(a) * 8.5, 2.4, 0, TAU); c.fill(); } } else {
-      const L = t === 'dagger' ? 19 : 33; c.fillStyle = col; c.beginPath(); c.moveTo(7, -2.8); c.lineTo(L - 5, -2.4); c.lineTo(L, 0); c.lineTo(L - 5, 2.4); c.lineTo(7, 2.8); c.fill(); c.fillStyle = '#c9a24a'; c.fillRect(6, -5, 2.6, 10);
-    }
-  }
+  function blade(t, col) { if (t === 'staff') el(33, 0, 9, 9, 'rgba(255,150,60,.35)'); drawHeld(c, t, col); }
   // 사람 모양. o: {s 크기, body, skin, cape, hood, helm, w 무기, wc, a 방향, sw 휘두름, side, ph 걸음, mv, white, shield}
   function fig(g, x, y, o) {
     const old = c; c = g; const s = o.s || 1, fx2 = Math.cos(o.a) >= 0 ? 1 : -1, C = (v) => (o.white ? '#fff' : v), b = o.mv ? Math.abs(Math.sin(o.ph)) * 2.4 : Math.sin(o.ph * 0.4) * 0.6, lg = o.mv ? Math.sin(o.ph) * 4.5 : 0;
@@ -756,8 +747,9 @@ window.makeField = (G) => {
     const wp = () => {
       if (!o.w) return; c.save(); const p = 1 - o.sw; // 0 → 1
       let ang = o.a, ox = 0;
-      if (o.sw > 0) { if (o.w === 'dagger' || o.w === 'spear') ox = Math.sin(p * Math.PI) * 17; else if (o.w === 'bow' || o.w === 'staff') ox = -o.sw * 4; else if (o.w === 'axe') ang += (p * TAU) * o.side; else if (o.w === 'mace') ang += (-1.5 + Math.min(1, p * 2.2) * 1.6) * fx2; else ang += (-1.3 + Math.min(1, p * 1.8) * 2.6) * o.side; } else ang = o.rest != null ? o.rest : fx2 > 0 ? -0.75 : Math.PI + 0.75;
-      c.translate(Math.cos(ang) * (9 + ox), -7 + Math.sin(ang) * (7 + ox)); c.rotate(ang); blade(o.w, C(o.wc)); c.restore();
+      if (o.sw > 0) { if (o.w === 'dagger' || o.w === 'spear') ox = Math.sin(p * Math.PI) * 12; else if (o.w === 'bow' || o.w === 'staff') ox = -o.sw * 4; else if (o.w === 'axe') ang += (p * TAU) * o.side; else if (o.w === 'mace') ang += (-1.5 + Math.min(1, p * 2.2) * 1.6) * fx2; else ang += (-1.3 + Math.min(1, p * 1.8) * 2.6) * o.side; } else ang = o.rest != null ? o.rest : fx2 > 0 ? -0.75 : Math.PI + 0.75;
+      const gx = Math.cos(ang) * (9 + ox), gy = -7 + Math.sin(ang) * (7 + ox); c.strokeStyle = C(o.pad || o.body); c.lineCap = 'round'; c.lineWidth = 4.2; c.beginPath(); c.moveTo(Math.cos(ang) * 5, -11); c.lineTo(gx, gy); c.stroke(); // 팔
+      c.translate(gx, gy); c.rotate(ang); blade(o.w, C(o.wc)); el(0.6, 0, 3, 3, C(o.hand || o.skin)); c.restore();
     };
     const up = Math.sin(o.a) < -0.35 && o.sw > 0; if (up) wp();
     box(-6, 1 + Math.max(0, lg) * 0.3, 5, 9 - Math.max(0, lg), 2, C('#2a2320')); box(1.5, 1 + Math.max(0, -lg) * 0.3, 5, 9 - Math.max(0, -lg), 2, C('#2a2320'));
@@ -787,12 +779,12 @@ window.makeField = (G) => {
     c.restore(); c = old;
   }
   const dogSize = (lv) => 0.98 + 0.016 * lv;
-  function heroLook(eq) { return { body: eq.a ? ['#57524c', '#46604a', '#42557c', '#5d467a', '#8a6230'][eq.a.r] : '#4d3a30', pad: eq.a ? ['#7d776e', '#64856a', '#6480b4', '#8667ac', '#c08a3c'][eq.a.r] : '#5f4a3c', skin: '#c49a7a', hood: '#3b2723', helm: eq.h ? ['#7d786f', '#5f8a62', '#6080b8', '#8c68b4', '#c48a36'][eq.h.r] : '', cape: '#7a1c16', w: (eq.w && eq.w.t) || 'sword', wc: eq.w ? ['#c9c5bd', '#bfe8bb', '#b5d0ff', '#e0c2ff', '#ffce7a'][eq.w.r] : '#c9c5bd' }; }
+  function heroLook(eq) { return { body: eq.a ? ['#57524c', '#46604a', '#42557c', '#5d467a', '#8a6230'][eq.a.r] : '#4d3a30', pad: eq.a ? ['#7d776e', '#64856a', '#6480b4', '#8667ac', '#c08a3c'][eq.a.r] : '#5f4a3c', skin: '#c49a7a', hood: '#3b2723', helm: eq.h ? ['#7d786f', '#5f8a62', '#6080b8', '#8c68b4', '#c48a36'][eq.h.r] : '', cape: '#7a1c16', hand: eq.g ? ['#8f887e', '#6f9676', '#6f90c8', '#9676c0', '#d09a46'][eq.g.r] : '', w: (eq.w && eq.w.t) || 'sword', wc: eq.w ? ['#c9c5bd', '#bfe8bb', '#b5d0ff', '#e0c2ff', '#ffce7a'][eq.w.r] : '#c9c5bd' }; }
   // 졸개는 한 층에 백 마리가 넘고 같은 모습이 많아서, 걸음마다 한 번 그려 둔 그림을 찍는다. 때리거나 터지려는 순간과 정예부터는 그때그때 그린다
   const shelf = new Map(), desk = document.createElement('canvas'), dg = desk.getContext('2d', { willReadFrequently: true }); let shelfK = '';
   function beast(e) {
     if (e.k !== 'mob' || (e.act && e.wind > 0)) return sketch(e);
-    const z = Math.min(2, dpr * sc), on = e.aw && e.stun <= 0, n = on ? 16 : 12, fr = Math.floor((e.ph / (TAU * 2) % 1) * n), white = e.flash > 0, key = (e.tr[0] || '') + (white ? 'w' : (on ? 'm' : 's') + fr), s = e.r / 12, rx = Math.ceil(s * 48), ry = Math.ceil(s * 56), h = ry + Math.ceil(s * 18); if (shelfK !== W.zi + '/' + z) { shelfK = W.zi + '/' + z; shelf.clear(); }
+    const z = Math.min(2, dpr * sc), on = e.aw && e.stun <= 0, n = on ? 16 : 12, fr = Math.floor((e.ph / (TAU * 2) % 1) * n), white = e.flash > 0, key = (e.tr[0] || '') + (white ? 'w' : (on ? 'm' : 's') + fr), s = e.r / 12, rx = Math.ceil(s * 58), ry = Math.ceil(s * 62), h = ry + Math.ceil(s * 18); if (shelfK !== W.zi + '/' + z) { shelfK = W.zi + '/' + z; shelf.clear(); }
     let q = shelf.get(key); if (!q) {
       const w = desk.width = Math.ceil(rx * 2 * z), h2 = desk.height = Math.ceil(h * z), old = c, was = [e.x, e.y, e.a, e.ph, W.t]; dg.scale(z, z); c = dg; e.x = rx; e.y = ry; e.a = 0; e.ph = white ? 0 : (fr + 0.5) / n * TAU * 2; W.t = 1.7; sketch(e); [e.x, e.y, e.a, e.ph, W.t] = was; c = old;
       const d = dg.getImageData(0, 0, w, h2).data; let x0 = w, x1 = 0, y0 = h2, y1 = 0; for (let y = 0, i = 3; y < h2; y++) for (let x = 0; x < w; x++, i += 4) if (d[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; } // 빈 둘레는 잘라 낸다
@@ -850,7 +842,7 @@ window.makeField = (G) => {
     W.zones.forEach((z) => { if (z.t < 0) return; const p = clamp(z.t / z.T, 0, 1); if (z.met) { const hh = (1 - p) * 240; el(z.x + hh * 0.4, z.y - hh, 19, 19, 'rgba(95,224,176,.35)'); el(z.x + hh * 0.4, z.y - hh, 12, 12, '#1d5646'); el(z.x + hh * 0.4 - 3, z.y - hh + 3, 6, 6, '#a8f0d6'); } if (z.k === 'c') { el(z.x, z.y, z.r, z.r, 'rgba(255,60,40,.16)'); el(z.x, z.y, z.r * p, z.r * p, 'rgba(255,60,40,.3)'); c.strokeStyle = 'rgba(255,90,60,.8)'; c.lineWidth = 2; c.beginPath(); c.arc(z.x, z.y, z.r, 0, TAU); c.stroke(); } else if (z.k === 'r') { const band = (r, col) => { c.fillStyle = col; c.beginPath(); c.arc(z.x, z.y, r, 0, TAU); if (z.r1) c.arc(z.x, z.y, z.r1, 0, TAU, true); c.fill(); }; band(z.r2, 'rgba(255,60,40,.17)'); band(z.r1 + (z.r2 - z.r1) * p, 'rgba(255,60,40,.3)'); c.strokeStyle = 'rgba(255,90,60,.8)'; c.lineWidth = 2; c.beginPath(); c.arc(z.x, z.y, z.r2, 0, TAU); c.stroke(); } else { c.save(); c.translate(z.x, z.y); c.rotate(z.a); c.fillStyle = 'rgba(255,60,40,.18)'; c.fillRect(0, -z.wd, z.len, z.wd * 2); c.fillStyle = 'rgba(255,60,40,.32)'; c.fillRect(0, -z.wd, z.len * p, z.wd * 2); c.restore(); } });
     W.pools.forEach((q) => { if (q.fire) { c.globalAlpha = Math.min(1, (q.T - q.t) * 1.6); const z = 10 + Math.sin(W.t * 13 + q.x) * 2; el(q.x, q.y, z + 6, z * 0.75, 'rgba(60,200,150,.4)'); el(q.x, q.y - 3, z * 0.6, z * 0.85, '#8ff0cc'); return; } c.globalAlpha = Math.min(1, (7 - q.t) * 1.5) * 0.85; el(q.x, q.y, q.r, q.r * 0.96, '#4a0c0c'); el(q.x, q.y, q.r * 0.82, q.r * 0.78, '#6e1412'); el(q.x + Math.sin(W.t * 3 + q.x) * q.r * 0.3, q.y + Math.cos(W.t * 2.3) * q.r * 0.3, 6, 5, '#a8241c'); }); c.globalAlpha = 1;
     W.fire.forEach((q) => { c.globalAlpha = 1 - q.t / 2; const z = 9 + Math.sin(W.t * 14 + q.x) * 2; el(q.x, q.y, z + 5, z * 0.7, 'rgba(255,90,30,.45)'); el(q.x, q.y - 3, z * 0.6, z * 0.8, '#ffae42'); }); c.globalAlpha = 1;
-    W.drops.forEach((q) => { const col = RC[q.it.r], hh = [0, 34, 60, 95, 150][q.it.r]; const g = c.createLinearGradient(0, q.y - hh, 0, q.y); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, col); c.globalAlpha = 0.6 + Math.sin(W.t * 4) * 0.15; c.fillStyle = g; c.fillRect(q.x - 4, q.y - hh, 8, hh); c.globalAlpha = 1; const j = q.t < 0.35 ? Math.sin(q.t / 0.35 * Math.PI) * 30 : 0; c.save(); c.translate(q.x, q.y - j); el(0, 2, 11, 5, 'rgba(0,0,0,.45)'); if (q.it.s === 'w') { c.rotate(-0.6); c.translate(-14, 0); blade(q.it.t, col); } else if (q.it.s === 'r') { c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.arc(0, -3, 6, 0, TAU); c.stroke(); } else box(-8, -11, 16, 14, q.it.s === 'h' ? 8 : 3, col); c.restore(); });
+    W.drops.forEach((q) => { const col = RC[q.it.r], hh = [0, 34, 60, 95, 150][q.it.r]; const g = c.createLinearGradient(0, q.y - hh, 0, q.y); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, col); c.globalAlpha = 0.6 + Math.sin(W.t * 4) * 0.15; c.fillStyle = g; c.fillRect(q.x - 4, q.y - hh, 8, hh); c.globalAlpha = 1; const j = q.t < 0.35 ? Math.sin(q.t / 0.35 * Math.PI) * 30 : 0; c.save(); c.translate(q.x, q.y - j); el(0, 2, 11, 5, 'rgba(0,0,0,.45)'); drawIcon(c, q.it, 0, -9, q.it.r >= 3 ? 30 : 26, col); c.restore(); });
     W.orbs.forEach((o) => { el(o.x, o.y - 4 + Math.sin(o.t * 5) * 2, 5, 5, '#e2453c'); el(o.x - 1.5, o.y - 6 + Math.sin(o.t * 5) * 2, 1.6, 1.6, '#ffb0a0'); });
     const all = []; if (D) all.push([D.y, 4, D]); if (F) all.push([F.y, 5, F]); W.pil.forEach((p) => all.push([p.y, 0, p])); W.objs.forEach((o) => all.push([o.y, 1, o])); W.en.forEach((e) => all.push([e.y, 2, e])); all.push([P.y, 3, P]); W.dead.forEach((q) => all.push([q.y, 6, q])); all.sort((a, b) => a[0] - b[0]);
     const L = look();

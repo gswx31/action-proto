@@ -263,7 +263,7 @@
   function hidePick() { clearTimeout(pickT); const p = $('#pick'); if (p) p.innerHTML = ''; }
   function showPick(it) {
     const p = $('#pick'); if (!p) return; const up = delta(it) > 0.5;
-    p.innerHTML = `<div class="pk1 b${it.r}"><button data-a="bag:${it.id}"><b>${nameOf(it)}</b><small>${SLOTS[it.s]}  ${diffTag(it)}</small></button>${up ? `<button class="go" data-a="bwear:${it.id}">착용</button>` : ''}</div>`;
+    p.innerHTML = `<div class="pk1 b${it.r}"><button class="in" data-a="bag:${it.id}">${icon(it)}<span><b>${nameOf(it)}</b><small>${SLOTS[it.s]}  ${diffTag(it)}</small></span></button>${up ? `<button class="go" data-a="bwear:${it.id}">착용</button>` : ''}</div>`;
     clearTimeout(pickT); pickT = setTimeout(hidePick, up ? 6000 : 2500);
   }
   // 아래에 늘 떠 있는 단추: 귀환, 다음 층으로, 갈림길
@@ -281,7 +281,7 @@
   // 이 장비를 끼면 켜지는 조합
   const duoOf = (it) => { const eq = Object.assign({}, myEq(), { [it.s]: it }), on = stats(eq).d; return Object.keys(on).filter((k) => it.af.some(([q]) => DUO[k].indexOf(q) > 0)); };
   const histOf = (it) => (it.hist.length ? `<ol class="hist">${it.hist.slice(-5).map(([n, f]) => `<li><span>${esc(n || S.name || '이름 없는 자')}</span><span>마왕성 ${f}층 사망</span></li>`).join('')}</ol>` : '');
-  const card = (it, cap) => `<div class="card b${it.r}"><p class="cap">${cap || RAR[it.r] + ' ' + SLOTS[it.s]}<span>Lv.${it.lv}</span></p><h3>${nameOf(it)}</h3><ul>${lines(it)}${duoOf(it).map((k) => `<li class="duo">조합 ${DUO[k][0]}</li>`).join('')}</ul>${histOf(it)}</div>`;
+  const card = (it, cap) => `<div class="card b${it.r}">${icon(it)}<p class="cap">${cap || RAR[it.r] + ' ' + SLOTS[it.s]}<span>Lv.${it.lv}</span></p><h3>${nameOf(it)}</h3><ul>${lines(it)}${duoOf(it).map((k) => `<li class="duo">조합 ${DUO[k][0]}</li>`).join('')}</ul>${histOf(it)}</div>`;
   const diffTag = (it) => { const d = Math.round(delta(it)); return `<span class="df ${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">전투력 ${d > 0 ? '+' : ''}${num(d)}</span>`; };
   function runView() {
     app.className = 'run'; hudKey = '';
@@ -298,7 +298,7 @@
     if (all || key !== hudKey) { hudKey = key; $('#hz').textContent = R.kind === 'hell' ? KINDS.hell[0] : placeOf(R.f, R.kind).n; $('#hf').textContent = `마왕성 ${R.f}층`; $('#hl').textContent = 'Lv.' + S.lv; $('#hg').textContent = '골드 ' + num(R.gold); $('#ht').textContent = loot() > 1 ? '전리품 ' + xs(loot()) : ''; const hc = $('#hc'); if (hc) hc.textContent = '골드 ' + short(cash()); $('#hx').style.width = clamp(S.exp / need(), 0, 1) * 100 + '%'; jobHud(); }
     if (!all) return;
     const st = stats(R.eq), n = Math.max(st.bag, R.bag.length), best = R.bag.some((it) => delta(it) > 0.5);
-    $('#bag').innerHTML = `<p><span>가방 ${R.bag.length}/${st.bag}</span>${best ? '<button class="bb" data-a="bbest">추천 착용</button>' : ''}<span>${best ? '' : '전투력 '}${num(power(R.eq))}</span></p><div>${Array.from({ length: n }, (_, i) => { const it = R.bag[i]; return it ? `<button class="b${it.r}${it.id === R.safe ? ' safe' : ''}" data-a="bag:${it.id}">${SLOTS[it.s]}${delta(it) > 0.5 ? '<b class="up">▲</b>' : ''}</button>` : '<span></span>'; }).join('')}</div>`;
+    $('#bag').innerHTML = `<p><span>가방 ${R.bag.length}/${st.bag}</span>${best ? '<button class="bb" data-a="bbest">추천 착용</button>' : ''}<span>${best ? '' : '전투력 '}${num(power(R.eq))}</span></p><div>${Array.from({ length: n }, (_, i) => { const it = R.bag[i]; return it ? `<button class="b${it.r}${it.id === R.safe ? ' safe' : ''}" data-a="bag:${it.id}" aria-label="${esc(it.n)}">${icon(it)}${it.gr ? `<em>${it.gr}</em>` : ''}${delta(it) > 0.5 ? '<b class="up">▲</b>' : ''}</button>` : '<span></span>'; }).join('')}</div>`;
     exits();
     const w = (R.eq.w && R.eq.w.t) || 'sword'; $('#skill').textContent = WSK[w][0]; $('#ult').textContent = ULT[w][0]; field.edges();
   }
@@ -306,12 +306,12 @@
   function endView(o) {
     sound.music(o.home ? 'town' : '');
     lastEnd = o; app.className = o.home ? 'end' : 'end lost';
-    const list = o.got.map((it, i) => `<li class="b${it.r}" style="--i:${i}">${nameOf(it)}${o.up && o.up[it.id] ? '<b class="k-gr">마기 +1</b>' : ''}</li>`).join('');
+    const list = o.got.map((it, i) => `<li class="b${it.r}" style="--i:${i}">${icon(it)}${nameOf(it)}${o.up && o.up[it.id] ? '<b class="k-gr">마기 +1</b>' : ''}</li>`).join('');
     app.innerHTML = `<div class="scroll mid"><p class="big">${o.home ? '귀환' : '사망'}</p><p class="wh">마왕성 ${o.f}층${o.rec ? '  <b class="lt">최고 기록</b>' : ''}${o.by ? '  ' + esc(o.by) : ''}</p>${o.kills ? `<div class="sum"><p><small>처치</small><b data-n="${o.kills}">${num(o.kills)}</b></p><p><small>연속 처치</small><b data-n="${o.top}">${num(o.top)}</b></p><p><small>전리품</small><b class="lt">${xs(o.x)}</b></p></div>` : ''}
       ${o.free ? (o.home ? `<p class="cap2">마을에 합류</p><ul class="got fk"><li>${FOLK[o.free].n}<b class="lt">${FOLK[o.free].p}</b></li></ul>` : `<p class="wh fk">${jo(FOLK[o.free].n, '이', '가')} 다시 붙잡혔습니다</p>`) : ''}
-      ${o.jobs && o.jobs.length ? `<p class="cap2">완료한 의뢰</p><ul class="got">${o.jobs.map((q) => `<li>${q.t}${q.it ? `<span>${nameOf(q.it)}</span>` : `<b class="lt">골드 +${num(q.j.g)}</b>`}</li>`).join('')}</ul>` : ''}
-      ${o.keep ? `<p class="cap2">지켜 낸 장비</p><ul class="got"><li>${nameOf(o.keep)}</li></ul>` : ''}
-      ${o.fetch && o.fetch.length ? `<p class="cap2">${esc(jo(dogName(), '이', '가'))} 물고 온 장비</p><ul class="got">${o.fetch.map((it) => `<li>${nameOf(it)}</li>`).join('')}</ul>` : ''}
+      ${o.jobs && o.jobs.length ? `<p class="cap2">완료한 의뢰</p><ul class="got jb">${o.jobs.map((q) => `<li>${q.t}${q.it ? `<span>${nameOf(q.it)}</span>` : `<b class="lt">골드 +${num(q.j.g)}</b>`}</li>`).join('')}</ul>` : ''}
+      ${o.keep ? `<p class="cap2">지켜 낸 장비</p><ul class="got"><li class="b${o.keep.r}">${icon(o.keep)}${nameOf(o.keep)}</li></ul>` : ''}
+      ${o.fetch && o.fetch.length ? `<p class="cap2">${esc(jo(dogName(), '이', '가'))} 물고 온 장비</p><ul class="got">${o.fetch.map((it) => `<li class="b${it.r}">${icon(it)}${nameOf(it)}</li>`).join('')}</ul>` : ''}
       ${o.got.length ? `<p class="cap2">${o.home ? '획득한 장비' : '빼앗긴 장비'}</p><ul class="got">${list}</ul>` : ''}${o.home ? `<p class="wh">골드 +<b class="lt" data-n="${o.gold}">${num(o.gold)}</b></p>` : o.miss ? `<p class="wh dim">잃은 골드 ${num(o.miss)}</p>` : ''}
       ${o.home && bestEq().up > 0 ? `<button class="btn best" id="best" data-a="best">추천 장착<small>전투력 +${num(bestEq().up)}</small></button>` : ''}
       ${!o.home && o.got.length ? `<p class="wh k-gr">마왕성 ${o.f}층에 타락한 내가 나타났습니다</p>${o.replaced ? '<p class="wh dim">이전에 잃은 장비는 사라졌습니다</p>' : ''}` : ''}
@@ -331,7 +331,7 @@
   const TABS = { gear: '장비', job: '의뢰', train: '훈련', log: '마을' };
   function townView() {
     const at = app.className === 'town' && shown === tab ? app.querySelector('.scroll').scrollTop : 0; app.className = 'town'; S.run = null; sound.music('town'); shown = tab; jobsOk();
-    const row = (it, s) => (it ? `<button class="row b${it.r}" data-a="it:${it.id}"><small>${SLOTS[it.s]}</small><span>${nameOf(it)}</span><i>${s ? '' : diffTag(it).replace('전투력 ', '')}</i></button>` : `<div class="row none"><small>${SLOTS[s]}</small><span>없음</span></div>`);
+    const row = (it, s) => (it ? `<button class="row b${it.r}" data-a="it:${it.id}"><small>${icon(it)}</small><span>${nameOf(it)}</span><i>${s ? '' : diffTag(it).replace('전투력 ', '')}</i></button>` : `<div class="row none"><small>${icon({ s })}</small><span>${SLOTS[s]} 없음</span></div>`);
     const st = S.store.slice().sort((a, b) => b.r - a.r || b.gr - a.gr || b.lv - a.lv), junk = S.store.filter((it) => it.r <= 2 && !it.gr);
     const g = S.grave, mine = stats(S.eq), up = tab === 'gear' ? bestEq().up : 0;
     const page = {
@@ -397,7 +397,7 @@
     openSheet(`<div class="scroll shop"><div class="ttl"><h4>떠돌이 상인</h4><b class="lt">골드 ${num(R.gold)}</b></div><p class="say">“${o.say}”</p>${o.out[1] ? '' : `${card(o.it)}<p class="cmp">${diffTag(o.it)}</p>`}</div><div class="acts shop">${b(0, '체력 회복', R.hp >= st.hp * 0.995 ? '체력 가득' : '')}${b(1, '장비', R.bag.length >= st.bag ? '가방 가득' : '')}${b(2, '전리품 +' + SHOP.plus)}<button class="btn x" data-a="close">닫기</button></div>`);
   }
   function codex() {
-    openSheet(`<div class="scroll"><div class="ttl"><h4>전설 ${S.seen.length}/${Object.keys(UNI).length}</h4><b class="lt">공격력 +${S.seen.length * CODEX}%</b></div>${Object.keys(UNI).map((k) => `<div class="cx ${S.seen.includes(k) ? '' : 'no'}"><b class="r4">${UNI[k].n}</b><small>${SLOTS[UNI[k].s]}${UNI[k].b == null ? '' : `  <em class="k-bl">${ZONES[UNI[k].b].b[0]}</em>`}</small><p>${hl(UNI[k].p)}</p></div>`).join('')}</div><div class="acts"><button class="btn" data-a="close">닫기</button></div>`);
+    openSheet(`<div class="scroll"><div class="ttl"><h4>전설 ${S.seen.length}/${Object.keys(UNI).length}</h4><b class="lt">공격력 +${S.seen.length * CODEX}%</b></div>${Object.keys(UNI).map((k) => `<div class="cx ${S.seen.includes(k) ? '' : 'no'}">${icon(UNI[k])}<b class="r4">${UNI[k].n}</b><small>${SLOTS[UNI[k].s]}${UNI[k].b == null ? '' : `  <em class="k-bl">${ZONES[UNI[k].b].b[0]}</em>`}</small><p>${hl(UNI[k].p)}</p></div>`).join('')}</div><div class="acts"><button class="btn" data-a="close">닫기</button></div>`);
   }
   function show() {
     closeSheet();
