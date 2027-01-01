@@ -133,6 +133,21 @@ const TRAIN = { atk: ['공격력', 10, 10, 120, '%'], hp: ['체력', 10, 10, 120
 const DOG = { n: '사냥개', max: 20, bite: 0.6, up: 0.08, every: 0.8, v: 240, cost: 60, fire: 5, two: 10, roar: 15, king: 20 };
 // 단계마다 할 줄 알게 되는 것 [단계, 문구]
 const DOGS = [[1, '장비 물어 오기'], [1, '사망 시 장비 1개 회수'], [DOG.fire, '지옥불 이빨'], [DOG.two, '사망 시 장비 2개 회수'], [DOG.roar, '포효'], [DOG.king, '지옥견']];
+// 갇힌 사람들: 적힌 차례대로 한 번에 한 명씩 나온다. 데리고 살아서 귀환하면 마을에 살며 힘을 보태고, 쓰러지면 다시 붙잡혀 간다
+// from: 이 층부터 나온다, p: 보태는 것, say: 풀려났을 때 하는 말, look: 생김새(field.js 의 fig). 하는 일은 game.js 와 field.js 의 has('이름')
+const FOLK = {
+  smith: { n: '대장장이 브람', from: 2, p: '강화 비용 -25%', say: '망치만 쥐여 주게. 은혜는 갚지.', look: { body: '#6a4a30', belt: '#33261c', skin: '#b88a68', hood: '', w: 'mace', wc: '#a8a29a' } },
+  herb: { n: '약초꾼 리나', from: 4, p: '생명 구슬 회복량 +50%', say: '여긴 풀 한 포기 없더라고요.', look: { body: '#4f6b3c', skin: '#d8b090', hood: '#3c5a34', cape: '#2e4428', w: '' } },
+  thief: { n: '도둑 핀', from: 7, p: '가방 +2칸', say: '자물쇠만 아니었어도 혼자 나갔어.', look: { body: '#33303a', skin: '#c49a7a', hood: '#24222a', w: 'dagger', wc: '#cfd6dc' } },
+  knight: { n: '기사 로웬', from: 10, p: '필살기 50% 충전 상태로 입장', say: '검을 빌려 다오. 아직 싸울 수 있다.', look: { body: '#68707e', pad: '#8f98a8', skin: '#c9a184', helm: '#8f98a8', cape: '#28406a', w: 'sword', wc: '#dfe6ee' } },
+  hunter: { n: '사냥꾼 카일', from: 13, p: '사냥개 피해 +50%', say: '발소리를 죽여. 놈들은 귀가 밝아.', look: { body: '#5b4a2e', skin: '#b88a68', hood: '#4a3c26', cape: '#3a3020', w: 'bow', wc: '#b08a54' } },
+  priest: { n: '사제 세라', from: 17, p: '최대 체력 +20%', say: '기도가 닿았군요.', look: { body: '#cfc6b4', belt: '#b08a34', skin: '#dcb898', hood: '#e6dfd0', cape: '#b8ae9a', w: 'staff', wc: '#ffe9a8' } },
+  scholar: { n: '학자 오웬', from: 22, p: '경험치 +30%', say: '성의 기록을 절반은 외웠네. 어서 나가세.', look: { body: '#3e4a6c', belt: '#a08a50', skin: '#cfa88a', hood: '#2e3852', w: '' } },
+  bard: { n: '악사 엘로', from: 27, p: '연속 처치 유지 +2초', say: '노래는 나가서 불러 줄게.', look: { body: '#7a3452', belt: '#c9a24a', skin: '#d8b090', hood: '#5c2440', cape: '#c08a34', w: '' } },
+  alch: { n: '연금술사 미르', from: 32, p: '장비 등급 확률 +30%', say: '병이 다 깨졌어. 그래도 손은 멀쩡해.', look: { body: '#2f5f62', belt: '#8fe0c0', skin: '#d0a888', hood: '#234a4e', w: 'staff', wc: '#8fe0c0' } },
+};
+// 갇힌 사람이 한 층에 나올 확률(%)
+const CAGE = { odds: 50 };
 // 의뢰: 늘 셋(쉬움, 보통, 어려움). 한 번의 탐험에서 채우고 살아서 귀환해야 보상을 받는다. [문구, 진행 표시에 쓰는 짧은 이름, 목표 수, 보상 무게]
 const JOBS = [
   { kill: ['악마 {n}마리 처치', '악마', () => 120 + 20 * Math.floor(Math.random() * 6), 1.1], elite: ['정예 {n}마리 처치', '정예', () => 3 + Math.floor(Math.random() * 3), 1.2], ghost: ['타락자 {n}명 처치', '타락자', () => 2, 1.4] },
