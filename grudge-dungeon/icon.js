@@ -27,3 +27,22 @@ function drawIcon(c, it, x, y, size, col) { const k = iconKey(it); c.save(); c.t
 // 손에 든 무기. 손은 (0, 0)에 있고 무기는 오른쪽으로 뻗는다: [쥐는 자리, 크기, 위아래 뒤집기]
 const HELD = { sword: [3.6, 1.16], dagger: [3.4, 0.82], axe: [3, 1.12], mace: [0, 1.1], spear: [-1.4, 1.5], scythe: [0, 1.25, -1], bow: [16, 1.05], staff: [1, 1.25] };
 function drawHeld(c, t, col) { const k = HELD[t] ? t : 'sword', [x, s, f] = HELD[k]; c.save(); c.scale(s, s * (f || 1)); c.translate(-x, k === 'scythe' ? -18 : -16); iconFill(c, k, col); c.restore(); }
+
+// 스킬과 필살기 그림: 조각(SH)을 [이름, 돌리기, x, y, 크기]로 늘어놓는다. 가운데가 (0, 0)이고 위를 본다
+const SH = {
+  knife: 'M0-11L2.2-3.5 2.2 1H3.8V3H1.2V7H-1.2V3H-3.8V1H-2.2V-3.5z', sword: 'M0-15L2.3-11 2.3 5H6V7.4H1.3V13H-1.3V7.4H-6V5H-2.3V-11z', arrow: 'M0 9L-3.8 3H-1.1V-9H1.1V3H3.8z', lance: 'M0 13L-3.6 4.6-1.1 5.6V-13H1.1V5.6L3.6 4.6z',
+  cut: 'M-12 5Q0-13 12 5 0-4.5-12 5z', flame: 'M0-9.5Q5.4-3.4 5 2 4.6 7.6 0 7.8-4.6 7.6-5 2-4.8-1-2.6-3.6-1.8-.6-.5-1.4 1-4.4 0-9.5z', crack: 'M-1.7 0L-.2 4.4-3 8 .2 15 .4 9 3 5 1.7 0z', line: 'M-1-7H1V7H-1z', dot: 'M0-2.6A2.6 2.6 0 1 0 .01-2.6z', ring: 'M0-6.4A6.4 6.4 0 1 0 .01-6.4zM0-3.6A3.6 3.6 0 1 1-.01-3.6z',
+  skull: 'M0-11Q10-11 10-1.4 10 3.6 6.2 5.6V10H2.8V7.4H1.4V10H-1.4V7.4H-2.8V10H-6.2V5.6Q-10 3.6-10-1.4-10-11 0-11zM-4.3-4A2.7 3 0 1 0-4.29-4zM4.3-4A2.7 3 0 1 0 4.31-4zM0 1.6L-1.5 4.8H1.5z', fist: 'M-6-6H6V3H2.6L0 7-2.6 3H-6z',
+};
+const around = (n, name, r, k, turn = 0, out = 0) => Array.from({ length: n }, (_, i) => { const a = i * 360 / n + turn, q = a * Math.PI / 180; return [name, a + out, Math.sin(q) * r, -Math.cos(q) * r, k]; });
+const SKILL = {
+  sword: [['sword', 45, 2.5, -2.5, 0.98], ['line', 45, -11, 1, 0.9], ['line', 45, -3, 11, 0.9], ['line', 45, -11.5, 10.5, 0.7]], dagger: [-56, -28, 0, 28, 56].map((a) => ['knife', a, Math.sin(a * Math.PI / 180) * 12, 10 - Math.cos(a * Math.PI / 180) * 14, 0.92]),
+  axe: around(3, 'cut', 6.4, 0.95, 0, 14), mace: [['fist', 0, 0, -7, 1.15], ...[-72, -36, 0, 36, 72].map((a) => ['crack', -a, Math.sin(a * Math.PI / 180) * 3, 3, 0.86])], spear: [['lance', -135, 0, 0, 1.12], ['line', 45, -9, -1, 0.7], ['line', 45, 1, 9, 0.7]],
+  scythe: [['cut', -28, 1, -4, 1.25], ['dot', 0, -5, 7, 1], ['dot', 0, 4, 9.5, 0.75], ['dot', 0, 9, 4, 0.55]], bow: [['arrow', 18, -8, -2, 0.95], ['arrow', 18, 1, 3, 1.1], ['arrow', 18, 9, -3, 0.95]], staff: [...around(7, 'flame', 10, 0.66), ['ring', 0, 0, 0, 0.62]],
+};
+const ULTI = {
+  sword: [['cut', 20, 0, 1, 1.25], ['cut', 78, -1, 0, 1.15], ['cut', 140, 0, -1, 1.25]], dagger: [...around(8, 'knife', 8.8, 0.72), ['dot', 0, 0, 0, 0.7]], axe: [...around(4, 'cut', 7.4, 0.98, 20, 16), ['dot', 0, 0, 0, 1.1]], mace: [...around(7, 'crack', 3.4, 0.92, 0, 180), ['dot', 0, 0, 0, 1]],
+  spear: [['lance', 0, -8.5, -2.5, 0.92], ['lance', 0, 8.5, -2.5, 0.92], ['lance', 0, 0, 1.5, 1.15]], scythe: [['skull', 0, 0, 0.5, 1.26]], bow: [['arrow', 0, -11, -3, 0.85], ['arrow', 0, -5.5, 4, 0.95], ['arrow', 0, 0, -4, 1], ['arrow', 0, 5.5, 4, 0.95], ['arrow', 0, 11, -3, 0.85]],
+  staff: [['flame', 0, 0, 1, 1.55], ['flame', -14, -10.5, 6, 0.7], ['flame', 14, 10.5, 6, 0.7]],
+};
+const skillIcon = (l) => `<svg class="sk" viewBox="-16 -16 32 32" aria-hidden="true"><g fill="currentColor" fill-rule="evenodd">${l.map(([n, a, x, y, k]) => `<path transform="translate(${x.toFixed(1)} ${y.toFixed(1)})rotate(${a.toFixed(0)})scale(${k})" d="${SH[n]}"/>`).join('')}</g></svg>`;

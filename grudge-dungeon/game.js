@@ -300,7 +300,7 @@
     const st = stats(R.eq), n = Math.max(st.bag, R.bag.length), best = R.bag.some((it) => delta(it) > 0.5);
     $('#bag').innerHTML = `<p><span>가방 ${R.bag.length}/${st.bag}</span>${best ? '<button class="bb" data-a="bbest">추천 착용</button>' : ''}<span>${best ? '' : '전투력 '}${num(power(R.eq))}</span></p><div>${Array.from({ length: n }, (_, i) => { const it = R.bag[i]; return it ? `<button class="b${it.r}${it.id === R.safe ? ' safe' : ''}" data-a="bag:${it.id}" aria-label="${esc(it.n)}">${icon(it)}${it.gr ? `<em>${it.gr}</em>` : ''}${delta(it) > 0.5 ? '<b class="up">▲</b>' : ''}</button>` : '<span></span>'; }).join('')}</div>`;
     exits();
-    const w = (R.eq.w && R.eq.w.t) || 'sword'; $('#skill').textContent = WSK[w][0]; $('#ult').textContent = ULT[w][0]; field.edges();
+    const w = (R.eq.w && R.eq.w.t) || 'sword'; $('#skill').innerHTML = skillIcon(SKILL[w]) + WSK[w][0]; $('#ult').innerHTML = skillIcon(ULTI[w]) + ULT[w][0]; field.edges();
   }
   let lastEnd = null;
   function endView(o) {
