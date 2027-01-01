@@ -532,7 +532,7 @@ const CSS = `${GEAR_CSS}
 @media (orientation:portrait) and (max-width:900px) and (max-height:780px){.h-sheet{max-height:calc(100% - var(--st) - 54px);padding-top:10px}.h-hd{min-height:44px}.h-mr{padding:7px 0}.h-ft{padding-top:8px}.h-ft .h-big{height:46px}.h-pk{padding:8px 10px 9px}.h-pkb{padding:6px 0 4px}.h-pc>b{font-size:20px}.h-pcl{height:21px}.h-say{padding-bottom:5px;font-size:14px}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pick.up .h-say{display:none}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}.h-db{margin-top:7px}.h-pick .h-big{height:46px}.h-cell{min-height:64px}.h-zt{height:44px}.h-win .h-big{height:46px}.h-win .h-list{margin:8px 0 10px}.h-win .h-list li{min-height:30px;padding:2px 0}}
 @media (orientation:portrait) and (max-height:780px){.h-row{min-height:46px;padding-top:2px;padding-bottom:2px}.h-card .h-go,.h-card .h-no,.h-job.h-card .h-go{height:40px}.h-vo{min-height:54px;padding-top:4px;padding-bottom:4px}} /* 낮은 화면에서는 아래쪽 줄을 얇게 해서 싸움이 더 보이게 */
 /* 세로 화면의 보스전: 이름판 자리에 보스 체력을 올려서, 싸우는 자리를 넓게 써요 */
-@media (orientation:portrait) and (max-width:900px){.h-root.boss[data-m=field]>.h-tl{opacity:0;visibility:hidden;transform:translate3d(-24px,0,0);transition:opacity .2s,transform .2s,visibility 0s .2s}.h-root.boss .h-boss{top:calc(var(--st) + 8px);left:calc(var(--sl) + 8px);right:calc(var(--sr) + 104px);max-width:none;margin:0;padding:6px 13px 10px}.h-root.boss .h-boss b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:16px}}
+@media (orientation:portrait) and (max-width:900px){.h-root.boss[data-m=field]>.h-tl{opacity:0;visibility:hidden;transform:translate3d(-24px,0,0);transition:opacity .2s,transform .2s,visibility 0s .2s}.h-root .h-boss{top:calc(var(--st) + 8px);left:calc(var(--sl) + 8px);right:calc(var(--sr) + 104px);max-width:none;margin:0;padding:6px 13px 10px}.h-root.boss .h-boss b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:16px}}
 @media (max-width:380px){.h-tl{padding-right:17px}.h-cmd{--sw:50px;--gw:42px;--fw:40px;gap:7px 7px;padding:9px 8px 8px}.h-jb{font-size:12.5px}.h-lvn{font-size:14.5px}.h-acts{gap:3px}.h-ab b{font-size:13px}.h-cell{gap:7px;padding-right:7px}.h-sheet.h-stn{padding-left:13px;padding-right:13px}.h-pcl i{width:27px}.h-pcl s{font-size:12.5px}}
 @media (max-height:480px){.h-boss b{min-width:0;overflow:hidden;text-overflow:ellipsis}.h-lead{display:none}.h-cmd{--ch:38px;gap:5px 8px;padding:8px}.h-fc{height:40px}.h-ab{height:41px;gap:0}.h-ic{width:19px;height:19px}.h-ab b{font-size:12.5px}.h-root .h-stk,.h-root.boss .h-stk{left:calc(var(--sl) + 14px);right:auto;top:calc(var(--st) + 174px);text-align:left}.h-stk p{justify-content:flex-start;transform-origin:0 50%}.h-row{min-height:46px}.h-bot{gap:4px}.h-start{bottom:calc(var(--sb) + 6vh)}.h-pk{max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;padding:8px 14px 9px}.h-pkb{padding:5px 0 3px}.h-pcl{height:20px}.h-pick .h-big{height:44px}.h-db{margin-top:6px}.h-pc>b{font-size:20px}.h-pick.up .h-pkt{font-size:17px}.h-pick.up .h-say{display:none}.h-pks{padding:5px 0 4px}.h-pks .h-mi{height:22px;padding:2px 4px}.h-pks .n{height:33px;padding:4px}.h-pks .h-ar{margin:1px 0 2px}.h-pkd{padding-top:4px;font-size:12.5px;line-height:1.4}.h-pkd b{font-size:14px}
 .h-away{width:min(420px,calc(100% - 32px));max-height:calc(100% - 16px - var(--st) - var(--sb));padding:12px 22px}.h-away .h-seal{top:12px}.h-away .h-list{margin:6px 0 8px}.h-away .h-list li{min-height:30px;padding:2px 0}.h-away .h-big{height:42px}.h-wgs{margin-top:5px}.h-wc{width:50px;height:50px;margin-bottom:3px}
@@ -1071,11 +1071,11 @@ export function makeUi(ctx) {
     if (!r.coin) log(`${kind} 획득`, r.name, ink); else log(`${kind} 판매`, r.name, ink, `은자 +${fmtNum(r.coin)}`);
   }
   // 연속 처치. 한 프레임에 여럿 잡아도 화면은 한 번만 고쳐요
-  const sr = { p: q('p', D.stk), n: q('b', D.stk), want: 0, step: 0, now: 0, lv: 0, wait: 0 };
+  const sr = { p: q('p', D.stk), n: q('b', D.stk), want: 0, step: 0, now: 0, lv: 0, wait: 0, on: false };
   function streak(n, step = 0) { sr.want = Math.max(0, Math.floor(n) || 0); sr.step = clamp(Math.floor(step) || 0, 0, 3); }
   function drawStreak(r) {
     if (sr.wait > 0) sr.wait -= r; if (sr.now === sr.want && sr.lv === sr.step) return; if (sr.wait > 0 && sr.want > 0) return;
-    const up = sr.want > sr.now, rise = sr.step > sr.lv; sr.now = sr.want; sr.lv = sr.step; sr.wait = 0.07; tog(D.stk, 'on', sr.now > 1); if (sr.now < 2) return;
+    const up = sr.want > sr.now, rise = sr.step > sr.lv; sr.now = sr.want; sr.lv = sr.step; sr.wait = 0.07; if (sr.on !== sr.now > 1) { sr.on = !sr.on; dirty = true; tog(D.stk, 'on', sr.on); } if (!sr.on) return;
     put(sr.n, String(sr.now)); for (let i = 1; i < 4; i++) tog(D.stk, `s${i}`, sr.lv === i);
     if (up) anim(sr.p, [{ transform: `scale(${rise ? 1.7 : 1.22})` }, { transform: 'none' }], rise ? 420 : 150);
   }
@@ -1111,7 +1111,7 @@ export function makeUi(ctx) {
   function measure() {
     dirty = false;
     const tb = D.tl.offsetTop + D.tl.offsetHeight, qh = D.qst.offsetHeight; lim.top = D.tl.offsetTop; lim.hudR = Math.max(D.tl.offsetWidth, D.qst.offsetWidth); lim.hudB = qh ? D.qst.offsetTop + qh : tb; // 이름판과 그 아래의 임무 줄
-    lim.trL = view.w - 108; lim.trB = lim.top + 46; /* 오른쪽 위의 토스 단추 자리 */ lim.bot = D.bot.offsetTop; lim.botL = D.bot.offsetLeft;
+    lim.trL = view.w - 108; lim.trB = lim.top + 46; if (sr.on && D.stk.offsetLeft > view.w / 2) lim.trB = D.stk.offsetTop + D.stk.offsetHeight; /* 오른쪽 위의 토스 단추와 연속 처치 숫자 자리 */ lim.bot = D.bot.offsetTop; lim.botL = D.bot.offsetLeft;
     view.top0 = view.portrait ? (bb.on ? D.boss.offsetTop + D.boss.offsetHeight + 16 : tb + 5) : 0; view.bot0 = view.portrait ? lim.bot + (D.next.hidden ? D.cmd.offsetTop : D.next.offsetTop) : view.h; // 잠깐 뜨는 알림 줄은 셈하지 않아요. 뜰 때마다 화면이 움직이면 어지러워요
   }
   const plateP = [], bubP = [], _w = V(), _s = { x: 0, y: 0, behind: false };
