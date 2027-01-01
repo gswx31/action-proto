@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta name="build" content="14">
+<meta name="build" content="15">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0809">
@@ -39,7 +39,9 @@ header{display:flex;justify-content:space-between;align-items:flex-start;padding
 #app.run>#cv{position:absolute;inset:0;z-index:0;width:100%;height:100%;pointer-events:auto;touch-action:none}
 #app.run button{pointer-events:auto}
 #app.run header{text-shadow:0 1px 3px #000,0 0 8px #000}#app.run .hr{color:var(--ink)}
-.gap{flex:1}
+.gap{flex:1;display:flex;align-items:flex-end;justify-content:flex-end}
+#ult{flex:none;width:68px;height:68px;margin:0 3px;padding:0 9px;border-radius:50%;text-align:center;font-size:13.5px;line-height:1.15;font-weight:800;color:#a3968a;background:radial-gradient(circle,#191315 0 60%,transparent 61%),conic-gradient(#d8452c var(--u,0%),rgba(60,48,48,.85) 0);text-shadow:0 1px 2px #000}
+#ult.on{color:#fff2d2;background:radial-gradient(circle,#b02a18,#7c170e 60%,transparent 61%),conic-gradient(#ffce5a,#ffce5a);animation:ult 1s ease-in-out infinite}@keyframes ult{50%{transform:scale(1.07);box-shadow:0 0 24px 7px rgba(255,130,50,.7)}}
 #near .btn{min-height:50px;font-size:15.5px;padding:4px 4px;background:rgba(38,30,32,.93)}#near .main{background:linear-gradient(#74201a,#430f0d)}#near .home{flex:0 0 88px}#ht,.lt{color:#ffce5a}#near .way{border:1px solid #ffce5a;color:#ffce5a}#near .hell{border-color:#ff5a3a;color:#ff8a6a;background:linear-gradient(#4a120b,#1d0705)}#near .shut{color:#ff8a6a;opacity:.75}
 .dock{display:flex;gap:8px;align-items:flex-end}.dock .bag{flex:1;min-width:0}
 .globe{flex:0 0 74px;height:74px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #5a4a3a;background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.35),transparent 32%),linear-gradient(to top,#b3140f var(--h,100%),#1a0a0b 0);box-shadow:inset 0 0 14px #000}.globe b{font-size:15px;text-shadow:0 1px 3px #000,0 0 5px #000}
@@ -67,6 +69,7 @@ header{display:flex;justify-content:space-between;align-items:flex-start;padding
 .btn.home{border:1px solid #4a4550}
 /* 가방 */
 .bag{flex:none}.bag p{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin-bottom:5px;white-space:pre}
+.bag p .bb{flex:none;width:auto;height:24px;margin:-4px 0 0;padding:0 9px;border-radius:7px;background:#1a2a18;border:1px solid #4d7a46;color:#9fe598;font-size:12.5px;font-weight:700}.bag p .bb::after{content:"";position:absolute;inset:-12px -6px -3px}
 .bag>div{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
 .card li.fm{color:#ffe9a8;font-weight:700}
 .bag button,.bag>div>span{flex:1 1 0;min-width:0;height:38px;border-radius:8px;background:var(--pane);display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:600;border:1px solid var(--line)}
@@ -122,13 +125,14 @@ label.nm input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14p
 .pane{width:100%;max-width:480px;max-height:86dvh;display:flex;flex-direction:column;gap:12px;padding:16px 16px calc(16px + env(safe-area-inset-bottom));background:#1d1a20;border-radius:18px 18px 0 0}
 .pane .card{background:#131115}
 .say{color:#c9bdae;font-size:15px;margin:-2px 0 10px}.acts.shop .btn{font-size:15px;padding:6px 2px;white-space:nowrap}.acts.shop .x{flex-basis:50px}
+.ttl .better{background:#1a2a18;color:#9fe598;border:1px solid #4d7a46}.btn.best{flex:none;margin-top:8px;background:#172416;border:1px solid #4d7a46;color:#a9eda2}.btn.best small{color:#7fd07a}
 .cx{padding:10px 0;border-bottom:1px solid var(--line)}.cx small{margin-left:8px;color:var(--dim)}.cx p{font-size:15px}.cx.no{opacity:.45}
 #story{position:fixed;inset:0;z-index:40;display:none;background:#050304}#story.on{display:block}
 .pg{position:relative;width:100%;height:100%;max-width:480px;margin:0 auto;display:flex;align-items:flex-end;background:center/cover no-repeat;cursor:pointer;animation:pg .9s ease-out}
 .pg>div{width:100%;padding:120px 26px calc(54px + env(safe-area-inset-bottom));text-align:center;text-shadow:0 2px 6px #000,0 0 14px #000;background:linear-gradient(transparent,rgba(5,3,4,.88) 62%)}
 .pg h1{margin:0 0 14px;font-size:42px;line-height:1.1;font-weight:800;letter-spacing:.02em;color:#e0b98a}.pg p{font-size:19px;line-height:1.7;white-space:pre-line}
 .pg button{position:absolute;right:14px;top:calc(14px + env(safe-area-inset-top));min-height:44px;padding:0 14px;color:#c9bdae;font-size:15px;text-shadow:0 1px 4px #000}
-@keyframes pg{from{opacity:0}}@media (prefers-reduced-motion:reduce){.pg{animation:none}}
+@keyframes pg{from{opacity:0}}@media (prefers-reduced-motion:reduce){.pg,#ult.on{animation:none}}
 #toast{position:fixed;left:50%;top:calc(92px + env(safe-area-inset-top));z-index:30;transform:translate(-50%,-10px);padding:9px 18px;border-radius:10px;background:var(--ink);color:#141216;font-weight:700;white-space:pre;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
@@ -139,8 +143,8 @@ label.nm input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14p
 <div id="sheet"></div>
 <div id="story"></div>
 <div id="toast" role="status"></div>
-<script src="data.js?v=18"></script>
-<script src="field.js?v=18"></script>
-<script src="game.js?v=18"></script>
+<script src="data.js?v=19"></script>
+<script src="field.js?v=19"></script>
+<script src="game.js?v=19"></script>
 </body>
 </html>

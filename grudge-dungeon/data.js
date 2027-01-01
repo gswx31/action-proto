@@ -91,6 +91,10 @@ const GHOSTS = ['검은고양이', '야근요정', '두부한모', '김도끼', 
 
 // 무기 스킬: 하나씩, 재사용 대기 시간(초)
 const WSK = { sword: ['돌진 베기', 6], dagger: ['칼날 부채', 6], axe: ['회오리', 9], mace: ['대지 강타', 8], spear: ['꿰뚫기', 6], scythe: ['영혼 수확', 8], bow: ['화살비', 8], staff: ['불꽃 고리', 7] };
+// 필살기: 무기마다 하나. [이름, 이어지는 시간(초)]. 하는 일은 field.js 의 ultStep. 쓰는 동안에는 맞지 않는다
+const ULT = { sword: ['난무', 1.5], dagger: ['칼날 폭풍', 1.7], axe: ['피바람', 3], mace: ['대지 붕괴', 1.1], spear: ['천벌', 1.3], scythe: ['사신 강림', 0.95], bow: ['화살 폭우', 2.4], staff: ['종말의 불', 1.7] };
+// 처치할 때마다 차는 양(100이면 가득). hit: 보스 체력을 1% 깎을 때마다
+const FILL = { mob: 2.2, elite: 12, ghost: 16, mine: 16, imp: 8, hit: 1.1 };
 // 조합: 공격 방식 옵션 둘을 함께 끼면 저절로 켜진다. 하는 일은 field.js 의 st.d
 const DUO = {
   cross: ['사방 검기', 'wave', 'twin'], frostwave: ['서리 검기', 'wave', 'frost'], bigwave: ['참마 검기', 'wave', 'wide'], zapblade: ['번개 칼날', 'orbit', 'bolt'], fireblade: ['화염 칼날', 'orbit', 'trail'],
