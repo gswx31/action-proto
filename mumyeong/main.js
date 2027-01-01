@@ -485,8 +485,9 @@ function backToField() { settle(wasAt); setMode('field'); ctx.field.enter(); sna
 function cancelPick() { if (ctx.mode !== 'pick' || (pickJob < 1 && !again)) return false; return veil(() => { closePick(); backToField(); }); } // 맨 처음에는 꼭 골라야 해요
 bus.on('endClose', () => setMode('field'));
 
+let booted = false; // 다 불러왔는지. 그 전에 누르면 아직 읽지 않은 저장을 덮어쓰거나 제목에서 멈춰서, 시작을 받지 않아요
 function start() {
-  if (started || ctx.mode !== 'title') return; started = true;
+  if (!booted || started || ctx.mode !== 'title') return; started = true;
   const s = ctx.snd; if (s) { s.wake(); s.preload(); s.play('draw', { gain: 0.6 }); } airNow();
   away = S.at && S.way ? Date.now() - S.at : 0;
   save(); track('start', { lv: level(), job: S.job, stage: S.stage, bg: full ? 1 : 0 });
@@ -618,7 +619,7 @@ async function boot() {
   settle(0); snapFocus(); setMode('title'); ctx.field.enter(); run('빛기둥', makePillar); // 빛기둥은 미리 만들어 두어야 전직할 때 안 멈칫해요
   dusk(0.016); camera(0.016, 0.016); ctx.world.update(0.016, ctx.hero.root.position);
   try { await Promise.race([gl.compileAsync(scene, cam), new Promise((ok) => setTimeout(ok, 2500))]); } catch (e) { /* 못 미리 만들면 그릴 때 만들어요 */ }
-  if (window.LOAD) window.LOAD(1); last = performance.now(); requestAnimationFrame(frame);
+  if (window.LOAD) window.LOAD(1); booted = true; last = performance.now(); requestAnimationFrame(frame);
   requestAnimationFrame(() => requestAnimationFrame(() => { loadEl.classList.add('off'); setTimeout(() => loadEl.remove(), 700); }));
   kit('init', { slug: 'mumyeong', title: '무협 키우기 RPG' }); kit('setIdle', true); seatRate(); pf('opened');
 }
