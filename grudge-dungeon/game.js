@@ -27,10 +27,10 @@
   const save = () => { if (DEMO) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 저장 공간이 막힌 브라우저 */ } };
   function fresh() {
     return { id: 1, name: '', lv: 1, exp: 0, gold: 0, best: 0, deaths: 0, eq: { w: { id: 0, s: 'w', t: 'sword', n: '녹슨 검', r: 0, lv: 1, af: [], gr: 0, deep: 0, hist: [], plus: 0 } },
-      store: [], lifts: [1], lift: 1, boss: {}, seen: [], grave: null, run: null, mute: false, tr: {}, jobs: [], wins: 0, sun: 0, tip: {} };
+      store: [], lifts: [1], lift: 1, boss: {}, seen: [], grave: null, run: null, mute: false, nobgm: false, tr: {}, jobs: [], wins: 0, sun: 0, tip: {} };
   }
   function load() {
-    if (!DEMO) { try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.eq && o.lv) return Object.assign(fresh(), o); } catch (e) { /* 깨진 저장은 새로 */ } }
+    if (!DEMO) { try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.eq && o.lv) { if (o.mute && o.nobgm === undefined) o.nobgm = true; return Object.assign(fresh(), o); } } catch (e) { /* 깨진 저장은 새로 */ } }
     return null;
   }
 
@@ -118,25 +118,12 @@
   }
   const delta = (it) => power(Object.assign({}, myEq(), { [it.s]: it })) - power(myEq());
 
-  /* ---------- 소리와 진동 ---------- */
-  let ac = null;
-  const sndT = {};
-  function snd(kind) {
-    if (S.mute || performance.now() - (sndT[kind] || -99) < 55) return; // 떼로 죽을 때 소리가 뭉치지 않게
-    sndT[kind] = performance.now();
-    try {
-      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-      if (ac.state === 'suspended') ac.resume();
-      const t = ac.currentTime, [f0, f1, d, v, ty] = { hit: [190, 70, 0.07, 0.10, 'square'], crit: [320, 60, 0.13, 0.16, 'sawtooth'], bolt: [1400, 200, 0.1, 0.07, 'sawtooth'], hurt: [95, 45, 0.12, 0.16, 'triangle'],
-        kill: [150, 32, 0.32, 0.2, 'square'], good: [520, 1040, 0.28, 0.09, 'triangle'], legend: [330, 1320, 0.7, 0.12, 'triangle'], die: [120, 25, 1.1, 0.24, 'sawtooth'], tap: [420, 380, 0.03, 0.04, 'triangle'], coin: [1500, 2150, 0.06, 0.03, 'triangle'], giggle: [620, 1480, 0.26, 0.07, 'square'], ready: [587, 1175, 0.3, 0.09, 'triangle'], ult: [70, 760, 0.62, 0.2, 'sawtooth'], roll: [260, 90, 0.16, 0.09, 'triangle'] }[kind];
-      const o = ac.createOscillator(), g = ac.createGain();
-      o.type = ty; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d);
-      g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.02);
-    } catch (e) { /* 소리가 없어도 게임은 돈다 */ }
-  }
+  /* ---------- 소리와 진동. 소리는 전부 sound.js ---------- */
+  const sound = window.makeSound({ sfx: () => !!S && !S.mute, bgm: () => !!S && !S.nobgm });
+  const snd = (kind, o) => sound.play(kind, o);
+  const volUi = () => { const e = $('#vol'); if (e) e.className = S.mute && S.nobgm ? 'off' : ''; };
+  const VOL = () => `<button id="vol" data-a="vol" class="${S.mute && S.nobgm ? 'off' : ''}" aria-label="소리"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9.500v5h3.500L12.500 19V5L7.500 9.500z" fill="currentColor" stroke-linejoin="round"/><path class="w" d="M16 9.200a4 4 0 010 5.600M18.600 6.600a7.600 7.600 0 010 10.800"/><path class="x" d="M16.500 9.500l5 5M21.500 9.500l-5 5"/></svg></button>`;
   const buzz = (n) => { if (!S.mute && navigator.vibrate) { try { navigator.vibrate(n); } catch (e) { /* 무시 */ } } };
-  document.addEventListener('visibilitychange', () => { if (ac) { if (document.hidden) ac.suspend(); else ac.resume(); } });
   let tT = 0;
   function toast(m) { toastEl.textContent = m; toastEl.className = 'on'; clearTimeout(tT); tT = setTimeout(() => { toastEl.className = ''; }, 1500); }
 
@@ -171,14 +158,14 @@
     const f = TRY === 'boss' ? Math.ceil(S.lift / 10) * 10 : S.lift;
     S.run = { f, streak: 0, plus: 0, dry: 0, gold: 0, bag: [], eq: Object.assign({}, S.eq), hp: 0, revived: false, ground: [], mine: [], phase: 'run', t0: Date.now(), n: {}, jd: [], safe: 0, b0: S.best }; jobsOk();
     if (TRY === 'hell') S.run.streak = HELL.from; if (TRY === 'ult') S.run.ult = 100;
-    S.run.hp = stats(S.run.eq).hp; S.best = Math.max(S.best, f); save(); show();
+    S.run.hp = stats(S.run.eq).hp; S.best = Math.max(S.best, f); save(); show(); snd(TRY === 'hell' ? 'hell' : 'gate'); setTimeout(() => sound.soon('boss'), 5000); // 보스 곡은 미리 구워 둔다
   }
   // 되찾다 만 내 장비는 그 층의 타락자에게 돌아간다
   function leftMine() { const R = S.run; return (field.ground() || R.ground || []).filter((it) => R.mine.includes(it.id)); }
   function leaveFloor() { const m = leftMine(); if (m.length) S.grave = { f: S.run.f, items: m, gold: 0 }; S.run.ground = []; S.run.mine = []; }
   function descend(kind) {
     const R = S.run; if (!R || R.phase !== 'run') return;
-    field.sweep(); leaveFloor(); hidePick(); R.kind = KINDS[kind] ? kind : ''; R.f++; tick('down'); S.best = Math.max(S.best, R.f); field.next(); save(); hud(true);
+    field.sweep(); leaveFloor(); hidePick(); R.kind = KINDS[kind] ? kind : ''; R.f++; tick('down'); S.best = Math.max(S.best, R.f); field.next(); snd(R.kind === 'hell' ? 'hell' : 'gate'); save(); hud(true);
   }
   function goHome() {
     const R = S.run; if (!R || R.phase !== 'run') return; field.sweep(); leaveFloor(); field.stop();
@@ -187,7 +174,7 @@
     R.bag.forEach((it) => S.store.push(it));
     const gold = cash(), x = loot(); S.gold += gold;
     jobs.forEach((o) => { if (o.j.r) { o.it = seen(makeItem(R.f, o.j.r)); S.store.push(o.it); } else S.gold += o.j.g; S.jobs[o.i] = newJob(o.i, o.j.k); });
-    S.run = null; save(); snd(jobs.length ? 'legend' : 'good');
+    S.run = null; save(); snd('win');
     endView({ home: true, f: R.f, got, gold, x, jobs, rec: R.f > R.b0, kills: (R.n && R.n.kill) || 0, sec: (Date.now() - R.t0) / 1000 });
   }
   function die(by) {
@@ -197,7 +184,7 @@
     lost.forEach((it) => { if (R.f > it.deep) { it.gr++; it.deep = R.f; up[it.id] = 1; } it.hist.push([S.name || '', R.f]); });
     const all = lost.concat(left), same = !!old && old.f === R.f, replaced = !!(all.length && old && !same); // 같은 층에서 또 죽으면 합친다
     if (all.length) S.grave = { f: R.f, items: same ? old.items.concat(all) : all, gold: Math.round(R.gold / 2) + (same ? old.gold || 0 : 0) };
-    S.deaths++; S.run = null; save(); snd('die'); buzz([60, 40, 160]);
+    S.deaths++; S.run = null; save();
     endView({ f: R.f, by, miss, x, got: all, up, replaced, keep, rec: R.f > R.b0, kills: (R.n && R.n.kill) || 0, sec: (Date.now() - R.t0) / 1000 });
   }
   const seen = (it) => { if (it.u && !S.seen.includes(it.u)) { S.seen.push(it.u); toast(`새로운 전설  공격력 +${CODEX}%`); } return it; };
@@ -211,21 +198,21 @@
     if (!S.w1) { S.w1 = 1; out.push(makeItem(f, 2, 'w')); } // 첫 처치에는 새 무기
     if (e.k === 'mob') { R.dry++; if (chance(e.tr.includes('big') ? 8 : 3) || R.dry > 40) { out.push(makeItem(f, rollRarity(1, b))); R.dry = 0; } }
     if (e.k === 'elite') out.push(makeItem(f, rollRarity(2, b * 1.5 + 60)));
-    if (e.lord) { out.push(makeItem(f, rollRarity(2, b * 2 + 250))); if (chance(50)) out.push(makeItem(f, rollRarity(2, b + 60))); R.gold += Math.round((4 + f) * 4 * (1 + st.a.gold / 100)); snd('legend'); }
+    if (e.lord) { out.push(makeItem(f, rollRarity(2, b * 2 + 250))); if (chance(50)) out.push(makeItem(f, rollRarity(2, b + 60))); R.gold += Math.round((4 + f) * 4 * (1 + st.a.gold / 100)); snd('good'); }
     if (e.lord && R.kind === 'hell') out.push(makeItem(f, 4)); // 지옥문을 이겨 내면 전설 하나
-    if (e.k === 'imp') { R.gold += Math.round((0.6 + 0.2 * f) * 60 * (1 + st.a.gold / 100)); out.push(makeItem(f, rollRarity(3, b + 150)), makeItem(f, rollRarity(2, b + 100))); snd('legend'); }
-    if (e.hunt) { R.chase = false; out.push(makeItem(f, chance(30) ? 4 : 3)); snd('legend'); setTimeout(() => hud(true), 0); }
+    if (e.k === 'imp') { R.gold += Math.round((0.6 + 0.2 * f) * 60 * (1 + st.a.gold / 100)); out.push(makeItem(f, rollRarity(3, b + 150)), makeItem(f, rollRarity(2, b + 100))); snd('coins'); }
+    if (e.hunt) { R.chase = false; out.push(makeItem(f, chance(30) ? 4 : 3)); snd('good'); setTimeout(() => hud(true), 0); }
     if (e.items) e.items.forEach((it) => out.push(it));
     if (e.k === 'mine') { S.grave = null; R.mine = e.items.map((it) => it.id); more(LOOT.mine); setTimeout(() => hud(true), 0); }
     if (e.k === 'boss') {
       const own = Object.keys(UNI).find((k) => UNI[k].b === zi(f)), got = S.seen.includes(own), last = f % (ZONES.length * 10) === 0, king = zi(f) === 2;
-      out.push(!got || chance(OWN) ? makeItem(f, 4, '', own) : makeItem(f, !S.boss[f] || chance(30) ? 4 : 3)); out.push(makeItem(f, rollRarity(2, b))); S.boss[f] = 1; R.won = f; snd('legend');
+      out.push(!got || chance(OWN) ? makeItem(f, 4, '', own) : makeItem(f, !S.boss[f] || chance(30) ? 4 : 3)); out.push(makeItem(f, rollRarity(2, b))); S.boss[f] = 1; R.won = f; snd('win');
       if (king) S.wins++; if (last) { S.sun++; document.body.classList.add('sun'); } if (king || last) setTimeout(() => { if (!S.run) return; field.release(); tell(last ? SUN : END); }, last ? 3200 : 1900); R.hp = Math.min(st.hp, R.hp + st.hp * 0.5);
       if (!S.lifts.includes(f + 1)) { S.lifts.push(f + 1); S.lift = f + 1; }
     }
     S.exp += Math.max(1, Math.round((0.6 + 0.3 * f + 0.045 * f * f) * k * (e.k === 'mob' ? 0.75 : 1))); let up = 0;
     while (S.exp >= need()) { S.exp -= need(); S.lv++; up++; }
-    if (up) { const n = stats(R.eq).hp; R.hp = Math.min(n, R.hp + n - st.hp + n * 0.3); field.level(); snd('good'); }
+    if (up) { const n = stats(R.eq).hp; R.hp = Math.min(n, R.hp + n - st.hp + n * 0.3); field.level(); snd('level'); }
     return out;
   }
   // 한 층을 토벌했다. 층마다 한 번만 오른다
@@ -242,14 +229,14 @@
     bless: () => { const s = more(LOOT.altar); hud(true); return s; },
     clean: () => { const s = more(LOOT.clean); setTimeout(() => hud(true), 0); return s; }, // 보스를 한 대도 안 맞고 잡았다
     tip: (k, t) => { if (S.tip[k]) return; S.tip[k] = 1; toast(t); save(); }, // 한 번만 알려 준다
-    onShop: (o) => { shop = o; if (!o.pay) stock(o); snd('coin'); shopSheet(); },
+    onShop: (o) => { shop = o; if (!o.pay) stock(o); snd('coins'); shopSheet(); },
     chest: () => [makeItem(S.run.f, rollRarity(2, greed() + 40 + stats(S.run.eq).a.find))],
     canPick: (it) => S.run.bag.length < stats(S.run.eq).bag || junk(it),
     onPick: (it) => { seen(it); if (junk(it)) { const g = price(it); S.run.gold += g; return g; } S.run.bag.push(it); hud(true); showPick(it); return 0; },
-    onDying: (by) => { S.run.phase = 'dead'; S.run.by = by; S.run.ground = field.ground(); closeSheet(); save(); buzz([60, 40, 160]); snd('die'); if (window.Playtest) Playtest.event('death', { by }); },
+    onDying: (by) => { S.run.phase = 'dead'; S.run.by = by; S.run.ground = field.ground(); closeSheet(); save(); buzz([60, 40, 160]); snd('die'); sound.music(''); if (window.Playtest) Playtest.event('death', { by }); },
     onDie: () => die(S.run.by),
     onNear: () => exits(), onHome: () => goHome(),
-    onHud: () => { hud(false); const g = $('#globe'); if (g) { const v = Math.max(0, Math.ceil(S.run.hp)), p = Math.round(v / stats(S.run.eq).hp * 100) + '%'; if (g.dataset.v !== v + p) { g.dataset.v = v + p; g.style.setProperty('--h', p); g.firstChild.textContent = num(v); } } const b = $('#skill'); if (b) { const v = Math.ceil(field.cool() * 50) * 2 + '%'; if (b.dataset.v !== v) { b.dataset.v = v; b.style.setProperty('--c', v); } } const u = $('#ult'); if (u) { const v = Math.floor(S.run.ult || 0); if (u.dataset.v !== '' + v) { u.dataset.v = v; u.style.setProperty('--u', v + '%'); u.classList.toggle('on', v >= 100); } } }, paused: () => !!sheet.className || !!story.className || document.hidden,
+    onHud: () => { hud(false); sound.music(...field.mood()); const g = $('#globe'); if (g) { const v = Math.max(0, Math.ceil(S.run.hp)), p = Math.round(v / stats(S.run.eq).hp * 100) + '%'; if (g.dataset.v !== v + p) { g.dataset.v = v + p; g.style.setProperty('--h', p); g.firstChild.textContent = num(v); } } const b = $('#skill'); if (b) { const v = Math.ceil(field.cool() * 50) * 2 + '%'; if (b.dataset.v !== v) { b.dataset.v = v; b.style.setProperty('--c', v); } } const u = $('#ult'); if (u) { const v = Math.floor(S.run.ult || 0); if (u.dataset.v !== '' + v) { u.dataset.v = v; u.style.setProperty('--u', v + '%'); u.classList.toggle('on', v >= 100); } } }, paused: () => !!sheet.className || !!story.className || document.hidden,
   });
   // 고급 이하이면서 지금 낀 것보다 약하면(희귀부터는 공격 방식이 달라지니 직접 고르게 둔다) 줍는 순간 팔린다. 가방을 채워 세지는 조합이면 팔지 않는다
   function junk(it) { if (it.r > 1 || it.gr) return false; const s = stats(S.run.eq); return !s.a.full && !s.u.greedy && delta(it) <= 0.5; }
@@ -279,7 +266,7 @@
   const diffTag = (it) => { const d = Math.round(delta(it)); return `<span class="df ${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">전투력 ${d > 0 ? '+' : ''}${num(d)}</span>`; };
   function runView() {
     app.className = 'run'; hudKey = '';
-    app.innerHTML = `<canvas id="cv"></canvas><header><div class="fl"><small id="hz"></small><strong id="hf"></strong></div><div class="hr"><span id="hl"></span><span id="hg"></span><b id="ht"></b></div></header><div class="bar xp"><i id="hx"></i></div><div id="job"></div>
+    app.innerHTML = `<canvas id="cv"></canvas><header><div class="fl"><small id="hz"></small><strong id="hf"></strong></div><div class="hr"><span id="hl"></span><span id="hg"></span><b id="ht"></b></div>${VOL()}</header><div class="bar xp"><i id="hx"></i></div><div id="job"></div>
       <div class="gap"><button id="ult" data-a="ult"></button></div><div id="pick"></div><div id="near" class="acts"></div><div class="dock"><div class="globe" id="globe"><b></b></div><div class="bag" id="bag"></div><button class="btn skill" id="skill" data-a="skill"></button></div>`;
     field.start($('#cv')); if (window.Playtest) { Playtest.setIdle(false); Playtest.fightStart(); }
     hud(true);
@@ -298,6 +285,7 @@
   }
   let lastEnd = null;
   function endView(o) {
+    sound.music(o.home ? 'town' : '');
     lastEnd = o; app.className = o.home ? 'end' : 'end lost';
     const list = o.got.map((it) => `<li>${nameOf(it)}${o.up && o.up[it.id] ? '<b class="k-gr">마기 +1</b>' : ''}</li>`).join('');
     app.innerHTML = `<div class="scroll mid"><p class="big">${o.home ? '귀환' : '사망'}</p><p class="wh">마왕성 ${o.f}층${o.rec ? '  <b class="lt">최고 기록</b>' : ''}${o.by ? '  ' + esc(o.by) : ''}</p>${o.kills ? `<p class="wh dim">처치 ${num(o.kills)}</p>` : ''}
@@ -316,7 +304,7 @@
   let tab = 'gear', shown = '';
   const TABS = { gear: '장비', job: '의뢰', train: '훈련', log: '기록' };
   function townView() {
-    const at = app.className === 'town' && shown === tab ? app.querySelector('.scroll').scrollTop : 0; app.className = 'town'; S.run = null; shown = tab; jobsOk();
+    const at = app.className === 'town' && shown === tab ? app.querySelector('.scroll').scrollTop : 0; app.className = 'town'; S.run = null; sound.music('town'); shown = tab; jobsOk();
     const row = (it, s) => (it ? `<button class="row b${it.r}" data-a="it:${it.id}"><small>${SLOTS[it.s]}</small><span>${nameOf(it)}</span><i>${s ? '' : diffTag(it).replace('전투력 ', '')}</i></button>` : `<div class="row none"><small>${SLOTS[s]}</small><span>없음</span></div>`);
     const st = S.store.slice().sort((a, b) => b.r - a.r || b.gr - a.gr || b.lv - a.lv), junk = S.store.filter((it) => it.r <= 2 && !it.gr);
     const g = S.grave, mine = stats(S.eq), up = tab === 'gear' ? bestEq().up : 0;
@@ -325,9 +313,9 @@
       <div class="ttl"><h4>창고 ${S.store.length}</h4>${junk.length ? `<button data-a="junk">희귀 이하 모두 판매  ${num(junk.reduce((a, it) => a + price(it), 0))}</button>` : ''}</div>${st.map((it) => row(it)).join('')}`,
       job: () => `<div class="ttl"><h4>귀환 시 보상</h4><button data-a="swap" ${S.gold < swapCost() ? 'disabled' : ''}>교체  골드 ${num(swapCost())}</button></div>${S.jobs.map((j, i) => `<div class="row job b${i + 1}"><span>${jobText(j, i)}</span><i>${jobPay(j)}</i></div>`).join('')}`,
       train: () => `<div class="trs">${Object.keys(TRAIN).map((k) => { const t = TRAIN[k], n = trLv(k), end = n >= t[2], c = trCost(k), v = (q) => (k === 'bag' ? 8 + q * t[1] : '+' + q * t[1]) + t[4]; return `<button data-a="train:${k}" ${end || S.gold < c ? 'disabled' : ''}><b>${t[0]}</b><span>${v(n)}${end ? '' : ` → <em>${v(n + 1)}</em>`}</span><i>${end ? '최대' : '골드 ' + num(c)}</i></button>`; }).join('')}</div>`,
-      log: () => `<div class="ttl"><h4>기록</h4><button data-a="tale">이야기</button><button data-a="mute">소리 ${S.mute ? '꺼짐' : '켜짐'}</button></div><p class="rec">최고 ${S.best}층\n사망 ${S.deaths}회${S.wins ? '\n마왕 처치 ' + S.wins + '회' : ''}${S.sun ? '\n벨가르 처치 ' + S.sun + '회' : ''}</p>`,
+      log: () => `<div class="ttl"><h4>기록</h4><button data-a="tale">이야기</button><button data-a="mute">효과음 ${S.mute ? '꺼짐' : '켜짐'}</button><button data-a="bgm">음악 ${S.nobgm ? '꺼짐' : '켜짐'}</button></div><p class="rec">최고 ${S.best}층\n사망 ${S.deaths}회${S.wins ? '\n마왕 처치 ' + S.wins + '회' : ''}${S.sun ? '\n벨가르 처치 ' + S.sun + '회' : ''}</p>`,
     };
-    app.innerHTML = `<header><div class="fl"><small>${esc(S.name || '이름 없는 자')}</small><strong>전투력 ${num(power(S.eq))}</strong></div><div class="hr"><span>Lv.${S.lv}</span><span>골드 ${num(S.gold)}</span></div></header>
+    app.innerHTML = `<header><div class="fl"><small>${esc(S.name || '이름 없는 자')}</small><strong>전투력 ${num(power(S.eq))}</strong></div><div class="hr"><span>Lv.${S.lv}</span><span>골드 ${num(S.gold)}</span></div>${VOL()}</header>
       <div class="bar xp"><i style="width:${clamp(S.exp / need(), 0, 1) * 100}%"></i></div>
       <canvas id="me"></canvas><nav>${Object.keys(TABS).map((k) => `<button class="${k === tab ? 'on' : ''}${k === 'train' && trUp() ? ' dot' : ''}" data-a="tab:${k}">${TABS[k]}</button>`).join('')}</nav><div class="scroll">${page[tab]()}</div>
       ${g ? `<p class="grave">타락한 나  마왕성 ${g.f}층  장비 ${g.items.length}개</p>` : ''}
@@ -391,7 +379,7 @@
   // 탐험 중 착용: 벗은 것이 이번 탐험에서 주운 것이면 가방으로, 집에서 가져온 것이면 집에 남는다
   function wearRun(it) {
     const R = S.run, old = R.eq[it.s], h0 = stats(R.eq).hp, home = S.eq[it.s], d0 = stats(R.eq).d; let n = 0;
-    R.eq[it.s] = it; const nd = Object.keys(stats(R.eq).d).filter((k) => !d0[k]); if (nd.length) { toast('조합  ' + nd.map((k) => DUO[k][0]).join(', ')); snd('legend'); }
+    R.eq[it.s] = it; const nd = Object.keys(stats(R.eq).d).filter((k) => !d0[k]); if (nd.length) { toast('조합  ' + nd.map((k) => DUO[k][0]).join(', ')); snd('rare'); } else snd('equip');
     const cap = stats(R.eq).bag;
     if (old && !(home && home.id === old.id)) R.bag.push(old);
     while (R.bag.length > cap) { const low = R.bag.filter((x) => x.id !== R.safe || R.bag.length === 1).reduce((m, x) => (price(x) < price(m) ? x : m)); R.bag.splice(R.bag.indexOf(low), 1); field.toss(low); n++; }
@@ -412,21 +400,21 @@
     buy: (v) => {
       const o = shop, R = S.run, i = +v; if (!live() || !o || !o.pay || o.out[i] || R.gold < o.pay[i] || (i === 1 && R.bag.length >= stats(R.eq).bag)) return;
       R.gold -= o.pay[i]; o.out[i] = 1; if (i === 0) { const m = stats(R.eq).hp; field.healed(m - R.hp); R.hp = m; } if (i === 1) { R.bag.push(seen(o.it)); showPick(o.it); } if (i === 2) { toast('전리품 ' + more(SHOP.plus)); }
-      snd(i === 1 && o.it.r === 4 ? 'legend' : 'good'); buzz(25); save(); hud(true); shopSheet();
+      snd(i === 1 && o.it.r === 4 ? 'legend' : 'coins'); buzz(25); save(); hud(true); shopSheet();
     },
     bsafe: (v) => { if (!live()) return; const R = S.run; R.safe = R.safe === +v ? 0 : +v; save(); after(); },
     bag: (v) => { if (live()) bagSheet(+v); },
     bdrop: (v) => { if (!live()) return; const R = S.run, i = R.bag.findIndex((x) => x.id === +v); if (i >= 0) R.gold += price(R.bag.splice(i, 1)[0]); after(); },
     bwear: (v) => { if (!live()) return; const R = S.run, i = R.bag.findIndex((x) => x.id === +v); if (i >= 0) wearRun(R.bag.splice(i, 1)[0]); after(); },
-    it: (v) => itemSheet(+v), close: closeSheet, codex, mute: () => { S.mute = !S.mute; save(); townView(); },
-    eq: (v) => { const i = S.store.findIndex((x) => x.id === +v); if (i < 0) return; const it = S.store.splice(i, 1)[0], o = S.eq[it.s]; S.eq[it.s] = it; if (o) S.store.push(o); save(); closeSheet(); townView(); },
-    sell: (v) => { const i = S.store.findIndex((x) => x.id === +v); if (i < 0) return; S.gold += price(S.store.splice(i, 1)[0]); save(); closeSheet(); townView(); },
-    plus: (v) => { const it = Object.values(S.eq).concat(S.store).find((x) => x && x.id === +v); if (!it) return; const c = plusCost(it); if (it.plus >= 15 || S.gold < c) return; S.gold -= c; it.plus++; snd('good'); save(); townView(); itemSheet(it.id); },
+    it: (v) => itemSheet(+v), close: closeSheet, codex, mute: () => { S.mute = !S.mute; save(); sound.sync(); townView(); }, bgm: () => { S.nobgm = !S.nobgm; save(); sound.sync(); townView(); }, vol: () => { const off = S.mute && S.nobgm; S.mute = S.nobgm = !off; save(); sound.sync(); volUi(); if (app.className === 'town' && tab === 'log') townView(); },
+    eq: (v) => { const i = S.store.findIndex((x) => x.id === +v); if (i < 0) return; const it = S.store.splice(i, 1)[0], o = S.eq[it.s]; S.eq[it.s] = it; if (o) S.store.push(o); snd('equip'); save(); closeSheet(); townView(); },
+    sell: (v) => { const i = S.store.findIndex((x) => x.id === +v); if (i < 0) return; S.gold += price(S.store.splice(i, 1)[0]); snd('coins'); save(); closeSheet(); townView(); },
+    plus: (v) => { const it = Object.values(S.eq).concat(S.store).find((x) => x && x.id === +v); if (!it) return; const c = plusCost(it); if (it.plus >= 15 || S.gold < c) return; S.gold -= c; it.plus++; snd('forge'); save(); townView(); itemSheet(it.id); },
     mark: (v) => markSheet(+v),
-    domark: (v) => { const i = S.store.findIndex((x) => x.id === +v), it = S.store[i], cur = it && S.eq[it.s]; if (!cur || !formOf(it) || S.gold < markCost(it)) return; S.gold -= markCost(it); S.eq[it.s] = marked(cur, it); S.store.splice(i, 1); snd('legend'); buzz(40); save(); townView(); itemSheet(cur.id); },
-    bbest: () => { if (!live()) return; const R = S.run, p0 = power(R.eq), b = bestEq(R.eq, R.bag); Object.keys(SLOTS).forEach((s) => { const i = R.bag.indexOf(b.eq[s]); if (i >= 0) wearRun(R.bag.splice(i, 1)[0]); }); const up = Math.round(power(R.eq) - p0); if (up > 0) { toast(`전투력 +${num(up)}`); snd('good'); } save(); after(); },
-    best: () => { if (S.run) return; const b = bestEq(); if (b.up < 1) return; S.eq = b.eq; const on = Object.values(S.eq); S.store = b.all.filter((it) => !on.includes(it)); snd('legend'); buzz(30); save(); toast(`전투력 +${num(b.up)}`); if (app.className === 'town') townView(); else { const e = $('#best'); if (e) e.remove(); } },
-    junk: () => { S.store = S.store.filter((it) => { if (it.r <= 2 && !it.gr) { S.gold += price(it); return false; } return true; }); save(); townView(); },
+    domark: (v) => { const i = S.store.findIndex((x) => x.id === +v), it = S.store[i], cur = it && S.eq[it.s]; if (!cur || !formOf(it) || S.gold < markCost(it)) return; S.gold -= markCost(it); S.eq[it.s] = marked(cur, it); S.store.splice(i, 1); snd('forge'); buzz(40); save(); townView(); itemSheet(cur.id); },
+    bbest: () => { if (!live()) return; const R = S.run, p0 = power(R.eq), b = bestEq(R.eq, R.bag); Object.keys(SLOTS).forEach((s) => { const i = R.bag.indexOf(b.eq[s]); if (i >= 0) wearRun(R.bag.splice(i, 1)[0]); }); const up = Math.round(power(R.eq) - p0); if (up > 0) toast(`전투력 +${num(up)}`); save(); after(); },
+    best: () => { if (S.run) return; const b = bestEq(); if (b.up < 1) return; S.eq = b.eq; const on = Object.values(S.eq); S.store = b.all.filter((it) => !on.includes(it)); snd('equip'); buzz(30); save(); toast(`전투력 +${num(b.up)}`); if (app.className === 'town') townView(); else { const e = $('#best'); if (e) e.remove(); } },
+    junk: () => { S.store = S.store.filter((it) => { if (it.r <= 2 && !it.gr) { S.gold += price(it); return false; } return true; }); snd('coins'); save(); townView(); },
   };
   function after() { closeSheet(); hidePick(); hud(true); }
   // 걷는 손가락이 화면에 있어도 스킬이 나가게 누르는 순간 받는다
