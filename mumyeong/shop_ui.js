@@ -6,6 +6,7 @@ import { GRADE, SLOT_IDS, SLOT_NAME, BOX, boxCost, openBox, stageNow, inkOf, gai
 import { TRAIN, TRAIN_IDS, TR_MAX, trLv, trVal, trCost, train, BREW, BREW_IDS, brewLeft, brewCost, brewSecs, brewFull, drink } from './grow.js';
 import { COIN } from './signs.js';
 import { put, putH, tog, anim, POP, GLOW, headHTML, holdOf, svg, IC } from './ui_kit.js';
+import { did } from './quest.js';
 import { pic } from './pics.js';
 
 const pct = (v) => `${+(v * 100).toFixed(1)}%`, clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -105,7 +106,7 @@ export function makeShopUi(U, sheet) {
   const opens = qa('.sh-open', sheet).map((e) => { const o = { e, n: +e.dataset.n, c: q('em', e) }; press(e, () => open(o)); return o; });
   function open(o) {
     const got = openBox(kind, o.n); if (!got) { poor(o.e, NO); return; }
-    out = got; sold = got.reduce((n, r) => n + r.coin, 0); save(); U.refresh(); draw(); play('gear'); let top = 0, topAt = 0;
+    did('box', o.n); out = got; sold = got.reduce((n, r) => n + r.coin, 0); save(); U.refresh(); draw(); play('gear'); let top = 0, topAt = 0;
     got.forEach((r, i) => { // 하나씩 뒤집혀요. 좋은 것일수록 크게 번쩍여요
       const g = r.g, wait = 60 + i * 75; anim(cells[i].e, [{ transform: 'rotateY(90deg) scale(.86)', filter: 'brightness(3)' }, { transform: `scale(${1.06 + Math.max(0, g - 2) * 0.09})`, filter: `brightness(${1.5 + g * 0.3})`, offset: 0.55 }, { transform: 'none', filter: 'none' }], 330 + g * 40, { delay: wait, fill: 'backwards' });
       if (g > 2) play(g > 3 ? 'gong' : 'skill', { gain: g > 3 ? 0.5 : 0.28, rate: 1 + i * 0.03, delay: wait / 1000 }); if (g > top) { top = g; topAt = i; }
@@ -129,14 +130,14 @@ export function makeShopUi(U, sheet) {
   // ───────── 영약 ─────────
   const brews = qa('.sh-row[data-b]', sheet).map((e) => {
     const id = e.dataset.b, o = { e, id, left: q('.sh-v span', e), go: q('.sh-buy', e), t: q('.sh-buy>b', e), c: q('.sh-pr em', e), pill: q('.sh-pill', e) };
-    press(o.go, () => { if (brewFull(id)) { poor(o.go, '더 이상 사용할 수 없습니다'); return; } if (!drink(id)) { poor(o.go, NO); return; } save(); U.refresh(); draw(); play('skill', { gain: 0.5, rate: 0.9 }); play('level', { gain: 0.35 }); anim(o.pill, POP, 380); anim(o.left, GLOW, 620); U.log('영약 사용', BREW[id].name, BREW[id].color, BREW[id].say); }); return o;
+    press(o.go, () => { if (brewFull(id)) { poor(o.go, '더 이상 사용할 수 없습니다'); return; } if (!drink(id)) { poor(o.go, NO); return; } did('brew'); save(); U.refresh(); draw(); play('skill', { gain: 0.5, rate: 0.9 }); play('level', { gain: 0.35 }); anim(o.pill, POP, 380); anim(o.left, GLOW, 620); U.log('영약 사용', BREW[id].name, BREW[id].color, BREW[id].say); }); return o;
   });
   function drawBrew() { const c = brewCost(), min = `${brewSecs() / 60}분`; for (const o of brews) { const s = brewLeft(o.id); put(o.t, min); put(o.left, s > 0 ? `남은 시간 ${clock(s)}` : '미사용'); tog(o.e, 'on', s > 0); put(o.c, fmtNum(c)); tog(o.go, 'no', S.coin < c || brewFull(o.id)); } }
 
   // ───────── 수련: 누르고 있으면 이어서 올라요 ─────────
   const rows = qa('.sh-row[data-r]', sheet).map((e) => {
     const id = e.dataset.r, o = { e, id, lv: q('.sh-n i', e), v: q('.sh-v', e), go: q('.sh-buy', e), t: q('.sh-buy>b', e), c: q('.sh-pr em', e), ic: q('.sh-i', e) };
-    holdOf(press, o.go, (held) => { if (!train(id)) { if (!held) poor(o.go, trLv(id) >= TR_MAX ? '최대 레벨입니다' : NO); return false; } save(); U.refresh(); draw(); play('level', { gain: held ? 0.28 : 0.42, rate: 1 + trLv(id) * 0.004 }); anim(o.ic, POP, 260); anim(o.lv, GLOW, 420); return true; }); return o;
+    holdOf(press, o.go, (held) => { if (!train(id)) { if (!held) poor(o.go, trLv(id) >= TR_MAX ? '최대 레벨입니다' : NO); return false; } did('train'); save(); U.refresh(); draw(); play('level', { gain: held ? 0.28 : 0.42, rate: 1 + trLv(id) * 0.004 }); anim(o.ic, POP, 260); anim(o.lv, GLOW, 420); return true; }); return o;
   });
   function drawTrain() { for (const o of rows) { const n = trLv(o.id), max = n >= TR_MAX, c = trCost(o.id); put(o.lv, `Lv.${n}`); putH(o.v, `+${pct(trVal(o.id))}${max ? '' : ` → <b>+${pct(trVal(o.id, 1))}</b>`}`); put(o.t, max ? '최대' : '수련'); tog(o.go, 'max', max); put(o.c, fmtNum(c)); tog(o.go, 'no', !max && S.coin < c); } }
 
@@ -144,5 +145,5 @@ export function makeShopUi(U, sheet) {
     put(purse, fmtNum(S.coin)); for (const o of tabs) tog(o.e, 'on', o.id === tab); for (const p of pages) if (p.e.hidden === (p.id === tab)) p.e.hidden = p.id !== tab;
     if (tab === 'box') drawBox(); else if (tab === 'brew') drawBrew(); else drawTrain();
   }
-  return { draw, aim() { out = []; draw(); } }; // 창을 열 때마다 지난번에 연 상자는 치워요
+  return { draw, turn(t) { tab = t; }, aim() { out = []; draw(); } }; // 창을 열 때마다 지난번에 연 상자는 치워요
 }

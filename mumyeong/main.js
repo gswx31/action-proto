@@ -2,7 +2,7 @@
 import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, toScreen, report, load, save, level, capped, pf, track, Q, ALL, TRY, GO, RE, WHO, JOB_LV, JOB_MAX, PER, fmtNum, SLOT_IDS, land, zoneAt, arena } from './core.js';
 import { STAGES, UP_MAX, BOOK_ALL, gearP, lookOf, classLook, heroStats, offline, stageNow, stageLock, givePrize, firstBlade, rivalPrize, giveGear, rollOpts, fillOpts, masterTitle } from './data.js';
 import { LINES, LINE_IDS, jobName, takeWay, takeJob, reborn, skillOf, tint } from './mu.js';
-import { wayOpen, canReborn, RE_TOP, speed, autoBoss } from './grow.js';
+import { wayOpen, canReborn, RE_TOP, speed, autoBoss, JING } from './grow.js';
 import { WAYS, wayMix } from './ways.js';
 import { skPic } from './pics.js';
 import { makeFigure, setRim } from './figure.js';
@@ -213,14 +213,14 @@ function bossOff() { if (bout) kitEnd('quit', bout, 0, {}); } // 싸우다 말�
 function bossOver(D, ok, secs = 0) { // 진 것은 heroDown으로 와요
   if (D.trial) { ctx.trial.bossDown(); return; } // 탑의 고수. 상은 층을 깬 것으로 줘요
   if (D.rival) { // 난입 고수. 창 없이 왼쪽 알림으로만 알리고 사냥을 이어 가요
-    const r = rivalPrize(D); ctx.dressHero(); fullHp(); save(); for (const g of r.gears) { ctx.ui.gear(g); if (g.done) ctx.ui.log('도감 완성', g.book, '#f3d48a'); } ctx.ui.log('은자 획득', '', '', `+${fmtNum(r.coin)}`); ctx.ui.refresh(); track('rival_win', { who: masterTitle(D) }); return;
+    const r = rivalPrize(D); ctx.dressHero(); fullHp(); save(); for (const g of r.gears) { ctx.ui.gear(g); if (g.done) ctx.ui.log('도감 완성', g.book, '#f3d48a'); } ctx.ui.log('은자 획득', '', '', `+${fmtNum(r.coin)}`); ctx.ui.log('심득 획득', '', '', `+${fmtNum(r.xin)}`); ctx.ui.refresh(); track('rival_win', { who: masterTitle(D) }); return;
   }
   const first = D.stage >= S.top; if (first) S.top = Math.min(STAGES.length, D.stage + 1);
   const r = givePrize(D, first); S.duels++; won = { D, first, secs }; ctx.dressHero(); fullHp(); save();
   track('boss_win', { who: masterTitle(D), secs: Math.round(secs), first: first ? 1 : 0 }); pf('submitScore', full30());
   if (first && autoBoss() && D.stage < STAGES.length - 1) { // 보스 자동 진행: 창 없이 알림만 띄우고 다음 스테이지로 가서 이어 사냥해요
     for (const g of r.gears) { ctx.ui.gear(g); if (g.done) ctx.ui.log('도감 완성', g.book, '#f3d48a'); }
-    ctx.ui.log('스테이지 클리어', `${STAGES[D.stage].no} ${STAGES[D.stage].name}`, '#ffe08a'); ctx.ui.log('은자 획득', '', '', `+${fmtNum(r.coin)}`); setTimeout(() => winDone(true), 0); return;
+    ctx.ui.log('스테이지 클리어', `${STAGES[D.stage].no} ${STAGES[D.stage].name}`, '#ffe08a'); ctx.ui.log('은자 획득', '', '', `+${fmtNum(r.coin)}`); ctx.ui.log('심득 획득', '', '', `+${fmtNum(r.xin)}`); setTimeout(() => winDone(true), 0); return;
   }
   ctx.ui.win(D, r, secs);
 }
@@ -489,7 +489,7 @@ function start() {
   veil(() => { ctx.field.leave(); landHero(); ctx.ui.zone(stageNow().name); ctx.ui.refresh(); claim(); }); // 하던 사냥터에서 바로 이어 해요
 }
 function claim() { const ms = away; away = 0; if (ms) welcome(ms); } // 고르는 화면이나 전직 연출에서 자리를 비운 몫
-function welcome(ms) { const r = offline(ms); if (!r) return; ctx.dressHero(); fullHp(); ctx.ui.away(r); save(); }
+function welcome(ms) { const r = offline(ms); if (!r) return; ctx.dressHero(); if (!arena.on) fullHp(); ctx.ui.away(r); save(); }
 
 // ───────── 매 프레임 ─────────
 const faults = {};
@@ -588,7 +588,8 @@ window.MM_GAME = {
 // ───────── 처음 ─────────
 function outfit(job, lv, at = -1) { // 맛보기 판(?all, ?job=3): 그 전직 단계의 레벨에 어울리는 장비와 스테이지를 갖춰 줘요. 레벨 30이면 그 지역의 마지막 스테이지에 서요. at을 주면 그 스테이지예요(?zone=9)
   const top = at >= 0 ? at : job * PER + (lv >= JOB_LV ? PER - 1 : 0), from = Math.max(0, top - 1), L = (from + 1) * (JOB_LV / PER), up = Math.min(UP_MAX, Math.max(5 + job * 3, Math.round(2 + L / 12))); // 바로 앞 스테이지에서 맞춘 차림
-  Object.assign(S, { job, lv, top, stage: top, coin: Math.round(3000 * 3 ** job) });
+  const z = Math.floor(top / PER), jing = [0, 2, 3, 3, 4, 4, 5, 5, 5, 6, 6, 6, 6, 6][z] ?? 7; // 그 지역쯤의 경지. 다음 돌파에 드는 심득은 채워 줘요
+  Object.assign(S, { job, lv, top, stage: top, coin: Math.round(3000 * 3 ** job), jing, xin: JING[jing + 1] ? JING[jing + 1].need : 0, qs: -1 });
   SLOT_IDS.forEach((k, i) => { const g = i % 3 ? 2 : 3; S.gear[k] = { g, p: gearP(L, g), up, s: from + 1, o: rollOpts(k, g) }; }); const low = S.low; S.bag = []; S.low = 0; for (const [i, g] of [[0, 4], [5, 6], [1, 5], [2, 4], [3, 3], [4, 2], [5, 1], [0, 5]]) giveGear(SLOT_IDS[i], STAGES[Math.max(0, i ? top : top - 1)], g); S.low = low; // 인벤토리에 등급마다 하나씩 넣어 둬요
   S.own = S.own.map((n, i) => (i < top - 1 ? BOOK_ALL : n)); S.uq = S.uq.map((n, i) => (i < top - 1 && i % 2 ? 4 : n)); S.seen.p11 = 1; if (!S.way) S.way = WHO || LINE_IDS[0];
 }

@@ -371,6 +371,12 @@ export function makeBig(K) {
           glow(x, y, z, 0.42 * s, 0, 0, 0, 1, e.c, 0.42, 0, 0.7, 0.1, 0.1); glow(x, y, z, 0.07, tx * 0.7, 0, tz * 0.7, 0, e.c, 0.6 * on, 0, 0.5, 0.4, 0.1);
           continue;
         }
+        if (e.kind === 'orb') { // 빛나는 구슬
+          const x = X + sn * r, y = Y + Math.sin(t * 3 + i * 1.7) * 0.12, z = Z + cs * r, s = 0.16 * e.size * on * (1 + 0.12 * Math.sin(t * 8 + i * 2.1));
+          _q.setFromAxisAngle(UP, a); lay(orbK, x, y, z, s, s, s, e.c, 1.35); lay(arcK, X, y - 0.02, Z, r * dir, r * 0.7, r, e.c, 0.55 * on);
+          glow(x, y, z, 3.1 * s, 0, 0, 0, 1, e.c, 0.55 * on, 0, 0.8, 0.1, 0.1); glow(x, y, z, 1.5 * s, 0, 0, 0, 2, e.c, (0.55 + 0.35 * Math.sin(t * 9 + i * 2.3)) * on, t * 2, 0.4, 0.9, 0.4);
+          continue;
+        }
         const x = X + sn * r, y = Y + Math.sin(t * 3 + i * 1.7) * 0.1, z = Z + cs * r, out = knife ? 0.35 : 0.5;
         if (knife) point(Math.sin(a + t * 13 * dir), 0, Math.cos(a + t * 13 * dir), 0); else point(tx + sn * out, -0.1, tz + cs * out, 0); // 단검은 팽글팽글 돌아요
         const mid = 0.45 * S; lay(knife ? knifeK : swordK, x - _y.x * mid, y - _y.y * mid, z - _y.z * mid, S * 1.35 * on, S * on, S * 1.6 * on, e.c, 1.1);

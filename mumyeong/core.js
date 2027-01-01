@@ -81,6 +81,7 @@ export const RE = Q.has('re') ? clamp(Math.floor(+Q.get('re')) || 0, 0, 9) : -1;
 const KEY0 = RE >= 0 ? `mumyeong:re${RE}` : ALL ? 'mumyeong:all' : GO ? `mumyeong:zone${GO}` : TRY ? `mumyeong:job${TRY}` : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1', KEY = KEY0 + (WHO ? `:${WHO}` : ''); // 맛보기 판과 ?new(열 때마다 처음부터)는 기록을 따로 둬요
 export const JOB_LV = 30, JOB_MAX = 5; // 이 레벨에 전직해요. 전직은 다섯 번이고, 마지막 직업은 레벨에 끝이 없어요
 export const PER = 5, ZONE_N = 20, STAGE_N = ZONE_N * PER; // 지역마다 스테이지 다섯, 지역 스물이라 모두 백이에요. 앞의 여섯 지역은 전직 단계와 짝이고, 그 뒤는 마지막 직업으로 올라가요
+export const JING_N = 8; // 경지의 수(grow.js의 JING)
 export const SLOT_IDS = ['sword', 'robe', 'hat', 'glove', 'shoe', 'charm']; // 장비 여섯 칸: 무기, 갑옷, 투구, 장갑, 신발, 목걸이
 export const FORCE = [1.4, 1.75, 2.5, 3.3, 4.6, 5.8]; // 전직 단계마다 스킬 넷이 1초에 내는 몫(어림)
 export const bareGear = () => Object.fromEntries(SLOT_IDS.map((k) => [k, { g: 0, p: 0, up: 0, s: 0, o: [] }])); // 처음 차림
@@ -109,7 +110,9 @@ const fresh = () => ({
   re: 0, qi: 0, qk: {}, // 환생 횟수, 남은 내공력, 내공마다의 레벨(grow.js)
   best: 0, // 지난 생까지 가장 많이 이긴 스테이지 수
   fell: 0, // 보스 자동 진행 중에 거듭 쓰러져 물러났을 때의 전투력. 그보다 세지면 가장 높은 스테이지로 돌아가요. 0이면 물러나 있지 않아요
-  tower: 0, keys: 3, // 무한의 탑에서 오른 층, 던전 열쇠(trial.js). 환생해도 그대로예요
+  tower: 0, // 무한의 탑에서 오른 층(trial_run.js). 환생해도 그대로예요
+  jing: 0, xin: 0, // 경지(grow.js의 JING)와 모아 둔 심득. 환생해도 그대로예요
+  qs: 0, qn: 0, // 임무(quest.js): 지금 몇째인지, 그 임무를 받은 뒤로 한 몫. 환생해도 이어져요
   seen: {}, // 한 번씩만 보여 준 것
   at: 0, // 마지막으로 저장한 때
 });
@@ -168,7 +171,8 @@ export function load() {
       let paid = 0; for (const q in S.qk) { const n = S.qk[q]; paid += q === 'root' ? 3 * n + (n * (n - 1)) / 2 : 4 * n + 1.5 * n * (n - 1); }
       S.qi += Math.round(paid * 2); S.qk = {}; if (S.re > 0 || S.way === 'spear') S.qk.spear = 1; if (S.re > 1 || S.way === 'dao') S.qk.dao = 1;
     }
-    S.tower = Math.max(0, Math.floor(S.tower) || 0); S.keys = clamp(Math.floor(S.keys) || 0, 0, 99);
+    S.tower = Math.max(0, Math.floor(S.tower) || 0); S.jing = clamp(Math.floor(S.jing) || 0, 0, JING_N - 1); S.xin = Math.max(0, Math.floor(d.xin === undefined ? +d.keys : S.xin) || 0); // v37까지 모은 열쇠는 쓸 데가 없었어요. 그만큼 심득으로 바꿔 줘요
+    S.qs = d.qs === undefined ? -1 : Math.floor(+S.qs) || 0; S.qn = Math.max(0, Math.floor(+S.qn) || 0); // -1이면 quest.js가 알맞은 자리를 찾아요
     return true;
   } catch (e) { Object.assign(S, fresh()); return false; } // 읽다가 깨진 데가 나오면 반쯤 읽은 것을 버리고 처음부터예요
 }

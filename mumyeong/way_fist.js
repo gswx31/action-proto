@@ -545,7 +545,7 @@ const acts = (F) => {
       F.run(secs + 0.24, (t) => {
         if (!F.ok()) return; age = t; const u = 0.8 + (L1 * Math.min(1, t / secs));
         if (u > mark && t < secs) { mark = u + 1.5; const b = off(yaw, u, c), A = Math.round(u) % 2 ? H : C; F.fx('crescent', front(c, yaw, u - 0.6, 0.7), yaw, { long: 1.8, secs: 0.3, color: A, size: W * 1.1 }); dust(b, 6, 1.8); stones(at(b.x, b.y + 0.3, b.z), 5, 1.8); for (const s of view.low ? [1] : [-1, 1]) F.fx('splash', spot(b.x + Math.cos(yaw) * s * W * 0.5, b.z - Math.sin(yaw) * s * W * 0.5), { color: A, size: 1.9, secs: 0.45 }); F.shake(0.018); F.snd('quake', { gain: 0.35, rate: 1.05 }); } // 양옆으로 흙과 기운이 튀어요
-        if (t < tick || t > secs + 0.2) return; tick = t + 0.055; smite(times(cut, N - 1, lane(t)), k, { big: true, clip: side(Math.round(t * 20)), push: 0.42, a: yaw, color: C });
+        if (t < tick || t > secs + 0.2) return; tick = Math.max(tick + 0.055, t); smite(times(cut, N - 1, lane(t)), k, { big: true, clip: side(Math.round(t * 20)), push: 0.42, a: yaw, color: C });
       }, () => {
         if (!F.ok() || age < secs) return; const g = off(yaw, L1, c); bang(at(g.x, g.y + S * 0.4, g.z), S * 1.3, C, H, 18); crush(g, W * 0.8, C, H, 2.2); flash(H, 0.45, 0.14); for (let j = 1; j < 4; j++) when(j * 0.03, () => { const b = off(yaw, L1 * (1 - j * 0.24), c); ringAt(b, j % 2 ? H : C, W, 0.32); F.fx('splash', b, { color: j % 2 ? C : H, size: 2.4, secs: 0.45 }); });
         smite(inLane(c, yaw, L1 + 1.6, W * 1.15), k, { big: true, fling: 1.6, from: at(g.x - Math.sin(yaw) * 2, g.y, g.z - Math.cos(yaw) * 2), color: H }); // 지나온 땅까지 한꺼번에 터져요

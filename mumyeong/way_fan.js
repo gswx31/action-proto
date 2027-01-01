@@ -162,7 +162,7 @@ function makeTools(F) {
   function hoist(list, h, secs) { const some = list.filter((e) => live(e) && !e.boss); if (some.length) F.run(secs, (t, dt) => { const k = airy(t, secs) * Math.exp(16 * Math.min(dt, 0.05)); some.forEach((e, i) => { if (live(e)) e.y = F.ground(e.x, e.z) + (h * (e.big ? 0.4 : 1) * (0.86 + 0.14 * Math.sin(t * 7 + i * 1.7))) * k; }); }); }
   function float(h, secs) { F.run(secs, (t, dt) => { if (F.ok()) { const m = F.me; m.y = F.ground(m.x, m.z) + h * airy(t, secs) * Math.exp(16 * Math.min(dt, 0.05)); } }); } // 주인공이 떠올라요
   // secs초를 hits번으로 고르게 나눠 불러요. 돌려주는 함수를 부르면 그쳐요
-  function beatsOf(secs, hits, fn, each) { let i = 0; const gap = secs / hits; return F.run(secs, (t, dt) => { if (!F.ok()) return; if (each) each(t, dt); while (i < hits && t >= (i + 0.5) * gap) { const m = i++; fn(m, m === hits - 1, t); } }); }
+  function beatsOf(secs, hits, fn, each, done) { let i = 0; const gap = secs / hits; return F.run(secs, (t, dt) => { if (!F.ok()) return; if (each) each(t, dt); while (i < hits && t >= (i + 0.5) * gap) { const m = i++; fn(m, m === hits - 1, t); } }, done); } // done: 다 돌았거나 그쳤을 때
   // 줄을 따라 바람이 달려가며 닿는 적을 한 번씩 맞혀요. cut을 넘기면 여러 줄이 같이 써요
   function sweep(c, yaw, long, wide, secs, k, color, o = NONE) { const cut = o.cut || new Set(); F.run(secs, (t) => { if (!F.ok()) return; const list = row(c.x, c.z, yaw, long * Math.min(1, t / secs), wide, cut); for (const e of list) cut.add(e); smite(list, k, color, { a: yaw, ...o }); }); }
   return { ink, pale, when, spot, off, here, mid, ringAt, wind, swirl, arcAt, leaves, mark, puff, flash, pop, spread, face, pack, inRing, inFan, row, thick, smite, suck, chill, hoist, float, beatsOf, sweep };
@@ -320,7 +320,7 @@ const acts = (F) => {
     }, (t, dt) => {
       a += dt * 5; if (t < next) return; next = t + (view.low ? 0.3 : 0.16); const me = F.me, i = Math.round(t / 0.16);
       for (const s of [0, Math.PI]) arcAt(off(a + s, R * 0.75), a + s + Math.PI / 2, 1.4, 1.7, s ? H : C, 0.28, 0.6 + 0.2 * (i % 3)); if (i % 4 === 0) leaves(me, R * 0.95, 18, i % 8 ? C : H, 1.1); // 꽃잎이 고리를 따라 흘러요
-    });
+    }, () => rings.forEach((q) => q.stop()));
     return 0.34;
   }
 

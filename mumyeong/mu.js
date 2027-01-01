@@ -3,7 +3,7 @@
 // 레벨 30에서 전직하면 캐릭터를 다시 고르고 레벨 1부터 시작해요. 그때 스킬 넷이 모두 새 직업의 것으로 바뀌어요. 전직은 다섯 번이에요.
 // 칸(slot)은 0 빠른 것, 1 넓은 것, 2 특별한 것, 3 필살기예요. 단추로는 Q, W, E, R이에요.
 import { S, level, capped, ALL, JOB_LV, JOB_MAX, skillPow } from './core.js';
-import { wayOpen, canReborn, turnOver, qiV } from './grow.js';
+import { wayOpen, canReborn, turnOver, qiV, jingK } from './grow.js';
 import { WAY_LIST, WAY_KIN, wayMap, wayMix } from './ways.js';
 
 export const GREAT = [[8, 15, 22, 28], [40, 48, 56, 64], [100, 130, 165, 200]]; // 진, 극, 신으로 진화하는 레벨. 칸마다 달라서 레벨을 올리다 보면 하나씩 진화해요. 극부터는 레벨에 끝이 없는 마지막 직업만 닿아요
@@ -214,9 +214,10 @@ function great(slot, rank = 1, id = S.way, job = S.job) {
   return (greats[key] = { ...m, great: true, rank, name: `${RANK[rank]} ${m.name}`, n, say: `${say}, 마지막에 ${end}`, plain: say, end, fins: ends.map((e) => ({ act: e.act, say: e.say, n: { c: hue || a.c || tint(id, job), ...e.n, k: by5((sum * (slot === 3 ? 0.35 : 0.5)) / (e.n.hits || 1)) } })) });
 }
 export const nextOf = (slot) => { const r = rankOf(slot), at = r < GREAT.length ? GREAT[r][slot] : 0; return at && (S.job >= JOB_MAX || at <= JOB_LV) ? { ...great(slot, r + 1), at } : null; }; // 다음에 진화할 모습과 그 레벨(at). 스킬 창이 미리 보여 줘요. 더 없으면 null
-const lift = () => 1 + qiV('skill'); // 내공의 스킬 피해량
+const lift = () => (1 + qiV('skill')) * (1 + jingK()); // 내공과 경지의 스킬 피해
 export const powOf = (slot) => skillPow() * (calm(baseSkill(slot).act) ? 1 : lift()); // 강화 스킬의 공격력 증가는 레벨만 따라요
-export const numOf = (slot) => { const m = skillOf(slot), n = m.n; return n.k && calm(m.act) ? { ...n, k: n.k * lift() } : n; }; // 강화 스킬에 딸린 피해(같이 싸우는 영물, 몸에서 이는 불길)는 다른 스킬처럼 따라 올라요
+const HOT = ['k', 'roar', 'pulse']; // 강화 스킬에 딸린 피해의 이름
+export const numOf = (slot) => { const m = skillOf(slot), n = m.n; if (!calm(m.act) || !HOT.some((q) => n[q])) return n; const o = { ...n }, up = lift(); for (const q of HOT) if (o[q]) o[q] *= up; return o; }; // 강화 스킬에 딸린 피해(같이 싸우는 영물, 몸에서 이는 불길, 함성)는 다른 스킬처럼 따라 올라요
 export const endPow = () => skillPow() * lift(); // 진화한 스킬의 마무리
 export const valOf = (slot) => skillOf(slot).val(powOf(slot), numOf(slot)); // 스킬 창에 적는 세기
 

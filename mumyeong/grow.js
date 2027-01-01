@@ -1,6 +1,6 @@
-// 오래 키우는 것 넷: 수련과 영약(은자로 사요), 환생과 내공(내공력으로 배워요). 숫자는 전부 어림이고 해 본 말로 고쳐요.
+// 오래 키우는 것 다섯: 수련과 영약(은자로 사요), 경지(심득을 모아 돌파해요), 환생과 내공(내공력으로 배워요). 숫자는 전부 어림이고 해 본 말로 고쳐요.
 // 은자를 쓰는 곳은 다섯이에요: 강화와 재련은 장비 창, 장비 상자와 영약과 수련은 상점 창. 상자와 재련의 셈은 장비를 다루는 data.js에 있어요.
-// 환생하면 레벨, 전직, 스킬, 장비, 강화, 스테이지가 처음으로 돌아가고 내공력을 얻어요. 은자, 도감, 수련, 내공은 그대로예요. 내공력은 환생으로만 얻어요.
+// 환생하면 레벨, 전직, 스킬, 장비, 강화, 스테이지가 처음으로 돌아가고 내공력을 얻어요. 은자, 도감, 수련, 내공, 경지는 그대로예요. 내공력은 환생으로만 얻어요.
 // 여기서는 core.js만 가져와요. data.js와 mu.js가 이 파일을 가져가요.
 import { S, full, PER, ALL, TRY, GO, bareGear, MORE_WAYS } from './core.js';
 
@@ -36,6 +36,16 @@ export const brewCost = () => Math.round(4.5 * Math.max(full(), Math.max(S.best,
 export const brewFull = (id) => brewLeft(id) > brewSecs() * 5; // 여섯 번까지 쌓여요
 export function drink(id) { if (!BREW[id] || brewFull(id) || !pay(brewCost())) return false; S.br[id] = brewLeft(id) + brewSecs(); turn++; return true; }
 export function brewStep(dt) { let end = ''; for (const id in S.br) if ((S.br[id] -= dt) <= 0) { delete S.br[id]; turn++; end = id; } return end; } // 방금 다한 영약을 돌려줘요
+
+// ───────── 경지: 심득을 모아 돌파해요. 실패는 없고 환생해도 그대로예요 ─────────
+// need: 그 경지로 오르는 데 드는 심득. 한 단계마다 공격력과 체력과 스킬 피해가 JING_K만큼 커져요. 숫자는 어림이에요(보통으로 사냥하면 한 시간에 지역 번호의 백삼십 배쯤 모여요)
+export const JING = [['삼류', 0, '#b9b2a4'], ['이류', 10, '#8fd07a'], ['일류', 80, '#6fb4ff'], ['절정', 300, '#c08bff'], ['초절정', 1500, '#ffb04a'], ['화경', 6000, '#ff6a4a'], ['현경', 20000, '#ff8ad0'], ['생사경', 60000, '#fff0c0']].map(([name, need, color]) => ({ name, need, color }));
+export const XIN = { rich: 1, elite: 0.12, rival: 3, boss: 5, big: 10, again: 1, rest: 30 }; // 심득이 나오는 곳: 우두머리, 정예(이 확률로 하나), 난입 고수, 처음 이긴 보스와 지역의 우두머리, 다시 이긴 보스, 꺼 둔 한 시간. 모두 지역 번호를 곱해요
+export const jingNow = () => JING[S.jing], jingNext = () => JING[S.jing + 1] || null; // 지금 경지, 다음 경지(끝이면 null)
+export const jingK = (n = S.jing) => 0.1 * n; // 그 경지에서 커지는 몫
+export const canBreak = () => !!jingNext() && S.xin >= jingNext().need;
+export function breakJing() { if (!canBreak()) return false; S.xin -= jingNext().need; S.jing++; turn++; return true; }
+export function gainXin(n, zone) { const got = Math.round(n * (zone + 1)); S.xin += got; return got; } // zone은 0부터 세는 지역
 
 // ───────── 환생 ─────────
 export const RE_TOP = 10, RE_EXP = 0.3; // 환생하려면 이번 생에 이겨야 하는 스테이지 수(2-5의 보스까지), 환생할 때마다 느는 경험치 획득

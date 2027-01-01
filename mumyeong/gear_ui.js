@@ -7,6 +7,7 @@
 import { S, save, fmtNum, rnd } from './core.js';
 import { GRADE, SLOT_IDS, SLOT_NAME, SLOT_STAT, inkOf, powerOf, uniqOf, gearName, baseOf, upCost, UP_MAX, upGear, canUpGear, power, heroStats, OPT, EL, elOf, wearing, gainOf, priceOf, wear, wearBest, sell, sweep, junk, lockIt, canReforge, reforgeLine, reforgeCost, reforge, setLine } from './data.js';
 import { BAG_TOP, bagMax } from './grow.js';
+import { did } from './quest.js';
 import { COIN } from './signs.js';
 import { make, put, putH, tog, anim, POP, GLOW, headHTML, cut, ring, GOLD, IC } from './ui_kit.js';
 import { pic } from './pics.js';
@@ -321,11 +322,11 @@ export function makeGearUi(U, sheet) {
   function clang() { U.field('forged'); save(); play('gear'); play('clang', { gain: 0.3, rate: 0.82, delay: 0.03 }); U.refresh(); draw(); anim(pw, GLOW, 520); } // 모루에 망치가 닿는 소리
   function forge() {
     if (!sel || S.gear[sel].up >= UP_MAX) return;
-    if (!upGear(sel)) { poor(act, '은자가 부족합니다'); return; }
+    if (!upGear(sel)) { poor(act, '은자가 부족합니다'); return; } did('up');
     clang(); spark(gr[sel].e); flash(sel); anim(q('.h-tm b', tips), GLOW, 420);
   }
   function forgeAll() {
-    const got = upAll(); if (!got.length) { poor(all, '은자가 부족합니다'); return; }
+    const got = upAll(); if (!got.length) { poor(all, '은자가 부족합니다'); return; } did('up', got.length);
     clang(); spark(gr[got[got.length - 1]].e); [...new Set(got)].forEach((k, i) => flash(k, i * 60)); toast(`강화 +${got.length}`, 1.6);
   }
   return { draw, fit, pick(slot) { want = slot; } };
