@@ -27,7 +27,7 @@
   const save = () => { if (DEMO) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 저장 공간이 막힌 브라우저 */ } };
   function fresh() {
     return { id: 1, name: '', lv: 1, exp: 0, gold: 0, best: 0, deaths: 0, eq: { w: { id: 0, s: 'w', t: 'sword', n: '녹슨 검', r: 0, lv: 1, af: [], gr: 0, deep: 0, hist: [], plus: 0 } },
-      store: [], lifts: [1], lift: 1, boss: {}, seen: [], grave: null, run: null, mute: false, tr: {}, jobs: [], wins: 0, sun: 0 };
+      store: [], lifts: [1], lift: 1, boss: {}, seen: [], grave: null, run: null, mute: false, tr: {}, jobs: [], wins: 0, sun: 0, tip: {} };
   }
   function load() {
     if (!DEMO) { try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.eq && o.lv) return Object.assign(fresh(), o); } catch (e) { /* 깨진 저장은 새로 */ } }
@@ -128,7 +128,7 @@
       ac = ac || new (window.AudioContext || window.webkitAudioContext)();
       if (ac.state === 'suspended') ac.resume();
       const t = ac.currentTime, [f0, f1, d, v, ty] = { hit: [190, 70, 0.07, 0.10, 'square'], crit: [320, 60, 0.13, 0.16, 'sawtooth'], bolt: [1400, 200, 0.1, 0.07, 'sawtooth'], hurt: [95, 45, 0.12, 0.16, 'triangle'],
-        kill: [150, 32, 0.32, 0.2, 'square'], good: [520, 1040, 0.28, 0.09, 'triangle'], legend: [330, 1320, 0.7, 0.12, 'triangle'], die: [120, 25, 1.1, 0.24, 'sawtooth'], tap: [420, 380, 0.03, 0.04, 'triangle'], coin: [1500, 2150, 0.06, 0.03, 'triangle'], giggle: [620, 1480, 0.26, 0.07, 'square'], ready: [587, 1175, 0.3, 0.09, 'triangle'], ult: [70, 760, 0.62, 0.2, 'sawtooth'] }[kind];
+        kill: [150, 32, 0.32, 0.2, 'square'], good: [520, 1040, 0.28, 0.09, 'triangle'], legend: [330, 1320, 0.7, 0.12, 'triangle'], die: [120, 25, 1.1, 0.24, 'sawtooth'], tap: [420, 380, 0.03, 0.04, 'triangle'], coin: [1500, 2150, 0.06, 0.03, 'triangle'], giggle: [620, 1480, 0.26, 0.07, 'square'], ready: [587, 1175, 0.3, 0.09, 'triangle'], ult: [70, 760, 0.62, 0.2, 'sawtooth'], roll: [260, 90, 0.16, 0.09, 'triangle'] }[kind];
       const o = ac.createOscillator(), g = ac.createGain();
       o.type = ty; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d);
       g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
@@ -240,6 +240,8 @@
     force: () => TRY, loot: () => xs(loot()),
     spill: () => { const R = S.run, v = Math.max(1, Math.round((0.6 + 0.2 * R.f) * 2 * (1 + stats(R.eq).a.gold / 100))); R.gold += v; return v; }, // 임프가 맞을 때 흘리는 골드
     bless: () => { const s = more(LOOT.altar); hud(true); return s; },
+    clean: () => { const s = more(LOOT.clean); setTimeout(() => hud(true), 0); return s; }, // 보스를 한 대도 안 맞고 잡았다
+    tip: (k, t) => { if (S.tip[k]) return; S.tip[k] = 1; toast(t); save(); }, // 한 번만 알려 준다
     onShop: (o) => { shop = o; if (!o.pay) stock(o); snd('coin'); shopSheet(); },
     chest: () => [makeItem(S.run.f, rollRarity(2, greed() + 40 + stats(S.run.eq).a.find))],
     canPick: (it) => S.run.bag.length < stats(S.run.eq).bag || junk(it),
