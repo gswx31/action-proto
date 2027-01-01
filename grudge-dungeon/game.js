@@ -11,8 +11,8 @@
   const $ = (s) => document.querySelector(s);
   const Q = new URLSearchParams(location.search);
   const KEY = 'grudge-dungeon:v2';
-  const TRY = ['hell', 'imp', 'altar', 'rev', 'shop', 'boss', 'ult'].find((k) => Q.has(k)) || ''; // 시험용: 그것을 첫 층에서 바로 본다
-  const DEMO = Q.has('new') || Q.has('deep') || Q.has('w') || Q.has('sun') || !!TRY;
+  const TRY = ['hell', 'imp', 'altar', 'rev', 'shop', 'boss', 'ult', 'hunt'].find((k) => Q.has(k)) || ''; // 시험용: 그것을 첫 층에서 바로 본다
+  const DEMO = Q.has('new') || Q.has('deep') || Q.has('w') || Q.has('sun') || Q.has('dog') || !!TRY;
   const app = $('#app'), sheet = $('#sheet'), toastEl = $('#toast'), story = $('#story');
   const rnd = (a, b) => a + Math.random() * (b - a);
   const ri = (a, b) => Math.floor(rnd(a, b + 1));
@@ -27,7 +27,7 @@
   const save = () => { if (DEMO) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 저장 공간이 막힌 브라우저 */ } };
   function fresh() {
     return { id: 1, name: '', lv: 1, exp: 0, gold: 0, best: 0, deaths: 0, eq: { w: { id: 0, s: 'w', t: 'sword', n: '녹슨 검', r: 0, lv: 1, af: [], gr: 0, deep: 0, hist: [], plus: 0 } },
-      store: [], lifts: [1], lift: 1, boss: {}, seen: [], grave: null, run: null, mute: false, nobgm: false, tr: {}, jobs: [], wins: 0, sun: 0, tip: {} };
+      store: [], lifts: [1], lift: 1, boss: {}, seen: [], grave: null, run: null, mute: false, nobgm: false, tr: {}, jobs: [], wins: 0, sun: 0, tip: {}, dog: null };
   }
   function load() {
     if (!DEMO) { try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.eq && o.lv) { if (o.mute && o.nobgm === undefined) o.nobgm = true; return Object.assign(fresh(), o); } } catch (e) { /* 깨진 저장은 새로 */ } }
@@ -75,7 +75,15 @@
   /* ---------- 훈련 ---------- */
   const trLv = (k) => clamp(Math.floor(S.tr[k]) || 0, 0, TRAIN[k][2]), tr = (k) => trLv(k) * TRAIN[k][1];
   const trCost = (k) => Math.round(TRAIN[k][3] * Math.pow(trLv(k) + 1, 1.9) / 10) * 10;
-  const trUp = () => Object.keys(TRAIN).some((k) => trLv(k) < TRAIN[k][2] && S.gold >= trCost(k));
+  const trUp = () => canFeed() || Object.keys(TRAIN).some((k) => trLv(k) < TRAIN[k][2] && S.gold >= trCost(k));
+
+  /* ---------- 길들인 사냥개. S.dog = { n 이름, lv 단계 } ---------- */
+  const jo = (w, a, b) => { const q = w.charCodeAt(w.length - 1) - 0xac00; return w + (q >= 0 && q < 11172 && q % 28 ? a : b); }; // 받침이 있으면 a, 없으면 b
+  const dogName = () => (S.dog && S.dog.n) || DOG.n, feedCost = () => Math.round(DOG.cost * Math.pow(S.dog.lv, 1.8) / 10) * 10, canFeed = () => !!S.dog && S.dog.lv < DOG.max && S.gold >= feedCost();
+  const bite = (l) => Math.round((DOG.bite + DOG.up * (l - 1)) * (l >= DOG.king ? 150 : 100)) + '%';
+  function dogUp() { if (!S.dog) S.dog = { n: '', lv: 1 }; else S.dog.lv = Math.min(DOG.max, S.dog.lv + 1); return DOGS.filter(([l]) => l === S.dog.lv && l > 1).map((q) => q[1]).join(', '); } // 새로 익힌 것
+  // 쓰러지면 가방에서 아무것이나 물고 나온다. 보관해 둔 것은 따로 돌아온다
+  function dogTake(R) { const l = R.bag.filter((it) => it.id !== R.safe), out = []; if (S.dog) for (let n = S.dog.lv >= DOG.two ? 2 : 1; n > 0 && l.length; n--) out.push(l.splice(Math.floor(Math.random() * l.length), 1)[0].id); return out; }
 
   /* ---------- 능력치 ---------- */
   function stats(eq) {
@@ -157,7 +165,7 @@
   function enter() {
     const f = TRY === 'boss' ? Math.ceil(S.lift / 10) * 10 : S.lift;
     S.run = { f, streak: 0, plus: 0, dry: 0, gold: 0, bag: [], eq: Object.assign({}, S.eq), hp: 0, revived: false, ground: [], mine: [], phase: 'run', t0: Date.now(), n: {}, jd: [], safe: 0, b0: S.best }; jobsOk();
-    if (TRY === 'hell') S.run.streak = HELL.from; if (TRY === 'ult') S.run.ult = 100;
+    if (TRY === 'hunt') S.run.chase = true; if (TRY === 'hell') S.run.streak = HELL.from; if (TRY === 'ult') S.run.ult = 100;
     S.run.hp = stats(S.run.eq).hp; S.best = Math.max(S.best, f); save(); show(); snd(TRY === 'hell' ? 'hell' : 'gate'); setTimeout(() => sound.soon('boss'), 5000); // 보스 곡은 미리 구워 둔다
   }
   // 되찾다 만 내 장비는 그 층의 타락자에게 돌아간다
@@ -178,14 +186,14 @@
     endView({ home: true, f: R.f, got, gold, x, jobs, rec: R.f > R.b0, kills: (R.n && R.n.kill) || 0, sec: (Date.now() - R.t0) / 1000 });
   }
   function die(by) {
-    const R = S.run, left = leftMine(), keep = R.bag.find((it) => it.id === R.safe), lost = R.bag.filter((it) => it !== keep), miss = cash(), x = loot(); field.stop(); if (keep) S.store.push(keep);
+    const R = S.run, left = leftMine(), keep = R.bag.find((it) => it.id === R.safe), fetch = R.bag.filter((it) => it !== keep && (R.take || []).includes(it.id)), lost = R.bag.filter((it) => it !== keep && !fetch.includes(it)), miss = cash(), x = loot(); field.stop(); if (keep) S.store.push(keep); S.store.push(...fetch);
     Object.keys(R.eq).forEach((s) => { const n = R.eq[s], o = S.eq[s]; if (n && (!o || o.id !== n.id)) lost.push(n); });
     const old = S.grave, up = {};
     lost.forEach((it) => { if (R.f > it.deep) { it.gr++; it.deep = R.f; up[it.id] = 1; } it.hist.push([S.name || '', R.f]); });
     const all = lost.concat(left), same = !!old && old.f === R.f, replaced = !!(all.length && old && !same); // 같은 층에서 또 죽으면 합친다
     if (all.length) S.grave = { f: R.f, items: same ? old.items.concat(all) : all, gold: Math.round(R.gold / 2) + (same ? old.gold || 0 : 0) };
     S.deaths++; S.run = null; save();
-    endView({ f: R.f, by, miss, x, got: all, up, replaced, keep, rec: R.f > R.b0, kills: (R.n && R.n.kill) || 0, sec: (Date.now() - R.t0) / 1000 });
+    endView({ f: R.f, by, miss, x, got: all, up, replaced, keep, fetch, rec: R.f > R.b0, kills: (R.n && R.n.kill) || 0, sec: (Date.now() - R.t0) / 1000 });
   }
   const seen = (it) => { if (it.u && !S.seen.includes(it.u)) { S.seen.push(it.u); toast(`새로운 전설  공격력 +${CODEX}%`); } return it; };
   // 처치 보상. 바닥에 떨어질 장비를 돌려준다
@@ -201,7 +209,7 @@
     if (e.lord) { out.push(makeItem(f, rollRarity(2, b * 2 + 250))); if (chance(50)) out.push(makeItem(f, rollRarity(2, b + 60))); R.gold += Math.round((4 + f) * 4 * (1 + st.a.gold / 100)); snd('good'); }
     if (e.lord && R.kind === 'hell') out.push(makeItem(f, 4)); // 지옥문을 이겨 내면 전설 하나
     if (e.k === 'imp') { R.gold += Math.round((0.6 + 0.2 * f) * 60 * (1 + st.a.gold / 100)); out.push(makeItem(f, rollRarity(3, b + 150)), makeItem(f, rollRarity(2, b + 100))); snd('coins'); }
-    if (e.hunt) { R.chase = false; out.push(makeItem(f, chance(30) ? 4 : 3)); snd('good'); setTimeout(() => hud(true), 0); }
+    if (e.hunt) { R.chase = false; out.push(makeItem(f, chance(30) ? 4 : 3)); snd('good'); const s = dogUp(); if (s) toast(`${dogName()}  ${s}`); setTimeout(() => hud(true), 0); }
     if (e.items) e.items.forEach((it) => out.push(it));
     if (e.k === 'mine') { S.grave = null; R.mine = e.items.map((it) => it.id); more(LOOT.mine); setTimeout(() => hud(true), 0); }
     if (e.k === 'boss') {
@@ -224,7 +232,7 @@
   }
   const field = window.makeField({
     run: () => S.run, save: () => S, stats, makeItem, snd, buzz, toast, onKill, onClear,
-    force: () => TRY, loot: () => xs(loot()),
+    dogName, force: () => TRY, loot: () => xs(loot()),
     spill: () => { const R = S.run, v = Math.max(1, Math.round((0.6 + 0.2 * R.f) * 2 * (1 + stats(R.eq).a.gold / 100))); R.gold += v; return v; }, // 임프가 맞을 때 흘리는 골드
     bless: () => { const s = more(LOOT.altar); hud(true); return s; },
     clean: () => { const s = more(LOOT.clean); setTimeout(() => hud(true), 0); return s; }, // 보스를 한 대도 안 맞고 잡았다
@@ -233,7 +241,7 @@
     chest: () => [makeItem(S.run.f, rollRarity(2, greed() + 40 + stats(S.run.eq).a.find))],
     canPick: (it) => S.run.bag.length < stats(S.run.eq).bag || junk(it),
     onPick: (it) => { seen(it); if (junk(it)) { const g = price(it); S.run.gold += g; return g; } S.run.bag.push(it); hud(true); showPick(it); return 0; },
-    onDying: (by) => { S.run.phase = 'dead'; S.run.by = by; S.run.ground = field.ground(); closeSheet(); save(); buzz([60, 40, 160]); snd('die'); sound.music(''); if (window.Playtest) Playtest.event('death', { by }); },
+    onDying: (by) => { S.run.phase = 'dead'; S.run.by = by; S.run.take = dogTake(S.run); S.run.ground = field.ground(); closeSheet(); save(); buzz([60, 40, 160]); snd('die'); sound.music(''); if (window.Playtest) Playtest.event('death', { by }); },
     onDie: () => die(S.run.by),
     onNear: () => exits(), onHome: () => goHome(),
     onHud: () => { hud(false); sound.music(...field.mood()); const g = $('#globe'); if (g) { const v = Math.max(0, Math.ceil(S.run.hp)), p = Math.round(v / stats(S.run.eq).hp * 100) + '%'; if (g.dataset.v !== v + p) { g.dataset.v = v + p; g.style.setProperty('--h', p); g.firstChild.textContent = num(v); } } const b = $('#skill'); if (b) { const v = Math.ceil(field.cool() * 50) * 2 + '%'; if (b.dataset.v !== v) { b.dataset.v = v; b.style.setProperty('--c', v); } } const u = $('#ult'); if (u) { const v = Math.floor(S.run.ult || 0); if (u.dataset.v !== '' + v) { u.dataset.v = v; u.style.setProperty('--u', v + '%'); u.classList.toggle('on', v >= 100); } } }, paused: () => !!sheet.className || !!story.className || document.hidden,
@@ -278,8 +286,8 @@
     const key = [R.f, S.lv, R.gold, S.exp, R.streak, R.n && R.n.kill].join();
     if (all || key !== hudKey) { hudKey = key; $('#hz').textContent = zone(R.f).n; $('#hf').textContent = `마왕성 ${R.f}층`; $('#hl').textContent = 'Lv.' + S.lv; $('#hg').textContent = '골드 ' + num(R.gold); $('#ht').textContent = loot() > 1 ? '전리품 ' + xs(loot()) : ''; const hc = $('#hc'); if (hc) hc.textContent = '골드 ' + short(cash()); $('#hx').style.width = clamp(S.exp / need(), 0, 1) * 100 + '%'; jobHud(); }
     if (!all) return;
-    const st = stats(R.eq), n = Math.max(st.bag, R.bag.length);
-    $('#bag').innerHTML = `<p><span>가방 ${R.bag.length}/${st.bag}</span>${R.bag.some((it) => delta(it) > 0.5) ? '<button class="bb" data-a="bbest">추천 착용</button>' : ''}<span>전투력 ${num(power(R.eq))}</span></p><div>${Array.from({ length: n }, (_, i) => { const it = R.bag[i]; return it ? `<button class="b${it.r}${it.id === R.safe ? ' safe' : ''}" data-a="bag:${it.id}">${SLOTS[it.s]}${delta(it) > 0.5 ? '<b class="up">▲</b>' : ''}</button>` : '<span></span>'; }).join('')}</div>`;
+    const st = stats(R.eq), n = Math.max(st.bag, R.bag.length), best = R.bag.some((it) => delta(it) > 0.5);
+    $('#bag').innerHTML = `<p><span>가방 ${R.bag.length}/${st.bag}</span>${best ? '<button class="bb" data-a="bbest">추천 착용</button>' : ''}<span>${best ? '' : '전투력 '}${num(power(R.eq))}</span></p><div>${Array.from({ length: n }, (_, i) => { const it = R.bag[i]; return it ? `<button class="b${it.r}${it.id === R.safe ? ' safe' : ''}" data-a="bag:${it.id}">${SLOTS[it.s]}${delta(it) > 0.5 ? '<b class="up">▲</b>' : ''}</button>` : '<span></span>'; }).join('')}</div>`;
     exits();
     const w = (R.eq.w && R.eq.w.t) || 'sword'; $('#skill').textContent = WSK[w][0]; $('#ult').textContent = ULT[w][0]; field.edges();
   }
@@ -291,14 +299,17 @@
     app.innerHTML = `<div class="scroll mid"><p class="big">${o.home ? '귀환' : '사망'}</p><p class="wh">마왕성 ${o.f}층${o.rec ? '  <b class="lt">최고 기록</b>' : ''}${o.by ? '  ' + esc(o.by) : ''}</p>${o.kills ? `<p class="wh dim">처치 ${num(o.kills)}</p>` : ''}
       ${o.jobs && o.jobs.length ? `<p class="cap2">완료한 의뢰</p><ul class="got">${o.jobs.map((q) => `<li>${q.t}${q.it ? `<span>${nameOf(q.it)}</span>` : `<b class="lt">골드 +${num(q.j.g)}</b>`}</li>`).join('')}</ul>` : ''}
       ${o.keep ? `<p class="cap2">지켜 낸 장비</p><ul class="got"><li>${nameOf(o.keep)}</li></ul>` : ''}
+      ${o.fetch && o.fetch.length ? `<p class="cap2">${esc(jo(dogName(), '이', '가'))} 물고 온 장비</p><ul class="got">${o.fetch.map((it) => `<li>${nameOf(it)}</li>`).join('')}</ul>` : ''}
       ${o.got.length ? `<p class="cap2">${o.home ? '획득한 장비' : '빼앗긴 장비'}</p><ul class="got">${list}</ul>` : ''}${o.home ? `<p class="wh">골드 +${num(o.gold)}${o.x > 1 ? `  <b class="lt">전리품 ${xs(o.x)}</b>` : ''}</p>` : o.miss ? `<p class="wh dim">잃은 골드 ${num(o.miss)}${o.x > 1 ? `  전리품 ${xs(o.x)}` : ''}</p>` : ''}
       ${o.home && bestEq().up > 0 ? `<button class="btn best" id="best" data-a="best">추천 장착<small>전투력 +${num(bestEq().up)}</small></button>` : ''}
       ${!o.home && o.got.length ? `<p class="wh k-gr">마왕성 ${o.f}층에 타락한 내가 나타났습니다</p>${o.replaced ? '<p class="wh dim">이전에 잃은 장비는 사라졌습니다</p>' : ''}` : ''}
+      ${S.dog && !S.dog.n && !S.dog.ask && (o.home || S.name) ? '<label class="nm">사냥개 이름<input id="dnIn" maxlength="6" autocomplete="off" placeholder="사냥개"></label>' : ''}
       ${!o.home && !S.name ? '<label class="nm">묘비에 새길 이름<input id="nmIn" maxlength="8" autocomplete="off" placeholder="이름 없는 자"></label>' : ''}</div><div class="acts"><button class="btn" data-a="town">마을로</button><button class="btn main" data-a="again">다시 입장<small>마왕성 ${S.lift}층</small></button></div>`;
   }
+  const nameDog = (v) => { const n = v.replace(/\s+/g, ' ').trim().slice(0, 6); if (n) S.dog.n = n; };
   // 끝 화면을 닫는다: 이름을 적었으면 받아 두고 평가 카드에 알린다
   function closeEnd() {
-    const i = $('#nmIn'), o = lastEnd; if (i) { const n = i.value.replace(/\s+/g, ' ').trim().slice(0, 8); if (n) S.name = n; } lastEnd = null; save();
+    const i = $('#nmIn'), o = lastEnd; if (i) { const n = i.value.replace(/\s+/g, ' ').trim().slice(0, 8); if (n) S.name = n; } const d = $('#dnIn'); if (d && S.dog) { S.dog.ask = 1; nameDog(d.value); } lastEnd = null; save();
     if (o && window.Playtest) Playtest.fightEnd({ result: o.home ? 'win' : 'lose', seconds: Math.round(o.sec), cause: o.by || '', summary: `${o.home ? '귀환' : '사망'} 마왕성 ${o.f}층, 장비 ${o.got.length}개, Lv.${S.lv}` });
   }
   let tab = 'gear', shown = '';
@@ -312,16 +323,28 @@
       gear: () => `<div class="ttl"><h4>장비</h4>${up > 0 ? `<button class="better" data-a="best">추천 장착  +${num(up)}</button>` : ''}<button data-a="codex">전설 ${S.seen.length}/${Object.keys(UNI).length}</button></div>${Object.keys(SLOTS).map((s) => row(S.eq[s], s)).join('')}${Object.keys(mine.d).length ? `<div class="duos">${Object.keys(mine.d).map((k) => `<span>${DUO[k][0]}</span>`).join('')}</div>` : ''}
       <div class="ttl"><h4>창고 ${S.store.length}</h4>${junk.length ? `<button data-a="junk">희귀 이하 모두 판매  ${num(junk.reduce((a, it) => a + price(it), 0))}</button>` : ''}</div>${st.map((it) => row(it)).join('')}`,
       job: () => `<div class="ttl"><h4>귀환 시 보상</h4><button data-a="swap" ${S.gold < swapCost() ? 'disabled' : ''}>교체  골드 ${num(swapCost())}</button></div>${S.jobs.map((j, i) => `<div class="row job b${i + 1}"><span>${jobText(j, i)}</span><i>${jobPay(j)}</i></div>`).join('')}`,
-      train: () => `<div class="trs">${Object.keys(TRAIN).map((k) => { const t = TRAIN[k], n = trLv(k), end = n >= t[2], c = trCost(k), v = (q) => (k === 'bag' ? 8 + q * t[1] : '+' + q * t[1]) + t[4]; return `<button data-a="train:${k}" ${end || S.gold < c ? 'disabled' : ''}><b>${t[0]}</b><span>${v(n)}${end ? '' : ` → <em>${v(n + 1)}</em>`}</span><i>${end ? '최대' : '골드 ' + num(c)}</i></button>`; }).join('')}</div>`,
+      train: () => `${dogCard()}<div class="trs">${Object.keys(TRAIN).map((k) => { const t = TRAIN[k], n = trLv(k), end = n >= t[2], c = trCost(k), v = (q) => (k === 'bag' ? 8 + q * t[1] : '+' + q * t[1]) + t[4]; return `<button data-a="train:${k}" ${end || S.gold < c ? 'disabled' : ''}><b>${t[0]}</b><span>${v(n)}${end ? '' : ` → <em>${v(n + 1)}</em>`}</span><i>${end ? '최대' : '골드 ' + num(c)}</i></button>`; }).join('')}</div>`,
       log: () => `<div class="ttl"><h4>기록</h4><button data-a="tale">이야기</button><button data-a="mute">효과음 ${S.mute ? '꺼짐' : '켜짐'}</button><button data-a="bgm">음악 ${S.nobgm ? '꺼짐' : '켜짐'}</button></div><p class="rec">최고 ${S.best}층\n사망 ${S.deaths}회${S.wins ? '\n마왕 처치 ' + S.wins + '회' : ''}${S.sun ? '\n벨가르 처치 ' + S.sun + '회' : ''}</p>`,
     };
     app.innerHTML = `<header><div class="fl"><small>${esc(S.name || '이름 없는 자')}</small><strong>전투력 ${num(power(S.eq))}</strong></div><div class="hr"><span>Lv.${S.lv}</span><span>골드 ${num(S.gold)}</span></div>${VOL()}</header>
       <div class="bar xp"><i style="width:${clamp(S.exp / need(), 0, 1) * 100}%"></i></div>
-      <canvas id="me"></canvas><nav>${Object.keys(TABS).map((k) => `<button class="${k === tab ? 'on' : ''}${k === 'train' && trUp() ? ' dot' : ''}" data-a="tab:${k}">${TABS[k]}</button>`).join('')}</nav><div class="scroll">${page[tab]()}</div>
+      <canvas id="me"${S.dog ? ' data-a="pet"' : ''}></canvas><nav>${Object.keys(TABS).map((k) => `<button class="${k === tab ? 'on' : ''}${k === 'train' && trUp() ? ' dot' : ''}" data-a="tab:${k}">${TABS[k]}</button>`).join('')}</nav><div class="scroll">${page[tab]()}</div>
       ${g ? `<p class="grave">타락한 나  마왕성 ${g.f}층  장비 ${g.items.length}개</p>` : ''}
       ${S.lifts.length > 1 ? `<div class="lifts">${S.lifts.slice().sort((a, b) => a - b).map((f) => `<button class="${f === S.lift ? 'on' : ''}" data-a="lift:${f}">${f}층</button>`).join('')}</div>` : ''}
       <div class="acts"><button class="btn main" data-a="enter">마왕성 ${S.lift}층 입장</button></div>`;
-    field.portrait($('#me'), S.eq); app.querySelector('.scroll').scrollTop = at; const on = app.querySelector('.lifts .on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 70;
+    field.portrait($('#me'), S.eq, S.dog); app.querySelector('.scroll').scrollTop = at; const on = app.querySelector('.lifts .on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 70;
+  }
+  // 훈련 탭 맨 위: 이름과 할 줄 아는 것, 먹이
+  function dogCard() {
+    const d = S.dog; if (!d) return `<div class="ttl"><h4>사냥개</h4></div><div class="row none dg0"><span>마왕의 사냥개를 잡으면 길들임</span></div>`;
+    const end = d.lv >= DOG.max, know = DOGS.filter(([l, t]) => l <= d.lv && !(d.lv >= DOG.two && t === DOGS[1][1])), next = DOGS.find(([l]) => l > d.lv);
+    return `<div class="ttl"><h4 class="dgn">${esc(dogName())} <b class="lt">Lv.${d.lv}</b></h4><button data-a="dname">이름 바꾸기</button></div><div class="duos">${know.map(([, t]) => `<span>${t}</span>`).join('')}${next ? `<span class="no">Lv.${next[0]} ${next[1]}</span>` : ''}</div><div class="trs fd"><button data-a="feed" ${canFeed() ? '' : 'disabled'}><b>먹이 주기</b><span>물기 공격력의 ${bite(d.lv)}${end ? '' : ` → <em>${bite(d.lv + 1)}</em>`}</span><i>${end ? '최대' : '골드 ' + num(feedCost())}</i></button></div><div class="ttl"><h4>영구 강화</h4></div>`;
+  }
+  // 마을에서 쓰다듬으면 폴짝 뛰며 짖는다
+  let petR = 0;
+  function pet() {
+    if (!S.dog || petR || app.className !== 'town') return; snd('bark'); buzz(15); const t0 = performance.now(), T = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 760;
+    const go = () => { const m = $('#me'), t = Math.min(1, (performance.now() - t0) / T); petR = 0; if (!m) return; field.portrait(m, S.eq, S.dog, t); if (t < 1) petR = requestAnimationFrame(go); }; petR = requestAnimationFrame(go);
   }
   function closeSheet() { sheet.className = ''; sheet.innerHTML = ''; }
   function openSheet(html) { field.release(); sheet.innerHTML = `<div class="pane">${html}</div>`; sheet.className = 'on'; }
@@ -397,6 +420,9 @@
     tab: (v) => { if (TABS[v]) { tab = v; townView(); } },
     swap: () => { const c = swapCost(); if (S.run || S.gold < c) return; S.gold -= c; S.jobs = S.jobs.map((j, i) => newJob(i, j.k)); save(); townView(); },
     train: (v) => { if (S.run || !TRAIN[v] || trLv(v) >= TRAIN[v][2] || S.gold < trCost(v)) return; S.gold -= trCost(v); S.tr[v] = trLv(v) + 1; snd('good'); buzz(20); save(); townView(); },
+    feed: () => { if (S.run || !canFeed()) return; S.gold -= feedCost(); const s = dogUp(); buzz(20); save(); townView(); pet(); if (s) toast(`${dogName()}  ${s}`); },
+    pet, dname: () => { if (!S.run && S.dog) openSheet(`<div class="scroll"><label class="nm">사냥개 이름<input id="dnIn" maxlength="6" autocomplete="off" placeholder="사냥개" value="${esc(S.dog.n)}"></label></div><div class="acts"><button class="btn" data-a="close">닫기</button><button class="btn main" data-a="dnset">확인</button></div>`); },
+    dnset: () => { const i = $('#dnIn'); if (i && S.dog) { S.dog.n = ''; nameDog(i.value); S.dog.ask = 1; save(); } closeSheet(); townView(); },
     buy: (v) => {
       const o = shop, R = S.run, i = +v; if (!live() || !o || !o.pay || o.out[i] || R.gold < o.pay[i] || (i === 1 && R.bag.length >= stats(R.eq).bag)) return;
       R.gold -= o.pay[i]; o.out[i] = 1; if (i === 0) { const m = stats(R.eq).hp; field.healed(m - R.hp); R.hp = m; } if (i === 1) { R.bag.push(seen(o.it)); showPick(o.it); } if (i === 2) { toast('전리품 ' + more(SHOP.plus)); }
@@ -425,7 +451,7 @@
     if (e.target === sheet) return closeSheet();
     const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
     const s = b.dataset.a, i = s.indexOf(':'), k = i < 0 ? s : s.slice(0, i);
-    if (k !== 'skill' && k !== 'ult') snd('tap');
+    if (k !== 'skill' && k !== 'ult' && k !== 'pet' && k !== 'feed') snd('tap');
     b.blur();
     if (A[k]) A[k](i < 0 ? '' : s.slice(i + 1), b);
   });
@@ -437,7 +463,7 @@
     if (e.key.length === 1 && i >= 0 && bs[i]) bs[i].click();
   });
 
-  addEventListener('resize', () => { const m = $('#me'); if (m) field.portrait(m, S.eq); });
+  addEventListener('resize', () => { const m = $('#me'); if (m) field.portrait(m, S.eq, S.dog); });
 
   /* ---------- 시작 ---------- */
   S = load();
@@ -453,9 +479,10 @@
   }
   if (Q.has('w') && WTYPE[Q.get('w')]) { const it = makeItem(S.lv, 3, 'w'); it.t = Q.get('w'); it.n = pick(PRE) + ' ' + WTYPE[it.t].n; S.eq.w = it; S.w1 = 1; }
   if (TRY === 'rev') S.grave = { f: S.lift, gold: 300, items: [['w', 3], ['h', 3], ['r', 3]].map(([s, r]) => { const it = makeItem(S.lift + 2, r, s); it.gr = 1; it.deep = S.lift; it.hist = [[S.name || '', S.lift]]; return it; }) };
+  if (Q.has('dog')) { S.dog = { n: '', lv: clamp(parseInt(Q.get('dog'), 10) || 1, 1, DOG.max) }; S.gold = Math.max(S.gold, 9000); }
   if (Q.has('sun')) S.sun = 1;
   jobsOk(); document.body.classList.toggle('sun', !!S.sun);
   if (window.Playtest) Playtest.init({ slug: 'grudge-dungeon', title: '마왕성 정복기' });
-  const begin = () => { if (TRY || (first && S.lift === 1)) enter(); else { if (window.Playtest) Playtest.setIdle(!S.run); show(); } };
-  if (S.told || Q.has('deep') || Q.has('w') || Q.has('sun') || TRY) begin(); else { if (window.Playtest) Playtest.setIdle(true); tell(OPEN, () => { S.told = 1; save(); begin(); }); }
+  const begin = () => { if (TRY || (first && S.lift === 1 && !Q.has('dog'))) enter(); else { if (window.Playtest) Playtest.setIdle(!S.run); show(); } };
+  if (S.told || Q.has('deep') || Q.has('w') || Q.has('sun') || Q.has('dog') || TRY) begin(); else { if (window.Playtest) Playtest.setIdle(true); tell(OPEN, () => { S.told = 1; save(); begin(); }); }
 })();

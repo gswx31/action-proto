@@ -95,6 +95,7 @@ window.makeSound = (() => {
     growl: (c) => [throat(c, 1.15, (u) => 58 + 46 * hump(u, 0.28), (u) => Math.pow(hump(u, 0.22), 0.8), 1)],
     howl: (c) => [throat(c, 1.5, (u) => 150 + 210 * hump(u, 0.45), (u) => Math.pow(hump(u, 0.4), 0.7), 0.18)], // 사냥개가 길게 우는 소리
     snarl: (c) => many(2, () => throat(c, 0.34, (u) => 92 + 50 * (1 - u), (u) => Math.pow(hump(u, 0.15), 0.8), 1)), // 작은 악마의 짧은 비명
+    bark: (c) => many(2, () => throat(c, 0.17, (u) => 290 + 190 * hump(u, 0.24), (u) => Math.pow(hump(u, 0.13), 0.7), 0.45)), whine: (c) => [throat(c, 0.62, (u) => 660 - 230 * u + 40 * Math.sin(u * 9), (u) => Math.pow(hump(u, 0.35), 0.9), 0)], // 내 사냥개가 짖고 낑낑대는 소리
     giggle: (c) => [made(c, 0.5, (x, sr) => { for (let k = 0; k < 6; k++) { const from = Math.round(k * 0.075 * sr), len = Math.min(x.length - from, Math.round(0.06 * sr)), f = 820 + (k % 2) * 260 + k * 70; let ph = 0; for (let i = 0; i < len; i++) { const u = i / len; ph += TAU * f * (1 + 0.25 * Math.sin(u * Math.PI)) / sr; x[from + i] += (Math.sin(ph) + 0.4 * Math.sin(2 * ph) + 0.2 * Math.sin(3 * ph)) * Math.sin(u * Math.PI) * (1 - k * 0.1); } } })], // 임프가 낄낄
   };
 
@@ -280,6 +281,7 @@ window.makeSound = (() => {
       forge: [0.7, 1, () => { lay('click', 0.6, 1); lay('ting', 0.7, rnd(0.97, 1.08)); lay('chaeng', 1.2); lay('blade', 0.4); lay('thock', 0.5, 1); lay('dum', 0.45); lay('spark', 0.3, 1, 0.02); }],
       coin: [0.15, 0, () => { picked = T - pickAt < 0.5 ? Math.min(picked + 1, 12) : 0; pickAt = T; lay('coin', 0.3, 0.9 + picked * 0.03); }], coins: [0.25, 1, () => { lay('pile', 0.5, 0.85); lay('shuffle', 0.4, 0.85, 0.02, 0.5); for (let i = 0, t = 0.05; i < 4; i++) { lay('coin', rnd(0.24, 0.4), rnd(0.8, 1.1), t); t += rnd(0.045, 0.08); } }],
       die: [1.4, 1, () => { lay('stamp', 1, 0.7); lay('deep', 1.2, 0.8); lay('gong', 1.4, 0.72, 0.1); lay('bowl', 0.8, 0.3, 0.1, 2.4); lay('growl', 0.5, 0.62, 0.3); duck(0.12, 3.2); }],
+      bark: [0.4, 1, () => { lay('bark', 0.6, rnd(0.95, 1.05)); lay('bark', 0.75, rnd(1.03, 1.1), 0.2); }], bite: [0.1, 0, () => { lay('snarl', 0.2, rnd(1.5, 1.8)); lay('crisp', 0.24, rnd(1.1, 1.3), 0.01); }], whine: [0.9, 1, () => { lay('whine', 0.42); lay('whine', 0.3, 0.86, 0.5); }],
       giggle: [0.5, 1, () => { lay('giggle', 0.55, rnd(0.95, 1.08)); lay('coin', 0.3, 1, 0.1); }], ready: [1, 1, () => { lay('crystal', 0.5, 0.75, 0, 0.7); lay('chime', 0.4, 1.5, 0.1); lay('blade', 0.16, 0.8, 0.1, 0.7); }],
       ult: [1, 1, () => { lay('suck', 0.5, 1.6); lay('sweep', 0.5, 0.75); lay('gong', 0.7, 1.2, 0, 0.88); lay('blade', 0.26, 0.85, 0.04, 0.7); lay('deep', 1.3, 0.95, 0.12); lay('skin', 1, 0.85, 0.12, 0.7); lay('growl', 0.5, 0.9, 0.1); duck(0.4, 1.4); }],
       roll: [0.1, 0, () => { lay('sweep', 0.34, 1.35); lay('dirt', 0.36, 1.1, 0.06); lay('dirt', 0.24, 1.25, 0.18); }], dodge: [0.9, 1, () => { lay('ting', 0.45, 1.1); lay('blade', 0.4, 1.15, 0, 0.8); lay('gust', 0.5, 0.7); }],
@@ -291,7 +293,7 @@ window.makeSound = (() => {
       pull: [0.9, 1, () => { lay('suck', 0.9, 0.42); lay('rumble', 0.6, 0.7); lay('growl', 0.5, 0.6, 0.1); }], warn: [0.4, 1, () => { lay('skin', 0.5, 1.2); lay('scrape', 0.26, 0.85, 0, 0.35); }],
       home: [1, 1, () => { lay('suck', 0.5, 0.45); lay('chime', 0.2, 0.75, 0.1, 0.9); }], win: [1.4, 1, () => { lay('rise', 1); lay('deep', 0.8, 1.1); lay('gong', 0.35, 1.5, 0, 1.4); [0, 1, 3, 4].forEach((k, i) => lay('chime', 0.34 + i * 0.05, SCALE[k] * (i === 3 ? 2 : 1), i * 0.13, 1)); duck(0.3, 1.5); }],
     };
-    const GAP = { atk: 0.07, hit: 0.055, slay: 0.05, kill: 0.09, bolt: 0.08, coin: 0.045, crit: 0.08, hurt: 0.09, urn: 0.09, drop: 0.06, roll: 0.2 }, THICK = new Set(['atk', 'hit', 'slay', 'bolt', 'coin', 'crit']), lastAt = {}; let crowd = 0, crowdAt = 0; // 떼로 죽을 때 뭉치지 않게 사이를 벌리고, 붐빌수록 작게 낸다
+    const GAP = { atk: 0.07, hit: 0.055, slay: 0.05, kill: 0.09, bolt: 0.08, coin: 0.045, crit: 0.08, hurt: 0.09, urn: 0.09, drop: 0.06, roll: 0.2, bite: 0.12 }, THICK = new Set(['bite', 'atk', 'hit', 'slay', 'bolt', 'coin', 'crit']), lastAt = {}; let crowd = 0, crowdAt = 0; // 떼로 죽을 때 뭉치지 않게 사이를 벌리고, 붐빌수록 작게 낸다
     function play(name, o = {}) {
       const c = COOK[name]; if (!c || !ctx || !opt.sfx() || document.hidden || (ctx.state !== 'running' && performance.now() - woke > 600)) return;
       try {
