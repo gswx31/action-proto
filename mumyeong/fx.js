@@ -1447,6 +1447,19 @@ export function makeFx(ctx) {
     show(shadeMesh, m);
   }
 
+  // 끌린 자국: 빠르게 날아가는 몸이 지나간 한 토막. 이어서 부르면 긴 빛줄기로 보여요
+  const TL = few(view.low ? 30 : 60, () => ({ dx: 0, dy: 0, dz: 0 }));
+  function trail(from, to, o) {
+    const { secs = 0.25, color = '#ffe08a', size = 0.3 } = o || {}; if (!at(to, _b)) return; const e = again(TL, from, secs, color); if (!e) return;
+    e.dx = _b.x - e.x; e.dy = _b.y - e.y; e.dz = _b.z - e.z; e.r = size;
+  }
+  function moveTrails(dt) {
+    for (let q = 0; q < TL.length; q++) {
+      const e = TL[q]; if (!e.on) continue; const k = flowOf(e, dt); if (k < 0) continue;
+      const f = 1 - k; glow(e.x + e.dx, e.y + e.dy, e.z + e.dz, e.r * (0.3 + 0.7 * f), e.dx * 1.15, e.dy * 1.15, e.dz * 1.15, 0, e.c, 0.95 * f, 0, 0.35, 0.7, 0.4);
+    }
+  }
+
   // 번개: 꺾이는 줄기와 곁가지. 0.18초 사이에 세 번 모양이 바뀌어요
   const ZIG = view.low ? 6 : 9, BRANCH = view.low ? 1 : 2, BO = few(view.low ? 6 : 14, () => ({ b: V() })), boltMesh = lit(beamGeo(false), BO.length * (ZIG + BRANCH * 3) * 2);
   function bolt(from, to, o) {
@@ -1541,9 +1554,9 @@ export function makeFx(ctx) {
   const KINDS = /gold|exp|heal|hurt|fire|ice|bolt|venom|mate/, JOIN = 0.45, OPEN = 1; // 이만큼 끊기면 새 숫자, 이만큼 지나도 새 숫자(초)
   function paintNum(n) {
     const s = (n.key ? n.pre + fmtNum(n.sum) : n.say) + (n.crit ? '!' : '');
-    n.fs = clamp(view.w * 0.056, 20, 28) * (n.crit ? 1.42 : n.big ? 1.26 : 1) * (1 + Math.min(0.28, n.many * 0.03)) * (n.small ? 0.82 : 1);
+    n.fs = clamp(view.w * 0.056, 20, 28) * (n.crit ? 1.42 : n.big ? 1.26 : 1) * (1 + Math.min(0.28, n.many * 0.03)) * (n.small ? 0.82 : 1) * (n.k || 1);
     n.half = Math.min(view.w / 2, (wideOf(s) * n.fs) / 2 + 4);
-    n.el.className = 'f-num' + tags(n.cls, 'f-n-'); n.el.textContent = s; n.el.style.fontSize = n.fs.toFixed(1) + 'px';
+    n.el.className = 'f-num' + tags(n.cls, 'f-n-'); n.el.textContent = s; n.el.style.fontSize = n.fs.toFixed(1) + 'px'; n.el.style.color = n.ink || '';
   }
   function taken(n, x, y) { // 그 자리에 다른 숫자가 떠 있는지
     for (let i = 0; i < NM.length; i++) { const q = NM[i]; if (q.on && q !== n && Math.abs(q.x - x) < (q.half + n.half) * 0.84 && Math.abs(q.y - y) < (q.fs + n.fs) * 0.44) return true; }
@@ -1566,7 +1579,7 @@ export function makeFx(ctx) {
     if (n.on && n.rank > rank) return;
     n.small = nmRush > 5 && !rank; nmRush = Math.min(40, nmRush + 1);
     n.on = true; n.t = n.b = n.idle = 0; n.life = big ? 1.05 : 0.85; n.p.copy(_a); n.rank = rank; n.from = 0.55; n.pop = crit ? 1.6 : 1.25;
-    n.key = sums ? key : null; n.kind = kind; n.sum = val; n.many = 0; n.pre = pre; n.say = say; n.cls = c; n.crit = crit; n.big = big; paintNum(n);
+    n.key = sums ? key : null; n.kind = kind; n.sum = val; n.many = 0; n.pre = pre; n.say = say; n.cls = c; n.crit = crit; n.big = big; n.k = (o && o.k) || 1; n.ink = (o && o.ink) || ''; paintNum(n); // k: 더 크게, ink: 빛깔
     toScreen(n.p, cam, _o); let free = false;
     for (let k = 0; k < ASIDE.length && !free; k++) { n.dx = ASIDE[k] * n.half * 1.8; n.dy = -ABOVE[k] * n.fs; free = !taken(n, clamp(_o.x + n.dx, n.half, view.w - n.half), Math.max(topOf(n), _o.y + n.dy - n.fs * 1.55)); }
     if (!free && !rank) { n.on = false; n.el.style.visibility = 'hidden'; return; } // 빈 자리가 없으면 작은 숫자는 띄우지 않아요
@@ -1659,6 +1672,7 @@ export function makeFx(ctx) {
     part('꽃잎', movePetals, dt); part('안개', moveClouds, dt); part('검기', moveMoons, dt); part('나는 검', moveSwords, dt);
     part('맞은 자리', moveImpacts, dt); part('검풍', moveWinds, dt); part('물보라', moveSplash, dt); part('솟는 빛', moveBursts, dt);
     part('뱀', moveSnakes, dt); part('잔상', moveShades, dt); part('번개', moveBolts, dt); part('비도', moveLances, dt); part('큰 그림', bigStep, dt); part('새 그림', wayStep, dt);
+    part('끌린 자국', moveTrails, dt);
     PF.end(); RB.end(); CB.end(); GB.end();
     part('글자', moveText, clamp(time.raw > 0 ? time.raw : dt, 0, 0.1));
     if (doneQ.length) { // 여기서 다시 효과를 불러도 엉키지 않아요
@@ -1672,6 +1686,6 @@ export function makeFx(ctx) {
   return {
     spark, chips, dust, smoke, ring, slash, flow, dart, coins, shards, glint, aura, num, word, vignette, leaves, update,
     petals, cloud, crescent, sword, impact, vortex, splash, burst, // 스킬마다 다른 그림
-    snake, shade, bolt, lance, ...big.api, ...way.api,
+    snake, shade, bolt, lance, trail, ...big.api, ...way.api,
   };
 }

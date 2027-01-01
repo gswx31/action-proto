@@ -445,6 +445,7 @@ export function makeSnd() {
     block: [0.15, TOP, () => { lay('clonk', 0.95, 0.82); lay('thock', 0.85, 0.95); lay('thud', 0.5); lay('dum', 0.4, 0.9); }], // 울림 없이 둔하게
     hurt: [0.12, TOP, () => { lay('soft', 0.9, 0.62); lay('stamp', 0.8, 1.05); lay('dum', 0.7, 0.8); }],
     cue: [0.15, TOP | STILL, () => lay('cue', 0.5)],
+    link: [0.5, TOP | STILL, () => { lay('chime', 0.62); lay('chime', 0.22, 2, 0.01); lay('blade', 0.16, 1.4); }], // 스킬을 이을 때. field.js가 한 음씩 높여 불러요
     crack: [0.25, 0, () => { lay('twig', 1.1, 0.8); lay('tear', 0.55, 1.2, 0, 0.12); lay('tok', 0.4, 1.3); }],
     split: [0.55, 0, () => { // 가면이 쪼개지는 우지끈 쩍. 잇달아 쓰러뜨리면 다섯 음을 밟고 올라가고, 무거운 층은 덜어서 시원하게 들려요
       felled = vT - fellAt < 0.9 ? felled + 1 : 0; const rush = vT - fellAt < 0.13; fellAt = vT;

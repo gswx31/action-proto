@@ -5,8 +5,9 @@
 // 낀 장비에는 '재련'이 있어요. 효과 한 줄을 골라 은자를 내면 새 효과 둘이 나오고, 지금 것까지 셋 가운데 하나를 골라요.
 // screen.js가 GEAR_CSS와 GEAR_HTML을 자기 것에 끼워 넣고, makeGearUi가 돌려준 draw를 창이 열려 있는 동안 불러요.
 import { S, save, fmtNum, rnd } from './core.js';
-import { GRADE, SLOT_IDS, SLOT_NAME, SLOT_STAT, inkOf, powerOf, uniqOf, gearName, baseOf, upCost, UP_MAX, upGear, canUpGear, power, heroStats, OPT, EL, elOf, wearing, gainOf, priceOf, wear, wearBest, sell, sweep, junk, lockIt, canReforge, reforgeLine, reforgeCost, reforge, setLine } from './data.js';
+import { GRADE, SLOT_IDS, SLOT_NAME, SLOT_STAT, inkOf, powerOf, uniqOf, gearName, baseOf, upCost, UP_MAX, upGear, canUpGear, power, heroStats, OPT, EL, elOf, wearing, gainOf, priceOf, wear, wearBest, sell, sweep, junk, lockIt, canReforge, reforgeLine, reforgeCost, reforge, setLine, isGilt, giltOf, giltSay, sideStat, sideOf, evenOf, seen, MARK, MARK_AT, markStep } from './data.js';
 import { BAG_TOP, bagMax } from './grow.js';
+import { skillOf } from './mu.js';
 import { did } from './quest.js';
 import { COIN } from './signs.js';
 import { make, put, putH, tog, anim, POP, GLOW, headHTML, cut, ring, GOLD, IC } from './ui_kit.js';
@@ -19,12 +20,14 @@ function upAll() { const got = []; for (let k = cheap(); k && upGear(k); k = che
 function planAll() { const coin = S.coin, ups = SLOT_IDS.map((k) => S.gear[k].up), n = upAll().length; S.coin = coin; SLOT_IDS.forEach((k, i) => { S.gear[k].up = ups[i]; }); return n; } // 몇 번 되는지만 세고 되돌려요
 
 // ───────── 장비 설명 ─────────
-const optText = ([id, v], atk) => (OPT[id] ? `${OPT[id].name} +${OPT[id].el ? fmtNum(Math.max(1, v * atk)) : pct1(v)}` : ''), optInk = ([id]) => (OPT[id] && OPT[id].el ? EL[id].color : '#a9bcff'); // 장비 효과의 글과 빛깔
+export const giltText = (o) => giltSay(o, (i) => skillOf(i).name); // 금빛 줄의 글. 첫째, 둘째, 셋째 스킬은 지금 캐릭터의 스킬 이름으로 적어요
+const GILT_INK = '#ffd76a';
+const optText = ([id, v], atk) => (isGilt([id]) ? giltText([id, v]) : OPT[id] ? `${OPT[id].name} +${OPT[id].el ? fmtNum(Math.max(1, v * atk)) : pct1(v)}` : ''), optInk = ([id]) => (isGilt([id]) ? GILT_INK : OPT[id] && OPT[id].el ? EL[id].color : '#a9bcff'); // 장비 효과의 글과 빛깔
 const optLine = (o, atk) => (OPT[o[0]] ? `<p class="h-to" style="color:${optInk(o)}">${optText(o, atk)}</p>` : '');
 const FLAT = { sword: 1, robe: 1, hat: 1 }, baseText = (slot, it) => (FLAT[slot] ? fmtNum(baseOf(slot, it)) : `+${pct1(baseOf(slot, it))}`);
 function tip(slot, it, tag, atk) { // 장비 하나의 설명. 이름은 등급의 빛깔이고, 그 아래로 기본 능력치와 붙은 효과가 한 줄씩이에요
-  const up = S.gear[slot].up, special = powerOf(slot, it), own = uniqOf(slot, it) >= 0;
-  return `<div class="h-tip" style="--gc:${inkOf(it)}"><p class="h-tg">${tag}</p><b class="h-tn">${gearName(slot, it)}${up ? ` +${up}` : ''}</b><p class="h-tt">${GRADE[it.g].name}${own ? ' 고유' : ''} ${SLOT_NAME[slot]}</p><p class="h-tm"><b>${baseText(slot, it)}</b>${SLOT_STAT[slot]}</p>${(it.o || []).map((o) => optLine(o, atk)).join('')}${special ? `<p class="h-tlg">${special}</p>` : ''}</div>`;
+  const up = S.gear[slot].up, gold = giltOf(it), side = sideStat(slot), special = powerOf(slot, it), own = uniqOf(slot, it) >= 0;
+  return `<div class="h-tip" style="--gc:${inkOf(it)}"><p class="h-tg">${tag}</p><b class="h-tn">${gearName(slot, it)}${up ? ` +${up}` : ''}</b><p class="h-tt">${GRADE[it.g].name}${own ? ' 고유' : ''} ${SLOT_NAME[slot]}</p><p class="h-tm"><b>${baseText(slot, it)}</b>${SLOT_STAT[slot]}</p>${side ? `<p class="h-ts"><b>${fmtNum(sideOf(slot, it))}</b>${side}</p>` : ''}${gold ? `<p class="h-gi">${giltText(gold)}</p>` : ''}${(it.o || []).map((o) => optLine(o, atk)).join('')}${special ? `<p class="h-tlg">${special}</p>` : ''}</div>`;
 }
 const GAPS = [ // 끼거나 강화하면 달라지는 것. [이름, 값, 백분율인지]
   ['공격력', (h) => h.atk], ['체력', (h) => h.hp], ['방어력', (h) => h.def], ['속성 피해', (h) => h.el * h.atk], ['공격 속도', (h) => h.haste, 1], ['치명타 확률', (h) => h.crit, 1], ['치명타 피해', (h) => h.critK, 1], ['보스 피해', (h) => h.boss, 1], ['스킬 대기 시간 감소', (h) => h.cool, 1],
@@ -41,6 +44,36 @@ export const GEAR_CSS = `
 .h-fit .h-rt b{color:var(--gc)}
 .h-fit .h-rt em{color:#9be27f}
 .h-fit .h-go{background:${GOLD};color:#2a1c0d}
+/* 금빛 줄: 앞에 작은 마름모가 붙어요 */
+.h-gi{margin:3px 0 2px;font-weight:700;line-height:1.35;color:#ffd76a;word-break:keep-all;text-shadow:0 0 8px rgba(255,200,90,.35)}
+.h-gi::before,.rf-o .gi::before,.h-gm{content:"";display:inline-block;width:7px;height:7px;margin:0 6px 2px 1px;background:linear-gradient(135deg,#fff6cf,#f0b53c);transform:rotate(45deg);box-shadow:0 0 5px rgba(255,205,100,.8)}
+.h-gm{position:absolute;z-index:2;margin:0;left:calc(50% - 3px);bottom:5px;box-shadow:0 0 5px #ffce6a,0 0 0 1px #000}
+.h-sl .h-gm{left:24px;bottom:12px}
+.h-ts{margin:-2px 0 2px;color:rgba(241,230,205,.8)}
+.h-ts b{margin-right:5px;font:700 16px/1.25 var(--fh);color:#fff8e6;font-variant-numeric:tabular-nums}
+.h-ic0 em.ev{color:#ffd76a;opacity:1}
+/* 들판의 장착 줄에서 금빛 줄을 먼저, 크게 보여 줘요. 낀 것에도 있으면 나란히 둬요 */
+.h-fit{flex-wrap:wrap}
+.h-fgi{flex:0 0 100%;display:grid;gap:6px;padding:1px 2px 2px;text-align:center}
+.h-fgi.two{grid-template-columns:1fr 1fr}
+.h-fgi[hidden]{display:none}
+.h-fgi div{min-width:0;padding:5px 6px 6px;background:rgba(0,0,0,.34);box-shadow:inset 0 0 0 1px rgba(227,181,92,.35)}
+.h-fgi div:last-child{box-shadow:inset 0 0 0 1.5px var(--gc)}
+.h-fgi small{display:block;font:12.5px/1.3 var(--fb);color:rgba(241,230,205,.62)}
+.h-fgi .h-gi{margin:0;font-size:16.5px}
+/* 강화의 마디: 칸 위쪽의 마름모 셋, 설명 속의 막대 */
+.h-ms3{position:absolute;z-index:2;left:0;right:0;top:9px;display:flex;justify-content:center;gap:5px;pointer-events:none}
+.h-ms3 i,.h-mkb i{width:7px;height:7px;transform:rotate(45deg);background:#171210;box-shadow:0 0 0 1px #8a6a3a}
+.h-ms3 i.on,.h-mkb i.on{background:#ffe49a;box-shadow:0 0 0 1px #6b4714,0 0 7px 1px #ffc14a}
+.h-mkb{position:relative;height:6px;margin:12px 14px 25px;background:#0a0807;box-shadow:0 0 0 1px #6b5330}
+.h-mkb[hidden]{display:none}
+.h-mkb u{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(180deg,#ffe9a8,#c98a2c)}
+.h-mkb i{position:absolute;top:-2.5px;width:11px;height:11px;margin-left:-5.5px}
+.h-mkb b{position:absolute;top:11px;font:700 14px/1.2 var(--fh);color:#f3d48a;white-space:nowrap;transform:translateX(-50%)}
+.h-mkb b.last{transform:translateX(-86%)}
+.h-mkb b.was{left:0;color:#ffe9a8;transform:none}
+.h-pil{position:absolute;z-index:4;left:18%;right:18%;bottom:0;height:190px;transform-origin:50% 100%;background:linear-gradient(0deg,rgba(255,232,160,.95),rgba(255,205,100,.5) 45%,rgba(255,205,100,0));filter:blur(3px);opacity:0;pointer-events:none}
+.h-mw{position:absolute;z-index:5;left:-10px;right:-10px;top:26px;text-align:center;font:700 34px/1.1 var(--fh);color:#fff3c4;text-shadow:0 0 12px #ffb52e,0 0 3px #3a1d00,0 2px 2px #000;opacity:0;pointer-events:none}
 /* 고른 장비의 설명. 인벤토리의 것이면 낀 것과 나란히 세워요 */
 .h-dock{position:relative;z-index:3}
 .h-bag .h-pop{position:absolute;z-index:5;left:-3px;right:-3px;top:-3px;padding:9px;background:#0c0a09;box-shadow:0 0 0 2px #8a6428,0 0 0 3.5px #120c07,0 12px 30px 6px rgba(0,0,0,.72);opacity:0;visibility:hidden;transform:translateY(7px);transition:opacity .12s,transform .16s,visibility 0s .16s}
@@ -205,8 +238,8 @@ const cell = (n) => `<button class="h-b h-ic0" data-b="${n}" type="button"><i cl
 const chip = (g, name, ink) => `<button class="h-b h-ch" data-c="${g}" type="button" style="--gc:${ink}">${name}</button>`;
 export const GEAR_HTML = `<section class="h-sheet h-bag h-pap" role="dialog" aria-label="장비">${headHTML('장비', `<i>${COIN}</i><b></b>`)}
 <p class="h-pwr"><span>전투력</span><b></b></p><div class="h-scroll">
-<div class="h-dock"><div class="h-bd h-six">${SLOT_IDS.map((s) => `<button class="h-b h-sl" data-s="${s}" type="button" aria-label="${SLOT_NAME[s]}"><i class="h-gw"></i><i class="h-in"></i><i class="h-pic"></i><i class="h-su">${IC.up}</i><b class="h-sn"></b></button>`).join('')}</div>
-<div class="h-pop"><div class="h-tips"></div><p class="h-dif"></p><div class="h-vd"><p></p><button class="h-b h-up h-rfb h-lac" type="button"><b>재련</b></button><button class="h-b h-up h-sell h-lac" type="button"><b>판매</b><span><i class="h-ci">${COIN}</i><em></em></span></button><button class="h-b h-up h-act h-gold h-lac" type="button"><b></b><span><i class="h-ci">${COIN}</i><em></em></span></button></div><div class="rf" hidden><p class="rf-t"></p><div class="rf-l">${'<button class="h-b rf-o" type="button"><em></em><span></span></button>'.repeat(6)}</div><div class="rf-b"><button class="h-b h-up rf-x h-lac" type="button"><b>취소</b></button><button class="h-b h-up rf-go h-gold h-lac" type="button"><b>재련</b><span><i class="h-ci">${COIN}</i><em></em></span></button></div></div><button class="h-b h-lk" type="button" aria-label="잠금">${IC.lock}</button><button class="h-b h-px" type="button" aria-label="닫기">${IC.x}</button></div></div>
+<div class="h-dock"><div class="h-bd h-six">${SLOT_IDS.map((s) => `<button class="h-b h-sl" data-s="${s}" type="button" aria-label="${SLOT_NAME[s]}"><i class="h-gw"></i><i class="h-in"></i><i class="h-pic"></i><i class="h-su">${IC.up}</i><span class="h-ms3"><i></i><i></i><i></i></span><b class="h-sn"></b></button>`).join('')}</div>
+<div class="h-pop"><div class="h-tips"></div><div class="h-mkb" hidden></div><p class="h-dif"></p><div class="h-vd"><p></p><button class="h-b h-up h-rfb h-lac" type="button"><b>재련</b></button><button class="h-b h-up h-sell h-lac" type="button"><b>판매</b><span><i class="h-ci">${COIN}</i><em></em></span></button><button class="h-b h-up h-act h-gold h-lac" type="button"><b></b><span><i class="h-ci">${COIN}</i><em></em></span></button></div><div class="rf" hidden><p class="rf-t"></p><div class="rf-l">${'<button class="h-b rf-o" type="button"><em></em><span></span></button>'.repeat(6)}</div><div class="rf-b"><button class="h-b h-up rf-x h-lac" type="button"><b>취소</b></button><button class="h-b h-up rf-go h-gold h-lac" type="button"><b>재련</b><span><i class="h-ci">${COIN}</i><em></em></span></button></div></div><button class="h-b h-lk" type="button" aria-label="잠금">${IC.lock}</button><button class="h-b h-px" type="button" aria-label="닫기">${IC.x}</button></div></div>
 <div class="h-bd h-inv"><p class="h-ih"><b>인벤토리</b><i></i></p><div class="h-ig">${Array.from({ length: BAG_TOP }, (_, n) => cell(n)).join('')}</div>
 <div class="h-ib"><button class="h-b h-big h-fits h-gold h-lac" type="button">자동 장착</button><button class="h-b h-big h-sells h-lac" type="button">일괄 판매</button></div>
 <div class="h-aut"><p><span></span><em></em></p><div class="h-chs h-cha">${chip(-1, '끄기', '#c9bfa8')}${GRADE.slice(0, 4).map((g, i) => chip(i, g.name, g.color)).join('')}</div><div class="h-chs h-chg" hidden>${GRADE.map((g, i) => chip(i, g.name, g.color)).join('')}</div></div></div>
@@ -216,7 +249,7 @@ export const GEAR_HTML = `<section class="h-sheet h-bag h-pap" role="dialog" ari
 export function makeGearUi(U, sheet) {
   const { q, press, play, toast, poor } = U;
   const purse = q('.h-sp b', sheet), pw = q('.h-pwr b', sheet), gr = {};
-  const pop = q('.h-pop', sheet), tips = q('.h-tips', pop), dif = q('.h-dif', pop), vd = q('.h-vd>p', pop), act = q('.h-act', pop), actT = q('b', act), actC = q('span', act), actN = q('em', act), sellB = q('.h-sell', pop), sellN = q('em', sellB), lockB = q('.h-lk', pop), all = q('.h-all', sheet), allN = q('.h-all i', sheet);
+  const pop = q('.h-pop', sheet), tips = q('.h-tips', pop), dif = q('.h-dif', pop), bar = q('.h-mkb', pop), vd = q('.h-vd>p', pop), act = q('.h-act', pop), actT = q('b', act), actC = q('span', act), actN = q('em', act), sellB = q('.h-sell', pop), sellN = q('em', sellB), lockB = q('.h-lk', pop), all = q('.h-all', sheet), allN = q('.h-all i', sheet);
   const countP = q('.h-ih i', sheet), fits = q('.h-fits', sheet), sells = q('.h-sells', sheet), lowT = q('.h-aut p span', sheet), lowN = q('.h-aut p em', sheet), autoC = q('.h-cha', sheet), pickC = q('.h-chg', sheet);
   const spk = make('i', 'h-spk', '<i></i>'.repeat(8)); // 강화할 때 튀는 불티. 칸을 옮겨 다니며 써요
   let sel = '', want = '', bulk = null, allKey = ''; // sel: 설명을 띄운 것. 낀 장비면 칸 이름, 인벤토리면 그 장비, 없으면 빈 글. want: 열 때 고를 칸. bulk: 일괄 판매로 고르는 중이면 고른 장비들
@@ -224,7 +257,7 @@ export function makeGearUi(U, sheet) {
   const isOn = () => sheet.classList.contains('on'), won = (n) => `은자 +${fmtNum(n)}`;
   const show = (v) => { sel = sel === v ? '' : v; draw(); };
   for (const slot of SLOT_IDS) {
-    const e = q(`.h-sl[data-s=${slot}]`, sheet); gr[slot] = { e, key: '', pic: q('.h-pic', e), up: q('.h-sn', e) };
+    const e = q(`.h-sl[data-s=${slot}]`, sheet); gr[slot] = { e, key: '', pic: q('.h-pic', e), up: q('.h-sn', e), ms: [...e.querySelectorAll('.h-ms3 i')] };
     press(e, () => { if (!bulk) show(slot); });
   }
   // ───────── 재련 ─────────
@@ -243,8 +276,8 @@ export function makeGearUi(U, sheet) {
     rf.opts = null; if (U.ctx.dressHero) U.ctx.dressHero(); save(); play('gear'); U.refresh(); draw(); flash(slot); anim(rfs[rf.line].e, GLOW, 520); if (o) anim(pw, GLOW, 520);
   }
   function drawRf(atk) {
-    const g = S.gear[rf.slot], open = rf.opts, fixed = reforgeLine(rf.slot) >= 0, list = open ? [g.o[rf.line], ...open] : g.o, c = reforgeCost(rf.slot); put(rfT, open ? '효과 선택' : fixed ? '재련할 효과' : '재련할 효과 선택 (이후 변경 불가)'); rfF.hidden = !!open;
-    rfs.forEach((o, i) => { const v = list[i]; o.e.hidden = !v; if (!v) return; put(o.t, open ? (i ? '새 효과' : '현재') : ''); put(o.b, optText(v, atk)); o.e.style.setProperty('--oc', optInk(v)); tog(o.e, 'on', !open && i === rf.line); tog(o.e, 'no', !open && fixed && i !== rf.line); });
+    const g = S.gear[rf.slot], open = rf.opts, fixed = reforgeLine(rf.slot) >= 0, list = open ? [g.o[rf.line], ...open] : g.o, c = reforgeCost(rf.slot, rf.line); put(rfT, open ? '효과 선택' : fixed ? '재련할 효과' : '재련할 효과 선택 (이후 변경 불가)'); rfF.hidden = !!open;
+    rfs.forEach((o, i) => { const v = list[i]; o.e.hidden = !v; if (!v) return; put(o.t, open ? (i ? '새 효과' : '현재') : ''); put(o.b, optText(v, atk)); tog(o.b, 'gi', isGilt(v)); o.e.style.setProperty('--oc', optInk(v)); tog(o.e, 'on', !open && i === rf.line); tog(o.e, 'no', !open && fixed && i !== rf.line); });
     put(rfN, fmtNum(c)); tog(rfGo, 'no', S.coin < c || (!open && rf.line < 0));
   }
   const cells = [...sheet.querySelectorAll('.h-ic0')].map((e, n) => {
@@ -252,7 +285,7 @@ export function makeGearUi(U, sheet) {
     press(e, () => {
       const it = S.bag[n]; if (!it) { if (sel) show(sel); return; }
       if (bulk) { if (it.lock) { poor(e, '잠긴 장비입니다'); return; } if (!bulk.delete(it)) bulk.add(it); draw(); return; }
-      it.n = 0; if (sel === it) fit(it); else show(it);
+      seen(it); if (sel === it) fit(it); else show(it);
     }); return o;
   });
   press(q('.h-px', pop), () => { sel = ''; draw(); });
@@ -282,17 +315,17 @@ export function makeGearUi(U, sheet) {
     if (sel && typeof sel !== 'string' && !S.bag.includes(sel)) sel = '';
     put(purse, fmtNum(S.coin)); put(pw, fmtNum(power()));
     for (const slot of SLOT_IDS) {
-      const o = gr[slot], g = S.gear[slot], el = elOf(g), key = `${S.way}|${g.s}|${g.g}|${el}|${g.lock || 0}`;
-      if (o.key !== key) { const first = !o.key; o.key = key; o.pic.innerHTML = pic(slot, g.s, S.way, uniqOf(slot, g)); o.e.dataset.g = g.g; o.e.style.setProperty('--gc', inkOf(g)); dot(o.e, el); keep(o.e, g.lock); if (!first) anim(o.pic, POP, 320); }
-      put(o.up, g.up ? `+${g.up}` : ''); tog(o.e, 'on', sel === slot); tog(o.e, 'up', canUpGear(slot));
+      const o = gr[slot], g = S.gear[slot], el = elOf(g), key = `${S.way}|${g.s}|${g.g}|${el}|${g.lock || 0}|${giltOf(g) ? 1 : 0}`;
+      if (o.key !== key) { const first = !o.key; o.key = key; o.pic.innerHTML = pic(slot, g.s, S.way, uniqOf(slot, g)); o.e.dataset.g = g.g; o.e.style.setProperty('--gc', inkOf(g)); dot(o.e, el); keep(o.e, g.lock); gem(o.e, giltOf(g)); if (!first) anim(o.pic, POP, 320); }
+      put(o.up, g.up ? `+${g.up}` : ''); tog(o.e, 'on', sel === slot); tog(o.e, 'up', canUpGear(slot)); const ms = markStep(slot); o.ms.forEach((e, i) => tog(e, 'on', i < ms));
     }
     let better = 0;
     const room = bagMax();
     cells.forEach((o, n) => {
       if (o.e.hidden !== n >= room) o.e.hidden = n >= room; if (n >= room) return; // 아직 안 늘린 칸
-      const it = S.bag[n], el = it ? elOf(it) : '', key = it ? `${S.way}|${it.k}|${it.s}|${it.g}|${el}|${it.n}|${it.lock || 0}` : '';
-      if (o.key !== key) { o.key = key; o.pic.innerHTML = it ? pic(it.k, it.s, S.way, uniqOf(it.k, it)) : ''; keep(o.e, it && it.lock); tog(o.e, 'has', !!it); if (it) { o.e.style.setProperty('--gc', inkOf(it)); o.e.dataset.g = it.g; } else { o.e.style.removeProperty('--gc'); delete o.e.dataset.g; } dot(o.e, el); const s = q('s', o.e); if (it && it.n) { if (!s) o.e.appendChild(document.createElement('s')); } else if (s) s.remove(); o.e.setAttribute('aria-label', it ? gearName(it.k, it) : '빈 칸'); }
-      const d = it ? gainOf(it) : 0, up = d > 0.5; if (up) better++; put(o.dir, up ? '▲' : d < -0.5 ? '▼' : ''); tog(o.dir, 'dn', !up);
+      const it = S.bag[n], el = it ? elOf(it) : '', key = it ? `${S.way}|${it.k}|${it.s}|${it.g}|${el}|${it.n}|${it.lock || 0}|${giltOf(it) ? 1 : 0}` : '';
+      if (o.key !== key) { o.key = key; o.pic.innerHTML = it ? pic(it.k, it.s, S.way, uniqOf(it.k, it)) : ''; keep(o.e, it && it.lock); tog(o.e, 'has', !!it); if (it) { o.e.style.setProperty('--gc', inkOf(it)); o.e.dataset.g = it.g; } else { o.e.style.removeProperty('--gc'); delete o.e.dataset.g; } dot(o.e, el); gem(o.e, it && giltOf(it)); const s = q('s', o.e); if (it && it.n) { if (!s) o.e.appendChild(document.createElement('s')); } else if (s) s.remove(); o.e.setAttribute('aria-label', it ? gearName(it.k, it) : '빈 칸'); }
+      const d = it ? gainOf(it) : 0, even = !!it && evenOf(it, d), up = d > 0.5; if (up) better++; tog(o.dir, 'ev', even); put(o.dir, even ? '=' : up ? '▲' : d < -0.5 ? '▼' : ''); tog(o.dir, 'dn', !up);
       tog(o.e, 'on', !!it && sel === it); tog(o.e, 'pk', !!it && !!bulk && bulk.has(it));
     });
     put(countP, `${S.bag.length}/${room}`); tog(countP, 'full', S.bag.length >= room);
@@ -306,11 +339,26 @@ export function makeGearUi(U, sheet) {
   }
   function drawPop() { // 고른 장비의 설명. 낀 것이면 강화, 인벤토리의 것이면 낀 것과 견줘요
     tog(pop, 'on', !!sel); if (rf && sel !== rf.slot) rf = null; if (!sel) return;
-    const worn = typeof sel === 'string', slot = worn ? sel : sel.k, now = S.gear[slot], st = heroStats(), pwr = power(), max = now.up >= UP_MAX, next = worn ? (max ? null : upped(slot)) : wearing(sel), diff = next ? power(next) - pwr : 0;
-    for (const x of [tips, dif, vdE]) x.hidden = !!rf; rfE.hidden = !rf; rfB.hidden = !worn || !canReforge(slot); if (rf) drawRf(st.atk);
+    const worn = typeof sel === 'string', slot = worn ? sel : sel.k, now = S.gear[slot], st = heroStats(), pwr = power(), max = now.up >= UP_MAX, next = worn ? (max ? null : upped(slot)) : wearing(sel), diff = next ? power(next) - pwr : 0, same = !worn && evenOf(sel, diff); // same: 세기는 비슷하고 금빛 줄이 달라서 화살표 없이 보여 주는 것
+    for (const x of [tips, dif, vdE]) x.hidden = !!rf; bar.hidden = !!rf || !worn; if (worn) putH(bar, barHTML(slot, now.up)); rfE.hidden = !rf; rfB.hidden = !worn || !canReforge(slot); if (rf) drawRf(st.atk);
     tog(pop, 'low', worn); tog(tips, 'two', !worn); putH(tips, worn ? tip(slot, now, '장착 중', st.atk) : tip(slot, now, '장착 중', st.atk) + tip(slot, sel, '선택한 장비', st.atk));
-    putH(dif, next ? gaps(st, heroStats(next)) : ''); putH(vd, next ? `${worn ? '강화' : '장착'} 시 전투력<b class="${diff >= 0 ? 'up' : 'dn'}">${diff >= 0 ? '▲' : '▼'} ${fmtNum(worn ? Math.max(1, diff) : Math.abs(diff))}</b>` : '');
+    putH(dif, next ? gaps(st, heroStats(next)) : ''); putH(vd, next ? `${worn ? '강화' : '장착'} 시 전투력<b class="${same ? '' : diff >= 0 ? 'up' : 'dn'}">${same ? (diff < 0 ? '-' : '+') : diff >= 0 ? '▲ ' : '▼ '}${fmtNum(worn ? Math.max(1, diff) : Math.abs(diff))}</b>` : '');
     put(actT, worn ? (max ? '최대 강화' : '강화') : '장착'); actC.hidden = !worn || max; if (worn && !max) put(actN, fmtNum(upCost(slot))); tog(act, 'no', worn && !max && !canUpGear(slot)); tog(act, 'max', worn && max); sellB.hidden = worn; if (!worn) { put(sellN, fmtNum(priceOf(sel))); tog(sellB, 'no', !!sel.lock); } tog(lockB, 'on', !!(worn ? now : sel).lock);
+  }
+  function barHTML(slot, up) { // 스무 번까지의 막대. 마름모 셋이 +10, +15, +20이고 다음 마디 곁에 그 효과의 이름이 붙어요
+    const n = markStep(slot, up), M = MARK[slot], size = (i) => (slot === 'sword' ? `${M.v[i]}타` : pct1(M.v[i])), at = (i) => Math.min(100, (MARK_AT[i] / UP_MAX) * 100);
+    return `<u style="width:${(up / UP_MAX) * 100}%"></u>${MARK_AT.map((_, i) => `<i class="${i < n ? 'on' : ''}" style="left:${at(i)}%"></i>`).join('')}${n ? `<b class="was">${M.name} ${size(n - 1)}</b>` : ''}${n < 3 ? `<b class="${n === 2 ? 'last' : ''}" style="left:${at(n)}%">${n ? size(n) : `${M.name} ${size(n)}`}</b>` : ''}`;
+  }
+  function gem(e, on) { const s = q('.h-gm', e); if (!on) { if (s) s.remove(); } else if (!s) e.appendChild(make('i', 'h-gm')); } // 금빛 줄이 있다는 마름모
+  function reach(list) { // 강화가 마디에 닿았어요: 칸에서 빛기둥이 솟고 효과의 이름이 떠요. 들판에서는 창을 닫으면 보여 줘요
+    list.forEach((slot, i) => {
+      const e = gr[slot].e, pil = make('i', 'h-pil'), w = make('b', 'h-mw', MARK[slot].name), delay = 120 + i * 420; e.append(pil, w); e.style.zIndex = 6;
+      anim(pil, [{ transform: 'scale(.2,0)', opacity: 1 }, { transform: 'scale(1,1)', opacity: 1, offset: 0.15 }, { transform: 'scale(.9,1.05)', opacity: 0.9, offset: 0.6 }, { transform: 'scale(.4,1.2)', opacity: 0 }], 1200, { delay, easing: 'linear' });
+      anim(w, [{ transform: 'scale(2.4)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.14 }, { transform: 'scale(1)', opacity: 1, offset: 0.75 }, { transform: 'translateY(-16px)', opacity: 0 }], 1500, { delay, easing: 'linear' });
+      anim(gr[slot].ms[markStep(slot) - 1], GLOW, 1200, { delay }); play('gong', { gain: 0.5, delay: delay / 1000 }); play('level', { gain: 0.6, delay: delay / 1000 + 0.05 });
+      setTimeout(() => { pil.remove(); w.remove(); e.style.zIndex = ''; }, delay + 1600);
+    });
+    if (list.length) U.field('forged', list);
   }
   function keep(e, on) { const s = q('q', e); if (!on) { if (s) s.remove(); return; } if (!s) { const t = document.createElement('q'); t.innerHTML = IC.lock; e.appendChild(t); } } // 자물쇠 표시
   function dot(e, el) { let u = q('u', e); if (!el) { if (u) u.remove(); return; } if (!u) { u = document.createElement('u'); e.appendChild(u); } u.style.setProperty('--el', EL[el].color); } // 속성 빛깔의 점
@@ -322,12 +370,12 @@ export function makeGearUi(U, sheet) {
   function clang() { U.field('forged'); save(); play('gear'); play('clang', { gain: 0.3, rate: 0.82, delay: 0.03 }); U.refresh(); draw(); anim(pw, GLOW, 520); } // 모루에 망치가 닿는 소리
   function forge() {
     if (!sel || S.gear[sel].up >= UP_MAX) return;
-    if (!upGear(sel)) { poor(act, '은자가 부족합니다'); return; } did('up');
-    clang(); spark(gr[sel].e); flash(sel); anim(q('.h-tm b', tips), GLOW, 420);
+    const was = markStep(sel); if (!upGear(sel)) { poor(act, '은자가 부족합니다'); return; } did('up');
+    clang(); spark(gr[sel].e); flash(sel); anim(q('.h-tm b', tips), GLOW, 420); if (markStep(sel) > was) reach([sel]);
   }
   function forgeAll() {
-    const got = upAll(); if (!got.length) { poor(all, '은자가 부족합니다'); return; } did('up', got.length);
-    clang(); spark(gr[got[got.length - 1]].e); [...new Set(got)].forEach((k, i) => flash(k, i * 60)); toast(`강화 +${got.length}`, 1.6);
+    const was = SLOT_IDS.map((k) => markStep(k)), got = upAll(); if (!got.length) { poor(all, '은자가 부족합니다'); return; } did('up', got.length);
+    clang(); spark(gr[got[got.length - 1]].e); [...new Set(got)].forEach((k, i) => flash(k, i * 60)); toast(`강화 +${got.length}`, 1.6); reach(SLOT_IDS.filter((k, i) => markStep(k) > was[i]));
   }
   return { draw, fit, pick(slot) { want = slot; } };
 }

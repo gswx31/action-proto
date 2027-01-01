@@ -181,7 +181,7 @@ function basic(F, f, T) {
   f.due += q.dmg; pull(wind, 0.06, full ? 1.2 : 1.5);
   F.later(wind, () => {
     const o = F.ok() && F.keep(f, T.from + 1.6), paid = () => { f.due = Math.max(0, f.due - q.dmg); }; if (!live(o)) { paid(); return; }
-    const me = F.me, gap = F.gapOf(o, me), yaw = F.toward(me, o), c = foot(me), seen = new Set([o]), part = (k) => ({ dmg: q.dmg * k, crit: false }); let m = 0;
+    const me = F.me, W = F.wide, gap = F.gapOf(o, me) * W, yaw = F.toward(me, o), c = foot(me), seen = new Set([o]), part = (k) => ({ dmg: q.dmg * k, crit: false }); let m = 0; // gap은 곧은 거리
     const also = (list) => { for (const e of list) { F.strike(e, part(HIT.more), { quiet: m > 1, color: C }); if (m++ < 3) F.fx('impact', mid(e), { color: C, size: 1.2 }); } }; // 함께 꿰뚫린 적
     twang(full ? 0.6 : 0.45, rnd(1.1, 1.25) - (full ? 0.2 : 0)); ringAt(along(c, yaw, 0.6), H, 0.9 + j * 0.18, 0.2);
     if (gap < HIT.near) { // 붙은 적: 화살이 코앞에서 바람으로 터져요
@@ -192,7 +192,7 @@ function basic(F, f, T) {
       });
       return;
     }
-    const long = Math.max(HIT.long[j], gap + 0.8), wide = HIT.wide[j] * (full ? 1.4 : 1), N = HIT.prong[j], fly = 0.16, size = HIT.size[j] * (full ? 1.45 : 1);
+    const long = Math.max(HIT.long[j] * W, gap + 0.8), wide = HIT.wide[j] * W * (full ? 1.4 : 1), N = HIT.prong[j], fly = 0.16, size = HIT.size[j] * (full ? 1.45 : 1);
     for (let i = 0; i < N; i++) {
       const s = i - (N - 1) / 2, a = yaw + (N > 1 ? (s / (N - 1)) * HIT.spread[j] : 0), core = s === 0, L = core ? long : long * 0.88;
       if (core || !view.low || full) arrow(along(c, a, 0.6, 0, 1.25), along(c, a, L, 0, 0.75), core ? C : H, core ? size : size * 0.78, fly, 0, 0.1);

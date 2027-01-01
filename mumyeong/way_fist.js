@@ -216,7 +216,7 @@ function basic(F, f, T) {
       if (j > 0) F.fx('crescent', front(c, yaw, 0.5, 0.85, side), yaw, { long: 0.6 + HIT.far[j], secs: 0.2, color: C, size: 0.9 + j * 0.24 });
     }
     F.strike(o, q, { main: true, big: up, clip: i % 2 ? 'slashL' : 'slashR', color: C, blunt: true });
-    const wide = inFan(c, R, HIT.half[j], yaw), lane = HIT.far[j] ? inLane(c, yaw, R * 0.6 + HIT.far[j], 1 + j * 0.2) : null, blast = up ? inRing(o, HIT.blast[j]) : null, thrown = live(o) ? [o] : [];
+    const wide = inFan(c, R, HIT.half[j], yaw), lane = HIT.far[j] ? inLane(c, yaw, (R * 0.6 + HIT.far[j]) * F.wide, (1 + j * 0.2) * F.wide) : null, blast = up ? inRing(o, HIT.blast[j]) : null, thrown = live(o) ? [o] : [];
     for (const e of F.foes.slice()) if (e !== o && live(e) && (wide(e) || (lane && lane(e)) || (blast && blast(e)))) { seen.add(e); F.strike(e, part, { clip, quiet: true, color: C, blunt: true }); if (live(e)) thrown.push(e); }
     if (up) { for (const e of thrown) if (live(e) && !e.boss) { const a = F.toward(me, e), w = HIT.toss[j] * (e.big || e.rich ? 0.4 : 1); F.shove(e, Math.sin(a) * w, Math.cos(a) * w); } lift(thrown, 0.7 + j * 0.08, 0.32); }
     if (fury) shot(c, yaw, fury.long, fury.wide, T.dmg * HIT.rage * (up ? 1.5 : 1), up ? H : C, { seen, size: fury.size * (up ? 1.4 : 1), speed: 24, push: up ? 0.8 : 0.25, side });

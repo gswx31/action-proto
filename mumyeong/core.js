@@ -116,6 +116,7 @@ const fresh = () => ({
   tower: 0, // 무한의 탑에서 오른 층(trial_run.js). 환생해도 그대로예요
   jing: 0, xin: 0, // 경지(grow.js의 JING)와 모아 둔 심득. 환생해도 그대로예요
   mate: -1, mates: Array(MATE_N).fill(0), // 데리고 다니는 동료(rival.js의 몇째인지, 없으면 -1)와 고수마다 이긴 횟수. 환생해도 그대로예요
+  tz: Array(ZONE_N).fill(0), tw: -1, th: Array(ZONE_N).fill(0), // 지역 보물(relic.js): 단계(0이면 없음), 지닌 것(없으면 -1), 마지막으로 얻은 뒤 잡은 몫. 환생해도 그대로예요
   near: [], // 아직 못 이긴 보스에게 가장 가까이 간 기록: [스테이지, 남은 체력(%)]. 도전 단추에 보여요. 이기면 안 보이고, 환생하면 지워요
   qs: 0, qn: 0, noq: false, // 임무(quest.js): 지금 몇째인지, 그 임무를 받은 뒤로 한 몫, 화면에서 껐는지. 환생해도 이어져요
   seen: {}, // 한 번씩만 보여 준 것
@@ -134,7 +135,7 @@ export const land = { i: 0, zone: 0, yard: true }; // 지금 서 있는 땅: 몇
 export const arena = { on: '', st: null, left: 0, rich: 0, floor: 0 }; // 던전과 탑에 들어가 있을 때(trial_run.js). on: 무엇인지, st: 사냥터를 대신하는 가짜 스테이지, left: 아직 안 나온 적의 수, rich: 아직 안 나온 우두머리의 수, floor: 탑의 지금 층
 export const zoneAt = (z) => (land.yard && z > EDGE[0] ? -1 : land.zone); // -1은 객잔 마당
 
-const opts = (a) => (Array.isArray(a) ? a.filter((q) => Array.isArray(q) && typeof q[0] === 'string' && +q[1] > 0).slice(0, 4).map((q) => [q[0], +q[1]]) : []); // 장비 효과: [이름, 크기]들
+const opts = (a) => (Array.isArray(a) ? a.filter((q) => Array.isArray(q) && typeof q[0] === 'string' && +q[1] > 0).slice(0, 6).map((q) => [q[0], +q[1]]) : []); // 장비 효과: [이름, 크기]들
 const K12 = [1, 1.3, 1.7, 2.2, 3], K13 = [1, 1.15, 1.35, 1.6, 2], K14 = [1, 1.12, 1.28, 1.48, 1.72, 2.02, 2.4], G_MAX = K14.length - 1; // 숫자 판마다 등급이 곱하던 몫. K14는 data.js의 GRADE와 같아요
 const tags = (g) => ({ ...(g.lock ? { lock: 1 } : {}), ...(Array.isArray(g.rf) ? { rf: [Math.max(0, Math.floor(+g.rf[0]) || 0), Math.max(0, Math.floor(+g.rf[1]) || 0)] } : {}) }); // 장비에 붙은 표시: 잠금, 재련
 let mem = null, farAt = -1e9;
@@ -179,6 +180,7 @@ export function load() {
       S.qi += Math.round(paid * 2); S.qk = {}; if (S.re > 0 || S.way === 'spear') S.qk.spear = 1; if (S.re > 1 || S.way === 'dao') S.qk.dao = 1;
     }
     S.tower = Math.max(0, Math.floor(S.tower) || 0); S.jing = clamp(Math.floor(S.jing) || 0, 0, JING_N - 1); S.xin = Math.max(0, Math.floor(d.xin === undefined ? +d.keys : S.xin) || 0); // v37까지 모은 열쇠는 쓸 데가 없었어요. 그만큼 심득으로 바꿔 줘요
+    S.tz = f.tz.map((n, i) => clamp(Math.floor(Array.isArray(S.tz) && +S.tz[i]) || 0, 0, 6)); S.th = f.th.map((n, i) => Math.max(0, (Array.isArray(S.th) && +S.th[i]) || 0)); S.tw = clamp(Math.floor(+S.tw), -1, ZONE_N - 1); if (!(S.tz[S.tw] > 0)) S.tw = -1;
     S.mates = f.mates.map((n, i) => Math.max(0, Math.floor(Array.isArray(S.mates) && +S.mates[i]) || 0)); S.mate = clamp(Math.floor(+S.mate), -1, MATE_N - 1); if (!(S.mates[S.mate] > 0)) S.mate = -1;
     S.qs = d.qs === undefined ? -1 : Math.floor(+S.qs) || 0; S.qn = Math.max(0, Math.floor(+S.qn) || 0); // -1이면 quest.js가 알맞은 자리를 찾아요
     return true;

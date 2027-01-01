@@ -203,8 +203,8 @@ function basic(F, f, T) {
   f.due += q.dmg; me0.fig.play(clip, { wind, hold: big ? 0.08 : 0.02 }); F.snd(big ? 'swingBig' : 'swing', { gain: big ? 0.5 : 0.42, rate: (big ? 1.2 : 1.3 + i * 0.07) * rnd(0.97, 1.04) }); if (step > 0.02) F.shove(me0, Math.sin(me0.yaw) * step, Math.cos(me0.yaw) * step);
   F.later(wind, () => {
     f.due = Math.max(0, f.due - q.dmg); const R = HIT.reach[j] * (big ? 1.1 : 1), o = F.ok() && F.keep(f, R + 0.5); if (!live(o)) return;
-    const me = F.me, yaw = F.toward(me, o), c = here(), A = i % 2 ? H : C, B = i % 2 ? C : H, long = HIT.wind[j] * (big ? 1.25 : 1), part = { dmg: q.dmg * HIT.more, crit: false };
-    const near1 = whirl ? inRing(c, R) : inFan(c, R, HIT.half[j], yaw), lane = long ? inLane(c.x, c.z, yaw, long, HIT.wide[j]) : null;
+    const me = F.me, yaw = F.toward(me, o), c = here(), A = i % 2 ? H : C, B = i % 2 ? C : H, long = HIT.wind[j] * (big ? 1.25 : 1) * F.wide, part = { dmg: q.dmg * HIT.more, crit: false };
+    const near1 = whirl ? inRing(c, R) : inFan(c, R, HIT.half[j], yaw), lane = long ? inLane(c.x, c.z, yaw, long, HIT.wide[j] * F.wide) : null;
     if (whirl) { // 두 칼을 벌리고 한 바퀴. 단계가 오르면 얼음 초승달이 사방으로 흩어져요
       const N = few(3 + j), a0 = rnd(TAU); for (let k = 0; k < N; k++) moon(c, a0 + (k * TAU) / N, R * 0.6, 1.3 + j * 0.16, k % 2 ? H : C, 0.24, 0.75); ringAt(c, C, R * 2, 0.3); if (j > 1) F.fx('vortex', spot(c.x, c.z), { r: R, secs: 0.35, color: C, turns: 1 }); if (j > 3) snow(c, R, 10, 0.7);
     } else if (big) { // X자로 긋고, 그 자리에 얼음이 맺혀요

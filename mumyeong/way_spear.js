@@ -171,7 +171,7 @@ function basic(F, f, T) {
       for (const e of F.foes.slice()) { if (e === o || !live(e) || F.gapOf(e, me) > R) continue; F.strike(e, part(HIT.more), { quiet: true, color: C }); if (live(e) && !e.boss) { const w = (e.big ? 0.15 : 0.4) / Math.max(0.4, F.gapOf(e, me)); F.shove(e, (e.x - me.x) * w, (e.z - me.z) * w); } }
       return;
     }
-    const long = Math.max(HIT.long[j], gap + 0.7), wide = HIT.wide[j], N = half(HIT.blade[j]), y = me.y + 1, seen = new Set([o]), end = at(me.x + sx * long, y - 0.15, me.z + cz * long); let last = o;
+    const W = F.wide, long = Math.max(HIT.long[j] * W, gap * W + 0.7), wide = HIT.wide[j] * W, N = half(HIT.blade[j]), y = me.y + 1, seen = new Set([o]), end = at(me.x + sx * long, y - 0.15, me.z + cz * long); let last = o;
     for (let i = 0; i < N; i++) { const s = (i - (N - 1) / 2) * wide * 0.45; lance(at(me.x + sx * 0.5 + cz * s, y, me.z + cz * 0.5 - sx * s), at(end.x + cz * s, end.y, end.z - sx * s), C, 0.85 + j * 0.09, 0.09); }
     bolt(at(me.x + sx * 0.9, y, me.z + cz * 0.9), end, H, 0.9 + j * 0.12, 0.17); if (j > 2) ringAt(at(me.x + sx, me.y, me.z + cz), C, 1.2 + j * 0.3, 0.22);
     F.fx('impact', mid(o), { color: C, size: 1.5 + j * 0.12 }); F.strike(o, q, { main: true, color: C });
