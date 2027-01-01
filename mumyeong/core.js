@@ -96,6 +96,7 @@ const fresh = () => ({
   bag: [], low: 4, // 인벤토리와 자동 판매 등급(0~4). 이 등급보다 낮고 입은 것보다 약한 장비는 줍자마자 팔아요. 처음은 4라서 전설 이상만 남아요. 0이면 안 팔아요
   uq: Array(STAGE_N).fill(0), // 스테이지마다 얻은 고유 무기의 가장 좋은 등급(4~6). 0이면 아직 못 얻은 것
   hunt: Array(STAGE_N).fill(0), // 고유 무기를 마지막으로 얻은 뒤 그 스테이지에서 잡은 몫. 많이 쌓이면 꼭 나와요(data.js)
+  ms: Array(STAGE_N).fill(0), // 스테이지마다 잡은 마리 수. 많이 잡으면 별이 셋까지 붙어요(data.js의 STAR). 환생해도 그대로예요
   hush: {}, // 더 좋은 장비 알림을 닫은 칸과 그 장비의 등급. 그보다 높은 등급이 나올 때까지 그 칸은 알리지 않아요
   bal: 17, // 숫자 판. 없으면 v12까지의 기록이에요. 옛 기록이면 장비의 세기를 지금 셈으로 옮겨요(아래 load)
   dryG: 0, // 영웅 이상 장비 없이 잡은 마리 수. 많이 쌓이면 다음 장비가 꼭 영웅이에요(data.js)
@@ -164,6 +165,7 @@ export function load() {
     S.bag = (Array.isArray(S.bag) ? S.bag : []).filter((g) => g && SLOT_IDS.includes(g.k) && +g.p > 0).slice(0, 60).map((g) => { const gr = clamp(Math.floor(+g.g) || 0, 0, G_MAX); return { k: g.k, g: gr, p: force(+g.p, gr), s: clamp(Math.floor(+g.s) || 1, 1, STAGE_N), o: opts(g.o), n: g.n ? 1 : 0, ...tags(g) }; }); S.low = bal > 13 ? clamp(Math.floor(S.low) || 0, 0, 4) : 4;
     S.own = f.own.map((n, i) => Math.floor(Array.isArray(S.own) && +S.own[i]) & 63);
     S.uq = f.uq.map((n, i) => { const g = Math.floor(Array.isArray(S.uq) && +S.uq[i]) || 0; return g > 3 && g <= G_MAX ? g : 0; }); S.hunt = f.hunt.map((n, i) => Math.max(0, (Array.isArray(S.hunt) && +S.hunt[i]) || 0)); if (Array.isArray(S.hush)) S.hush = {};
+    S.ms = f.ms.map((n, i) => Math.max(0, Math.floor(Array.isArray(S.ms) && +S.ms[i]) || 0));
     for (const it of [S.gear.sword, ...S.bag.filter((q) => q.k === 'sword')]) if (it.g > 3 && it.s > 0) S.uq[it.s - 1] = Math.max(S.uq[it.s - 1], it.g); // 가지고 있는 전설 이상의 무기는 그 스테이지의 고유 무기예요
     for (const k of ['tr', 'br', 'qk']) { const o = S[k]; S[k] = {}; if (!Array.isArray(o)) for (const q in o) if (+o[q] > 0) S[k][q] = k === 'br' ? Math.min(7200, +o[q]) : Math.min(100, Math.floor(+o[q])); }
     for (const k of ['re', 'qi']) S[k] = Math.max(0, Math.floor(S[k]) || 0); S.best = clamp(Math.floor(S.best) || 0, 0, STAGE_N);

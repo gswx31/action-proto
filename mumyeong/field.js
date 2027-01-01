@@ -4,7 +4,7 @@ import {
   THREE, S, V, view, time, toScreen, canvasTex, TAU, JOB_LV, clamp, damp, rnd, rint, pick, chance, angDiff, fmtNum, level, capped, buzz, report, EDGE, land, zoneAt, arena,
 } from './core.js';
 import {
-  FOES, FOE_SAY, FOE_CRY, ZONES, STAGES, GRADE, inkOf, crownG, LEGEND, legendOn, legK, uniqOf, stageNow, foeLv, lvShow, rivalOf, TALLY, EL as ELM, DEF, masterTitle, heroStats, foeStats, expGap, gainExp, gainCoin, rollDrop, power,
+  FOES, FOE_SAY, FOE_CRY, ZONES, STAGES, GRADE, inkOf, crownG, LEGEND, legendOn, legK, uniqOf, stageNow, foeLv, lvShow, rivalOf, TALLY, EL as ELM, DEF, masterTitle, heroStats, foeStats, expGap, gainExp, gainCoin, rollDrop, power, hunted, starGain, starSum, starK, STAR_N, STAR_GET,
 } from './data.js';
 import { skillOf, powOf, numOf, endPow, styleOf, line, tint } from './mu.js';
 import { makeFigure } from './figure.js';
@@ -1121,7 +1121,7 @@ export function makeField(ctx) {
     if (heavy || (!horde && !chased(6))) hitch(0.35, 0.08); shake(heavy ? 0.03 : 0.01); if (tox > 0 && styleOf() === 'poison') spill(f, tox);
     if (chance(horde ? 0.06 : 0.35)) ui('bubble', f.fig.head, talk(ZONES[st.zone].cry || FOE_CRY, cryBox), 0.9);
     S.masks++; downs = 0; flowUp(heavy ? 5 : 1); if (sweepT <= 0) { sweepN = 0; sweepT = 0.3; } sweepN++;
-    const gold = gainCoin(f.st.coin * (f.rich ? RICH.coin : 1) * (1 + stat.coin)); bag += f.st.exp * (f.rich ? RICH.exp : 1) * expGap(f.L) * (1 + stat.exp);
+    const gold = gainCoin(f.st.coin * (f.rich ? RICH.coin : 1) * (1 + stat.coin + (arena.on ? 0 : starGain(st.i)))); bag += f.st.exp * (f.rich ? RICH.exp : 1) * expGap(f.L) * (1 + stat.exp);
     fx('num', V(f.x, f.y + h + 0.45, f.z), '', { cls: 'gold', key: 'gold', val: gold, pre: '+' }); // 잡은 자리에 은자가 떠요. 잇달아 잡으면 한 숫자로 모여요
     if (heavy || clock - coinAt > 0.1) { coinAt = clock; snd('coin', { gain: 0.32, rate: rnd(0.95, 1.12) }); fx('coins', V(f.x, f.y + h * 0.5, f.z), me.fig.chest, { n: heavy ? 8 : 3 }); }
     if (heavy || clock - streamAt > 0.2) { streamAt = clock; fx('flow', V(f.x, f.y + h * 0.7, f.z), me.fig.chest, { n: heavy ? 12 : 6, color: GOLD, secs: 0.7 }); }
@@ -1132,6 +1132,11 @@ export function makeField(ctx) {
     if (!arena.on && heavy && (f.rich || chance(XIN.elite))) { fx('word', `심득 +${fmtNum(gainXin(XIN.rich, st.zone))}`, { p: V(f.x, f.y + h + 0.7, f.z), cls: 'gold', secs: 1.1 }); snd('chest', { gain: 0.5 }); } // 경지를 돌파하는 데 쓰는 심득
     if (T && T.boom) trap(f, T, [discAt(f.x, f.z, T.boom, T.wind)], T.wind, true); // 화약은 쓰러진 자리에서 터져요
     if (S.masks % TALLY === 0 && !arena.on) tally(st, f.x + 0.5, f.y, f.z);
+    if (!arena.on) { const n = hunted(st.i); if (n) starUp(n); }
+  }
+  function starUp(n) { // 이 사냥터에서 오래 잡아서 별이 하나 붙었어요
+    const all = starSum(); fx('word', `숙련 ${'★'.repeat(n)}`, { p: overHead(0, 0.5), cls: 'gold', secs: 1.8 }); beam(GOLD, 0.9, 1.1); fx('ring', V(me.x, me.y + 0.07, me.z), { color: GOLD, size: 4.5, secs: 0.8, flat: true }); snd('gong', { gain: 0.5 }); buzz(40);
+    ctx.ui.log('숙련 별 획득', '', '', `은자, 장비 드롭 +${Math.round(n * STAR_GET * 100)}%`); if (all % STAR_N === 0) ctx.ui.log(`숙련 별 ${all}개`, '', '', `공격력, 체력 +${Math.round(starK() * 100)}%`); stat = heroStats();
   }
   function tally(st, x, y, z) { // TALLY만큼 잡을 때마다 희귀 이상 장비를 하나 줘요
     ui('log', `${fmtNum(S.masks)}명 처치 보상`, '', GOLD); snd('chest', { gain: 0.7 }); fx('ring', V(x, y + 0.06, z), { color: GOLD, size: 2.4, secs: 0.6, flat: true }); dropGear(x, y, z, rollDrop(st, true, RICH.min));

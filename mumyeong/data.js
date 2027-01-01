@@ -184,7 +184,15 @@ export const bookOf = (i) => ({ set: BOOKS[i][0], uniq: BOOKS[i][1], hasSet: S.o
 export function bookSum() { const t = { ...ZERO }; for (let i = 0; i < STAGE_N; i++) { const b = bookOf(i); if (b.hasSet) t[b.set[0]] += b.set[1]; if (b.hasUniq) t[b.uniq[0]] += b.uniq[1]; } return t; }
 export const TOWER_K = 0.02, towerK = () => Math.floor(S.tower / 10) * TOWER_K; // 무한의 탑: 열 층을 오를 때마다 공격력과 체력이 이만큼씩 영구히 올라요
 export function climbed(f) { if (f > S.tower) { S.tower = f; rev++; } }
-const allSum = (gear = S.gear, brew = true) => { const t = optSum(gear), b = bookSum(); for (const k in b) t[k] += b[k]; t.atk += towerK(); t.hp += towerK(); return addGrow(t, brew); }; // 장비 효과와 도감과 수련과 영약과 내공을 더한 것
+// 사냥터 숙련: 한 사냥터에서 이만큼 잡을 때마다 별이 하나씩, 셋까지 붙어요. 별 하나마다 그 사냥터의 은자와 장비 드롭이 STAR_GET만큼 오르고, 모은 별 STAR_N개마다 공격력과 체력이 STAR_K만큼 영구히 올라요. 환생해도 그대로예요. 숫자는 어림이에요
+export const STAR = { norm: [200, 1500, 5000], horde: [500, 4000, 12000], elite: [30, 250, 800] }, STAR_GET = 0.2, STAR_N = 10, STAR_K = 0.1, STAR_TOP = STAGE_N * 3;
+export const starOf = (i) => { const n = S.ms[i], t = STAR[STAGES[i].kind]; return n < t[0] ? 0 : n < t[1] ? 1 : n < t[2] ? 2 : 3; }; // 그 스테이지의 별(0~3)
+export const starGain = (i) => STAR_GET * starOf(i); // 그 사냥터에서 은자와 장비 드롭에 더하는 몫
+export const starNext = (i) => { const n = S.ms[i], to = STAR[STAGES[i].kind][Math.min(2, starOf(i))]; return { n, to, k: Math.min(1, n / to) }; }; // 다음 별까지: 잡은 수, 드는 수, 찬 몫
+export const starSum = () => { let n = 0; for (let i = 0; i < STAGE_N; i++) n += starOf(i); return n; };
+export const starK = () => Math.floor(starSum() / STAR_N) * STAR_K;
+export function hunted(i, n = 1) { const was = starOf(i); S.ms[i] += n; const now = starOf(i); if (now === was) return 0; rev++; return now; } // n마리를 잡았어요. 별이 새로 붙었으면 이제 몇 개인지를 돌려줘요
+const allSum = (gear = S.gear, brew = true) => { const t = optSum(gear), b = bookSum(); for (const k in b) t[k] += b[k]; const k = towerK() + starK(); t.atk += k; t.hp += k; return addGrow(t, brew); }; // 장비 효과와 도감과 수련과 영약과 내공을 더한 것
 
 // 강화. 횟수는 칸에 남아서 장비를 갈아입어도 잃지 않아요
 let rev = 0; // 장비가 바뀔 때마다 하나씩 올라가요
@@ -569,7 +577,7 @@ const uqK = () => 1 + qiV('uniq'), fineK = () => 1 + qiV('fine'), finer = (odds)
 export const uqLeft = (i) => Math.max(1, Math.ceil((UQ_SURE - S.hunt[i]) / (STAGES[i].K.w * uqK()))); // 꼭 나오기까지 남은 마리 수
 // 졸개 한 마리, 상자 하나마다 불러요. sure면 꼭 나와요. min은 가장 낮은 등급. 처음 마흔 마리까지는 잘 떨어져요
 export function rollDrop(st = stageNow(), sure = false, min = 0, want = '') { // want: 우두머리와 정예의 재주에 딸린 효과. 그 효과가 붙는 칸의 장비로 나와요
-  const K = st.K, more = 1 + allSum().drop + LEGEND.charm.v * legendOn('charm'); S.dryG += K.w * fineK(); dry += K.w; S.hunt[st.i] += K.w * uqK();
+  const K = st.K, more = 1 + allSum().drop + LEGEND.charm.v * legendOn('charm') + starGain(st.i); S.dryG += K.w * fineK(); dry += K.w; S.hunt[st.i] += K.w * uqK();
   if (!sure && (S.hunt[st.i] >= UQ_SURE || chance(UQ_ODDS * K.w * more * uqK()))) return giveGear('sword', st, rollGrade(UQ_G));
   if (!sure && !chance(K.drop * more * (S.masks <= 40 ? 3 : 1)) && dry < DRY) return null;
   dry = 0; const g = rollGrade(finer(K.odds), S.dryG >= SURE ? Math.max(3, min) : min); if (g > 2) S.dryG = 0; let slot = slotFor(st); if (want && !OPT[want].at.includes(slot)) slot = pick(OPT[want].at); return giveGear(slot, st, g, undefined, want);
@@ -641,9 +649,9 @@ export function setLine(slot, line, q) { S.gear[slot].o[line] = q; rev++; }
 export function offline(ms) {
   const h = Math.min(restH(), ms / 3600000); if (h < 1 / 60) return null;
   const st = stageHome(), K = st.K, L = st.zone * JOB_LV + foeLv(st), from = level(), lv0 = S.lv, o = allSum(S.gear, false), k = 1 + qiV('idle'), n = 1000 * h ** 0.65 * k; // n: 보통 졸개로 친 수, k: 내공의 방치 보상
-  const e = gainKills(n * (1 + o.exp) * expGap(L) * (K.exp / K.w / KIND.norm.exp)), coin0 = S.coin, gear = [], kills = Math.round(n / K.w); S.masks += kills;
-  gainCoin(h ** 0.65 * (60 + 40 * L) * (1 + o.coin) * k * rnd(0.9, 1.1));
+  const e = gainKills(n * (1 + o.exp) * expGap(L) * (K.exp / K.w / KIND.norm.exp)), coin0 = S.coin, gear = [], kills = Math.round(n / K.w), star0 = starOf(st.i); S.masks += kills;
+  gainCoin(h ** 0.65 * (60 + 40 * L) * (1 + o.coin + starGain(st.i)) * k * rnd(0.9, 1.1)); hunted(st.i, kills);
   for (let i = 0; i < Math.min(5, Math.floor(h * K.meter[2])); i++) { const g = rollGrade(finer(K.odds)), d = giveGear(slotFor(st), st, g); if (d.better || d.u >= 0) gear.push(d); }
   S.hunt[st.i] = Math.max(S.hunt[st.i], Math.min(UQ_SURE * 0.9, S.hunt[st.i] + kills * K.w * uqK()));
-  return { hours: h, name: st.name, exp: e.exp, lv0, from, to: level(), coin: S.coin - coin0, xin: gainXin(h ** 0.65 * XIN.rest * k, st.zone), gear, kills };
+  return { hours: h, name: st.name, exp: e.exp, lv0, from, to: level(), coin: S.coin - coin0, xin: gainXin(h ** 0.65 * XIN.rest * k, st.zone), gear, kills, star: starOf(st.i), starUp: starOf(st.i) - star0 };
 }
