@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta name="build" content="25">
+<meta name="build" content="26">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0809">
@@ -115,8 +115,11 @@ nav .dot::after{content:"";position:absolute;right:9px;top:8px;width:8px;height:
 .rec{color:var(--dim);font-size:14.5px;white-space:pre-wrap;padding-bottom:6px}
 .grave{flex:none;padding:10px 14px;border-radius:9px;background:#10201b;color:var(--grudge);font-weight:700;white-space:pre-wrap}
 .lifts{flex:none;display:flex;gap:6px;overflow-x:auto}
-.lifts button{flex:1 0 64px;min-height:42px;border-radius:9px;background:var(--pane);text-align:center;font-weight:700;color:var(--dim)}
-.lifts .on{background:#3a3540;color:var(--ink)}
+.lifts button{position:relative;overflow:hidden;flex:1 0 78px;min-height:48px;padding:2px 4px 4px;border-radius:9px;background:var(--pane);text-align:center;color:var(--dim)}.lifts small,.lifts b{display:block;line-height:1.25}.lifts small{font-size:12.5px}.lifts b{font-size:16px}.lifts b .gl{width:12px;height:12px;margin-right:4px;vertical-align:-1px}
+.lifts u{position:absolute;left:0;bottom:0;height:3px;background:#a8743a}.lifts em{position:absolute;right:6px;top:4px;color:#ffce5a}.lifts em .gl{width:14px;height:14px}.lifts :disabled{opacity:.55;cursor:default}
+.lifts .on{background:#3a3540;color:var(--ink);box-shadow:inset 0 0 0 1px #9a6a3a}.lifts .on u{background:#ffce5a}
+nav .gl{width:16px;height:16px;margin-right:6px;vertical-align:-2px;opacity:.85}.trs button{position:relative}.trs .gl{position:absolute;right:11px;top:11px;width:22px;height:22px;color:#c9a24a;opacity:.9}
+#pip{display:inline-flex;align-items:center;gap:3px;margin-left:8px;vertical-align:1px}#pip i{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.2)}#pip .d{background:#a8743a}#pip i.n{width:7px;height:7px;background:#ffce5a;box-shadow:0 0 5px #ffce5a}#pip b{display:flex;margin-left:1px;color:rgba(255,255,255,.4)}#pip b.n{color:#ff5a4a}#pip .gl{width:12px;height:12px}
 /* 끝 */
 .big{font-size:64px;line-height:1;font-weight:900;letter-spacing:-.04em}
 .lost .big{color:var(--burn)}
@@ -152,12 +155,12 @@ label.nm input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14p
 <div id="sheet"></div>
 <div id="story"></div>
 <div id="toast" role="status"></div>
-<script src="data.js?v=30"></script>
-<script src="place.js?v=30"></script>
-<script src="foes.js?v=30"></script>
-<script src="icon.js?v=30"></script>
-<script src="sound.js?v=30"></script>
-<script src="field.js?v=30"></script>
-<script src="game.js?v=30"></script>
+<script src="data.js?v=31"></script>
+<script src="place.js?v=31"></script>
+<script src="foes.js?v=31"></script>
+<script src="icon.js?v=31"></script>
+<script src="sound.js?v=31"></script>
+<script src="field.js?v=31"></script>
+<script src="game.js?v=31"></script>
 </body>
 </html>
