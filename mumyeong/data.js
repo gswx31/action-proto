@@ -7,6 +7,7 @@ import { WARE, WORD } from './names.js';
 import { FAR } from './far.js';
 import { addGrow, growKey, qiV, bagMax, restH, jingK, gainXin, XIN } from './grow.js';
 import { WAYS, wayMap } from './ways.js';
+import { RIVALS } from './rival.js';
 export { SLOT_IDS };
 
 // ───────── 장비 ─────────
@@ -192,7 +193,20 @@ export const starNext = (i) => { const n = S.ms[i], to = STAR[STAGES[i].kind][Ma
 export const starSum = () => { let n = 0; for (let i = 0; i < STAGE_N; i++) n += starOf(i); return n; };
 export const starK = () => Math.floor(starSum() / STAR_N) * STAR_K;
 export function hunted(i, n = 1) { const was = starOf(i); S.ms[i] += n; const now = starOf(i); if (now === was) return 0; rev++; return now; } // n마리를 잡았어요. 별이 새로 붙었으면 이제 몇 개인지를 돌려줘요
-const allSum = (gear = S.gear, brew = true) => { const t = optSum(gear), b = bookSum(); for (const k in b) t[k] += b[k]; const k = towerK() + starK(); t.atk += k; t.hp += k; return addGrow(t, brew); }; // 장비 효과와 도감과 수련과 영약과 내공을 더한 것
+const allSum = (gear = S.gear, brew = true) => { const t = optSum(gear), b = bookSum(); for (const k in b) t[k] += b[k]; const k = towerK() + starK(); t.atk += k; t.hp += k; if (S.mate >= 0) { const [id, v] = mateGive(S.mate); t[id] += v; } return addGrow(t, brew); }; // 장비 효과와 도감과 동료와 수련과 영약과 내공을 더한 것
+
+// 동료: 난입 고수를 처음 이기면 합류하고, 같은 고수를 UP만큼 이길 때마다 별이 다섯까지 붙어요. 데리고 다니는 한 명만 같이 싸우고 능력치를 올려 줘요. 숫자는 어림이에요
+// k: 동료의 한 방(공격력에 곱해요), up: 별 하나마다 세지는 몫
+export const MATE = { up: [1, 3, 8, 20, 50], k: 0.55, more: 0.5 };
+export const mateStar = (i) => MATE.up.filter((n) => S.mates[i] >= n).length; // 0이면 아직 합류하지 않았어요
+export const mateNext = (i) => { const n = S.mates[i], to = MATE.up[Math.min(MATE.up.length - 1, mateStar(i))]; return { n, to, k: Math.min(1, n / to) }; }; // 다음 별까지: 이긴 수, 드는 수, 찬 몫
+export const mateGive = (i) => { const [id, v] = RIVALS[i].mate.give; return [id, v * Math.max(1, mateStar(i))]; }; // 데리고 다니면 오르는 능력치와 크기
+export const mateHit = (i) => MATE.k * (1 + MATE.more * (Math.max(1, mateStar(i)) - 1));
+export const mateSum = () => S.mates.filter((n) => n > 0).length;
+export function mateWon(i) { // 겨뤄서 이겼어요. 별이 새로 붙었으면 이제 몇 개인지를 돌려줘요. 첫 동료는 바로 데리고 다녀요
+  const was = mateStar(i); S.mates[i]++; rev++; const now = mateStar(i); if (!was && mateSum() === 1) S.mate = i; return now > was ? now : 0;
+}
+export function mateTake(i) { S.mate = S.mate === i ? -1 : i; rev++; } // 데리고 다니던 동료를 또 고르면 쉬게 해요
 
 // 강화. 횟수는 칸에 남아서 장비를 갈아입어도 잃지 않아요
 let rev = 0; // 장비가 바뀔 때마다 하나씩 올라가요

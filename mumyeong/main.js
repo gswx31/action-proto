@@ -1,6 +1,6 @@
 // 무명검객 본체: 그림판과 카메라, 캐릭터 고르기와 전직, 지역 이동, 보스전 앞뒤, 저장, 누르기, 토스 틀과 말 주고받기
-import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, toScreen, report, load, save, level, capped, pf, track, Q, ALL, TRY, GO, RE, WHO, JOB_LV, JOB_MAX, PER, fmtNum, SLOT_IDS, land, zoneAt, arena } from './core.js';
-import { STAGES, UP_MAX, BOOK_ALL, gearP, lookOf, classLook, heroStats, offline, stageNow, stageLock, givePrize, firstBlade, rivalPrize, giveGear, rollOpts, fillOpts, masterTitle } from './data.js';
+import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, toScreen, report, load, save, level, capped, pf, track, Q, ALL, TRY, GO, RE, WHO, PALS, JOB_LV, JOB_MAX, PER, fmtNum, SLOT_IDS, land, zoneAt, arena } from './core.js';
+import { STAGES, UP_MAX, BOOK_ALL, gearP, lookOf, classLook, heroStats, offline, stageNow, stageLock, givePrize, firstBlade, rivalPrize, mateWon, mateGive, MATE, OPT, giveGear, rollOpts, fillOpts, masterTitle } from './data.js';
 import { LINES, LINE_IDS, jobName, takeWay, takeJob, reborn, skillOf, tint } from './mu.js';
 import { wayOpen, canReborn, RE_TOP, speed, autoBoss, JING } from './grow.js';
 import { WAYS, wayMix } from './ways.js';
@@ -9,6 +9,7 @@ import { makeFigure, setRim } from './figure.js';
 import { makeFx } from './fx.js';
 import { makeSnd } from './audio.js';
 import { makeField } from './field.js';
+import { RIVALS } from './rival.js';
 import { makeTrial } from './trial_run.js';
 import { makeUi } from './screen.js';
 import { makeDove } from './dove.js';
@@ -214,7 +215,9 @@ function bossOff() { if (bout) kitEnd('quit', bout, 0, {}); } // 싸우다 말�
 function bossOver(D, ok, secs = 0) { // 진 것은 heroDown으로 와요
   if (D.trial) { ctx.trial.bossDown(); return; } // 탑의 고수. 상은 층을 깬 것으로 줘요
   if (D.rival) { // 난입 고수. 창 없이 왼쪽 알림으로만 알리고 사냥을 이어 가요
-    const r = rivalPrize(D); ctx.dressHero(); fullHp(); save(); for (const g of r.gears) { ctx.ui.gear(g); if (g.done) ctx.ui.log('도감 완성', g.book, '#f3d48a'); } ctx.ui.log('은자 획득', '', '', `+${fmtNum(r.coin)}`); ctx.ui.log('심득 획득', '', '', `+${fmtNum(r.xin)}`); ctx.ui.refresh(); track('rival_win', { who: masterTitle(D) }); return;
+    const r = rivalPrize(D), i = RIVALS.findIndex((R) => R.name === D.name), n = mateWon(i); ctx.dressHero(); fullHp(); save();
+    if (n) { const [id, v] = mateGive(i), word = n > 1 ? `${D.name} ${n}성` : `${D.name} 합류`; ctx.ui.zone(word); ctx.ui.log(n > 1 ? '동료 성장' : '동료 합류', D.name, D.mate.c, `${OPT[id].name} +${Math.round(v * 100)}%`); } // 처음 이기면 동료가 되고, 거듭 이기면 별이 붙어요
+    for (const g of r.gears) { ctx.ui.gear(g); if (g.done) ctx.ui.log('도감 완성', g.book, '#f3d48a'); } ctx.ui.log('은자 획득', '', '', `+${fmtNum(r.coin)}`); ctx.ui.log('심득 획득', '', '', `+${fmtNum(r.xin)}`); ctx.ui.refresh(); track('rival_win', { who: masterTitle(D) }); return;
   }
   const first = D.stage >= S.top; if (first) S.top = Math.min(STAGES.length, D.stage + 1);
   const r = givePrize(D, first); S.duels++; won = { D, first, secs }; ctx.dressHero(); fullHp(); save();
@@ -602,7 +605,7 @@ const step = (k) => new Promise((ok) => { if (window.LOAD) window.LOAD(k); reque
 async function boot() {
   const P = window.MM_PLATFORM;
   if (P && P.ready) await Promise.race([Promise.resolve(P.ready).catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]);
-  const had = load(); if (!had || !S.seen.p11) { if (RE >= 0) { outfit(1, JOB_LV); Object.assign(S, { top: RE_TOP, stage: RE_TOP - 1 }); if (RE) Object.assign(S, { re: RE, qi: 150 * RE, best: RE_TOP }); } else if (ALL) outfit(0, JOB_LV); else if (GO) outfit(Math.min(JOB_MAX, GO - 1), Math.max(0, GO - 1 - JOB_MAX) * JOB_LV + 1, (GO - 1) * PER); else if (TRY) outfit(TRY - 1, JOB_LV); }
+  const had = load(); if (!had || !S.seen.p11) { if (RE >= 0) { outfit(1, JOB_LV); Object.assign(S, { top: RE_TOP, stage: RE_TOP - 1 }); if (RE) Object.assign(S, { re: RE, qi: 150 * RE, best: RE_TOP }); } else if (ALL) outfit(0, JOB_LV); else if (GO) outfit(Math.min(JOB_MAX, GO - 1), Math.max(0, GO - 1 - JOB_MAX) * JOB_LV + 1, (GO - 1) * PER); else if (TRY) outfit(TRY - 1, JOB_LV); if (PALS) { S.mates = RIVALS.map((R, i) => (i < 7 ? MATE.up[i % MATE.up.length] : 0)); S.mate = 0; } }
   await step(0.74); fillOpts(); build('snd', () => makeSnd()); if (ctx.snd) ctx.snd.setMute(S.mute);
   build('fx', () => makeFx(ctx)); if (ctx.fx) ctx.fx.leaves('leaf');
   await place(); await step(0.88); oldLand(ctx.world); // 스테이지마다의 땅을 갖춘 배경이면 oldLand는 아무 일도 안 해요

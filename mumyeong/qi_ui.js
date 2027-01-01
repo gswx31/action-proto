@@ -88,7 +88,7 @@ export const QI_CSS = `
 `;
 export const QI_HTML = `<section class="h-sheet h-qi h-stn" role="dialog" aria-label="내공">${headHTML('내공', `<em>내공력</em>${ORB}<b></b>`)}
 <div class="h-scroll"><div class="qi-top"><p class="qi-h"><b>환생</b><i></i><em></em></p>
-<ul class="qi-l"><li><em>획득</em><span class="g"></span></li><li><em>초기화</em><span class="r">레벨, 전직, 스킬, 장비, 스테이지</span></li><li><em>유지</em><span class="k">은자, 도감, 수련, 내공, 경지</span></li></ul>
+<ul class="qi-l"><li><em>획득</em><span class="g"></span></li><li><em>초기화</em><span class="r">레벨, 전직, 스킬, 장비, 스테이지</span></li><li><em>유지</em><span class="k">은자, 도감, 수련, 내공, 경지, 동료</span></li></ul>
 <button class="h-b h-big qi-go h-gold h-lac" type="button"></button></div>
 <div class="qi-tabs">${QI_TABS.map(([id, name]) => `<button class="h-b qi-tab" data-t="${id}" type="button"><b>${name}</b><span class="h-red" hidden></span></button>`).join('')}</div>
 ${QI_TABS.map(([tab, , ids]) => `<div class="qi-list" data-p="${tab}" hidden>${tab === 'way' ? '<p class="qi-tip">전직, 환생할 때 선택 가능</p>' : ''}${ids.map((id) => `<div class="qi-row" data-q="${id}" style="--qc:${ART[id][0]}"><i class="qi-i">${ART[id][1]}</i><div class="qi-t"><p class="qi-n"><b>${QI[id].name}</b><i></i></p><p class="qi-v"></p></div><button class="h-b qi-buy h-lac" type="button"><b></b><span>${ORB}<em></em></span></button></div>`).join('')}</div>`).join('')}</div></section>`;

@@ -76,12 +76,14 @@ export const MORE_WAYS = ['spear', 'twin', 'fist', 'dao', 'bow', 'fan', 'beast']
 export const WHO = ['sword', 'poison', 'dart', ...MORE_WAYS].find((id) => id === Q.get('way')) || ''; // ?way=bow면 활로 시작하는 맛보기 판. ?job, ?zone과 같이 써도 되고, 혼자 쓰면 ?all처럼 이어져요
 export const ALL = Q.has('all') || (!!WHO && !Q.has('job') && !Q.has('zone')); // Lv.30에서 시작하고, 전직할 때마다 다시 Lv.30이라 5차 전직까지 이어서 해 보는 판
 export const TRY = Q.has('job') ? clamp(Math.floor(+Q.get('job')) || 1, 1, 5) : 0; // ?job=3이면 3차 전직 바로 앞(2차 직업 Lv.30)에서 시작하는 판
-export const GO = Q.has('zone') ? clamp(Math.floor(+Q.get('zone')) || 1, 1, 20) : 0; // ?zone=9면 9지역에 막 들어선 모습으로 시작하는 판
+export const PALS = Q.has('mate'); // ?mate면 동료 일곱이 모인 채로 3지역에서 시작하고, 마지막 한 명이 곧 난입하는 판
+export const GO = Q.has('zone') ? clamp(Math.floor(+Q.get('zone')) || 1, 1, 20) : PALS ? 3 : 0; // ?zone=9면 9지역에 막 들어선 모습으로 시작하는 판
 export const RE = Q.has('re') ? clamp(Math.floor(+Q.get('re')) || 0, 0, 9) : -1; // ?re면 첫 환생 바로 앞, ?re=2면 두 번 환생한 모습으로 시작하는 판
-const KEY0 = RE >= 0 ? `mumyeong:re${RE}` : ALL ? 'mumyeong:all' : GO ? `mumyeong:zone${GO}` : TRY ? `mumyeong:job${TRY}` : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1', KEY = KEY0 + (WHO ? `:${WHO}` : ''); // 맛보기 판과 ?new(열 때마다 처음부터)는 기록을 따로 둬요
+const KEY0 = RE >= 0 ? `mumyeong:re${RE}` : ALL ? 'mumyeong:all' : GO ? `mumyeong:zone${GO}${PALS ? ':mate' : ''}` : TRY ? `mumyeong:job${TRY}` : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1', KEY = KEY0 + (WHO ? `:${WHO}` : ''); // 맛보기 판과 ?new(열 때마다 처음부터)는 기록을 따로 둬요
 export const JOB_LV = 30, JOB_MAX = 5; // 이 레벨에 전직해요. 전직은 다섯 번이고, 마지막 직업은 레벨에 끝이 없어요
 export const PER = 5, ZONE_N = 20, STAGE_N = ZONE_N * PER; // 지역마다 스테이지 다섯, 지역 스물이라 모두 백이에요. 앞의 여섯 지역은 전직 단계와 짝이고, 그 뒤는 마지막 직업으로 올라가요
 export const JING_N = 8; // 경지의 수(grow.js의 JING)
+export const MATE_N = 8; // 동료가 될 수 있는 고수의 수(rival.js)
 export const SLOT_IDS = ['sword', 'robe', 'hat', 'glove', 'shoe', 'charm']; // 장비 여섯 칸: 무기, 갑옷, 투구, 장갑, 신발, 목걸이
 export const FORCE = [1.4, 1.75, 2.5, 3.3, 4.6, 5.8]; // 전직 단계마다 스킬 넷이 1초에 내는 몫(어림)
 export const bareGear = () => Object.fromEntries(SLOT_IDS.map((k) => [k, { g: 0, p: 0, up: 0, s: 0, o: [] }])); // 처음 차림
@@ -113,6 +115,7 @@ const fresh = () => ({
   fell: 0, // 보스 자동 진행 중에 거듭 쓰러져 물러났을 때의 전투력. 그보다 세지면 가장 높은 스테이지로 돌아가요. 0이면 물러나 있지 않아요
   tower: 0, // 무한의 탑에서 오른 층(trial_run.js). 환생해도 그대로예요
   jing: 0, xin: 0, // 경지(grow.js의 JING)와 모아 둔 심득. 환생해도 그대로예요
+  mate: -1, mates: Array(MATE_N).fill(0), // 데리고 다니는 동료(rival.js의 몇째인지, 없으면 -1)와 고수마다 이긴 횟수. 환생해도 그대로예요
   qs: 0, qn: 0, noq: false, // 임무(quest.js): 지금 몇째인지, 그 임무를 받은 뒤로 한 몫, 화면에서 껐는지. 환생해도 이어져요
   seen: {}, // 한 번씩만 보여 준 것
   at: 0, // 마지막으로 저장한 때
@@ -174,6 +177,7 @@ export function load() {
       S.qi += Math.round(paid * 2); S.qk = {}; if (S.re > 0 || S.way === 'spear') S.qk.spear = 1; if (S.re > 1 || S.way === 'dao') S.qk.dao = 1;
     }
     S.tower = Math.max(0, Math.floor(S.tower) || 0); S.jing = clamp(Math.floor(S.jing) || 0, 0, JING_N - 1); S.xin = Math.max(0, Math.floor(d.xin === undefined ? +d.keys : S.xin) || 0); // v37까지 모은 열쇠는 쓸 데가 없었어요. 그만큼 심득으로 바꿔 줘요
+    S.mates = f.mates.map((n, i) => Math.max(0, Math.floor(Array.isArray(S.mates) && +S.mates[i]) || 0)); S.mate = clamp(Math.floor(+S.mate), -1, MATE_N - 1); if (!(S.mates[S.mate] > 0)) S.mate = -1;
     S.qs = d.qs === undefined ? -1 : Math.floor(+S.qs) || 0; S.qn = Math.max(0, Math.floor(+S.qn) || 0); // -1이면 quest.js가 알맞은 자리를 찾아요
     return true;
   } catch (e) { Object.assign(S, fresh()); return false; } // 읽다가 깨진 데가 나오면 반쯤 읽은 것을 버리고 처음부터예요

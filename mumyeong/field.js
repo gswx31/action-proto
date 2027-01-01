@@ -1,10 +1,10 @@
 // 무명검객 들판: 고른 스테이지에서 졸개를 잡고, 그 끝에 선 보스와 그 자리에서 싸워요. 자동이면 알아서 걷고, 스킬도 알아서 써요.
 // 손으로는 땅을 눌러 걷고(싸우는 중에도 피할 수 있어요), 적을 눌러 치고, 단추나 글쇠로 스킬을 써요. 포탈과 항아리와 상자, 바닥에 떨어진 장비도 여기서 해요.
 import {
-  THREE, S, V, view, time, toScreen, canvasTex, TAU, JOB_LV, clamp, damp, rnd, rint, pick, chance, angDiff, fmtNum, level, capped, buzz, report, EDGE, land, zoneAt, arena,
+  THREE, S, V, view, time, toScreen, canvasTex, TAU, JOB_LV, clamp, damp, rnd, rint, pick, chance, angDiff, fmtNum, level, capped, buzz, report, EDGE, land, zoneAt, arena, PALS,
 } from './core.js';
 import {
-  FOES, FOE_SAY, FOE_CRY, ZONES, STAGES, GRADE, inkOf, crownG, LEGEND, legendOn, legK, uniqOf, stageNow, foeLv, lvShow, rivalOf, TALLY, EL as ELM, DEF, masterTitle, heroStats, foeStats, expGap, gainExp, gainCoin, rollDrop, power, hunted, starGain, starSum, starK, STAR_N, STAR_GET,
+  FOES, FOE_SAY, FOE_CRY, ZONES, STAGES, GRADE, inkOf, crownG, LEGEND, legendOn, legK, uniqOf, stageNow, foeLv, lvShow, rivalOf, TALLY, EL as ELM, DEF, masterTitle, heroStats, foeStats, expGap, gainExp, gainCoin, rollDrop, power, hunted, starGain, starSum, starK, STAR_N, STAR_GET, mateStar,
 } from './data.js';
 import { skillOf, powOf, numOf, endPow, styleOf, line, tint } from './mu.js';
 import { makeFigure } from './figure.js';
@@ -14,6 +14,7 @@ import { makeActsC } from './acts_c.js';
 import { UNIQ } from './uniq.js';
 import { makeUniq } from './uniq_run.js';
 import { RIVALS } from './rival.js';
+import { makeMate } from './mate.js';
 import { WORD } from './names.js';
 import { BREW, brewStep, autoBoss, qiV, XIN, gainXin } from './grow.js';
 import { WAYS, WAY_LIST, WAY_KIN, wayMap } from './ways.js';
@@ -389,7 +390,7 @@ export function makeField(ctx) {
   // 그 밖
   const plates = [], timers = [], shown = [-99, -99]; let yardPad = null;
   let here = null, foot = 1, walked = 0, steps = 0, uiT = 0, glintT = 0, faults = 0, beamT = 0, beamS = 1;
-  const sayBox = newBox(), cryBox = newBox(), rivalBox = newBox(); let rivalT = rnd(RIVAL.first[0], RIVAL.first[1]); // 다음 난입까지 남은 초
+  const sayBox = newBox(), cryBox = newBox(), rivalBox = newBox(); let rivalT = PALS ? 9 : rnd(RIVAL.first[0], RIVAL.first[1]); // 다음 난입까지 남은 초
   let flow = 0, flowT = 0, flowN = 0;      // 연속 처치 수, 끊기기까지, 단계
   let hits = 0, frame = 0, seq = 0;        // 이번 프레임에 맞은 수(많으면 작은 그림부터 줄여요), 프레임 수, 졸개 번호
   let slowAt = -9, coinAt = -9, streamAt = -9, boomAt = -9, expAt = -9, expSum = 0, bagT = 0, bag = 0; // 몰려서 한꺼번에 일어나는 것들을 고르게. bag: 아직 안 더한 경험치
@@ -951,6 +952,7 @@ export function makeField(ctx) {
     clearTo: (x, z) => nav.clear(me.x, me.z, x, z, 0), blocked: (x, z) => world.blocked(x, z), ground: (x, z) => world.groundY(x, z),
     ahead, angle: slashAngle, get rage() { return rage; }, addCoin: (n) => { const st = stageNow(); addCoin(n * 0.4 * foeStats(st.foes[0], foeLv(st), st.zone, st.K).coin, true); }, // addCoin: 지금 스테이지의 졸개가 주는 은자를 1로 쳐요
   };
+  const pal = makeMate(F, { newActor, setLoop, gait, put, turnTo, speedTo, glide, drift, keepOff, shoo, panOf, boss: () => boss, aimed: () => foe, resting: () => act === 'sit' }); // 데리고 다니는 동료
   // 고유 무기(무기 칸의 전설부터). 터질 때를 여기서 세고, 그림과 피해는 uniq_run.js가 내요
   const uniq = makeUniq(F);
   let uq = null, uqT = 0, uqAt = 0, uqN = 0; // 낀 무기 { u, k: 등급의 배수 }, 몇 초마다 터지는 것의 남은 초, 다시 터질 수 있는 때, 여태 친 수
@@ -1047,18 +1049,18 @@ export function makeField(ctx) {
     let a = Math.atan2(Math.sin(me.yaw) * 0.67, Math.cos(me.yaw)); if (clip === 'slashL') a += Math.PI;
     return a + (Math.cos(a) < 0 ? 0.42 : -0.42) + rnd(-0.18, 0.18);
   }
-  // 맞히기. o: main 큰 그림을 그릴지, big 큰 한 방, clip 벤 쪽, color 색, tox 중독, stun 기절 초, open·openK 받는 피해가 느는 초와 몫, quiet 소리 없이, zap 전설 효과가 때린 것(또 번지지 않게)
+  // 맞히기. o: by 동료가 때린 것(mate.js), main 큰 그림을 그릴지, big 큰 한 방, clip 벤 쪽, color 색, tox 중독, stun 기절 초, open·openK 받는 피해가 느는 초와 몫, quiet 소리 없이, zap 전설 효과가 때린 것(또 번지지 않게)
   function strike(f, q, o = EMPTY) {
     if (!f.alive || f.drop > 0) return;
-    const dx = f.x - me.x, dz = f.z - me.z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d, h = f.fig.height;
+    const at = o.by || me, dx = f.x - at.x, dz = f.z - at.z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d, h = f.fig.height;
     if (!f.boss && f.mode !== 'come') rouse(f);
-    const dmg = q.dmg * (f.open > 0 ? 1 + f.openK : 1) * (f.boss || f.big ? 1 + stat.boss : 1); f.hp -= dmg; if (stat.el && !o.zap && clock > (f.elAt || 0)) { f.elAt = clock + 0.25; f.hp -= charge(f); } combo++; comboT = 1.2;
+    const dmg = q.dmg * (f.open > 0 ? 1 + f.openK : 1) * (f.boss || f.big ? 1 + stat.boss : 1); f.hp -= dmg; if (stat.el && !o.zap && clock > (f.elAt || 0)) { f.elAt = clock + 0.25; f.hp -= charge(f); } if (!o.by) { combo++; comboT = 1.2; }
     const tox = (o.tox || 0) + (rage && rage.tox && !o.zap ? 1 : 0); if (tox) { f.psn = Math.min(TOX.max[S.job], (f.psn || 0) + tox); f.psnL = TOX.secs; }
     const dead = f.hp <= 0, was = f.crack, pan = panOf(f), nth = ++hits;
     if (nth < 7 || dead) fx('chips', P.set(f.x - nx * 0.12, f.y + h * 0.84, f.z - nz * 0.12), { n: dead ? (nth < 5 ? 14 : 6) : o.main ? 6 : 3, color: f.chip, power: dead ? 1.5 : 0.9 });
     if (o.main && o.blunt) fx('impact', P.set(f.x - nx * 0.25, f.y + h * 0.62, f.z - nz * 0.25), { color: o.color || '#fff6dd', size: o.big ? 1.3 : 0.9, secs: 0.16 }); // 주먹은 벤 자국이 남지 않아요
     else if (o.main) fx('slash', P.set(f.x - nx * 0.25, f.y + h * 0.62, f.z - nz * 0.25), { angle: slashAngle(o.clip), size: o.big ? 2.4 : 1.6, color: o.color || (o.big ? '#ffe9b8' : '#fff6dd'), secs: o.big ? 0.28 : 0.2, width: o.big ? 1.4 : 1 });
-    fx('num', V(f.x, f.y + h + 0.16, f.z), '', { cls: q.crit ? 'crit' : dead || o.big ? 'big' : '', key: f, val: Math.max(1, dmg), soft: nth > 10 && !dead && !q.crit });
+    fx('num', V(f.x - (o.by ? 0.45 : 0), f.y + h + 0.16, f.z), '', { cls: o.by ? (o.big ? 'mate big' : 'mate') : q.crit ? 'crit' : dead || o.big ? 'big' : '', key: f, val: Math.max(1, dmg), soft: nth > 10 && !dead && !q.crit });
     if (!o.quiet || (dead && nth < 4)) snd(dead || o.big ? 'hitBig' : 'hit', { gain: o.main ? 0.68 : 0.36, rate: 1 + Math.min(combo, 8) * 0.02 + rnd(-0.03, 0.03), pan });
     if (uq && o.main && !o.zap) proc(q.crit && uq.u.on === 'crit' ? 'crit' : uq.u.on === 'every' ? 'every' : 'hit', f);
     if (dead) { finish(f, nx, nz); return; }
@@ -1497,7 +1499,8 @@ export function makeField(ctx) {
     if (arena.on || (S.top < RIVAL.top && !S.job) || !hunting() || bossOn() || (boss && boss.state !== 'stand') || (ctx.ui && ctx.ui.blocking) || !(act === 'fight' || act === 'beat' || act === 'idle' || (act === 'move' && goal.auto)) || (rivalT -= dt) > 0) return;
     if (ctx.heroHp < stat.hp * 0.6 || castT > 0 || since < 8) { rivalT = 1; return; } // 지쳤거나 스킬을 쓰는 중이면 잠깐 기다려 줘요
     const at = beside(); if (!at) { rivalT = 4; return; }
-    rivalT = rnd(RIVAL.every[0], RIVAL.every[1]); const D = rivalOf(stageNow(), talk(RIVALS, rivalBox)); ui('log', '고수 난입', masterTitle(D), '#ff9a5a'); ui('zone', '고수 난입'); descend(D, at.x, at.z);
+    rivalT = rnd(RIVAL.every[0], RIVAL.every[1]); const fresh = RIVALS.filter((R, i) => !mateStar(i)), R = fresh.length && (PALS || chance(0.6)) ? pick(fresh) : talk(RIVALS, rivalBox), old = mateStar(RIVALS.indexOf(R)) > 0, word = old ? '동료 대련' : '고수 난입'; // 아직 합류하지 않은 고수가 더 자주 와요
+    const D = { ...rivalOf(stageNow(), R), ...(old ? { intro: R.mate.spar } : { win: R.mate.join }) }; ui('log', word, masterTitle(D), '#ff9a5a'); ui('zone', word); descend(D, at.x, at.z);
   }
   function beside() { // 곁에 내려설 자리. around는 적을 고르는 함수의 이름이라 여기에 쓰면 안 돼요
     for (let k = 0, a = rnd(TAU); k < 10; k++, a += 0.63) { const x = me.x + Math.sin(a) * RIVAL.r, z = me.z + Math.cos(a) * RIVAL.r; if (!world.blocked(x, z) && nav.clear(me.x, me.z, x, z, 0)) return { x, z }; } return null;
@@ -1767,7 +1770,7 @@ export function makeField(ctx) {
     if (!active) return;
     active = false; if (act === 'down') act = 'idle'; else ui('voice', null); /* 쓰러뜨린 보스의 말은 다시 설 때까지 남겨요 */ flushTimers(); flushLoot(); bagT = 0; bank(0.01); // 날아오던 보상은 바로 챙겨요
     calmHero(0); dropTraps(); marks.clear(); bars.begin(ctx.cam); bars.end(); rings.show(null, null, 1);
-    for (let i = foes.length - 1; i >= 0; i--) removeFoe(i); dropBoss();
+    for (let i = foes.length - 1; i >= 0; i--) removeFoe(i); dropBoss(); pal.leave();
     plates.length = 0; ui('plates', plates);
   }
 
@@ -1786,7 +1789,7 @@ export function makeField(ctx) {
     if (live) { heroStep(dt); const id = brewStep(dt); if (BREW[id]) ui('log', '영약 종료', BREW[id].name, BREW[id].color); }
     if (!active) return;
     if (heroTick && ++heroQuiet > 3) heroTick(dt);
-    foesStep(dt, live); trapStep(dt); if (live) { rivalStep(dt); autoStep(dt); } standStep(dt, live); showPads(dt); marks.update(dt); lootStep(dt);
+    foesStep(dt, live); trapStep(dt); if (live) { rivalStep(dt); autoStep(dt); } standStep(dt, live); pal.step(dt, live); showPads(dt); marks.update(dt); lootStep(dt);
     if (!live) { if (plates.length) { plates.length = 0; ui('plates', plates); } return; }
     sweepStep(dt); if (forged && !(ctx.ui && ctx.ui.anyOpen)) shine();
     trackZone(); stepPad(); jarGlint(dt); showPlates(); showBars();

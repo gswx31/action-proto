@@ -533,7 +533,7 @@ const CSS = `
 .f-num,.f-word{position:absolute;left:0;top:0;white-space:nowrap;opacity:0;visibility:hidden;isolation:isolate;will-change:transform,opacity;font-family:var(--fh,serif);line-height:1;color:#fff3d6}
 .f-num{font-size:28px;text-shadow:${edge('#17120d')},0 .12em .16em rgba(0,0,0,.55)}
 .f-n-gold{color:#f5c964}.f-n-heal{color:#bdf08d}.f-n-hurt{color:#ff7d55}.f-n-big{color:#ffd65c}.f-n-big.f-n-heal{color:#bdf08d}.f-n-big.f-n-hurt{color:#ff7d55}
-.f-n-fire{color:#ff9a4a}.f-n-ice{color:#8fdcff}.f-n-bolt{color:#ffe45a}.f-n-venom{color:#b6f05a}
+.f-n-fire{color:#ff9a4a}.f-n-ice{color:#8fdcff}.f-n-bolt{color:#ffe45a}.f-n-venom{color:#b6f05a}.f-n-mate{color:#a8ecff}
 .f-n-exp{color:#d9b8ff}.f-n-gold,.f-n-big{z-index:1}.f-n-crit{z-index:2;color:#ffb02e;letter-spacing:-.02em;text-shadow:${edge('#7a1408')},0 .1em 0 #3a0703,0 0 .5em rgba(255,70,20,.75)}
 .f-word{z-index:3;font-size:58px;text-shadow:0 .035em 0 rgba(0,0,0,.6),0 0 .14em rgba(0,0,0,.45)}
 .f-word b{display:block;font-weight:inherit;letter-spacing:.02em}
@@ -1535,10 +1535,10 @@ export function makeFx(ctx) {
   let nmRush = 0, wdAt = 0;
   function wideOf(s) { let w = 0; for (let i = 0; i < s.length; i++) w += s.charCodeAt(i) > 255 ? 1 : 0.58; return w; } // 글자 폭 어림(em)
 
-  // cls: gold 은자, exp 경험치, crit 치명타, big, heal, hurt와 속성(fire ice bolt venom)
+  // cls: gold 은자, exp 경험치, crit 치명타, big, heal, hurt와 속성(fire ice bolt venom)과 동료(mate)
   // key와 val을 주면 같은 적에게 잇달아 들어간 피해를 한 숫자로 모아요. pre는 앞에 붙는 글, soft면 모을 숫자가 없을 때 새로 띄우지 않아요
   // 자리가 겹치면 위나 옆으로 비켜서 떠요. 한꺼번에 몰리면 작은 것부터 건너뛰고, 큰 것과 금색은 지켜요
-  const KINDS = /gold|exp|heal|hurt|fire|ice|bolt|venom/, JOIN = 0.45, OPEN = 1; // 이만큼 끊기면 새 숫자, 이만큼 지나도 새 숫자(초)
+  const KINDS = /gold|exp|heal|hurt|fire|ice|bolt|venom|mate/, JOIN = 0.45, OPEN = 1; // 이만큼 끊기면 새 숫자, 이만큼 지나도 새 숫자(초)
   function paintNum(n) {
     const s = (n.key ? n.pre + fmtNum(n.sum) : n.say) + (n.crit ? '!' : '');
     n.fs = clamp(view.w * 0.056, 20, 28) * (n.crit ? 1.42 : n.big ? 1.26 : 1) * (1 + Math.min(0.28, n.many * 0.03)) * (n.small ? 0.82 : 1);

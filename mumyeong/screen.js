@@ -3,7 +3,7 @@
 // refresh()는 바뀐 값만 DOM에 써요. 화면 시간은 느려짐이 없는 진짜 시간(time.raw)으로 흘러요.
 // 화면에 뜨는 글은 실제 게임에서 쓰는 짧은 말로만 써요: 단추와 이름표는 낱말, 알림은 '은자가 부족합니다' 꼴. 풀어 쓴 설명은 넣지 않아요.
 import { S, save, wipe, bus, view, time, toScreen, report, buzz, clamp, lerp, smooth, damp, rnd, V, fmtNum, level, capped, JOB_LV, JOB_MAX, PER, pf, hasPf, arena } from './core.js';
-import { GRADE, inkOf, SLOT_IDS, ownCount, gearName, uniqOf, uniqName, canUpGear, boxCost, offer, hushIt, gainOf, power, ZONES, masterTitle, STAGES, stageNow, stageLock, heroStats, jobStats, towerK, starOf, starNext } from './data.js';
+import { GRADE, inkOf, SLOT_IDS, ownCount, gearName, uniqOf, uniqName, canUpGear, boxCost, offer, hushIt, gainOf, power, ZONES, masterTitle, STAGES, stageNow, stageLock, heroStats, jobStats, towerK, starOf, starNext, mateSum } from './data.js';
 import { LINES, LINE_IDS, roleOf, jobName, skillOf, rankOf, nextOf, valOf, line, tint } from './mu.js';
 import { COIN, MIND } from './signs.js';
 import { make, put, putH, tog, setX, anim, stop, POP, NOPE, GLOW, tagOf, svg, IC, cut, ring, GOLD, headHTML, trayHTML, railOf } from './ui_kit.js';
@@ -15,6 +15,7 @@ import { QI_CSS, QI_HTML, makeQiUi } from './qi_ui.js';
 import { QUEST_CSS, QUEST_HTML, makeQuestUi } from './quest_ui.js';
 import { REST_CSS, REST_HTML, makeRestUi } from './rest_ui.js';
 import { STAR_CSS, STAR_HTML, STAR_ROW, STARS, STAR_PIC, starsOf, countOf, makeStarUi } from './star_ui.js';
+import { MATE_CSS, MATE_HTML, makeMateUi } from './mate_ui.js';
 import { BREW, BREW_IDS, brewLeft, qiOpen, qiGain, canReborn, canLearn, QI_IDS, qiLv, speed, restH, RE_EXP, RE_TOP, wayOpen, wayNeed, jingNow, jingNext, jingK, canBreak, breakJing } from './grow.js';
 import { UNIQ } from './uniq.js';
 
@@ -584,7 +585,7 @@ const CSS = `${GEAR_CSS}
 ${BOOK_CSS}
 ${SHOP_CSS}
 ${QI_CSS}
-${QUEST_CSS}${REST_CSS}${STAR_CSS}
+${QUEST_CSS}${REST_CSS}${STAR_CSS}${MATE_CSS}
 /* 경지: 스킬 창 맨 위의 한 칸. 심득을 모아 돌파해요 */
 .h-jg{--jc:#b9b2a4;flex:none;display:flex;align-items:center;gap:10px;margin:0 0 9px;padding:7px 8px 9px 11px;border:2px solid color-mix(in srgb,var(--jc) 72%,#3a2a14);background:linear-gradient(180deg,color-mix(in srgb,var(--jc) 24%,#17110c),#120d09);box-shadow:0 0 0 1px #120c07,inset 0 2px 6px rgba(0,0,0,.5)}
 .h-jgt{flex:1;min-width:0}
@@ -633,6 +634,7 @@ ${GEAR_HTML}
 ${BOOK_HTML}
 ${SHOP_HTML}
 ${QI_HTML}
+${MATE_HTML}
 <section class="h-sheet h-mus h-stn" role="dialog" aria-label="스킬">${headHTML('스킬', '')}
 <p class="h-mj"><b></b><span></span></p>
 <div class="h-jg"><div class="h-jgt"><p class="h-jgn"><b></b><span>우두머리, 정예, 보스에게서 심득 획득</span></p><p class="h-jge"></p><span class="h-jgb"><i></i><span></span></span></div><button class="h-b h-jgo h-lac" type="button"><b>돌파</b><small></small></button></div>
@@ -671,7 +673,7 @@ export function makeUi(ctx) {
     cn: q('.h-cn'), coin: q('.h-cn b'), mute: q('.h-mute'), boss: q('.h-boss'), bot: q('.h-bot'), logs: q('.h-logs'), stk: q('.h-stk'), fit: q('.h-fit'), job: q('.h-job'), next: q('.h-next'), cmd: q('.h-cmd'), sks: q('.h-sks'),
     red: q('.h-ab[data-w=bag] .h-red'), redM: q('.h-ab[data-w=map] .h-red'), redS: q('.h-ab[data-w=shop] .h-red'), redK: q('.h-ab[data-w=mu] .h-red'), spd: q('.h-spd'), spn: q('.h-spn'), abo: q('.h-abo'), auto: q('.h-auto'), zone: q('.h-zone'), scrim: q('.h-scrim'), away: q('.h-off'), win: q('.h-win'), pick: q('.h-pick'), title: q('.h-title'), end: q('.h-end'), wipe: q('.h-wipe'), toasts: q('.h-toasts'),
   };
-  const sheets = { bag: q('.h-bag'), mu: q('.h-mus'), book: q('.h-book'), shop: q('.h-shop'), qi: q('.h-qi'), map: q('.h-map'), opt: q('.h-set') };
+  const sheets = { bag: q('.h-bag'), mu: q('.h-mus'), book: q('.h-book'), shop: q('.h-shop'), qi: q('.h-qi'), map: q('.h-map'), opt: q('.h-set'), mate: q('.h-mate') };
   sheets.bag.classList.replace('h-pap', 'h-stn'); // 창은 모두 돌판이에요
   const zoneInk = brush(640, 172); D.zone.prepend(zoneInk);
 
@@ -854,10 +856,10 @@ export function makeUi(ctx) {
   // ───────── 장비 창은 gear_ui.js에 있어요 ─────────
   const poor = (e, text) => { anim(e, NOPE, 260); toast(text, 1.6); };
   const U = { ctx, root: R, q, qa, press, play, toast, poor, refresh: () => refresh(), log: (...a) => log(...a), close: () => close(), fit: (it) => bag.fit(it), field, call, open: (name, tab) => { if (tab) shop.turn(tab); open(name); } }; // 떼어 낸 창이 쓰는 도구
-  const bag = makeGearUi(U, sheets.bag), book = makeBookUi(U, sheets.book), shop = makeShopUi(U, sheets.shop), qi = makeQiUi(U, sheets.qi), quest = makeQuestUi(U, q('.h-qst')), stars = makeStarUi(U, q('.h-stg'), q('.st-t')), rest = makeRestUi(U, () => { lock = performance.now() + 350; dirty = true; refresh(); });
-  // 장비와 도감, 상점과 내공, 이동과 옵션은 짝이에요. 창 위의 탭으로 오가요
+  const bag = makeGearUi(U, sheets.bag), book = makeBookUi(U, sheets.book), shop = makeShopUi(U, sheets.shop), qi = makeQiUi(U, sheets.qi), mate = makeMateUi(U, sheets.mate), quest = makeQuestUi(U, q('.h-qst')), stars = makeStarUi(U, q('.h-stg'), q('.st-t')), rest = makeRestUi(U, () => { lock = performance.now() + 350; dirty = true; refresh(); });
+  // 장비와 도감, 상점과 내공, 이동과 옵션, 스킬과 동료는 짝이에요. 창 위의 탭으로 오가요
   const subs = {};
-  for (const pair of [[['bag', '장비'], ['book', '도감']], [['shop', '상점'], ['qi', '내공']], [['map', '이동'], ['opt', '옵션']]]) for (const [name] of pair) {
+  for (const pair of [[['bag', '장비'], ['book', '도감']], [['shop', '상점'], ['qi', '내공']], [['map', '이동'], ['opt', '옵션']], [['mu', '스킬'], ['mate', '동료']]]) for (const [name] of pair) {
     const bar = make('div', 'h-sub', pair.map(([id, text]) => `<button class="h-b h-st" data-o="${id}" type="button"><b>${text}</b><span class="h-red" hidden></span></button>`).join('')), o = (subs[name] = { bar, red: {} }); q('.h-hd', sheets[name]).after(bar);
     for (const e of qa('.h-st', bar)) { const id = e.dataset.o; o.red[id] = q('.h-red', e); tog(e, 'on', id === name); press(e, () => { if (id !== name) open(id); }); }
   }
@@ -909,7 +911,7 @@ export function makeUi(ctx) {
   }
 
   // ───────── 창 열고 닫기 ─────────
-  const DRAW = { bag: bag.draw, mu: drawMu, book: book.draw, shop: shop.draw, qi: qi.draw, map: drawMap, opt: drawOpt };
+  const DRAW = { bag: bag.draw, mu: drawMu, book: book.draw, shop: shop.draw, qi: qi.draw, map: drawMap, opt: drawOpt, mate: mate.draw };
   const busy = () => awayOn || winOn || endOn || pickOn;
   const scrim = () => tog(D.scrim, 'on', !!sheet || awayOn || winOn);
   function open(name) {
@@ -919,7 +921,7 @@ export function makeUi(ctx) {
       if (subs[sheet] && subs[sheet].red[name]) for (const o of [sheets[sheet], sheets[name]]) { o.style.transition = 'none'; setTimeout(() => { o.style.transition = ''; }, 60); } // 짝인 창끼리는 미끄러지지 않고 바로 바뀌어요
       tog(sheets[sheet], 'on', false);
     }
-    sheet = name; st = heroStats(); if (name === 'map') { mapZ = stageNow().zone; if (S.top > 0) S.seen.tower = 1; } if (name === 'book') book.aim(); if (name === 'shop') { shop.aim(); S.seen.shop = 1; } DRAW[name]();
+    sheet = name; st = heroStats(); if (name === 'map') { mapZ = stageNow().zone; if (S.top > 0) S.seen.tower = 1; } if (name === 'book') book.aim(); if (name === 'shop') { shop.aim(); S.seen.shop = 1; } if (name === 'mate') S.seen.mt = mateSum(); DRAW[name]();
     const sc = q('.h-scroll', sheets[name]); sc.scrollTop = 0; tog(sheets[name], 'on', true); scrim(); play('page', { delay: 0.03 });
     if (name === 'map') { const c = q('.h-cell.on', sheets.map), t = tabs[mapZ].e; if (c) sc.scrollTop = Math.max(0, c.offsetTop - sc.offsetTop - Math.min(120, sc.clientHeight * 0.2)); rail(t, false); }
     if (name === 'book') { S.seen.book = 1; const c = qa('.bk-row', sheets.book)[stageNow().n]; if (c) sc.scrollTop = Math.max(0, c.offsetTop - sc.offsetTop - 60); }
@@ -931,7 +933,7 @@ export function makeUi(ctx) {
   press(D.scrim, () => { if (awayOn) closeAway(); else if (winOn) closeWin(false); else close(); });
   for (const e of qa('.h-x')) press(e, close);
   press(q('.h-ok'), closeAway);
-  const CAST = { KeyQ: 0, Digit1: 0, Numpad1: 0, KeyW: 1, Digit2: 1, Numpad2: 1, KeyE: 2, Digit3: 2, Numpad3: 2, KeyR: 3, Space: 3, Digit4: 3, Numpad4: 3 }, OPEN = { KeyB: 'bag', KeyK: 'mu', KeyC: 'book', KeyS: 'shop', KeyN: 'qi', KeyP: 'map', KeyO: 'opt' };
+  const CAST = { KeyQ: 0, Digit1: 0, Numpad1: 0, KeyW: 1, Digit2: 1, Numpad2: 1, KeyE: 2, Digit3: 2, Numpad3: 2, KeyR: 3, Space: 3, Digit4: 3, Numpad4: 3 }, OPEN = { KeyB: 'bag', KeyK: 'mu', KeyC: 'book', KeyS: 'shop', KeyN: 'qi', KeyP: 'map', KeyO: 'opt', KeyM: 'mate' };
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const c = e.code; if (rest.on) { e.preventDefault(); rest.stop(); return; } // 절전 모드는 아무 글쇠로나 꺼져요
@@ -1219,7 +1221,7 @@ export function makeUi(ctx) {
     const rB = !S.seen.book && S.own.some((v) => v > 0), qi1 = qiOpen(), rQ = qi1 && ((!S.re && canReborn()) || QI_IDS.some((id) => canLearn(id))), rS = !S.seen.shop && S.coin >= boxCost(); // 붉은 점: 도감을 처음 볼 때, 처음 환생할 수 있을 때와 살 내공이 있을 때, 상점을 처음 볼 때
     D.red.hidden = !(rB || offer() || SLOT_IDS.some(canUpGear)); D.redS.hidden = !(rS || rQ); subs.bag.red.book.hidden = !rB; subs.shop.red.qi.hidden = !rQ; if (subs.shop.bar.hidden === qi1) subs.shop.bar.hidden = !qi1; drawFit();
     D.redM.hidden = !(higher() || (S.top > 0 && !S.seen.tower)); // 더 높은 스테이지가 열려 있거나, 무한의 탑을 아직 안 봤어요
-    const rK = canBreak(); D.redK.hidden = !rK; if (rK && told !== S.jing) { told = S.jing; log('경지 돌파 가능', '스킬', '#ffd976'); play('gong', { gain: 0.3 }); } // 심득이 다 모였으면 한 번만 알려요
+    const rK = canBreak(), rM = mateSum() > (S.seen.mt || 0); D.redK.hidden = !(rK || rM); subs.mu.red.mate.hidden = subs.mate.red.mate.hidden = !rM; subs.mate.red.mu.hidden = !rK; if (rK && told !== S.jing) { told = S.jing; log('경지 돌파 가능', '스킬', '#ffd976'); play('gong', { gain: 0.3 }); } // 심득이 다 모였으면 한 번만 알려요
     drawBrews(); stars.draw(); if (quest.draw()) dirty = true;
     drawPower();
     tog(D.auto, 'on', S.auto); const abo = S.auto && S.abo && qiLv('auto') > 0; if (D.abo.hidden === abo) D.abo.hidden = !abo; const sp = qiLv('speed') > 0; if (D.spd.hidden === sp) { D.spd.hidden = !sp; dirty = true; } if (sp) { put(D.spn, `×${speed()}`); tog(D.spd, 'on', speed() > 1); } if (D.auto._p !== S.auto) { D.auto._p = S.auto; D.auto.setAttribute('aria-pressed', S.auto); }
