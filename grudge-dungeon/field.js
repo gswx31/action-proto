@@ -17,6 +17,7 @@ window.makeField = (G) => {
     { g: '#1f1c1d', s: '#272324', d: '#151213', w: '#332d2e', p: '#453d3c' },
     { g: '#241719', s: '#2e1d1f', d: '#180f11', w: '#3f2224', p: '#552d2e' },
     { g: '#181315', s: '#211a1b', d: '#0e0b0c', w: '#2c201b', p: '#553a1e' },
+    { g: '#141320', s: '#1b1a2c', d: '#0b0a14', w: '#262444', p: '#4d4688' },
   ];
   const HOT = { g: '#2b120e', s: '#381812', d: '#180907', w: '#4f1d13', p: '#8a3420' }; // 지옥문 안
   const look = () => (W.hell ? HOT : LOOK[W.zi]);
@@ -25,7 +26,7 @@ window.makeField = (G) => {
   let cv = null, c = null, sc = 1, vh = 700, dpr = 1, ground = null;
   let W = null, P = null, st = null, raf = 0, last = 0, stop = 0, slow = 0, shake = 0; // stop: 멈칫, slow: 느리게 흐르는 시간
   let combo = { n: 0, t: 0, nova: 0 }, buff = null, topY = 81, botY = 500, jobY = 0, lidY = -1e9; // topY, botY: 위 막대의 아래 끝과 아래 단추의 위 끝(캔버스 좌표). lidY: 이보다 위에 있는 글자는 위 막대에 가려 그리지 않음
-  const rage = () => COMBO.filter((q) => combo.n >= q[0]).length;
+  const rage = () => COMBO.filter((q) => combo.n >= q[0]).length, comboT = () => (st.u.chain ? 6.4 : 3.2);
   const quick = () => (1 + 0.12 * rage()) * (buff && buff.k === 'wind' ? 1.35 : 1);
   const inp = { on: false, id: -1, sx: 0, sy: 0, x: 0, y: 0, idle: 9, keys: {} };
 
@@ -53,15 +54,15 @@ window.makeField = (G) => {
     pick(s).kind = hell ? 'hell' : pick(Object.keys(KINDS).filter((k) => k !== 'hell')); return s;
   }
   function build() {
-    const R = G.run(), f = R.f, zi = Math.floor((f - 1) / 10) % 3, z = ZONES[zi], boss = f % 10 === 0, won = boss && R.won === f;
+    const R = G.run(), f = R.f, zi = Math.floor((f - 1) / 10) % ZONES.length, z = ZONES[zi], boss = f % 10 === 0, won = boss && R.won === f;
     const kind = boss ? '' : R.kind || '', pit = kind === 'hell', shut = pit && R.done !== f, small = boss || pit; // shut: 이겨 낼 때까지 나갈 수 없는 지옥문
     const w = small ? 620 : 900, h = small ? 820 : 1260;
     W = { f, zi, w, h, boss, pil: [], en: [], drops: [], orbs: [], shots: [], zones: [], parts: [], nums: [], bolts: [], objs: [], t: 0,
       portal: { x: w / 2, y: h - 80 }, stairs: won || (pit && !shut) ? fork(f, w / 2 - 110, w / 2 + 110, 110) : small ? [] : fork(f, rnd(130, 270), rnd(w - 270, w - 130), 100), kn: [], met: [], fire: [], pools: [], corpse: [], stopT: 0, kills: 0, hT: R.chase && !small ? 6 : 0,
-      coin: [], ban: null, hell: pit ? { on: shut, t: shut ? HELL.time : 0, n: 1.8, e: 2 } : null };
+      coin: [], ban: null, dawn: won && zi === 3 ? 9 : 0, hell: pit ? { on: shut, t: shut ? HELL.time : 0, n: 1.8, e: 2 } : null };
     title(boss ? z.b[0] : pit ? KINDS.hell[0] : `마왕성 ${f}층`, boss || (pit && !shut) ? '' : pit ? `${HELL.time}초 생존` : kind ? KINDS[kind][0] : z.n, small ? '#ff6a4a' : kind ? '#ffce5a' : '#e9e4dc');
     P = { x: w / 2, y: h - 130, r: 12, a: -Math.PI / 2, cd: 0, sw: 0, swA: 0, n: 0, sh: 0, shT: 0, psn: 0, psnT: 0, ph: 0, flash: 0, mv: false, dead: 0, side: 1, sk: 0, dash: null, spin: 0, spinT: 0, tw: 0, oa: 0, fT: 0, fH: 0, mT: 1.5, home: 0, fed: 0 };
-    refresh(); P.sh = shieldMax();
+    refresh(); P.sh = shieldOwn();
     // 칸을 나눠 무리를 놓는다. 아래 가운데 칸은 시작하는 자리라 비운다
     const cells = [];
     if (!small) for (let cx = 0; cx < 3; cx++) for (let cy = 0; cy < 4; cy++) if (!(cx === 1 && cy === 3)) cells.push({ x: (cx + 0.5) * w / 3 + rnd(-50, 50), y: (cy + 0.5) * h / 4 + rnd(-50, 50) });
@@ -76,7 +77,9 @@ window.makeField = (G) => {
       for (let i = 0; i < nC; i++) W.objs.push(Object.assign({ k: 'chest' }, cells.pop()));
       if (chance(35)) W.objs.push(Object.assign({ k: 'spring' }, cells.pop()));
       if (G.force() === 'imp' || (f > 1 && chance(IMP.odds))) { const q = cells.pop(); W.en.push(foe('imp', '보물 임프', [], f, q.x, q.y, 0)); }
-      if (G.force() === 'altar' || (f > 2 && chance(ALTAR.odds))) W.objs.push({ k: 'altar', x: rnd(120, w - 120), y: rnd(240, h - 360), h: 0 });
+      const spot = () => { let q; for (let i = 0; i < 12; i++) { q = { x: rnd(120, w - 120), y: rnd(240, h - 360) }; if (!W.objs.some((o) => Math.hypot(o.x - q.x, o.y - q.y) < 130)) break; } return q; };
+      if (G.force() === 'altar' || (f > 2 && chance(ALTAR.odds))) W.objs.push(Object.assign({ k: 'altar', h: 0 }, spot()));
+      if (G.force() === 'shop' || (f > 2 && chance(SHOP.odds))) W.objs.push(Object.assign({ k: 'shop' }, G.force() === 'shop' ? { x: w / 2 + 60, y: h - 260 } : spot()));
       const elites = kind === 'arena' ? 4 : f > 12 ? 2 : f > 1 ? 1 : 0;
       cells.forEach((q, i) => {
         if (i >= 8) return;
@@ -92,7 +95,7 @@ window.makeField = (G) => {
       }
       if (chance(60)) W.objs.push({ k: 'shrine', s: pick(Object.keys(SHRINE)), x: rnd(120, w - 120), y: rnd(200, h - 330) });
       for (let i = 0; i < 6; i++) { const x = rnd(60, w - 60), y = rnd(80, h - 220), n = ri(2, 4); for (let j = 0; j < n; j++) W.objs.push({ k: 'urn', x: x + rnd(-24, 24), y: y + rnd(-18, 18), z: rnd(0.8, 1.15) }); }
-      W.objs.forEach((o) => { if (o.k === 'urn' || o.k === 'shrine' || o.k === 'altar') { o.r = o.k === 'altar' ? 26 : 12; fit(o); } });
+      W.objs.forEach((o) => { const r = { urn: 12, shrine: 12, altar: 26, shop: 20 }[o.k]; if (r) { o.r = r; fit(o); } });
       W.goal = Math.ceil(W.en.filter((e) => e.k === 'mob' || e.k === 'elite').length * 0.7); W.got = 0;
     }
     if (S.grave && S.grave.f === f) {
@@ -135,6 +138,7 @@ window.makeField = (G) => {
     if (e.mod.includes('lava')) for (let i = 0; i < 3; i++) W.zones.push({ k: 'c', x: P.x + (i ? rnd(-85, 85) : 0), y: P.y + (i ? rnd(-85, 85) : 0), r: 40, t: -i * 0.2, T: 0.95, dmg: e.atk * 0.8, by: e });
     if (e.mod.includes('frost')) for (let i = 0; i < 9; i++) { const q = i * TAU / 9 + e.ph; W.shots.push({ x: e.x, y: e.y - 6, vx: Math.cos(q) * 120, vy: Math.sin(q) * 120, r: 6, t: 0, dmg: e.atk * 0.6, by: e, col: '#9fdcff' }); }
     if (e.mod.includes('blink') && d > 95) { burst(e.x, e.y, '#8a5ad8', 14, 200); const q = rnd(0, TAU); e.x = P.x + Math.cos(q) * 62; e.y = P.y + Math.sin(q) * 62; fit(e); burst(e.x, e.y, '#8a5ad8', 14, 200); e.cd = Math.max(e.cd, 0.45); }
+    if (e.mod.includes('tug') && d > 80 && d < 290) { P.tug = { e, t: 0.34 }; W.bolts.push({ k: 'bolt', x: e.x, y: e.y - 8, x2: P.x, y2: P.y - 8, t: 0, T: 0.34, col: '#a48aff' }); G.snd('bolt'); G.buzz(20); }
   }
   // 항아리는 휘두르거나 지나가면 깨진다
   function smash(x, y, r) {
@@ -193,8 +197,9 @@ window.makeField = (G) => {
     }
     for (let i = 0; i < (W.hell ? 15 : 3 + W.zi * 4); i++) { // 바닥 틈으로 비치는 용암
       let x = rnd(60, W.w - 60), y = rnd(60, W.h - 60); const pts = [[x, y]]; for (let k = 0; k < 5; k++) { x += rnd(-34, 34); y += rnd(6, 30); pts.push([x, y]); }
-      [['rgba(255,70,20,.13)', 17], ['rgba(255,90,30,.4)', 5], ['#ffb04a', 1.6]].forEach(([col, lw]) => { g.strokeStyle = col; g.lineWidth = lw; g.lineJoin = 'round'; g.beginPath(); pts.forEach((q, k) => (k ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.stroke(); });
+      (W.zi === 3 && !W.hell ? [['rgba(96,80,255,.15)', 17], ['rgba(126,108,255,.42)', 5], ['#c4baff', 1.6]] : [['rgba(255,70,20,.13)', 17], ['rgba(255,90,30,.4)', 5], ['#ffb04a', 1.6]]).forEach(([col, lw]) => { g.strokeStyle = col; g.lineWidth = lw; g.lineJoin = 'round'; g.beginPath(); pts.forEach((q, k) => (k ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.stroke(); });
     }
+    if (W.zi === 3 && !W.hell) for (let i = 0; i < W.w * W.h / 3600; i++) { g.fillStyle = `rgba(${pick(['214,208,255', '255,226,170', '170,190,255'])},${rnd(0.12, 0.62).toFixed(2)})`; const r = rnd(0.5, 1.7); g.beginPath(); g.arc(rnd(20, W.w - 20), rnd(36, W.h - 20), r, 0, TAU); g.fill(); } // 삼켜진 별들
     // 먼저 온 자들의 흔적: 마른 피, 뼈, 촛불
     for (let i = 0; i < 16; i++) splat(rnd(40, W.w - 40), rnd(60, W.h - 40), ri(5, 13), 'rgba(58,10,9,.42)');
     for (let i = 0; i < 9; i++) { const x = rnd(50, W.w - 50), y = rnd(70, W.h - 50), k = chance(50) ? 1 : -1; g.strokeStyle = '#6f665a'; g.lineWidth = 2; g.lineCap = 'round'; for (let j = 0; j < 4; j++) { g.beginPath(); g.moveTo(x + k * (9 + j * 5), y - 5 + j * 0.6); g.quadraticCurveTo(x + k * (13 + j * 5), y, x + k * (9 + j * 5), y + 6 - j * 0.6); g.stroke(); } g.beginPath(); g.moveTo(x + k * 6, y); g.lineTo(x + k * 27, y); g.stroke(); g.fillStyle = '#857b6c'; g.beginPath(); g.ellipse(x, y, 6, 5.2, 0, 0, TAU); g.fill(); g.fillStyle = '#120d0c'; g.fillRect(x - 3.4, y - 1.5, 2.4, 2.6); g.fillRect(x + 0.9, y - 1.5, 2.4, 2.6); }
@@ -209,7 +214,7 @@ window.makeField = (G) => {
     e.x = clamp(e.x, 16 + e.r, W.w - 16 - e.r); e.y = clamp(e.y, 34 + e.r, W.h - 16 - e.r);
   }
   function refresh() { st = G.stats(G.run().eq); const R = G.run(); R.hp = Math.min(R.hp, st.hp); if (P) P.sh = Math.min(P.sh, shieldMax()); }
-  const shieldMax = () => st.hp * st.a.shield / 100;
+  const shieldOwn = () => st.hp * st.a.shield / 100, shieldMax = () => Math.max(shieldOwn(), st.u.chalice ? st.hp * 0.3 : 0); // shieldOwn: 저절로 차는 몫, 그 위는 넘친 회복량으로만 찬다
   function drop(it, x, y, wait) { const d = { it, x, y, r: 8, t: 0, wait: wait == null ? 0.5 : wait }; fit(d); W.drops.push(d); }
 
   /* ---------- 효과 ---------- */
@@ -225,9 +230,10 @@ window.makeField = (G) => {
     m += a.full / 100 * R.bag.length;
     if (u.greedy && R.bag.length >= st.bag) m += 0.8;
     if (u.spite) m += 0.06 * st.gr;
+    if (u.devour) m += Math.min(1, Math.floor(((R.n && R.n.kill) || 0) / 10) / 100);
     return buff && buff.k === 'fury' ? m * 1.6 : m;
   }
-  const heal = (v) => { const R = G.run(); R.hp = Math.min(st.hp, R.hp + v); };
+  const heal = (v) => { const R = G.run(), over = R.hp + v - st.hp; R.hp = Math.min(st.hp, R.hp + v); if (over > 0 && st.u.chalice) P.sh = Math.max(P.sh, Math.min(shieldMax(), P.sh + over)); };
   function bleed(e, n) { if (n <= 0 || e.hp <= 0) return; if (!e.bl) e.tick = 0.5; e.bl = Math.min(st.cap, e.bl + n); e.blT = 4; }
   const bleedHit = (e) => st.atk * 0.1 * (1 + st.a.bleedDmg / 100) * mult(e);
   function wake(e) {
@@ -245,6 +251,7 @@ window.makeField = (G) => {
     const crit = chance(st.crit + (e.bl ? a.bleedCrit : 0) + (P.sh > 0 ? a.shCrit : 0));
     if (crit) d *= st.cd;
     if (e.tr.includes('def') && kind !== 'bolt') d *= 0.65;
+    if (st.u.fang && e.k !== 'mob') d *= 1.6;
     if (!e.mod && e.pack && W.en.some((o) => o.pack === e.pack && o.hp > 0 && o.mod && o.mod.includes('ward'))) d *= 0.5;
     e.hp -= d; e.flash = 0.09; if (e.k === 'imp' && W.t - (e.lk || -9) > 0.15) { e.lk = W.t; const g = G.spill(); coins(e.x, e.y, 2); txt(e.x, e.y - 40, '+' + num(g), '#ffce5a', 13); }
     txt(e.x, e.y - e.r - 14, num(d), kind === 'bolt' ? '#ffd84a' : kind === 'atk' ? (crit ? '#ffb0a0' : '#fff') : kind === 'skill' ? '#ffe9a8' : '#ff9b45', crit ? 24 : 15);
@@ -266,7 +273,7 @@ window.makeField = (G) => {
   function tally(e) { if (e.lord) { W.lord = 2; if (W.hell) W.hell.on = false; cleared(); } else if (W.goal && !e.call && !e.hunt && (e.k === 'mob' || e.k === 'elite')) { W.got++; if (!W.lord && W.got >= W.goal && !P.dead) lord(); } }
   function kill(e) {
     if (e.gone) return; e.gone = true; e.hp = 0; W.kills++;
-    const r0 = rage(); combo.n++; combo.t = 3.2; if (rage() > r0) { combo.nova = 1; txt(P.x, P.y - 58, COMBO[r0][1], '#ff8a3a', 26); G.snd('good'); }
+    const r0 = rage(); combo.n++; combo.t = comboT(); if (rage() > r0) { combo.nova = 1; txt(P.x, P.y - 58, COMBO[r0][1], '#ff8a3a', 26); G.snd('good'); }
     if (e.mod && e.mod.includes('split')) for (let i = 0; i < 4; i++) { const o = foe('mob', e.n.split(' ').slice(1).join(' '), e.tr.slice(), W.f, e.x + rnd(-34, 34), e.y + rnd(-34, 34), 0); o.aw = true; o.stun = 0.35; fit(o); W.en.push(o); }
     tally(e);
     burst(e.x, e.y, e.k === 'ghost' || e.k === 'mine' ? '#5fe0b0' : '#8f1712', e.k === 'mob' ? 12 : 34, e.k === 'mob' ? 170 : 280); splat(e.x, e.y, e.k === 'mob' ? 9 : e.k === 'boss' ? 46 : 20, e.k === 'ghost' || e.k === 'mine' ? 'rgba(40,120,94,.35)' : 'rgba(96,12,10,.55)');
@@ -278,7 +285,10 @@ window.makeField = (G) => {
     G.snd(e.k === 'mob' ? 'hit' : 'kill');
     if (st.a.kill && ++P.fed >= 10) { P.fed = 0; const v = st.hp * st.a.kill / 100; if (G.run().hp < st.hp) txt(P.x, P.y - 40, '+' + num(v), '#8fe08a', 14); heal(v); }
     if (chance(e.k === 'mob' ? 7 : 100)) W.orbs.push({ x: e.x, y: e.y, t: 0 });
-    if (e.k === 'boss') cleared();
+    if (e.k === 'boss') {
+      cleared(); title(e.n, '처치', '#ffce5a'); slow = 0.9; for (let i = 0; i < 3; i++) W.bolts.push({ k: 'ring', x: e.x, y: e.y, r: 110 + i * 90, t: -i * 0.09, T: 0.9, col: i ? '#ffce5a' : '#ff5a3a' });
+      if (W.zi === 3) { W.dawn = 0.001; burst(e.x, e.y - 40, '#ffe9a8', 60, 420); }
+    }
     coins(e.x, e.y, e.k === 'mob' ? (chance(12) ? 1 : 0) : e.lord ? 10 : { elite: 5, ghost: 4, mine: 8, boss: 18, imp: 20 }[e.k]);
     const got = G.onKill(e); // 떨어뜨릴 장비
     if (e.k === 'mine') { // 복수
@@ -317,6 +327,7 @@ window.makeField = (G) => {
       if (st.d.stormthorn && e.hp > 0) zap(P.x, P.y - 12, e, st.a.bolt / 100);
       if (st.a.thornLs) heal(st.hp * st.a.thornLs / 100);
     }
+    if (st.u.echo && W.t - (P.eT || -9) > 0.7) { P.eT = W.t; for (let i = 0; i < 8; i++) fling('wave', P.a + i * TAU / 8, { r: 18 * wide(), v: 380, T: 0.5, dmg: 0.8 }); G.snd('crit'); }
   }
   const wt = () => { const w = G.run().eq.w; return (w && w.t) || 'sword'; };
   const wide = () => 1 + st.a.wide / 100;
@@ -332,9 +343,10 @@ window.makeField = (G) => {
   // 잠든 타락자는 휘두른 칼이나 번개에 휩쓸려 깨지 않는다
   const foes = () => W.en.filter((e) => e.hp > 0 && (e.aw || (e.k !== 'ghost' && e.k !== 'mine')));
   function aim(r) { let t = null, b = r; foes().forEach((e) => { const d = Math.hypot(e.x - P.x, e.y - P.y) - e.r; if (d < b) { b = d; t = e; } }); return t; }
+  const coolT = () => WSK[wt()][1] * (st.u.crown ? 0.5 : 1);
   function skill() {
     if (P.dead || P.sk > 0 || !G.run()) return;
-    const w = wt(), t = aim(240), m = wide(); P.sk = WSK[w][1]; if (t) P.a = Math.atan2(t.y - P.y, t.x - P.x);
+    const w = wt(), t = aim(240), m = wide(); P.sk = coolT(); if (t) P.a = Math.atan2(t.y - P.y, t.x - P.x);
     if (w === 'sword') { P.dash = { t: 0.24, a: P.a, hit: [] }; P.sw = 1; P.swA = P.a; }
     if (w === 'dagger') for (let i = -5; i <= 5; i++) fling('knife', P.a + i * 0.15);
     if (w === 'axe') { P.spin = 2; P.spinT = 0; }
@@ -410,7 +422,7 @@ window.makeField = (G) => {
       G.snd('bolt');
     }
   }
-  function stun(e, t) { if (e.k === 'boss') { if (W.t < (e.sIm || 0) || e.act === 'spiral') return; e.sIm = W.t + 4; } e.stun = Math.max(e.stun, e.k === 'boss' ? t * 0.35 : t); e.wind = 0; e.act = ''; }
+  function stun(e, t) { if (e.k === 'boss') { if (W.t < (e.sIm || 0) || e.act === 'spiral' || e.act === 'pull') return; e.sIm = W.t + 4; } e.stun = Math.max(e.stun, e.k === 'boss' ? t * 0.35 : t); e.wind = 0; e.act = ''; }
 
   /* ---------- 적 ---------- */
   function foeStep(e, dt) {
@@ -431,6 +443,10 @@ window.makeField = (G) => {
       if (e.wind <= 0) { e.act = ''; e.cd = e.every; if (e.again > 0) { e.again--; lineUp(e, P.x - e.x, P.y - e.y, 0.36); } } fit(e); return;
     }
     if (e.wind > 0) {
+      if (e.act === 'pull') { // 일식: 삼킬 듯이 끌어당기다가 한꺼번에 터뜨린다
+        if (!P.dead && !P.dash && d > e.r + P.r + 4) { P.x -= dx / d * 78 * dt; P.y -= dy / d * 78 * dt; fit(P); }
+        if (W.parts.length < 200) for (let i = 0; i < 2; i++) { const q = rnd(0, TAU), r = rnd(140, 250); W.parts.push({ x: e.x + Math.cos(q) * r, y: e.y - 20 + Math.sin(q) * r, vx: -Math.cos(q) * r * 4.4, vy: -Math.sin(q) * r * 4.4, t: 0, T: 0.42, col: chance(50) ? '#ffce5a' : '#9a8aff', z: rnd(2, 4) }); }
+      }
       e.wind -= dt; if (e.act === 'spiral' && e.wind < 2.2 && (e.sT = (e.sT || 0) - dt) <= 0) { e.sT = 0.12; e.sa = (e.sa || 0) + 0.36; for (let i = 0; i < 3; i++) { const q = e.sa + i * TAU / 3; W.shots.push({ x: e.x, y: e.y - 10, vx: Math.cos(q) * 125, vy: Math.sin(q) * 125, r: 7, t: 0, dmg: e.atk * 0.7, by: e, col: '#ff6a2a' }); } }
       if (e.wind > 0) return;
       if (e.act === 'hit' && d < e.r + P.r + e.range + 10) hitMe(e, e.atk * rnd(0.88, 1.12));
@@ -459,11 +475,12 @@ window.makeField = (G) => {
   function lineUp(e, dx, dy, t) { e.da = Math.atan2(dy, dx); e.act = 'line'; e.wind = t; W.zones.push({ k: 'l', x: e.x, y: e.y, a: e.da, len: 215 + e.r, wd: e.r + 8, t: 0, T: t, dmg: 0, by: e }); }
   function bossAct(e, d, dx, dy) {
     const rage = !!e.rg; e.step = (e.step || 0) + 1;
-    const set = [['slam', 'line', 'hit3'], ['ring', 'call', 'slam'], ['hit3', 'ring', 'line']][W.zi], a = set[e.step % 3];
+    const set = [['slam', 'line', 'hit3'], ['ring', 'call', 'slam'], ['hit3', 'ring', 'line'], ['cross', 'hit3', 'ring']][W.zi], a = set[e.step % 3];
     if (rage && e.step % 4 === 0) {
       if (W.zi === 0) { e.act = 'slam'; e.wind = 1.1; const q0 = Math.atan2(dy, dx); for (let i = 0; i < 6; i++) W.zones.push({ k: 'l', x: e.x, y: e.y, a: q0 + i * TAU / 6, len: 430, wd: 21, t: 0, T: 1.1, dmg: e.atk * 1.3, by: e }); }
       if (W.zi === 1) { e.act = 'slam'; e.wind = 1; for (let i = 0; i < 6; i++) W.zones.push({ k: 'c', x: i ? rnd(70, W.w - 70) : P.x, y: i ? rnd(110, W.h - 90) : P.y, r: 58, t: 0, T: 1, dmg: e.atk * 0.8, by: e, pool: true }); }
       if (W.zi === 2) { e.act = 'spiral'; e.wind = 2.9; e.sT = 0; W.zones.push({ k: 'c', x: e.x, y: e.y, r: 74, t: 0, T: 0.7, dmg: e.atk, by: e }); }
+      if (W.zi === 3) { e.act = 'pull'; e.wind = 2.6; W.zones.push({ k: 'c', x: e.x, y: e.y, r: 205, t: 0, T: 2.6, dmg: e.atk * 1.8, by: e }); G.snd('die'); G.buzz([60, 40, 60]); }
       return;
     }
     if (a === 'line') return lineUp(e, dx, dy, rage ? 0.6 : 0.8);
@@ -471,6 +488,7 @@ window.makeField = (G) => {
     if (a === 'slam') { e.act = 'slam'; W.zones.push({ k: 'c', x: e.x, y: e.y, r: 120, t: 0, T: e.wind, dmg: e.atk * 1.3, by: e }); }
     if (a === 'hit3') { e.act = 'slam'; for (let i = 0; i < (rage ? 6 : 4); i++) W.zones.push({ k: 'c', x: P.x + (i ? rnd(-120, 120) : 0), y: P.y + (i ? rnd(-120, 120) : 0), r: 48, t: -i * 0.16, T: e.wind, dmg: e.atk, by: e }); }
     if (a === 'ring') { e.act = 'ring'; }
+    if (a === 'cross') { e.act = 'slam'; const q0 = Math.atan2(dy, dx), T = e.wind; e.wind += 0.55; for (let i = 0; i < 8; i++) W.zones.push({ k: 'l', x: e.x, y: e.y, a: q0 + i * TAU / 8, len: 460, wd: 19, t: i % 2 ? -0.55 : 0, T, dmg: e.atk * 1.1, by: e }); } // 십자로 한 번, 빗금으로 한 번
     if (a === 'call') { e.act = 'call'; const n = Math.min(rage ? 5 : 3, 10 - W.en.length); for (let i = 0; i < n; i++) { const m = pick(ZONES[W.zi].m), o = foe('mob', m[0], m[1] ? [m[1]] : [], W.f, e.x + rnd(-90, 90), e.y + rnd(40, 100), 0); o.aw = true; o.call = true; fit(o); W.en.push(o); burst(o.x, o.y, '#d45cff', 8); } }
   }
 
@@ -502,13 +520,15 @@ window.makeField = (G) => {
   function step(dt) {
     const R = G.run(); W.t += dt;
     if (W.hT > 0 && !P.dead && (W.hT -= dt) <= 0) hound();
+    if (W.dawn) W.dawn += dt;
     if (!P.dead) hellStep(dt);
     if (P.dead) { P.dead += dt; if (P.dead > 1.5) { G.onDie(); return; } } else {
       let mx = 0, my = 0; const k = inp.keys;
       if (inp.on) { const dx = inp.x - inp.sx, dy = inp.y - inp.sy, d = Math.hypot(dx, dy); if (d > 7) { mx = dx / d; my = dy / d; } inp.idle = 0; }
       if (k.l || k.r || k.u || k.d) { mx = (k.r ? 1 : 0) - (k.l ? 1 : 0); my = (k.d ? 1 : 0) - (k.u ? 1 : 0); const m = Math.hypot(mx, my) || 1; mx /= m; my /= m; inp.idle = 0; }
       inp.idle += dt; if (inp.idle > 0.7 && !W.objs.some((o) => o.k === 'altar' && o.h > 0)) [mx, my] = autoMove();
-      P.mv = !!(mx || my); if (P.mv) { const v = 165 * (1 + (quick() - 1) * 0.6); P.x += mx * v * dt; P.y += my * v * dt; P.ph += dt * 13; if (P.sw < 0.4) P.a = Math.atan2(my, mx); } fit(P);
+      P.mv = !!(mx || my); if (P.mv) { const v = 165 * (1 + (quick() - 1) * 0.6); P.x += mx * v * dt; P.y += my * v * dt; P.ph += dt * 13; if (P.sw < 0.4) P.a = Math.atan2(my, mx); }
+      if (P.tug) { const q = P.tug, x = q.e.x - P.x, y = q.e.y - P.y, d = Math.hypot(x, y) || 1; if ((q.t -= dt) <= 0 || q.e.gone || P.dash || d < 48) P.tug = null; else { P.x += x / d * 420 * dt; P.y += y / d * 420 * dt; } } fit(P);
       if (P.flash > 0) P.flash -= dt;
       P.sw = Math.max(0, P.sw - dt * Math.max(4.5, st.aps * 2));
       P.cd -= dt * (st.u.lantern && R.hp <= st.hp * 0.4 ? 1.7 : 1);
@@ -517,7 +537,7 @@ window.makeField = (G) => {
         const t = aim(reach());
         if (t) { P.cd = 1 / (st.aps * 1.7 * quick()); swing(t); }
       }
-      if (st.a.shield) { P.shT += dt; if (P.shT > 8 && P.sh < shieldMax()) { P.sh = shieldMax(); P.shT = 0; } }
+      if (st.a.shield) { P.shT += dt; if (P.shT > 8 && P.sh < shieldOwn()) { P.sh = shieldOwn(); P.shT = 0; } }
       if (P.psn) { P.psnT -= dt; if (P.psnT <= 0) { P.psnT = 1; const n = P.psn--; hurt(P.psnBy.atk * 0.12 * n, P.psnBy, true); } }
     }
     W.en.slice().forEach((e) => { if (!e.gone) foeStep(e, dt); }); W.en = W.en.filter((e) => !e.gone);
@@ -539,6 +559,7 @@ window.makeField = (G) => {
     W.orbs = W.orbs.filter((o) => { o.t += dt; const d = Math.hypot(o.x - P.x, o.y - P.y); if (P.dead) return true; if (d < 80 && R.hp < st.hp && !st.u.hunger) { o.x += (P.x - o.x) * 6 * dt; o.y += (P.y - o.y) * 6 * dt; if (d < 18) { const v = st.hp * 0.15 * (1 + st.a.pot / 100); heal(v); txt(P.x, P.y - 34, '+' + num(v), '#8fe08a', 14); return false; } } return true; });
     if (!P.dead) smash(P.x, P.y, 14);
     W.objs.forEach((o) => {
+      if (o.k === 'shop') { const d = Math.hypot(o.x - P.x, o.y - P.y); if (d > 72) o.met = false; else if (d < 42 && !o.met && !P.dead && inp.idle < 1.5) { o.met = true; G.onShop(o); } return; } // 직접 걸어왔을 때만 말을 건다
       if (o.k === 'altar') { // 직접 걸어와서 서 있을 때만 바친다. 저절로 사냥하다 지나가는 것은 세지 않는다
         if (o.used || P.dead) return; o.h = Math.hypot(o.x - P.x, o.y - P.y) < 30 && inp.idle < 1.5 ? o.h + dt : 0; if (o.h < 0.8) return;
         o.used = true; o.h = 0; const v = R.hp / 2; R.hp = Math.max(1, v); P.flash = 0.2; txt(P.x, P.y - 34, '-' + num(v), '#ff5a4a', 20); txt(P.x, P.y - 62, '전리품 ' + G.bless(), '#ffce5a', 24); burst(o.x, o.y - 12, '#c8221a', 34, 260); W.bolts.push({ k: 'ring', x: o.x, y: o.y, r: 110, t: 0, T: 0.5, col: '#ff3a2a' }); shake = 8; G.snd('legend'); G.buzz([40, 30, 80]); return;
@@ -617,7 +638,13 @@ window.makeField = (G) => {
       c.globalAlpha = 0.86; el(e.x, e.y - 8, 26, 30, 'rgba(95,224,176,.13)');
       fig(c, e.x, e.y + Math.sin(W.t * 2.4 + e.ph) * 2 - 3, { body: '#2f7a62', skin: '#a8f0d6', cape: '#1d5646', helm: '#3f9a7c', belt: '#1d5646', eye: '#04130e', w: (it && it.t) || 'sword', wc: it ? RC[it.r] : '#a8f0d6', a: e.a, sw, side: 1, ph: 0, mv: false, white: e.flash > 0, s: 1.12 }); c.globalAlpha = 1; return;
     }
-    if (e.k === 'boss') { fig(c, e.x, e.y, { s: 2.7, horn: '#e8d8b8', body: ['#3a302c', '#5a1018', '#1c1416'][W.zi], pad: ['#5a524c', '#7d1c26', '#4a1a14'][W.zi], skin: ['#7e3020', '#a88484', '#8a1812'][W.zi], helm: ['#4a4744', '', '#e8b83a'][W.zi], cape: ['#2d2622', '#2c1434', '#6d1f1a'][W.zi], eye: '#ffd84a', w: ['mace', 'sword', 'axe'][W.zi], wc: ['#77716a', '#c78bff', '#ffce7a'][W.zi], a: e.a, sw: e.wind > 0 ? 0.92 : 0, side: 1, ph: e.ph, mv: e.wind <= 0, white: e.flash > 0 }); return; }
+    if (e.k === 'boss') {
+      if (W.zi === 3) { // 등 뒤에 삼킨 해가 가려진 채 떠 있다
+        const y = e.y - 58, z = (1 + Math.sin(W.t * 2.2) * 0.03) * (e.act === 'pull' ? 1.3 : 1); el(e.x, y, 88 * z, 88 * z, 'rgba(255,150,50,.1)'); el(e.x, y, 66 * z, 66 * z, 'rgba(255,190,90,.24)');
+        c.strokeStyle = 'rgba(255,206,110,.55)'; c.lineWidth = 3; for (let i = 0; i < 14; i++) { const q = i * TAU / 14 + W.t * 0.25, r = (i % 2 ? 74 : 84) * z; c.beginPath(); c.moveTo(e.x + Math.cos(q) * 52 * z, y + Math.sin(q) * 52 * z); c.lineTo(e.x + Math.cos(q) * r, y + Math.sin(q) * r); c.stroke(); }
+        el(e.x, y, 53 * z, 53 * z, '#ffd98a'); el(e.x, y, 48 * z, 48 * z, '#090714');
+      }
+      fig(c, e.x, e.y, { s: 2.7, horn: W.zi === 3 ? '#8a80c8' : '#e8d8b8', body: ['#3a302c', '#5a1018', '#1c1416', '#1b1830'][W.zi], pad: ['#5a524c', '#7d1c26', '#4a1a14', '#3d3670'][W.zi], skin: ['#7e3020', '#a88484', '#8a1812', '#6a60a4'][W.zi], helm: ['#4a4744', '', '#e8b83a', ''][W.zi], cape: ['#2d2622', '#2c1434', '#6d1f1a', '#0d0b1c'][W.zi], eye: '#ffd84a', w: ['mace', 'sword', 'axe', 'scythe'][W.zi], wc: ['#77716a', '#c78bff', '#ffce7a', '#ffd27a'][W.zi], a: e.a, sw: e.wind > 0 ? 0.92 : 0, side: 1, ph: e.ph, mv: e.wind <= 0, white: e.flash > 0 }); return; }
     if (t === 'eva' || t === 'vam') { // 네발짐승
       el(e.x, e.y + 7, 13 * s, 5 * s, 'rgba(0,0,0,.4)'); const b = t === 'eva' ? '#7e2a1c' : '#4c2226', y = e.y - hop; c.strokeStyle = C(b); c.lineWidth = 2.6 * s; c.beginPath(); c.moveTo(e.x - 10 * s * f, y); c.quadraticCurveTo(e.x - 20 * s * f, y - 9 * s, e.x - 23 * s * f, y + Math.sin(e.ph) * 5); c.stroke();
       el(e.x, y, 13 * s, 8 * s, C(b)); el(e.x + 11 * s * f, y - 5 * s, 7 * s, 6 * s, C(b)); el(e.x + 8 * s * f, y - 11 * s, 2.6 * s, 4 * s, C(b)); el(e.x + 14 * s * f, y - 6 * s, 1.8 * s, 1.8 * s, '#ffd84a'); return;
@@ -656,6 +683,11 @@ window.makeField = (G) => {
         el(o.x, o.y + 8, 30, 12, 'rgba(0,0,0,.45)'); box(o.x - 25, o.y - 6, 50, 15, 3, '#3a2729'); box(o.x - 18, o.y - 15, 36, 11, 3, '#573639'); el(o.x, o.y - 15, 14, 5.5, o.used ? '#211314' : '#b0170f'); [-22, 22].forEach((q) => { box(o.x + q - 3, o.y - 20, 6, 16, 2, '#c9b48a'); if (!o.used) el(o.x + q, o.y - 24 + Math.sin(W.t * 9 + q), 2.6, 5, '#ff7a3a'); });
         if (!o.used) { label(o.x, o.y + 28, '피의 제단', '#ff7a6a', 13.5); label(o.x, o.y + 45, `체력 절반  전리품 +${LOOT.altar}`, '#ffce5a', 11.5); if (o.h > 0) { c.lineCap = 'round'; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.5)'; c.beginPath(); c.ellipse(o.x, o.y + 2, 42, 26, 0, 0, TAU); c.stroke(); c.strokeStyle = '#ff4a3a'; c.beginPath(); c.ellipse(o.x, o.y + 2, 42, 26, 0, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(o.h / 0.8, 0, 1)); c.stroke(); } } return;
       }
+      if (k === 1 && o.k === 'shop') {
+        el(o.x, o.y + 8, 24, 9, 'rgba(0,0,0,.45)'); el(o.x + 26, o.y - 20, 26 + Math.sin(W.t * 5) * 1.5, 26, 'rgba(255,190,90,.16)'); box(o.x - 21, o.y - 30, 17, 32, 6, '#5d4426'); box(o.x - 23, o.y - 36, 21, 8, 4, '#7a5b34'); box(o.x - 20, o.y - 20, 15, 4, 1, '#3b2a17'); // 등짐
+        fig(c, o.x, o.y, { s: 1.15, body: '#4d5a3c', pad: '#3a4530', skin: '#b08a68', hood: '#39452e', cape: '#2c3524', belt: '#8a6a34', w: '', a: 0, sw: 0, side: 1, ph: W.t * 2, mv: false });
+        c.strokeStyle = '#6b4a2e'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(o.x + 12, o.y - 2); c.lineTo(o.x + 25, o.y - 33); c.stroke(); box(o.x + 20, o.y - 30, 11, 13, 3, '#3b3026'); box(o.x + 22, o.y - 28, 7, 9, 2, '#ffd27a'); label(o.x, o.y + 28, '떠돌이 상인', '#ffce5a', 13.5); return;
+      }
       if (k === 1) { if (o.k === 'spring') { el(o.x, o.y, 30, 19, '#6d6a72'); el(o.x, o.y - 1, 24, 14, o.used ? '#2a2830' : '#4aa3e0'); if (!o.used) { el(o.x + Math.sin(W.t * 2) * 8, o.y - 3, 7, 3, 'rgba(255,255,255,.45)'); label(o.x, o.y + 34, '성수', '#9fcbff'); } } else { el(o.x, o.y + 9, 22, 7, 'rgba(0,0,0,.4)'); box(o.x - 18, o.y - 8, 36, 18, 3, '#6b4322'); box(o.x - 19, o.y - (o.used ? 26 : 19), 38, 13, 5, '#8a5a2e'); if (!o.used) { box(o.x - 4, o.y - 10, 8, 9, 2, '#ffce5a'); label(o.x, o.y + 28, '저주받은 상자', '#ffab3d'); } } }
       if (k === 2) { if (e4(o)) { c.strokeStyle = 'rgba(199,139,255,.8)'; c.lineWidth = 2.5; c.beginPath(); c.ellipse(o.x, o.y + 8, o.r * 1.5, o.r * 0.75, 0, 0, TAU); c.stroke(); } beast(o); }
       if (k === 3) {
@@ -679,7 +711,8 @@ window.makeField = (G) => {
     W.parts.forEach((p) => { c.globalAlpha = 1 - p.t / p.T; c.fillStyle = p.col; c.fillRect(p.x - p.z / 2, p.y - p.z / 2, p.z, p.z); }); c.globalAlpha = 1;
     W.coin.forEach((q) => { const w2 = Math.abs(Math.cos(q.t * 11 + q.vx)) * 4.4 + 1; el(q.x, q.y, w2, 5, '#a8741c'); el(q.x, q.y - 0.8, w2 * 0.8, 4, '#ffd666'); });
     // 횃불이 닿는 데까지만 밝다. 지옥문 안은 더 멀리까지 붉게 보인다
-    const gl = c.createRadialGradient(P.x, P.y, 60, P.x, P.y, 318 + Math.sin(W.t * 7) * 3 + Math.sin(W.t * 17) * 2); gl.addColorStop(0, 'rgba(255,140,50,.09)'); gl.addColorStop(0.4, 'rgba(40,12,4,.2)'); gl.addColorStop(1, W.hell ? 'rgba(46,7,3,.74)' : 'rgba(5,2,3,.9)'); c.fillStyle = gl; c.fillRect(cx - 20, cy - 20, VW + 40, vh + 40);
+    const deep = W.zi === 3 && !W.hell, up = clamp(W.dawn / 2, 0, 1), gl = c.createRadialGradient(P.x, P.y, 60, P.x, P.y, (deep ? 276 + up * 160 : 318) + Math.sin(W.t * 7) * 3 + Math.sin(W.t * 17) * 2); gl.addColorStop(0, up ? `rgba(255,196,96,${0.09 + up * 0.12})` : 'rgba(255,140,50,.09)'); gl.addColorStop(0.4, up ? `rgba(255,150,60,${0.05 + up * 0.1})` : deep ? 'rgba(14,10,44,.24)' : 'rgba(40,12,4,.2)'); gl.addColorStop(1, W.hell ? 'rgba(46,7,3,.74)' : up ? `rgba(60,26,10,${0.92 - up * 0.52})` : deep ? 'rgba(4,3,14,.93)' : 'rgba(5,2,3,.9)'); c.fillStyle = gl; c.fillRect(cx - 20, cy - 20, VW + 40, vh + 40);
+    if (deep && !up) W.en.forEach((e) => { const d = Math.hypot(e.x - P.x, e.y - P.y); if (d < 170 || e.k === 'boss') return; c.globalAlpha = clamp((d - 170) / 70, 0, 1) * (Math.sin(W.t * 1.3 + e.ph * 3) > -0.94 ? 0.9 : 0); const s = e.r / 12, t = e.k === 'mob' || e.k === 'elite' ? e.tr[0] : '', f = Math.cos(e.a) >= 0 ? 1 : -1, [x, y, g] = t === 'psn' || t === 'boom' ? [5.5 * s * f, 4 * s, 2.5 * s] : t === 'eva' || t === 'vam' ? [13 * s * f, 6 * s, 2] : [1.4 * f * s, 20.5 * s, 2.2 * s]; el(e.x + x - g, e.y - y, 1.9, 1.6, '#ffd27a'); el(e.x + x + g, e.y - y, 1.9, 1.6, '#ffd27a'); c.globalAlpha = 1; }); // 어둠 속에는 눈만 보인다
     W.bolts.forEach((b) => { if (b.t < 0) return; const p = b.t / b.T; c.globalAlpha = 1 - p; c.strokeStyle = b.col; if (b.k === 'ring') { c.lineWidth = 6 * (1 - p) + 1; c.beginPath(); c.arc(b.x, b.y, b.r * (0.4 + 0.6 * p), 0, TAU); c.stroke(); } else { for (let q = 0; q < 2; q++) { c.lineWidth = q ? 1.6 : 5; c.strokeStyle = q ? '#fff' : b.col; c.beginPath(); c.moveTo(b.x, b.y); for (let i = 1; i < 6; i++) c.lineTo(b.x + (b.x2 - b.x) * i / 6 + rnd(-9, 9), b.y + (b.y2 - b.y) * i / 6 + rnd(-9, 9)); c.lineTo(b.x2, b.y2); c.stroke(); } } }); c.globalAlpha = 1;
     // 이름, 체력, 숫자
     W.en.forEach((e) => {
@@ -693,8 +726,8 @@ window.makeField = (G) => {
     W.nums.forEach((n) => { const p = n.t / 0.75; c.globalAlpha = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4; label(n.x, n.y - p * 26, n.s, n.col, n.z * (p < 0.12 ? 1.5 - p * 4 : 1)); }); c.globalAlpha = 1; c.restore(); lidY = -1e9;
     // 화면 밖에 있는 것 가리키기
     const ty = topY + 20, mark = (o, col, s) => { const x = o.x - cx, y = o.y - cy; if (x > 10 && x < VW - 10 && y > topY && y < botY) return; const mx = VW / 2, my = vh * 0.45, a = Math.atan2(y - my, x - mx), k = Math.min((VW / 2 - 24) / Math.abs(Math.cos(a) || 0.001), (vh * 0.45 - 105) / Math.abs(Math.sin(a) || 0.001)); const ax = mx + Math.cos(a) * k; let ay = Math.min(botY - 34, Math.max(my + Math.sin(a) * k, ty + 36)); if (ax < 132) ay = Math.max(ay, jobY + 16); c.save(); c.translate(ax, ay); c.rotate(a); c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 3; c.beginPath(); c.moveTo(12, 0); c.lineTo(-7, -8); c.lineTo(-3, 0); c.lineTo(-7, 8); c.closePath(); c.stroke(); c.fill(); c.restore(); label(clamp(ax, 34, VW - 34), ay + 24, s, col, 11.5); };
-    W.stairs.forEach((s) => mark(s, s.kind === 'hell' ? '#ff6a4a' : s.kind ? '#ffce5a' : '#e9e4dc', s.kind ? KINDS[s.kind][0] : '계단')); W.en.forEach((e) => { if (e.hunt) mark(e, '#ff4a2a', '사냥개'); if (e.k === 'imp') mark(e, '#ffce5a', '보물 임프'); if (e.k === 'mine') mark(e, '#5fe0b0', '타락한 나'); if (e.k === 'ghost') mark(e, RC[e.items[0].r], '타락자'); });
-    if (combo.n >= 5) { const r = rage(), z = 26 + r * 5 + Math.max(0, combo.t - 3) * 40; label(VW - 48, 206, String(combo.n), ['#e9e4dc', '#ffce5a', '#ff8a3a', '#ff4a2a'][r], z); label(VW - 48, 224, r ? COMBO[r - 1][1] : '연속 처치', '#c9bdae', 12); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(VW - 74, 230, 52, 4); c.fillStyle = '#ff8a3a'; c.fillRect(VW - 74, 230, 52 * clamp(combo.t / 3.2, 0, 1), 4); }
+    W.stairs.forEach((s) => mark(s, s.kind === 'hell' ? '#ff6a4a' : s.kind ? '#ffce5a' : '#e9e4dc', s.kind ? KINDS[s.kind][0] : '계단')); W.en.forEach((e) => { if (e.hunt) mark(e, '#ff4a2a', '사냥개'); if (e.k === 'imp') mark(e, '#ffce5a', '보물 임프'); if (e.k === 'mine') mark(e, '#5fe0b0', '타락한 나'); if (e.k === 'ghost') mark(e, RC[e.items[0].r], '타락자'); }); W.objs.forEach((o) => { if (o.k === 'shop') mark(o, '#ffce5a', '상인'); });
+    if (combo.n >= 5) { const r = rage(), z = 26 + r * 5 + Math.max(0, combo.t - comboT() + 0.2) * 40; label(VW - 48, 206, String(combo.n), ['#e9e4dc', '#ffce5a', '#ff8a3a', '#ff4a2a'][r], z); label(VW - 48, 224, r ? COMBO[r - 1][1] : '연속 처치', '#c9bdae', 12); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(VW - 74, 230, 52, 4); c.fillStyle = '#ff8a3a'; c.fillRect(VW - 74, 230, 52 * clamp(combo.t / comboT(), 0, 1), 4); }
     const b = W.en.find((e) => e.k === 'boss' || e.lord || (e.k === 'mine' && e.aw)); if (!b && W.hell) { if (W.hell.on) label(VW / 2, ty + 10, '0:' + String(Math.ceil(W.hell.t)).padStart(2, '0'), W.hell.t < 10 ? '#ffce5a' : '#ff8a6a', 27); else label(VW / 2, ty, '토벌 완료', '#ffce5a', 13); }
     if (!b && W.goal) { const q = clamp(W.got / W.goal, 0, 1); label(VW / 2, ty, W.lord === 2 ? '토벌 완료' : `토벌 ${Math.floor(q * 100)}%`, W.lord === 2 ? '#ffce5a' : '#c9bdae', 13); if (!W.lord) { c.fillStyle = 'rgba(0,0,0,.7)'; c.fillRect(VW / 2 - 61, ty + 5, 122, 6); c.fillStyle = '#a8743a'; c.fillRect(VW / 2 - 60, ty + 6, 120 * q, 4); } }
     if (b) { label(VW / 2, ty, b.n, '#ff5a4a', 17); c.fillStyle = 'rgba(0,0,0,.75)'; c.fillRect(39, ty + 7, VW - 78, 12); c.fillStyle = '#d8392f'; c.fillRect(41, ty + 9, (VW - 82) * clamp(b.hp / b.max, 0, 1), 8); }
@@ -737,7 +770,7 @@ window.makeField = (G) => {
   addEventListener('resize', size);
 
   return {
-    start, stop: stopAll, edges, refresh, skill, cool: () => (P ? P.sk / WSK[wt()][1] : 0), next: build, homing: () => !!P && P.home > 0, recall: () => { if (!P.dead && !shutIn()) P.home = P.home > 0 ? 0 : 2; }, locked: shutIn, exits: () => W.stairs.map((q) => q.kind),
+    start, stop: stopAll, edges, refresh, skill, cool: () => (P ? clamp(P.sk / coolT(), 0, 1) : 0), next: build, homing: () => !!P && P.home > 0, recall: () => { if (!P.dead && !shutIn()) P.home = P.home > 0 ? 0 : 2; }, locked: shutIn, exits: () => W.stairs.map((q) => q.kind),
     // 떠날 때 바닥에 남은 것. 일부러 내려놓은 것은 뺀다
     sweep: () => { const l = W.drops.filter((q) => !q.far && G.canPick(q.it)); l.forEach((q) => { if (G.canPick(q.it)) { q.took = true; G.onPick(q.it); W.drops.splice(W.drops.indexOf(q), 1); } }); },
     release: () => { inp.on = false; inp.keys = {}; },
