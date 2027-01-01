@@ -18,7 +18,7 @@ window.makeField = (G) => {
     { g: '#241719', s: '#2e1d1f', d: '#180f11', w: '#3f2224', p: '#552d2e' },
     { g: '#181315', s: '#211a1b', d: '#0e0b0c', w: '#2c201b', p: '#553a1e' },
   ];
-  const base = (f) => ({ hp: 14 + 5.5 * f + 0.4 * f * f, atk: 2.2 + 0.65 * f + 0.022 * f * f });
+  const base = (f) => { const k = 1 + LOOT.danger * Math.min(20, G.run().streak || 0); return { hp: (14 + 5.5 * f + 0.4 * f * f) * k, atk: (2.2 + 0.65 * f + 0.022 * f * f) * k }; }; // 오래 머물수록 조금씩 더 세다
 
   let cv = null, c = null, sc = 1, vh = 700, dpr = 1, ground = null;
   let W = null, P = null, st = null, raf = 0, last = 0, stop = 0, shake = 0;
@@ -52,7 +52,7 @@ window.makeField = (G) => {
     const R = G.run(), f = R.f, zi = Math.floor((f - 1) / 10) % 3, z = ZONES[zi], boss = f % 10 === 0, won = boss && R.won === f;
     const w = boss ? 620 : 900, h = boss ? 820 : 1260;
     W = { f, zi, w, h, boss, pil: [], en: [], drops: [], orbs: [], shots: [], zones: [], parts: [], nums: [], bolts: [], objs: [], t: 0,
-      portal: { x: w / 2, y: h - 80 }, stairs: won ? fork(f, w / 2 - 110, w / 2 + 110, 110) : boss ? [] : fork(f, rnd(130, 270), rnd(w - 270, w - 130), 100), kn: [], met: [], fire: [], pools: [], corpse: [], stopT: 0, kills: 0 };
+      portal: { x: w / 2, y: h - 80 }, stairs: won ? fork(f, w / 2 - 110, w / 2 + 110, 110) : boss ? [] : fork(f, rnd(130, 270), rnd(w - 270, w - 130), 100), kn: [], met: [], fire: [], pools: [], corpse: [], stopT: 0, kills: 0, hT: R.chase && !boss ? 6 : 0 };
     P = { x: w / 2, y: h - 130, r: 12, a: -Math.PI / 2, cd: 0, sw: 0, swA: 0, n: 0, sh: 0, shT: 0, psn: 0, psnT: 0, ph: 0, flash: 0, mv: false, dead: 0, side: 1, sk: 0, dash: null, spin: 0, spinT: 0, tw: 0, oa: 0, fT: 0, fH: 0, mT: 1.5, home: 0, fed: 0 };
     refresh(); P.sh = shieldMax();
     // 칸을 나눠 무리를 놓는다. 아래 가운데 칸은 시작하는 자리라 비운다
@@ -101,6 +101,13 @@ window.makeField = (G) => {
     empower(e, W.f > 10 ? 3 : 2); e.n = '파수꾼 ' + n; e.hp = e.max = e.max * 2.4; e.r *= 1.25; e.lord = true; e.aw = true; e.stun = 0.9; fit(e); W.en.push(e); W.lord = 1;
     W.bolts.push({ k: 'ring', x: e.x, y: e.y, r: 120, t: 0, T: 0.7, col: '#ff5a3a' }); burst(e.x, e.y, '#ff5a3a', 26, 260); shake = 10; G.snd('kill'); G.buzz(60); G.toast('파수꾼 출현');
   }
+  // 마왕의 사냥개: 토벌을 거듭하면 뒤를 쫓아온다. 잡지 않고 내려가면 다음 층에도 온다
+  function hound() {
+    const a = rnd(0, TAU), e = foe('elite', '마왕의 사냥개', ['vam'], W.f, P.x + Math.cos(a) * 210, P.y + Math.sin(a) * 210, 0);
+    e.mod = W.f > 10 ? ['blink', 'haste', 'lava'] : ['blink', 'haste']; e.mT = 2; e.spd *= 1.3; e.every *= 0.7; e.hp = e.max = e.max * 2.2; e.r *= 1.35; e.hunt = true; e.aw = true; e.stun = 0.9; fit(e); W.en.push(e);
+    W.bolts.push({ k: 'ring', x: e.x, y: e.y, r: 130, t: 0, T: 0.8, col: '#ff4a2a' }); burst(e.x, e.y, '#ff4a2a', 30, 280); shake = 11; G.snd('kill'); G.buzz([40, 40, 80]); G.toast('마왕의 사냥개 출현');
+  }
+  function cleared() { const s = G.onClear(); if (s) { txt(P.x, P.y - 76, s, '#ffce5a', 24); G.snd('good'); } }
   function modStep(e, d, dt) {
     if ((e.mT -= dt) > 0 || P.dead) return; e.mT = e.lord ? 2.6 : 3.4;
     if (e.mod.includes('lava')) for (let i = 0; i < 3; i++) W.zones.push({ k: 'c', x: P.x + (i ? rnd(-85, 85) : 0), y: P.y + (i ? rnd(-85, 85) : 0), r: 40, t: -i * 0.2, T: 0.95, dmg: e.atk * 0.8, by: e });
@@ -196,7 +203,7 @@ window.makeField = (G) => {
     return true;
   }
   // 토벌 수. 스스로 터진 적도 센다
-  function tally(e) { if (W.goal && !e.call && (e.k === 'mob' || e.k === 'elite')) { W.got++; if (e.lord) W.lord = 2; else if (!W.lord && W.got >= W.goal && !P.dead) lord(); } }
+  function tally(e) { if (W.goal && !e.call && !e.hunt && (e.k === 'mob' || e.k === 'elite')) { W.got++; if (e.lord) { W.lord = 2; cleared(); } else if (!W.lord && W.got >= W.goal && !P.dead) lord(); } }
   function kill(e) {
     if (e.gone) return; e.gone = true; e.hp = 0; W.kills++;
     const r0 = rage(); combo.n++; combo.t = 3.2; if (rage() > r0) { combo.nova = 1; txt(P.x, P.y - 58, COMBO[r0][1], '#ff8a3a', 26); G.snd('good'); }
@@ -211,6 +218,7 @@ window.makeField = (G) => {
     G.snd(e.k === 'mob' ? 'hit' : 'kill');
     if (st.a.kill && ++P.fed >= 10) { P.fed = 0; const v = st.hp * st.a.kill / 100; if (G.run().hp < st.hp) txt(P.x, P.y - 40, '+' + num(v), '#8fe08a', 14); heal(v); }
     if (chance(e.k === 'mob' ? 7 : 100)) W.orbs.push({ x: e.x, y: e.y, t: 0 });
+    if (e.k === 'boss') cleared();
     const got = G.onKill(e); // 떨어뜨릴 장비
     got.forEach((it, i) => { drop(it, e.x + (got.length > 1 ? Math.cos(i * TAU / got.length) * 34 : 0), e.y + (got.length > 1 ? Math.sin(i * TAU / got.length) * 34 : 0)); if (it.r === 4) { txt(e.x, e.y - 50, '전설', '#ffab3d', 28); stop = Math.max(stop, 0.22); G.snd('legend'); G.buzz([30, 40, 80]); shake = 8; } });
     if (e.k === 'boss') { W.en.forEach((o) => { if (o !== e && o.k === 'mob') { o.hp = 0; o.gone = true; } }); W.zones = []; W.shots = []; W.stairs = fork(W.f, W.w / 2 - 110, W.w / 2 + 110, 110); G.onNear(); }
@@ -426,6 +434,7 @@ window.makeField = (G) => {
   }
   function step(dt) {
     const R = G.run(); W.t += dt;
+    if (W.hT > 0 && !P.dead && (W.hT -= dt) <= 0) hound();
     if (P.dead) { P.dead += dt; if (P.dead > 1.5) { G.onDie(); return; } } else {
       let mx = 0, my = 0; const k = inp.keys;
       if (inp.on) { const dx = inp.x - inp.sx, dy = inp.y - inp.sy, d = Math.hypot(dx, dy); if (d > 7) { mx = dx / d; my = dy / d; } inp.idle = 0; }
@@ -584,7 +593,7 @@ window.makeField = (G) => {
     W.en.forEach((e) => {
       const top = e.y - (e.k === 'boss' ? 92 : e.r * 2.6 + 10), sp = e.k === 'ghost' || e.k === 'mine';
       if (e.k !== 'boss' && (e.hp < e.max || e.k !== 'mob')) { const w2 = e.k === 'mob' ? 26 : 52; c.fillStyle = 'rgba(0,0,0,.7)'; c.fillRect(e.x - w2 / 2 - 1, top - 1, w2 + 2, 6); c.fillStyle = sp ? '#5fe0b0' : '#d8392f'; c.fillRect(e.x - w2 / 2, top, w2 * clamp(e.hp / e.max, 0, 1), 4); }
-      if (sp) { label(e.x, top - 8, e.k === 'mine' ? `${e.n}  장비 ${e.items.length}개` : `${e.items[0].n}  마기 ${e.items[0].gr}`, e.k === 'mine' ? '#5fe0b0' : RC[e.items[0].r], 12.5); if (e.k === 'ghost') label(e.x, top - 24, e.n, '#5fe0b0', 13); } else if (e.k === 'elite' && !e.lord) label(e.x, top - 7, e.n, '#c78bff', 12.5);
+      if (sp) { label(e.x, top - 8, e.k === 'mine' ? `${e.n}  장비 ${e.items.length}개` : `${e.items[0].n}  마기 ${e.items[0].gr}`, e.k === 'mine' ? '#5fe0b0' : RC[e.items[0].r], 12.5); if (e.k === 'ghost') label(e.x, top - 24, e.n, '#5fe0b0', 13); } else if (e.k === 'elite' && !e.lord) label(e.x, top - 7, e.n, e.hunt ? '#ff5a4a' : '#c78bff', e.hunt ? 14 : 12.5);
       if (e.bl) label(e.x + e.r + 9, e.y, String(e.bl), '#ff5a4a', 13); if (e.ice > 0) { box(e.x - e.r - 4, e.y - e.r * 2.2, e.r * 2 + 8, e.r * 2.2 + 12, 5, 'rgba(150,215,255,.45)'); } else if (e.stun > 0 && e.k !== 'mob') label(e.x, e.k === 'boss' ? top - 6 : e.y + e.r + 18, '기절', '#ffd84a', 12);
     });
     W.drops.forEach((q) => { if (q.t > 0.35) label(q.x, q.y + 20, q.it.n + (q.it.gr ? ` 마기 ${q.it.gr}` : ''), RC[q.it.r], q.it.r >= 3 ? 13 : 11); });
@@ -592,7 +601,7 @@ window.makeField = (G) => {
     W.nums.forEach((n) => { const p = n.t / 0.75; c.globalAlpha = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4; label(n.x, n.y - p * 26, n.s, n.col, n.z * (p < 0.12 ? 1.5 - p * 4 : 1)); }); c.globalAlpha = 1; c.restore(); lidY = -1e9;
     // 화면 밖에 있는 것 가리키기
     const ty = topY + 20, mark = (o, col, s) => { const x = o.x - cx, y = o.y - cy; if (x > 10 && x < VW - 10 && y > topY && y < botY) return; const mx = VW / 2, my = vh * 0.45, a = Math.atan2(y - my, x - mx), k = Math.min((VW / 2 - 24) / Math.abs(Math.cos(a) || 0.001), (vh * 0.45 - 105) / Math.abs(Math.sin(a) || 0.001)); const ax = mx + Math.cos(a) * k, ay = Math.min(botY - 34, Math.max(my + Math.sin(a) * k, ty + 36)); c.save(); c.translate(ax, ay); c.rotate(a); c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 3; c.beginPath(); c.moveTo(12, 0); c.lineTo(-7, -8); c.lineTo(-3, 0); c.lineTo(-7, 8); c.closePath(); c.stroke(); c.fill(); c.restore(); label(clamp(ax, 34, VW - 34), ay + 24, s, col, 11.5); };
-    W.stairs.forEach((s) => mark(s, s.kind ? '#ffce5a' : '#e9e4dc', s.kind ? KINDS[s.kind][0] : '계단')); W.en.forEach((e) => { if (e.k === 'mine') mark(e, '#5fe0b0', '타락한 나'); if (e.k === 'ghost') mark(e, RC[e.items[0].r], '타락자'); });
+    W.stairs.forEach((s) => mark(s, s.kind ? '#ffce5a' : '#e9e4dc', s.kind ? KINDS[s.kind][0] : '계단')); W.en.forEach((e) => { if (e.hunt) mark(e, '#ff4a2a', '사냥개'); if (e.k === 'mine') mark(e, '#5fe0b0', '타락한 나'); if (e.k === 'ghost') mark(e, RC[e.items[0].r], '타락자'); });
     if (combo.n >= 5) { const r = rage(), z = 26 + r * 5 + Math.max(0, combo.t - 3) * 40; label(VW - 48, 206, String(combo.n), ['#e9e4dc', '#ffce5a', '#ff8a3a', '#ff4a2a'][r], z); label(VW - 48, 224, r ? COMBO[r - 1][1] : '연속 처치', '#c9bdae', 12); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(VW - 74, 230, 52, 4); c.fillStyle = '#ff8a3a'; c.fillRect(VW - 74, 230, 52 * clamp(combo.t / 3.2, 0, 1), 4); }
     const b = W.en.find((e) => e.k === 'boss' || e.lord); if (!b && W.goal) { const q = clamp(W.got / W.goal, 0, 1); label(VW / 2, ty, W.lord === 2 ? '토벌 완료' : `토벌 ${Math.floor(q * 100)}%`, W.lord === 2 ? '#ffce5a' : '#c9bdae', 13); if (!W.lord) { c.fillStyle = 'rgba(0,0,0,.7)'; c.fillRect(VW / 2 - 61, ty + 5, 122, 6); c.fillStyle = '#a8743a'; c.fillRect(VW / 2 - 60, ty + 6, 120 * q, 4); } }
     if (b) { label(VW / 2, ty, b.n, '#ff5a4a', 17); c.fillStyle = 'rgba(0,0,0,.75)'; c.fillRect(39, ty + 7, VW - 78, 12); c.fillStyle = '#d8392f'; c.fillRect(41, ty + 9, (VW - 82) * clamp(b.hp / b.max, 0, 1), 8); }
@@ -607,7 +616,7 @@ window.makeField = (G) => {
 
   /* ---------- 돌리기 ---------- */
   function size() { if (!cv) return; const b = cv.getBoundingClientRect(); if (!b.width) return; dpr = Math.min(2, window.devicePixelRatio || 1); sc = b.width / VW; vh = b.height / sc; cv.width = Math.round(b.width * dpr); cv.height = Math.round(b.height * dpr); edges(); }
-  function edges() { if (!cv || !cv.parentNode) return; const t = cv.getBoundingClientRect().top, x = cv.parentNode.querySelector('.xp'), d = cv.parentNode.querySelector('.dock'); topY = x ? (x.getBoundingClientRect().bottom - t) / sc : 81; botY = d ? (d.getBoundingClientRect().top - t - 62) / sc : vh - 230; }
+  function edges() { if (!cv || !cv.parentNode) return; const t = cv.getBoundingClientRect().top, x = cv.parentNode.querySelector('.xp'), d = cv.parentNode.querySelector('#near'); topY = x ? (x.getBoundingClientRect().bottom - t) / sc : 81; botY = d ? (d.getBoundingClientRect().top - t) / sc : vh - 230; }
   function loop(t) {
     raf = 0; if (!cv || !G.run()) return;
     const dt = Math.min(0.05, Math.max(0, (t - last) / 1000)); last = t;
