@@ -239,10 +239,11 @@ function heroDown(D, left = 0, secs = 0, drop = false) { // 잃는 것 없이 �
   const tw = arena.on === 'tower' ? arena.floor : 0; // 탑에서 쓰러졌으면 그 층. 탑은 거기서 끝나고 깬 층까지는 남아요
   const go = () => {
     if (ctx.mode === 'pick' || rite) return; // 쓰러지자마자 전직 화면을 열었어요. 돌아올 때 체력을 채워요
-    if (D && !D.rival && !D.trial) S.lost++;
+    const pct = Math.max(1, Math.ceil(left * 100)), again = D && !D.rival && !D.trial && S.near[0] === D.stage, best = again && pct < S.near[1];
+    if (D && !D.rival && !D.trial) { S.lost++; if (!again || best) S.near = [D.stage, pct]; }
     ctx.ui.closeAll(); ctx.field.leave(); ctx.trial.end(); fullHp(); landHero();
     if (tw) { ctx.ui.toast(`무한의 탑 ${tw}층 실패`); ctx.ui.refresh(); return; }
-    if (D) ctx.ui.toast(`${D.rival ? '난입 고수' : '보스'} 체력 ${Math.max(1, Math.ceil(left * 100))}% 남음`); else if (drop) ctx.ui.toast(`${stageNow().name} 사냥터로 이동`);
+    if (D) ctx.ui.toast(`${D.rival ? '난입 고수' : '보스'} 체력 ${pct}% 남음${best ? ' | 최고 기록' : ''}`); else if (drop) ctx.ui.toast(`${stageNow().name} 사냥터로 이동`);
     ctx.ui.refresh();
     if (D && D.rival) track('rival_lose', { who: masterTitle(D) }); else if (D) { track('boss_lose', { who: masterTitle(D), secs: Math.round(secs) }); kitEnd('lose', D, secs, { 남은체력: Math.ceil(left * 100) }); }
   };

@@ -56,7 +56,7 @@ export const qiGain = () => Math.round(10 * 1.35 ** ((Math.max(RE_TOP, S.top) - 
 export const wayNeed = (id) => (HEROES.includes(id) ? '내공 상점에서 해금' : ''); // 잠긴 캐릭터에 적는 조건
 export const wayOpen = (id) => ALL || TRY > 0 || GO > 0 || !wayNeed(id) || qiLv(id) > 0;
 export function turnOver() { // 내공력을 받고 레벨과 전직과 장비와 스테이지를 처음으로 돌려요. 캐릭터는 mu.js의 reborn이 바꿔요
-  const got = qiGain(); S.best = Math.max(S.best, S.top); S.qi += got; S.re++; S.lv = 1 + qiV('start'); S.job = 0; S.top = S.stage = 0; S.hush = {};
+  const got = qiGain(); S.best = Math.max(S.best, S.top); S.qi += got; S.re++; S.lv = 1 + qiV('start'); S.job = 0; S.top = S.stage = 0; S.hush = {}; S.near = [];
   S.gear = bareGear(); S.bag = []; S.dryG = 0; S.fell = 0; turn++; return got;
 }
 

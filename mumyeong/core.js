@@ -116,6 +116,7 @@ const fresh = () => ({
   tower: 0, // 무한의 탑에서 오른 층(trial_run.js). 환생해도 그대로예요
   jing: 0, xin: 0, // 경지(grow.js의 JING)와 모아 둔 심득. 환생해도 그대로예요
   mate: -1, mates: Array(MATE_N).fill(0), // 데리고 다니는 동료(rival.js의 몇째인지, 없으면 -1)와 고수마다 이긴 횟수. 환생해도 그대로예요
+  near: [], // 아직 못 이긴 보스에게 가장 가까이 간 기록: [스테이지, 남은 체력(%)]. 도전 단추에 보여요. 이기면 안 보이고, 환생하면 지워요
   qs: 0, qn: 0, noq: false, // 임무(quest.js): 지금 몇째인지, 그 임무를 받은 뒤로 한 몫, 화면에서 껐는지. 환생해도 이어져요
   seen: {}, // 한 번씩만 보여 준 것
   at: 0, // 마지막으로 저장한 때
@@ -168,6 +169,7 @@ export function load() {
     S.bag = (Array.isArray(S.bag) ? S.bag : []).filter((g) => g && SLOT_IDS.includes(g.k) && +g.p > 0).slice(0, 60).map((g) => { const gr = clamp(Math.floor(+g.g) || 0, 0, G_MAX); return { k: g.k, g: gr, p: force(+g.p, gr), s: clamp(Math.floor(+g.s) || 1, 1, STAGE_N), o: opts(g.o), n: g.n ? 1 : 0, ...tags(g) }; }); S.low = bal > 13 ? clamp(Math.floor(S.low) || 0, 0, 4) : 4;
     S.own = f.own.map((n, i) => Math.floor(Array.isArray(S.own) && +S.own[i]) & 63);
     S.uq = f.uq.map((n, i) => { const g = Math.floor(Array.isArray(S.uq) && +S.uq[i]) || 0; return g > 3 && g <= G_MAX ? g : 0; }); S.hunt = f.hunt.map((n, i) => Math.max(0, (Array.isArray(S.hunt) && +S.hunt[i]) || 0)); if (Array.isArray(S.hush)) S.hush = {};
+    S.near = Array.isArray(S.near) && S.near.length === 2 && S.near.every((n) => Number.isFinite(n) && n >= 0) ? S.near : [];
     S.ms = f.ms.map((n, i) => Math.max(0, Math.floor(Array.isArray(S.ms) && +S.ms[i]) || 0));
     for (const it of [S.gear.sword, ...S.bag.filter((q) => q.k === 'sword')]) if (it.g > 3 && it.s > 0) S.uq[it.s - 1] = Math.max(S.uq[it.s - 1], it.g); // 가지고 있는 전설 이상의 무기는 그 스테이지의 고유 무기예요
     for (const k of ['tr', 'br', 'qk']) { const o = S[k]; S[k] = {}; if (!Array.isArray(o)) for (const q in o) if (+o[q] > 0) S[k][q] = k === 'br' ? Math.min(7200, +o[q]) : Math.min(100, Math.floor(+o[q])); }

@@ -190,6 +190,7 @@ const CSS = `${GEAR_CSS}
 .h-next.low .h-hq{display:block}
 .h-next.low.ok .h-go{background:linear-gradient(180deg,#7a4a2c,#4a2716);color:#ffe3b0}
 .h-next.low.ok .h-go::after{display:none}
+.h-go small{display:block;margin-top:2px;font:600 11.5px/1 var(--fb);font-variant-numeric:tabular-nums}
 /* 무한의 탑 안: 같은 줄에 층과 남은 적, 나가기 */
 .h-next.tw .h-rt b{color:#e6dcff}
 .h-next.tw .h-mk{opacity:1;padding:3px 4px;color:#c9b3ff}
@@ -761,7 +762,8 @@ export function makeUi(ctx) {
     const b = bossNow(), m = b.D, wait = b.state === 'wait', beat = m.stage < S.top, done = beat && capped(), up = wait || done ? higher() : null;
     const hide = b.state === 'meet' || b.state === 'fight' || (done && !up), ok = !!up || !wait, need = up || wait ? 0 : STAGES[m.stage].need, mine = need ? power() : 0, low = mine < need; // 전직을 미루고 있으면 이긴 보스 대신 다음 스테이지로 가는 줄이에요. 레벨이나 전투력이 모자라도 도전은 늘 할 수 있어요
     const who = up ? up.name : masterTitle(m), sub = up ? `다음 스테이지 | ${up.K.name}` : wait ? '재등장 대기 중' : `권장 전투력 ${low ? `${fmtNum(mine)}/` : ''}${fmtNum(need)}`; // 모자라면 얼마나 모았는지도 보여요
-    put(nx.go, up ? '이동' : wait ? `${Math.max(1, Math.ceil(b.wait))}초` : '도전'); nx.up = up; tog(D.next, 'low', low); if (low) setX(nx.bar, mine / need);
+    const nr = !up && !wait && !beat && S.near[0] === m.stage ? S.near[1] : 0; // 지난 도전에서 가장 많이 깎았을 때 남은 체력
+    putH(nx.go, up ? '이동' : wait ? `${Math.max(1, Math.ceil(b.wait))}초` : nr ? `도전<small>${nr}% 남음</small>` : '도전'); nx.up = up; tog(D.next, 'low', low); if (low) setX(nx.bar, mine / need);
     const key = `${who}|${sub}|${hide}|${ok}`; if (key === nx.key) return;
     const ripe = ok && !hide && nx.who === who && (!nx.ok || (nx.low && !low)); nx.key = key; nx.who = who; nx.ok = ok; nx.low = low; dirty = true;
     D.next.hidden = hide; putH(nx.mk, maskPic((up ? up.boss : m).fig.mask)); put(nx.t, who); tog(D.next, 'ok', ok); tog(D.next, 'wait', wait && !up); put(nx.s, sub);
