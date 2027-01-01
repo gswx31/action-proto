@@ -241,6 +241,7 @@
     has, dogName, force: () => TRY, loot: () => xs(loot()),
     spill: () => { const R = S.run, v = Math.max(1, Math.round((0.6 + 0.2 * R.f) * 2 * (1 + stats(R.eq).a.gold / 100))); R.gold += v; return v; }, // 임프가 맞을 때 흘리는 골드
     bless: () => { const s = more(LOOT.altar); hud(true); return s; },
+    neat: () => { const s = more(LOOT.neat); setTimeout(() => hud(true), 0); return [s, makeItem(S.run.f, rollRarity(2, greed() + 250 + stats(S.run.eq).a.find))]; }, // 파수꾼을 한 대도 안 맞고 잡았다
     clean: () => { const s = more(LOOT.clean); setTimeout(() => hud(true), 0); return s; }, // 보스를 한 대도 안 맞고 잡았다
     tip: (k, t) => { if (S.tip[k]) return; S.tip[k] = 1; toast(t); save(); }, // 한 번만 알려 준다
     onShop: (o) => { shop = o; if (!o.pay) stock(o); snd('coins'); shopSheet(); },
@@ -249,7 +250,7 @@
     onPick: (it) => { const nu = it.u && !S.seen.includes(it.u); seen(it); if (nu) field.legend(it); if (junk(it)) { const g = price(it); S.run.gold += g; return g; } const R = S.run, low = R.bag.length >= stats(R.eq).bag ? spare(it) : null; if (low) { R.gold += price(low); R.bag.splice(R.bag.indexOf(low), 1); } R.bag.push(it); hud(true); showPick(it); return low ? -price(low) : 0; }, // 0보다 작으면 가방에서 하나 팔고 주웠다는 뜻
     onDying: (by) => { S.run.phase = 'dead'; S.run.by = by; S.run.take = dogTake(S.run); S.run.ground = field.ground(); closeSheet(); save(); buzz([60, 40, 160]); snd('die'); sound.music(''); if (window.Playtest) Playtest.event('death', { by }); },
     onDie: () => die(S.run.by),
-    onNear: () => exits(), onHome: () => goHome(),
+    onNear: () => exits(), onHome: () => goHome(), onWay: (i) => { const k = field.exits()[i]; if (k !== undefined) descend(k); else exits(); },
     onHud: () => { hud(false); sound.music(...field.mood()); const g = $('#globe'); if (g) { const v = Math.max(0, Math.ceil(S.run.hp)), p = Math.round(v / stats(S.run.eq).hp * 100) + '%'; if (g.dataset.v !== v + p) { g.dataset.v = v + p; g.style.setProperty('--h', p); g.firstChild.textContent = num(v); } } const b = $('#skill'); if (b) { const v = Math.ceil(field.cool() * 50) * 2 + '%'; if (b.dataset.v !== v) { b.dataset.v = v; b.style.setProperty('--c', v); } } const u = $('#ult'); if (u) { const v = Math.floor(S.run.ult || 0); if (u.dataset.v !== '' + v) { u.dataset.v = v; u.style.setProperty('--u', v + '%'); u.classList.toggle('on', v >= 100); } } }, paused: () => !!sheet.className || !!story.className || document.hidden || laid.matches,
   });
   // 고급 이하이면서 지금 낀 것보다 약하면(희귀부터는 공격 방식이 달라지니 직접 고르게 둔다) 줍는 순간 팔린다. 가방을 채워 세지는 조합이면 팔지 않는다
@@ -271,7 +272,7 @@
   function exits() {
     const n = $('#near'); if (!n) return; const R = S.run, x = field.exits(), f = R.f + 1, up = (k) => xs(lootAt(R.streak + 1, (R.plus || 0) + (ROOMUP[k] || 0))); // up: 다음 층까지 토벌했을 때의 배율
     if (field.locked()) { n.innerHTML = '<button class="btn shut" disabled>귀환 불가</button>'; return; }
-    n.innerHTML = `<button class="btn home " data-a="go:home">${field.homing() ? '귀환 중<small>취소\n&nbsp;</small>' : `귀환<small>장비 ${carried()}\n<span id="hc">골드 ${short(cash())}</span></small>`}</button>` + x.map((k, i) => { if (k === 'hell') return `<button class="btn way hell" data-a="go:${i}">${KINDS.hell[0]}으로<small><b class="lt">${KINDS.hell[1]}  ${up(k)}</b>\n<em class="k-bl">귀환 불가</em></small></button>`; const nm = k ? KINDS[k][0] : f % 10 === 0 ? '보스' : '다음 층'; return `<button class="btn ${k ? 'way' : 'main'}" data-a="go:${i}">${nm}${!k && f % 10 === 0 ? '에게' : k === 'horde' || k === 'vault' ? '로' : '으로'}<small>${k ? KINDS[k][1] : f + '층'}  <b class="lt">${up(k)}</b>${R.chase && f % 10 ? '\n<em class="k-bl">마왕의 사냥개</em>' : ''}</small></button>`; }).join('');
+    n.innerHTML = `<button class="btn home " data-a="go:home">${field.homing() === 'home' ? '귀환 중<small>취소\n&nbsp;</small>' : `귀환<small>장비 ${carried()}\n<span id="hc">골드 ${short(cash())}</span></small>`}</button>` + x.map((k, i) => { if (field.homing() === i) return `<button class="btn ${k ? 'way' : 'main'}" data-a="go:${i}">이동 중<small>취소\n&nbsp;</small></button>`; if (k === 'hell') return `<button class="btn way hell" data-a="go:${i}">${KINDS.hell[0]}으로<small><b class="lt">${KINDS.hell[1]}  ${up(k)}</b>\n<em class="k-bl">귀환 불가</em></small></button>`; const nm = k ? KINDS[k][0] : f % 10 === 0 ? '보스' : '다음 층'; return `<button class="btn ${k ? 'way' : 'main'}" data-a="go:${i}">${nm}${!k && f % 10 === 0 ? '에게' : k === 'horde' || k === 'vault' ? '로' : '으로'}<small>${k ? KINDS[k][1] : f + '층'}  <b class="lt">${up(k)}</b>${R.chase && f % 10 ? '\n<em class="k-bl">마왕의 사냥개</em>' : ''}</small></button>`; }).join('');
   }
   const carried = () => fresh3(S.run).length;
 
@@ -453,7 +454,7 @@
   const A = {
     ult: () => { if (live()) field.ult(); },
     story: () => turn(), skip: () => { pages = []; turn(); }, tale: () => tell(OPEN.concat(S.wins ? END : [], S.sun ? SUN : [])),
-    go: (v) => { if (!S.run || S.run.phase !== 'run') return; if (v === 'home') { field.recall(); return exits(); } const k = field.exits()[+v]; if (k !== undefined) descend(k); }, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => { closeEnd(); townView(); if (window.Playtest) Playtest.setIdle(true); },
+    go: (v) => { if (!S.run || S.run.phase !== 'run') return; if (v === 'home') { field.recall(); return exits(); } if (field.dueling()) { toast('파수꾼이 길을 막았습니다'); return; } const k = field.exits()[+v]; if (k === undefined) return; if (field.homing() === +v || (S.run.done !== S.run.f && field.chased())) { field.recall(+v); return exits(); } descend(k); }, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => { closeEnd(); townView(); if (window.Playtest) Playtest.setIdle(true); },
     again: () => { closeEnd(); tab = 'gear'; enter(); },
     enter: () => { tab = 'gear'; enter(); },
     lift: (v) => { S.lift = +v; save(); townView(); },

@@ -5,6 +5,7 @@
 const GARB = [
   { eva: { body: '#8e2f1e', skin: '#c24a2c', horn: '#e6d6b0', belt: '#56180f', w: '', eye: '#ffe25a', on: 'tail' } }, // 성문
   { // 피의 예배당
+    '': { body: '#5b4038', pad: '#7a5a48', skin: '#b59282', hood: '#4a2a28', belt: '#2b1a18', w: 'spear', wc: '#a9a29a' },
     reg: { body: '#6e1722', skin: '#c9a9a0', hood: '#94202d', belt: '#c9a24a', w: 'staff', wc: '#ff6a5a' },
     boom: { body: '#5e2c18', skin: '#3a201a', hood: '#83391a', eye: '#ffce5a', w: '', on: 'burn' },
     ref: { body: '#3c2c26', pad: '#6e4d36', skin: '#9a7864', hood: '#1e1718', w: 'mace', wc: '#8f867c', on: 'hook' },
@@ -33,7 +34,7 @@ const SPIT = ['#a5d64a', '#a5d64a', '#ff9a3a', '#a48aff']; // 멀리서 쏘는 �
 
 // 그렸으면 true
 function drawFoe(c, e, zi, t, fig, hnd) {
-  const tr = e.tr[0] || '', kind = e.hunt ? 'hound' : BODY[zi][tr], // 마왕의 사냥개는 어느 지역에서나 사냥개
+  const tr = e.look != null ? e.look : e.tr[0] || '', cast = e.act === 'cast' && e.wind > 0, kind = e.hunt ? 'hound' : BODY[zi][tr], // 마왕의 사냥개는 어느 지역에서나 사냥개
      g = GARB[zi][tr]; if (!kind && !g) return false;
   const C = (v) => (e.flash > 0 ? '#fff' : v), s = e.r / 12, f = Math.cos(e.a) >= 0 ? 1 : -1, ph = e.ph, TAU = Math.PI * 2;
   const oval = (x, y, a, b, col) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, 0, 0, TAU); c.fill(); }, box = (x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); c.fill(); };
@@ -59,7 +60,7 @@ function drawFoe(c, e, zi, t, fig, hnd) {
       const y = Math.sin(t * 3.2 + ph) * 2.4 - 4, k = Math.sin(t * 6 + ph); oval(0, 9, 10, 3.6, 'rgba(0,0,0,.3)'); oval(0, y - 16, 20, 25, 'rgba(120,110,255,.13)'); c.globalAlpha *= 0.88; c.fillStyle = C('#5a55b4'); c.beginPath(); c.moveTo(-11, y - 12); c.quadraticCurveTo(-13, y - 37, 0, y - 39); c.quadraticCurveTo(13, y - 37, 11, y - 12); c.quadraticCurveTo(14, y - 2, 10 - f * 4, y + 8 + k * 2); c.quadraticCurveTo(6, y, 2 - f * 5, y + 13 - k * 2); c.quadraticCurveTo(-3, y, -9 - f * 4, y + 8 + k * 2); c.quadraticCurveTo(-14, y - 2, -11, y - 12); c.fill();
       c.fillStyle = C('#16143a'); c.beginPath(); c.ellipse(f * 2, y - 26, 7, 8.4, 0, 0, TAU); c.fill(); oval(f * 5, y - 27, 1.8, 2.4, '#e8e4ff'); oval(f * -0.6, y - 27, 1.7, 2.3, '#e8e4ff'); line(C('#726cd0'), 4.4, f * 7, y - 14, f * 17, y - 13 + k * 2, f * 22, y - 9 + k * 3); line(C('#4a459c'), 4, f * -4, y - 13, f * 9, y - 7 + k * 2);
     } else if (kind === 'golem') {
-      const b = e.aw ? Math.sin(ph) * 3.4 : 0, big = tr === 'big', a = C(big ? '#4b4678' : '#5a6072'), d = C(big ? '#37335c' : '#434858'), l = C(big ? '#6f68ac' : '#7b8398'), hit = e.act === 'slam' || e.act === 'hit' ? -15 : 0; oval(0, 9, 15, 5.5, 'rgba(0,0,0,.42)'); box(-9, -4 + Math.max(0, b) * 0.4, 8, 13 - Math.max(0, b), 2, d); box(2, -4 + Math.max(0, -b) * 0.4, 8, 13 - Math.max(0, -b), 2, d);
+      const b = e.aw ? Math.sin(ph) * 3.4 : 0, big = tr === 'big', a = C(big ? '#4b4678' : '#5a6072'), d = C(big ? '#37335c' : '#434858'), l = C(big ? '#6f68ac' : '#7b8398'), hit = e.act === 'slam' || e.act === 'hit' || cast ? -15 : 0; oval(0, 9, 15, 5.5, 'rgba(0,0,0,.42)'); box(-9, -4 + Math.max(0, b) * 0.4, 8, 13 - Math.max(0, b), 2, d); box(2, -4 + Math.max(0, -b) * 0.4, 8, 13 - Math.max(0, -b), 2, d);
       box(-12.5, -27, 25, 25, 5, a); box(-12.5, -27, 25, 8, 4, l); box(f * 2 - 6, -37, 12, 12, 3, a); c.fillStyle = C('#9fe0ff'); c.fillRect(f * 2 - 4 + f, -32.5, 7, 2.6); box(-19, -25 - b + hit, 8, 21, 4, l); box(11, -25 + b + hit, 8, 21, 4, l);
       if (big) { poly(C('#a99cff'), -14, -25, -18, -38, -9, -27); poly(C('#8a7df0'), 14, -25, 19, -41, 8, -27); poly(C('#a99cff'), 7, -27, 9, -36, 3, -27); } else { box(f * 15 - 8, -24, 16, 25, 3, C('#39404f')); box(f * 15 - 5.5, -21, 11, 19, 2, C('#6a7288')); }
     } else if (kind === 'maw') {
@@ -79,7 +80,7 @@ function drawFoe(c, e, zi, t, fig, hnd) {
   if (on === 'burn') oval(x, y - 16 * s, 21 * s, 24 * s, 'rgba(255,120,40,.17)');
   if (on === 'tail') { const k = Math.sin(ph + t * 2) * 4; line(C('#8e2f1e'), 2.8 * s, x - 4 * f * s, y - 1 * s, x - 14 * f * s, y + (1 + k * 0.4) * s, x - 21 * f * s, y + (-9 + k) * s); poly(C('#56180f'), x - 21 * f * s - 4.4 * s, y + (-8 + k) * s, x - 22 * f * s, y + (-16 + k) * s, x - 21 * f * s + 4.4 * s, y + (-8 + k) * s); }
   if (on === 'shade') { c.globalAlpha *= 0.3; fig(c, x - Math.cos(e.a) * 11 * s, y - Math.sin(e.a) * 7 * s, Object.assign({}, g, { s: s * 0.95, a: e.a, sw: 0, side: 1, ph, mv })); c.globalAlpha /= 0.3; }
-  fig(c, x, y, Object.assign({ wc: '#8f887f', eye: '#ffb02a' }, g, { s: s * (tr === 'eva' ? 1.14 : 0.97), a: e.a, sw: e.act === 'hit' && e.wind > 0 ? 0.95 : 0, side: 1, ph, mv, white: e.flash > 0 }));
+  fig(c, x, y, Object.assign({ wc: '#8f887f', eye: '#ffb02a' }, g, { s: s * (tr === 'eva' ? 1.14 : 0.97), a: e.a, sw: cast || (e.act === 'hit' && e.wind > 0) ? 0.95 : 0, side: 1, ph, mv, white: e.flash > 0 }));
   const top = y - (mv ? Math.abs(Math.sin(ph)) * 2.4 : 0) * s;
   if (g.hair) { c.save(); c.translate(x, top); c.scale(s, s); c.fillStyle = C(g.hair); c.beginPath(); c.moveTo(-8, -17); c.quadraticCurveTo(-9, -31, 0, -30.5); c.quadraticCurveTo(9, -31, 8, -17); c.quadraticCurveTo(6, -24, f * 1.5, -25.5); c.quadraticCurveTo(-6, -24, -8, -17); c.fill(); c.restore(); }
   if (on === 'claw') [-1, 1].forEach((k) => { const a = e.act === 'hit' ? -9 : Math.sin(ph + k) * 2; line(C('#dccaca'), 2.6 * s, x + k * 8 * s, top - 11 * s, x + (k * 11 + f * 5) * s, top + (-4 + a) * s); });

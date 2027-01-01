@@ -292,10 +292,13 @@ window.makeSound = (() => {
       gate: [0.9, 1, () => { lay('creak', 0.4, 0.6); lay('stamp', 0.6, 0.7, 0.16); lay('rumble', 0.5, 1, 0.05); lay('gust', 0.5, 0.8, 0.06); }], hell: [1.3, 1, () => { lay('growl', 1.1, 0.62); lay('rumble', 0.9, 0.7); lay('gong', 1, 0.8, 0.05); lay('slam', 0.9, 0.7, 0.3); duck(0.3, 1.6); }],
       trap: [0.15, 0, () => { lay('click', 0.3, 0.8); lay('thock', 0.3, 0.9, 0.02); }], spike: [0.25, 0, () => { lay('scrape', 0.3, 1.5, 0, 0.16); lay('clonk', 0.3, 1.25, 0.02); lay('dum', 0.3, 1.1); }], flame: [0.6, 0, () => { lay('gust', 0.55, 0.85); lay('rumble', 0.3, 1.3, 0, 0.6); lay('spark', 0.16, 0.6); }],
       saw: [0.3, 0, () => { lay('scrape', 0.2, 1.3, 0, 0.32); lay('ting', 0.1, 1.5); }], vortex: [0.5, 0, () => { lay('slam', 0.55, 1.15); lay('crystal', 0.24, 0.6, 0, 0.6); }],
+      block: [0.14, 0, () => { lay('clonk', 0.5, rnd(0.95, 1.12)); lay('ting', 0.12, rnd(1.2, 1.4)); }], crack: [0.5, 1, () => { lay('clonk', 0.7, 0.8); lay('chaeng', 0.8, 0.86); lay('jarB', 0.5, 0.7, 0.01); lay('stamp', 0.5, 0.95); }],
+      crash: [0.9, 1, () => { lay('slam', 1, 0.9); lay('stamp', 0.9, 0.7); lay('jarA', 0.7, 0.55, 0.02); lay('rumble', 0.6, 0.85, 0.03); lay('dirt', 0.5, 0.7, 0.16); }], leap: [0.2, 0, () => { lay('swish', 0.16, rnd(0.8, 0.95)); }], dash: [0.2, 0, () => { lay('sweep', 0.24, rnd(1.1, 1.3)); lay('dirt', 0.2, 1, 0.02); }],
+      blow: [0.3, 0, () => { lay('slam', 0.5, rnd(1.1, 1.3)); lay('spark', 0.25, 0.6); lay('dum', 0.5, 0.7); lay('dirt', 0.3, 0.9, 0.08); }], pray: [0.8, 0, () => { lay('chime', 0.2, 0.6, 0, 0.9); lay('growl', 0.3, 1.5); }], slit: [0.3, 0, () => { lay('scrape', 0.2, rnd(1.7, 2), 0, 0.14); lay('ting', 0.12, rnd(1.3, 1.5)); }], dusk: [0.8, 1, () => { lay('gust', 0.8, 0.7); lay('rumble', 0.6, 0.9); lay('spark', 0.2, 0.5, 0.05); }],
       pull: [0.9, 1, () => { lay('suck', 0.9, 0.42); lay('rumble', 0.6, 0.7); lay('growl', 0.5, 0.6, 0.1); }], warn: [0.4, 1, () => { lay('skin', 0.5, 1.2); lay('scrape', 0.26, 0.85, 0, 0.35); }],
       home: [1, 1, () => { lay('suck', 0.5, 0.45); lay('chime', 0.2, 0.75, 0.1, 0.9); }], win: [1.4, 1, () => { lay('rise', 1); lay('deep', 0.8, 1.1); lay('gong', 0.35, 1.5, 0, 1.4); [0, 1, 3, 4].forEach((k, i) => lay('chime', 0.34 + i * 0.05, SCALE[k] * (i === 3 ? 2 : 1), i * 0.13, 1)); duck(0.3, 1.5); }],
     };
-    const GAP = { atk: 0.07, hit: 0.055, slay: 0.05, kill: 0.09, bolt: 0.08, coin: 0.045, crit: 0.08, hurt: 0.09, urn: 0.09, drop: 0.06, roll: 0.2, bite: 0.12, trap: 0.2, spike: 0.2, flame: 0.4, saw: 0.4, vortex: 0.4 }, THICK = new Set(['bite', 'atk', 'hit', 'slay', 'bolt', 'coin', 'crit']), lastAt = {}; let crowd = 0, crowdAt = 0; // 떼로 죽을 때 뭉치지 않게 사이를 벌리고, 붐빌수록 작게 낸다
+    const GAP = { atk: 0.07, hit: 0.055, slay: 0.05, kill: 0.09, bolt: 0.08, coin: 0.045, crit: 0.08, hurt: 0.09, urn: 0.09, drop: 0.06, roll: 0.2, bite: 0.12, trap: 0.2, spike: 0.2, flame: 0.4, saw: 0.4, vortex: 0.4, block: 0.08, leap: 0.14, dash: 0.12, blow: 0.07, slit: 0.05 }, THICK = new Set(['block', 'leap', 'dash', 'blow', 'bite', 'atk', 'hit', 'slay', 'bolt', 'coin', 'crit']), lastAt = {}; let crowd = 0, crowdAt = 0; // 떼로 죽을 때 뭉치지 않게 사이를 벌리고, 붐빌수록 작게 낸다
     function play(name, o = {}) {
       const c = COOK[name]; if (!c || !ctx || !opt.sfx() || document.hidden || (ctx.state !== 'running' && performance.now() - woke > 600)) return;
       try {
@@ -313,7 +316,7 @@ window.makeSound = (() => {
       if (on && on.id === id) { on.s.playbackRate.setTargetAtTime(pace, ctx.currentTime, 0.4); return; }
       const b = await fetchSong(id); if (want !== id || !opt.bgm() || (on && on.id === id) || !b) return;
       const t = ctx.currentTime; if (on) { glide(on.g.gain, 0, 0.35); on.s.stop(t + 2); } const s = ctx.createBufferSource(), g = amp(0); s.buffer = b; s.loop = true; s.playbackRate.value = pace; s.connect(g); g.connect(song); s.start(t); glide(g.gain, 1, id === 'boss' ? 0.08 : 0.5); on = { id, s, g };
-      for (const k in disc) if (k !== id && k !== 'boss' && k !== 'town') delete disc[k]; // 지난 지역의 곡은 놓아 준다
+      if (id !== 'boss') for (const k in disc) if (k !== id && k !== 'boss' && k !== 'town') delete disc[k]; // 지난 지역의 곡은 놓아 준다
     }
     function music(id, rate = 1) { if (id === want && rate === pace) return; want = id; pace = rate; tune(); }
     function duck(v, secs) { if (!song || !opt.bgm()) return; const t = ctx.currentTime, p = song.gain; p.cancelScheduledValues(t); p.setTargetAtTime(MUS * v, t, 0.03); p.setTargetAtTime(MUS, t + secs, 0.5); } // 큰 소리가 날 때 음악이 잠깐 물러난다
