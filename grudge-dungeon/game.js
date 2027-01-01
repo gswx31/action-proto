@@ -190,14 +190,14 @@
     endView({ home: true, top: R.top || 0, free, f: R.f, got, gold, x, jobs, rec: R.f > R.b0, kills: (R.n && R.n.kill) || 0, sec: (Date.now() - R.t0) / 1000 });
   }
   function die(by) {
-    const R = S.run, left = leftMine(), keep = R.bag.find((it) => it.id === R.safe), fetch = R.bag.filter((it) => it !== keep && (R.take || []).includes(it.id)), lost = R.bag.filter((it) => it !== keep && !fetch.includes(it)), miss = cash(), x = loot(); field.stop(); if (keep) S.store.push(keep); S.store.push(...fetch);
+    const R = S.run, near = field.near(), left = leftMine(), keep = R.bag.find((it) => it.id === R.safe), fetch = R.bag.filter((it) => it !== keep && (R.take || []).includes(it.id)), lost = R.bag.filter((it) => it !== keep && !fetch.includes(it)), miss = cash(), x = loot(); field.stop(); if (keep) S.store.push(keep); S.store.push(...fetch);
     Object.keys(R.eq).forEach((s) => { const n = R.eq[s], o = S.eq[s]; if (n && (!o || o.id !== n.id)) lost.push(n); });
     const old = S.grave, up = {};
     lost.forEach((it) => { if (R.f > it.deep) { it.gr++; it.deep = R.f; up[it.id] = 1; } it.hist.push([S.name || '', R.f]); });
     const all = lost.concat(left), same = !!old && old.f === R.f, replaced = !!(all.length && old && !same); // 같은 층에서 또 죽으면 합친다
     if (all.length) S.grave = { f: R.f, items: same ? old.items.concat(all) : all, gold: Math.round(R.gold / 2) + (same ? old.gold || 0 : 0) };
     S.deaths++; S.run = null; save();
-    endView({ top: R.top || 0, free: R.folk || '', f: R.f, by, miss, x, got: all, up, replaced, keep, fetch, rec: R.f > R.b0, kills: (R.n && R.n.kill) || 0, sec: (Date.now() - R.t0) / 1000 });
+    endView({ near, top: R.top || 0, free: R.folk || '', f: R.f, by, miss, x, got: all, up, replaced, keep, fetch, rec: R.f > R.b0, kills: (R.n && R.n.kill) || 0, sec: (Date.now() - R.t0) / 1000 });
   }
   const seen = (it) => { if (it.u && !S.seen.includes(it.u)) { S.seen.push(it.u); toast(`새로운 전설  공격력 +${CODEX}%`); } return it; };
   // 처치 보상. 바닥에 떨어질 장비를 돌려준다
@@ -308,7 +308,7 @@
     sound.music(o.home ? 'town' : '');
     lastEnd = o; app.className = o.home ? 'end' : 'end lost';
     const list = o.got.map((it, i) => `<li class="b${it.r}" style="--i:${i}">${icon(it)}${nameOf(it)}${o.up && o.up[it.id] ? '<b class="k-gr">마기 +1</b>' : ''}</li>`).join('');
-    app.innerHTML = `<div class="scroll mid"><p class="big">${o.home ? '귀환' : '사망'}</p><p class="wh">마왕성 ${o.f}층${o.rec ? '  <b class="lt">최고 기록</b>' : ''}${o.by ? '  ' + esc(o.by) : ''}</p>${o.kills ? `<div class="sum"><p><small>처치</small><b data-n="${o.kills}">${num(o.kills)}</b></p><p><small>연속 처치</small><b data-n="${o.top}">${num(o.top)}</b></p><p><small>전리품</small><b class="lt">${xs(o.x)}</b></p></div>` : ''}
+    app.innerHTML = `<div class="scroll mid"><p class="big">${o.home ? '귀환' : '사망'}</p><p class="wh">마왕성 ${o.f}층${o.rec ? '  <b class="lt">최고 기록</b>' : ''}${o.by && !(o.near && o.near[0] === o.by) ? '  ' + esc(o.by) : ''}</p>${o.near ? `<div class="bh"><p><span>${esc(o.near[0])}</span><b>${o.near[1]}% 남음</b></p><i><u style="width:${o.near[1]}%"></u></i></div>` : ''}${o.kills ? `<div class="sum"><p><small>처치</small><b data-n="${o.kills}">${num(o.kills)}</b></p><p><small>연속 처치</small><b data-n="${o.top}">${num(o.top)}</b></p><p><small>전리품</small><b class="lt">${xs(o.x)}</b></p></div>` : ''}
       ${o.free ? (o.home ? `<p class="cap2">마을에 합류</p><ul class="got fk"><li>${FOLK[o.free].n}<b class="lt">${FOLK[o.free].p}</b></li></ul>` : `<p class="wh fk">${jo(FOLK[o.free].n, '이', '가')} 다시 붙잡혔습니다</p>`) : ''}
       ${o.jobs && o.jobs.length ? `<p class="cap2">완료한 의뢰</p><ul class="got jb">${o.jobs.map((q) => `<li>${q.t}${q.it ? `<span>${nameOf(q.it)}</span>` : `<b class="lt">골드 +${num(q.j.g)}</b>`}</li>`).join('')}</ul>` : ''}
       ${o.keep ? `<p class="cap2">지켜 낸 장비</p><ul class="got"><li class="b${o.keep.r}">${icon(o.keep)}${nameOf(o.keep)}</li></ul>` : ''}

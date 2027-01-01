@@ -1013,6 +1013,7 @@ window.makeField = (G) => {
   return {
     start, stop: stopAll, edges, refresh, skill, ult, cool: () => (P ? clamp(P.sk / coolT(), 0, 1) : 0), next: build, homing: () => !!P && P.home > 0, recall: () => { if (P.dead || shutIn()) return; P.home = P.home > 0 ? 0 : 2; if (P.home) G.snd('home'); },
     mood: () => { const b = W.en.find((e) => e.k === 'boss' && e.aw && e.hp > 0); return b ? ['boss', b.rg ? 1.06 : 1] : W.hell && W.hell.on ? ['boss', 1.06] : ['z' + W.zi, 1]; }, // 지금 어울리는 곡과 빠르기(sound.js). 격노하면 빨라진다
+    near: () => { const b = W && W.en.find((e) => e.k === 'boss' && e.aw && e.hp > 0); return b ? [b.n, Math.max(1, Math.ceil(b.hp / b.max * 100))] : null; }, // 싸우던 보스의 이름과 남은 체력(%). 사망 화면에 쓴다
     locked: shutIn, exits: () => W.stairs.map((q) => q.kind),
     // 떠날 때 바닥에 남은 것. 일부러 내려놓은 것은 뺀다
     sweep: () => { const l = W.drops.filter((q) => !q.far && G.canPick(q.it)); l.forEach((q) => { if (G.canPick(q.it)) { q.took = true; G.onPick(q.it); W.drops.splice(W.drops.indexOf(q), 1); } }); },
