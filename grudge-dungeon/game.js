@@ -167,7 +167,7 @@
   }
   function enter() {
     const f = TRY === 'boss' ? Math.ceil(S.lift / 10) * 10 : S.lift;
-    S.run = { f, streak: 0, plus: 0, dry: 0, gold: 0, bag: [], eq: Object.assign({}, S.eq), hp: 0, revived: false, ground: [], mine: [], phase: 'run', t0: Date.now(), n: {}, jd: [], safe: 0, b0: S.best }; jobsOk();
+    S.run = { f, streak: 0, plus: 0, dry: 0, gold: 0, bag: [], eq: Object.assign({}, S.eq), hp: 0, revived: false, ground: [], mine: [], phase: 'run', t0: Date.now(), n: {}, jd: [], safe: 0, b0: S.best }; if (AT && KINDS[Q.get('room')]) S.run.kind = Q.get('room'); jobsOk();
     if (TRY === 'hunt') S.run.chase = true; if (TRY === 'hell') S.run.streak = HELL.from; if (TRY === 'ult') S.run.ult = 100; else if (has('knight')) S.run.ult = 50;
     S.run.hp = stats(S.run.eq).hp; S.best = Math.max(S.best, f); save(); show(); snd(TRY === 'hell' ? 'hell' : 'gate'); setTimeout(() => sound.soon('boss'), 5000); // 보스 곡은 미리 구워 둔다
   }
@@ -206,7 +206,7 @@
     if (e.call) return out;
     tick('kill'); if (e.k !== 'mob') tick(e.k === 'mine' ? 'ghost' : e.k); if (e.hunt) tick('hunt');
     const k = { mob: 1, elite: 6, ghost: 8, mine: 4, boss: 40, imp: 12 }[e.k], b = greed() + st.a.find;
-    R.gold += Math.floor((0.6 + 0.2 * f) * k * (1 + st.a.gold / 100) + Math.random()) + (e.gold || 0); // 끝수는 확률로 올려서 골드 옵션이 잡졸에게도 먹는다
+    R.gold += Math.floor((0.6 + 0.2 * f) * k * (1 + st.a.gold / 100) * (R.kind === 'gild' ? ODD.gold : 1) + Math.random()) + (e.gold || 0); // 끝수는 확률로 올려서 골드 옵션이 잡졸에게도 먹는다
     if (!S.w1) { S.w1 = 1; out.push(makeItem(f, 2, 'w')); } // 첫 처치에는 새 무기
     if (e.k === 'mob') { R.dry++; if (chance(e.tr.includes('big') ? 8 : 3) || R.dry > 40) { out.push(makeItem(f, rollRarity(1, b))); R.dry = 0; } }
     if (e.k === 'elite') out.push(makeItem(f, rollRarity(2, b * 1.5 + 60)));
@@ -229,7 +229,7 @@
   }
   // 한 층을 토벌했다. 층마다 한 번만 오른다
   function onClear() {
-    const R = S.run; if (!R || R.phase !== 'run' || R.done === R.f) return ''; R.done = R.f; const was = loot(); R.streak++; if (R.kind) tick(R.kind); if (R.kind === 'hell') more(LOOT.hell);
+    const R = S.run; if (!R || R.phase !== 'run' || R.done === R.f) return ''; R.done = R.f; const was = loot(); R.streak++; if (R.kind) tick(R.kind); if (ROOMUP[R.kind]) more(ROOMUP[R.kind]);
     if (R.streak % LOOT.hunt === 0 && !R.chase) { R.chase = true; toast('마왕의 사냥개가 뒤를 쫓습니다'); }
     hud(true); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelectorAll('#near .btn').forEach((b) => b.animate && b.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.9)' }, { filter: 'brightness(1)' }], { duration: 480, iterations: 2 })); // 더 갈지 돌아갈지 고를 때라고 단추가 번쩍인다
     return loot() > was ? '전리품 ' + xs(loot()) : '';
@@ -269,9 +269,9 @@
   }
   // 아래에 늘 떠 있는 단추: 귀환, 다음 층으로, 갈림길
   function exits() {
-    const n = $('#near'); if (!n) return; const R = S.run, x = field.exits(), f = R.f + 1, up = xs(lootAt(R.streak + 1, R.plus)); // up: 다음 층까지 토벌했을 때의 배율
+    const n = $('#near'); if (!n) return; const R = S.run, x = field.exits(), f = R.f + 1, up = (k) => xs(lootAt(R.streak + 1, (R.plus || 0) + (ROOMUP[k] || 0))); // up: 다음 층까지 토벌했을 때의 배율
     if (field.locked()) { n.innerHTML = '<button class="btn shut" disabled>귀환 불가</button>'; return; }
-    n.innerHTML = `<button class="btn home " data-a="go:home">${field.homing() ? '귀환 중<small>취소\n&nbsp;</small>' : `귀환<small>장비 ${carried()}\n<span id="hc">골드 ${short(cash())}</span></small>`}</button>` + x.map((k, i) => { if (k === 'hell') return `<button class="btn way hell" data-a="go:${i}">${KINDS.hell[0]}으로<small><b class="lt">${KINDS.hell[1]}  ${xs(lootAt(R.streak + 1, (R.plus || 0) + LOOT.hell))}</b>\n<em class="k-bl">귀환 불가</em></small></button>`; const nm = k ? KINDS[k][0] : f % 10 === 0 ? '보스' : '다음 층'; return `<button class="btn ${k ? 'way' : 'main'}" data-a="go:${i}">${nm}${!k && f % 10 === 0 ? '에게' : k === 'horde' || k === 'vault' ? '로' : '으로'}<small>${k ? KINDS[k][1] : f + '층'}  <b class="lt">${up}</b>${R.chase && f % 10 ? '\n<em class="k-bl">마왕의 사냥개</em>' : ''}</small></button>`; }).join('');
+    n.innerHTML = `<button class="btn home " data-a="go:home">${field.homing() ? '귀환 중<small>취소\n&nbsp;</small>' : `귀환<small>장비 ${carried()}\n<span id="hc">골드 ${short(cash())}</span></small>`}</button>` + x.map((k, i) => { if (k === 'hell') return `<button class="btn way hell" data-a="go:${i}">${KINDS.hell[0]}으로<small><b class="lt">${KINDS.hell[1]}  ${up(k)}</b>\n<em class="k-bl">귀환 불가</em></small></button>`; const nm = k ? KINDS[k][0] : f % 10 === 0 ? '보스' : '다음 층'; return `<button class="btn ${k ? 'way' : 'main'}" data-a="go:${i}">${nm}${!k && f % 10 === 0 ? '에게' : k === 'horde' || k === 'vault' ? '로' : '으로'}<small>${k ? KINDS[k][1] : f + '층'}  <b class="lt">${up(k)}</b>${R.chase && f % 10 ? '\n<em class="k-bl">마왕의 사냥개</em>' : ''}</small></button>`; }).join('');
   }
   const carried = () => fresh3(S.run).length;
 
