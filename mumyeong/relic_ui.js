@@ -34,6 +34,7 @@ export const RELIC_CSS = `
 /* 보물이 나오는 순간: 기둥을 타고 내려와 커지고, 이름과 효과가 떠요 */
 .rz-m{position:absolute;z-index:6;inset:0;overflow:hidden;pointer-events:none}
 .rz-m[hidden],.h-root:not([data-m=field]) .rz-m{display:none}
+.rz-m:not([hidden])~.h-bot :is(.h-logs,.h-fit){visibility:hidden} /* 이름과 효과가 뜬 동안 그 밑의 글은 비켜 줘요 */
 .rz-m>*{position:absolute;left:0;top:0;will-change:transform}
 .rz-m .rz-g{width:260px;height:260px;margin:-130px 0 0 -130px;background:radial-gradient(circle,rgba(255,224,138,.5),rgba(255,190,80,.16) 46%,rgba(255,190,80,0) 70%)}
 .rz-m .rz-k{width:120px;height:120px;margin:-60px 0 0 -60px;filter:drop-shadow(0 0 10px rgba(255,214,110,.9)) drop-shadow(0 2px 3px #000)}

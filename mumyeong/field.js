@@ -1233,8 +1233,9 @@ export function makeField(ctx) {
     const gap = Math.hypot(lure.x - me.x, lure.z - me.z);
     if ((lureT -= dt) <= 0 || gap < 1.4 || order >= 0 || ctx.heroHp < stat.hp * L.hp) { lure = null; fightT = 0; return false; }
     const T = kit(), a = freeDir(me, Math.atan2(lure.x - me.x, lure.z - me.z), 0.45), o = prey(T.from, true), off = turnTo(me, o ? toward(me, o) : a, HERO.turnFight, dt); trekA = a;
+    if (traps.some((t) => nears(t.blow, Math.sin(a), Math.cos(a)))) { lure = null; fightT = 0; return false; } // 길에 붉은 자리나 고인 독이 있으면 그만 끌어요
     speedTo(me, HERO.run * stat.move * (o ? L.walk : 1), HERO.acc, HERO.dec, dt); slide(me, Math.sin(a) * me.v * dt, Math.cos(a) * me.v * dt); gait(me, 'guard', 0.7);
-    if (o) { foe = o; if (cd <= 0 && castT <= 0 && off < 0.8) basic(o); } return true;
+    if (o) { foe = o; if (cd <= 0 && castT <= 0 && off < 0.8) { src = 1; basic(o); gilt.done(); src = 0; } } return true;
   }
   function starUp(n) { // 이 사냥터에서 오래 잡아서 별이 하나 붙었어요
     const all = starSum(); fx('word', `숙련 ${'★'.repeat(n)}`, { p: overHead(0, 0.5), cls: 'gold', secs: 1.8 }); beam(GOLD, 0.9, 1.1); fx('ring', V(me.x, me.y + 0.07, me.z), { color: GOLD, size: 4.5, secs: 0.8, flat: true }); snd('gong', { gain: 0.5 }); buzz(40);
@@ -1659,7 +1660,7 @@ export function makeField(ctx) {
   const peril = () => foes.some((o) => o.alive && o.blow && o.blow.dodge && inBlow(o.blow)) || traps.some((t) => t.blow.dodge && inBlow(t.blow)); // 피해야 할 붉은 자리 안에 서 있는지
   function fleeFloor(dt) { for (let i = 0; i < foes.length; i++) if (foes[i].blow && foes[i].alive && evade(foes[i], dt)) return true; for (let i = 0; i < traps.length; i++) if (evade(traps[i], dt)) return true; return false; }
   function evade(b, dt) { // 자동 사냥은 보스와 정예의 큰 공격을 거의 다 걸어 나와 피해요. 스킬을 쓰는 중이면 그냥 맞아요
-    const h = b.blow; if (!S.auto || !h || !h.dodge || castT > 0.1 || h.t > h.late) return false; if (!inBlow(h)) { h.out = undefined; return false; }
+    const h = b.blow; if (!S.auto || !h || !h.dodge || castT > 0.1 || h.t > h.late) return false; if (!inBlow(h)) { if (h.out != null) me.v = 0; h.out = undefined; return false; }
     if (h.out === undefined) h.out = wayOut(h); if (h.out === null) return false;
     turnTo(me, h.out, 24, dt); speedTo(me, HERO.run, 40, 24, dt); glide(me, dt); gait(me, 'guard', 0.7); return true;
   }

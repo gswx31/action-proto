@@ -20,6 +20,7 @@ export function makeRelic(F, H) {
   const at = (o, up = 0.07) => V(o.x, (o.y || 0) + up, o.z), me = () => F.me;
   const ring = (p, c, size, secs = 0.4) => fx('ring', p, { color: c, size, secs, flat: true });
   function hurt(f, v, o) { own++; try { strike(f, roll(v), { zap: true, quiet: true, color: Q && Q.c, ...o }); } finally { own--; } }
+  const after = (s, fn) => { const was = Q; later(s, () => { if (Q === was) fn(); }); }; // 날아가는 사이 보물을 바꿔 지녔으면 그만둬요. 바뀐 보물에는 없는 숫자가 있어서 피해가 깨져요
   function sweep(p, r, v, o) { let n = 0; for (const f of foes.slice()) if (live(f) && far(f, p) < r) { hurt(f, v, { main: n === 0, ...o }); n++; } return n; }
   const near = (p, r) => { let best = null, bd = r; for (const f of foes) if (live(f)) { const d = far(f, p); if (d < bd) { bd = d; best = f; } } return best; };
   const awake = (f, r) => live(f) && f.d < r && (f.boss || f.mode !== 'idle' || f.d < 4); // 아직 모르고 서 있는 먼 졸개는 건드리지 않아요
@@ -72,12 +73,12 @@ export function makeRelic(F, H) {
     () => { // 얼음 구슬: 치명타에 얼고, 언 적이 깨지면 곁도 얼어요
       let n = 0, nt = 0; const ice = (f) => { if (!live(f) || !plain(f)) return; f.stunT = Math.max(f.stunT || 0, Q.secs); f.iced = H.clock() + Q.secs; f.fig.flash('#9fe2ff', Q.secs); fx('impact', at(f, f.fig.height * 0.5), { color: Q.c, size: 1.5 }); ring(at(f), Q.c, 1.3, 0.3); };
       return { hit(f, q) { if (q.crit) ice(f); }, step(dt) { if ((nt -= dt) <= 0) { nt = 0.3; n = 0; } },
-        kill(f) { if (!(f.iced > H.clock()) || ++n > Q.most) return; const p = at(f); later(0.06, () => { if (!ok() || !Q) return; fx('splash', p, { color: Q.c, size: Q.r, secs: 0.45 }); ring(p, '#e6f9ff', Q.r * 2, 0.35); fx('spark', V(p.x, p.y + 0.8, p.z), { n: 10, color: '#dff6ff', power: 1.1 }); snd('crisp', { gain: 0.45, rate: rnd(1, 1.2) }); sweep(p, Q.r, Q.k * k); for (const e of foes) if (live(e) && far(e, p) < Q.r) ice(e); }); } };
+        kill(f) { if (!(f.iced > H.clock()) || ++n > Q.most) return; const p = at(f); after(0.06, () => { if (!ok() || !Q) return; fx('splash', p, { color: Q.c, size: Q.r, secs: 0.45 }); ring(p, '#e6f9ff', Q.r * 2, 0.35); fx('spark', V(p.x, p.y + 0.8, p.z), { n: 10, color: '#dff6ff', power: 1.1 }); snd('crisp', { gain: 0.45, rate: rnd(1, 1.2) }); sweep(p, Q.r, Q.k * k); for (const e of foes) if (live(e) && far(e, p) < Q.r) ice(e); }); } };
     },
     () => { // 단풍 부적: 잡은 자리마다 단풍이 놓이고, 다음 스킬에 한꺼번에 터져요
       const list = many(Q.max, (() => { const t = leafTex(); return () => flat(t, '#fff', false); })()); let turn = 0;
       return { kill(f) { if (own) return; const o = list.find((e) => !e.on) || list[turn++ % list.length]; o.on = true; o.t = 0; o.x = f.x; o.y = f.y + 0.09; o.z = f.z; o.m.rotation.y = rnd(TAU); },
-        cast() { let i = 0; for (const o of list) { if (!o.on) continue; o.on = false; o.m.visible = false; const p = V(o.x, o.y, o.z); later(0.18 + 0.045 * i++, () => { if (!ok() || !Q) return; ring(p, Q.c, Q.r * 1.9, 0.35); fx('petals', V(p.x, p.y + 0.5, p.z), { n: 8, r: Q.r, secs: 0.6, color: Q.c }); fx('splash', p, { color: Q.c, size: Q.r * 0.8, secs: 0.4 }); sweep(p, Q.r, Q.k * k); }); } if (i) snd('boom', { gain: 0.45, rate: 1.4 }); },
+        cast() { let i = 0; for (const o of list) { if (!o.on) continue; o.on = false; o.m.visible = false; const p = V(o.x, o.y, o.z); after(0.18 + 0.045 * i++, () => { if (!ok() || !Q) return; ring(p, Q.c, Q.r * 1.9, 0.35); fx('petals', V(p.x, p.y + 0.5, p.z), { n: 8, r: Q.r, secs: 0.6, color: Q.c }); fx('splash', p, { color: Q.c, size: Q.r * 0.8, secs: 0.4 }); sweep(p, Q.r, Q.k * k); }); } if (i) snd('boom', { gain: 0.45, rate: 1.4 }); },
         step(dt) { for (const o of list) if (o.on) { o.t += dt; const s = 0.95 * clamp(o.t * 6, 0, 1) * (1 + 0.07 * Math.sin(o.t * 5)); o.m.visible = true; o.m.position.set(o.x, o.y + 0.5 * Math.max(0, 0.3 - o.t), o.z); o.m.scale.set(s, 1, s); } }, stop() { drop(...list.map((o) => o.m)); } };
     },
     () => { // 흑옥 인장: 필살기 뒤 몇 초 동안 스킬이 곱절로 빨리 차요
@@ -93,7 +94,7 @@ export function makeRelic(F, H) {
       return { step(dt) {
         const m = me(); if (Math.hypot(m.x - x, m.z - zz) > Q.gap) { x = m.x; zz = m.z; const o = list.find((e) => !e.on) || list.reduce((a, b) => (b.t > a.t ? b : a)); o.on = true; o.t = 0; o.x = x; o.y = m.y + 0.08; o.z = zz; }
         for (const o of list) { if (!o.on) continue; if ((o.t += dt) > Q.secs) { o.on = false; o.m.visible = false; continue; } const on = clamp(o.t * 5, 0, 1) * clamp((Q.secs - o.t) * 2, 0, 1), s = Q.r * 2.5 * (0.94 + 0.08 * Math.sin(o.t * 17 + o.x * 5)); o.m.visible = true; o.m.position.set(o.x, o.y, o.z); o.m.scale.set(s, 1, s); o.m.material.opacity = 0.9 * on; }
-        if ((tick -= dt) > 0) return; tick = 0.5; for (const o of list) if (o.on) fx('spark', V(o.x + rnd(-0.5, 0.5), o.y + 0.25, o.z + rnd(-0.5, 0.5)), { n: 3, color: '#ffb04a', power: 0.55 }); for (const f of foes.slice()) if (live(f) && list.some((o) => o.on && far(o, f) < Q.r + 0.25)) hurt(f, Q.k * k);
+        if ((tick -= dt) > 0) return; tick = 0.5; for (const o of list) if (o.on) fx('spark', V(o.x + rnd(-0.5, 0.5), o.y + 0.25, o.z + rnd(-0.5, 0.5)), { n: 3, color: '#ffb04a', power: 0.55 }); if (ok()) for (const f of foes.slice()) if (live(f) && list.some((o) => o.on && far(o, f) < Q.r + 0.25)) hurt(f, Q.k * k);
       }, stop() { drop(...list.map((o) => o.m)); } };
     },
     () => ({ pack: () => 1 + Q.pack * k, more: (low) => 1 + (low ? Q.low : Q.more) }), // 벌집 향낭: 한 무리가 커지고, 한꺼번에 더 많이 나와 있어요
@@ -113,7 +114,7 @@ export function makeRelic(F, H) {
         turn += dt * 1.9; wait -= dt; let i = 0, n = 0; for (const o of list) if (o.on) n++; const m = me();
         for (const o of list) { if (!o.on) { o.m.visible = false; continue; } o.t += dt; const a = turn + (i++ / Math.max(1, n)) * TAU, s = 0.85 * clamp(o.t * 4, 0, 1); o.x = m.x + Math.sin(a) * 1.35; o.z = m.z + Math.cos(a) * 1.35; o.y = m.y + 1.25 + Math.sin(turn * 2 + i) * 0.12; o.m.visible = true; o.m.position.set(o.x, o.y, o.z); o.m.scale.set(s, s, 1); }
         if (wait > 0) return; const o = list.find((e) => e.on && e.t > Q.hold); if (!o) return; let f = null, bd = Q.r; for (const e of foes) if (awake(e, bd) && !(e.due > 0 && e.hp <= e.due)) { f = e; bd = e.d; } if (!f) return;
-        wait = Q.gap; o.on = false; o.m.visible = false; const e = f; fx('flow', V(o.x, o.y, o.z), at(e, 1), { n: 7, color: Q.c, secs: 0.24 }); fx('dart', V(o.x, o.y, o.z), at(e, 1), { secs: 0.24, color: Q.c, size: 1.5 }); later(0.24, () => { const q = live(e) ? e : near(e, 2.5); if (!ok() || !q || !Q) return; fx('burst', at(q), { color: Q.c, size: 1.2, secs: 0.4 }); hurt(q, Q.k * k, { main: true }); });
+        wait = Q.gap; o.on = false; o.m.visible = false; const e = f; fx('flow', V(o.x, o.y, o.z), at(e, 1), { n: 7, color: Q.c, secs: 0.24 }); fx('dart', V(o.x, o.y, o.z), at(e, 1), { secs: 0.24, color: Q.c, size: 1.5 }); after(0.24, () => { const q = live(e) ? e : near(e, 2.5); if (!ok() || !q || !Q) return; fx('burst', at(q), { color: Q.c, size: 1.2, secs: 0.4 }); hurt(q, Q.k * k, { main: true }); });
       }, stop() { drop(...list.map((o) => o.m)); } };
     },
     () => { // 토용 병사: 흙에서 일어나 함께 싸우다 부서져요
@@ -132,7 +133,7 @@ export function makeRelic(F, H) {
       return { kill() { if (++M.n >= Q.every && men.length < Q.max) { M.n = 0; rise(); } }, step(dt) { for (const m of men.slice()) { if (m.t > Q.secs) { men.splice(men.indexOf(m), 1); gone(m); } else act(m, dt); } }, stop() { for (const m of men.splice(0)) gone(m); } };
     },
     () => { // 부러진 현판: 스킬 넷을 돌아가며 다 쓰면 큰 검이 떨어져요
-      const M = mem[z], used = M.used || (M.used = new Set()); return { cast(i) { used.add(i); if (used.size < 4) return; used.clear(); emblem(1.3); later(0.35, () => { const f = ok() && Q && (thick(10, Q.r) || near(me(), 12)); if (!f) return; own++; try { H.uniq.fire({ fx: 'sword', k: Q.k, r: Q.r, stun: Q.stun, c: Q.c }, f, k); } finally { own--; } }); } };
+      const M = mem[z], used = M.used || (M.used = new Set()); return { cast(i) { used.add(i); if (used.size < 4) return; used.clear(); emblem(1.3); after(0.35, () => { const f = ok() && Q && (thick(10, Q.r) || near(me(), 12)); if (!f) return; own++; try { H.uniq.fire({ fx: 'sword', k: Q.k, r: Q.r, stun: Q.stun, c: Q.c }, f, k); } finally { own--; } }); } };
     },
     () => { // 매의 깃털: 머리 위를 맴돌다 가장 센 적을 내리꽂아요
       const g = new THREE.Group(), mat = (c) => new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.25, side: THREE.DoubleSide }), br = mat('#7a4c26'), lt = mat('#e6c48e');
@@ -154,7 +155,7 @@ export function makeRelic(F, H) {
           if (t <= 0) { back(); F.beam(Q.c, 1, 1); fx('burst', at(m, 0.05), { color: Q.c, size: 3, secs: 0.8 }); snd('level', { gain: 0.5, rate: 0.9 }); } }, stop() { if (t > 0) { t = 0; back(); } drop(...list.map((o) => o.m)); } };
     },
     () => { // 용의 비늘: 스킬 열 번마다 용이 지나가요
-      const M = mem[z]; return { cast(i, f) { if (++M.n < Q.every) return; M.n = 0; emblem(1.3); snd('roar', { gain: 0.8 }); later(0.25, () => { const e = ok() && Q && (thick(10, 2.5) || (live(f) ? f : near(me(), 12))); if (!e) return; own++; try { H.uniq.fire({ fx: 'dragon', k: Q.k, hits: Q.hits, r: Q.r, c: Q.c }, e, k); } finally { own--; } }); } };
+      const M = mem[z]; return { cast(i, f) { if (++M.n < Q.every) return; M.n = 0; emblem(1.3); snd('roar', { gain: 0.8 }); after(0.25, () => { const e = ok() && Q && (thick(10, 2.5) || (live(f) ? f : near(me(), 12))); if (!e) return; own++; try { H.uniq.fire({ fx: 'dragon', k: Q.k, hits: Q.hits, r: Q.r, c: Q.c }, e, k); } finally { own--; } }); } };
     },
     () => ({ // 저승 명부: 얼마 안 남은 적은 그대로 쓰러져요
       hit(f) { if (f.hp <= 0 || f.hp > f.max * (f.boss ? Q.boss : Q.low) * k) return false; const p = at(f, f.fig.height * 0.6); fx('slash', p, { angle: Math.PI / 2, size: 2.4, color: Q.c, secs: 0.3, width: 1.5 }); fx('smoke', p, { n: 7, color: '#3a2a4e' }); ring(at(f), Q.c, 1.6, 0.35); return true; },
@@ -165,7 +166,7 @@ export function makeRelic(F, H) {
         step(dt) { for (const [f, o] of lag) { o.t = live(f) ? Math.max(0, o.t - dt) : 0; const e = (o.t / SECS) ** 2, p = f.fig.root.position; p.x = f.x + o.x * e; p.z = f.z + o.z * e; if (!o.t) lag.delete(f); } } };
     },
     () => { // 벼락 북: 1초마다 적이 가장 많은 곳에 떨어져요
-      let t = Q.every; return { step(dt) { if ((t -= dt) > 0) return; const f = thick(9, Q.r); if (!f) { t = 0.25; return; } t = Q.every; const p = at(f); fx('bolt', V(f.x + rnd(-0.7, 0.7), f.y + 8, f.z), p, { color: Q.c, secs: 0.26, width: 2 }); fx('burst', p, { color: Q.c, size: 1.6, secs: 0.4 }); ring(p, Q.c, Q.r * 1.9, 0.3); snd('zap', { gain: 0.3, rate: rnd(0.85, 1) }); sweep(p, Q.r, Q.k * k); } };
+      let t = Q.every; return { step(dt) { if (!ok() || (t -= dt) > 0) return; const f = thick(9, Q.r); if (!f) { t = 0.25; return; } t = Q.every; const p = at(f); fx('bolt', V(f.x + rnd(-0.7, 0.7), f.y + 8, f.z), p, { color: Q.c, secs: 0.26, width: 2 }); fx('burst', p, { color: Q.c, size: 1.6, secs: 0.4 }); ring(p, Q.c, Q.r * 1.9, 0.3); snd('zap', { gain: 0.3, rate: rnd(0.85, 1) }); sweep(p, Q.r, Q.k * k); } };
     },
     () => ({ // 이름 없는 검자루: 기본 공격이 한 박자 뒤에 한 번 더
       hit(f, q, o, src) { if (src !== 1) return; const p = { x: f.x, z: f.z }, dmg = q.dmg * Q.k * k, big = !!o.main; later(Q.wait, () => { const e = live(f) ? f : near(p, 1.8); if (!ok() || !e || !Q) return; if (big) fx('slash', at(e, e.fig.height * 0.55), { angle: rnd(TAU), size: 2.1, color: Q.c, secs: 0.2, width: 1.1 }); own++; try { strike(e, { dmg, crit: false }, { zap: true, quiet: true, main: big, color: Q.c, blunt: true }); } finally { own--; } }); },
