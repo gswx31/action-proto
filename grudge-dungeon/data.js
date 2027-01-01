@@ -4,14 +4,26 @@ const SLOTS = { w: '무기', a: '갑옷', h: '투구', g: '장갑', r: '반지' 
 const RAR = ['일반', '고급', '희귀', '영웅', '전설'];
 const RMUL = [1, 1.12, 1.28, 1.5, 1.8];
 const WTYPE = {
-  sword: { n: '검', aps: 1, mul: 1 },
-  dagger: { n: '단검', aps: 1.75, mul: 0.6 },
-  axe: { n: '도끼', aps: 0.6, mul: 1.8 },
-  mace: { n: '철퇴', aps: 0.78, mul: 1.25, stun: 15 },
-  spear: { n: '창', aps: 0.95, mul: 1.1 },
-  scythe: { n: '낫', aps: 0.7, mul: 1.35 },
-  bow: { n: '활', aps: 1.15, mul: 0.95 },
-  staff: { n: '지팡이', aps: 0.75, mul: 1.05 },
+  sword: { n: '검', aps: 1, mul: 0.92 },
+  dagger: { n: '단검', aps: 1.75, mul: 0.48 },
+  axe: { n: '도끼', aps: 0.6, mul: 1.5 },
+  mace: { n: '철퇴', aps: 0.78, mul: 1, stun: 15 },
+  spear: { n: '창', aps: 0.95, mul: 0.88 },
+  scythe: { n: '낫', aps: 0.7, mul: 1.2 },
+  bow: { n: '활', aps: 1.15, mul: 0.78 },
+  staff: { n: '지팡이', aps: 0.75, mul: 0.72 },
+};
+// 무기마다 다른 싸움법: [이름, 카드에 적는 한 줄, 숫자]. 하는 일은 field.js 에서 art 로 시작하는 것들
+// c: 빛깔, k: 전투력을 셈할 때 싸움법을 치는 몫(그만큼 WTYPE 의 mul 을 낮춰 두었다), big: 다 모은 채로 스킬이나 필살기를 쓰면 커지는 배수
+const ART = {
+  sword: ['되받아 베기', '피한 직후 크게 벰', { c: '#ffce5a', k: 1.09, big: 1.35, r: 1.5, dmg: 2.5, arc: 300, t: 3, spd: 1.25 }], // t초 동안 빠르고, 그 사이 첫 공격이 크다
+  dagger: ['배후', '등 뒤에서 치면 반드시 치명타', { c: '#ea8cff', k: 1.25, big: 1.35, dmg: 1.3, back: 110, v: 1.1 }], // back: 적이 보는 쪽에서 이만큼(도) 넘게 돌아간 자리가 등 뒤다
+  axe: ['피의 회전', '연속 처치로 크고 빠르게', { c: '#ff5a86', k: 1.2, big: 1.35, n: 8, t: 3, r: 0.07, spd: 0.05, far: 1.55, wave: 0.6 }], // 다 차면 휘두를 때마다 far배까지 충격파
+  mace: ['힘 모으기', '멈춘 뒤 첫 공격이 지진', { c: '#ffc46a', k: 1.25, big: 1.35, t: 0.55, keep: 0.4, aim: 1.35, r: 1.9, dmg: 2.4, stun: 1 }], // keep: 걸어도 힘이 남아 있는 시간
+  spear: ['창끝', '먼 적에게 피해 +70%, 관통', { c: '#8fe6ff', k: 1.25, big: 1.35, from: 0.65, dmg: 1.7, far: 1.5 }], // from: 사거리의 이만큼부터가 창끝이다
+  scythe: ['영혼 거두기', '8개 모으면 대수확', { c: '#cfe4ff', k: 1.125, big: 1.35, n: 8, life: 8, cap: 24, pick: 30, r: 190, dmg: 3, heal: 4 }],
+  bow: ['조준', '멈춰 서면 빠르고 멀리 쏨', { c: '#ffe08a', k: 1.22, big: 1.35, t: 0.3, spd: 1.7, walk: 0.8, r: 1.25 }],
+  staff: ['불씨', '3개가 쌓이면 폭발', { c: '#ffa23a', k: 1.46, big: 1, n: 3, life: 6, r: 74, dmg: 1.5, gap: 0.1, cap: 4, far: 230 }], // gap초마다 cap개까지 터진다. far: 스킬을 쓰면 여기까지의 불씨가 한꺼번에 터진다
 };
 const FIN = { n: 3, dmg: 1.35, r: 1.3, kb: 1.7 }; // 세 번째 공격은 크게 들어간다
 const PRE = ['녹슨', '금 간', '피 묻은', '검게 탄', '무거운', '날카로운', '악마 사냥꾼의', '성기사의', '이단 심문관의', '용병의', '순례자의', '파수꾼의', '지옥불', '검은'];
@@ -128,7 +140,30 @@ const LORDS = [
     { n: '등불지기 넬', b: 'eva', p: ['lamp', 'chase', 'star'], c: '#9fe0ff', s: '불을 꺼라. 바다가 깬다.' },
   ],
 ];
+// 층의 할 일. n 화면에 뜨는 이름, w 6층 꼴부터 뽑힐 무게. 하는 일은 field.js 의 taskStep
+// seal: num 봉인석 수, hp 졸개 몇 마리 몫인지, blast 깨질 때 휩쓰는 거리. hold: r 진의 크기, time 채우는 시간(초), cap 한꺼번에 몰리는 수, wave 몰려오는 횟수
+// run: wait 불길이 일기까지(초), v 불길의 빠르기 [처음, 끝], burn 불 속에서 0.5초마다 잃는 체력의 몫
+const TASK = {
+  sweep: { n: '토벌', w: 35 },
+  seal: { n: '봉인석', w: 25, num: 3, hp: 14, blast: 130 },
+  hold: { n: '의식', w: 20, r: 105, time: 24, cap: 34, wave: 8 },
+  run: { n: '탈출', w: 20, wait: 3, v: [52, 82], burn: 0.09 },
+};
+// 지역마다 처음 다섯 층은 차례가 정해져 있다(층의 끝자리). 5층은 파수꾼 둘. 나머지는 바로 앞 층과 겹치지 않게 뽑는다
+const TASKAT = { 1: 'sweep', 2: 'seal', 3: 'hold', 4: 'run', 5: 'sweep' };
+// 파수꾼 둘이 함께 나오는 층(끝자리). hp 저마다 지니는 체력의 몫, r 불길의 크기, jab 곁에서 거드는 짧은 찌르기를 알리는 시간(초)
+const TWIN = { at: 5, hp: 0.65, r: 255, jab: 0.95 };
+// 짝을 잃은 파수꾼이 하는 말
+const LEFT = {
+  '쇠뿔 고르드': '그 녀석 빚은 내가 갚는다.', '성벽지기 우르': '돌 하나 더 쌓을 이유가 생겼군.', '칼 가는 메즈': '좋다. 숫돌은 네 뼈로 하지.',
+  '길 잃은 엘름': '또 나 혼자 걷는구나.', '관지기 오벨': '관을 하나 더 짜야겠군.', '고해를 삼킨 베린': '그 죄까지 내가 삼키마.',
+  '근위대장 하르트': '전열은 나 하나로 충분하다.', '처형관 바스크': '순서가 바뀌었을 뿐이다.', '금고지기 골로드': '그놈 몫도 이제 내 것이다.',
+  '틈새의 사울': '먼저 떨어졌군. 바닥은 멀다.', '별 줍는 이르마': '하나 주웠다. 하나 남았네.', '등불지기 넬': '불이 하나 꺼졌구나.',
+};
+// 토벌하는 도중에 벽 쪽에서 들이치는 약탈대. from 이 층부터, at 토벌이 이만큼 됐을 때, num 졸개 수, warn 벽이 붉어지고 들이치기까지(초), time 이 안에 잡아야 자루를 빼앗는다(초)
+const RAID = { from: 3, at: [0.45, 0.6], num: [12, 16], warn: 1, time: 15, mods: ['lava', 'frost', 'blink', 'haste', 'mark'], n: ['성문 약탈대장', '예배당 약탈대장', '옥좌 약탈대장', '심연 약탈대장'] };
 // 보스의 마지막 발악: 체력이 얼마 남지 않으면 쉬지 않고 잇달아 쓰는 기술(field.js 의 PAT). 다 쓰면 지쳐 쓰러진다
+const RITES = []; // 보스마다 제 기술과 방을 적은 파일(rite1.js ~ rite4.js)이 채운다. 비어 있으면 field.js 의 PAT 과 아래 LAST 로 싸운다
 const LAST = [['leap', 'fan', 'rush'], ['twin', 'board', 'ember'], ['sheath', 'hunt', 'half', 'hunt', 'sheath'], ['star', 'lamp', 'cross']];
 // 보스의 말. in: 나타날 때, 기술 이름: 그 기술을 쓸 때 가끔, rage: 격노할 때, last: 마지막 발악, out: 쓰러질 때. 기술을 설명하지 않고 성격만 드러낸다
 const SAYS = [
@@ -151,10 +186,37 @@ const ULT = { sword: ['난무', 1.5], dagger: ['칼날 폭풍', 1.7], axe: ['피
 // t: 구르는 시간(초), v: 빠르기, cd: 다시 구를 때까지(초), flick: 이보다 짧게 밀어야 구르기(초), min: 이만큼은 밀어야 한다(점)
 const ROLL = { t: 0.3, v: 440, cd: 1.4, flick: 0.26, min: 24, gain: 12 };
 const FILL = { mob: 2.2, elite: 12, ghost: 16, mine: 16, imp: 8, hit: 1.1 };
-// 조합: 공격 방식 옵션 둘을 함께 끼면 저절로 켜진다. 하는 일은 field.js 의 st.d
+// 조합: 공격 방식 옵션 둘을 함께 끼면 저절로 켜진다. 셋을 모으면 최종 진화. [이름, 옵션, 옵션(, 옵션)]. 하는 일은 field.js 의 st.d
 const DUO = {
-  cross: ['사방 검기', 'wave', 'twin'], frostwave: ['서리 검기', 'wave', 'frost'], bigwave: ['참마 검기', 'wave', 'wide'], zapblade: ['번개 칼날', 'orbit', 'bolt'], fireblade: ['화염 칼날', 'orbit', 'trail'],
-  icemeteor: ['얼음 운석', 'meteor', 'frost'], starfall: ['유성우', 'meteor', 'corpse'], pyre: ['화장', 'trail', 'corpse'], bloodburst: ['피의 연쇄', 'bleed', 'corpse'], icethorn: ['얼음 가시', 'thorn', 'frost'], stormthorn: ['벼락 가시', 'thorn', 'bolt'],
+  cross: ['사방 검기', 'wave', 'twin'], frostwave: ['서리 검기', 'wave', 'frost'], bigwave: ['참마 검기', 'wave', 'wide'], bloodwave: ['핏빛 검기', 'wave', 'bleed'], boltwave: ['뇌전 검기', 'wave', 'bolt'], firewave: ['불의 검기', 'wave', 'trail'],
+  spin: ['회전 베기', 'twin', 'wide'], shred: ['난도질', 'twin', 'bleed'], twinmeteor: ['쌍둥이 운석', 'twin', 'meteor'],
+  bloodmist: ['피보라', 'wide', 'bleed'], blizzard: ['눈보라', 'wide', 'frost'], bigblade: ['거대 칼날', 'wide', 'orbit'], bigmeteor: ['멸망의 운석', 'wide', 'meteor'], bigthorn: ['가시 폭풍', 'wide', 'thorn'],
+  icemeteor: ['얼음 운석', 'meteor', 'frost'], icethorn: ['얼음 가시', 'thorn', 'frost'], iceblade: ['서리 칼날', 'orbit', 'frost'], icecorpse: ['얼음 파편', 'corpse', 'frost'],
+  bloodburst: ['피의 연쇄', 'bleed', 'corpse'], conduct: ['피뢰침', 'bleed', 'bolt'], bloodblade: ['흡혈 칼날', 'orbit', 'bleed'],
+  zapblade: ['번개 칼날', 'orbit', 'bolt'], stormthorn: ['벼락 가시', 'thorn', 'bolt'], boltmeteor: ['벼락 운석', 'meteor', 'bolt'],
+  fireblade: ['화염 칼날', 'orbit', 'trail'], pyre: ['화장', 'trail', 'corpse'], lavameteor: ['용암 운석', 'meteor', 'trail'], bladethorn: ['칼날 갑옷', 'thorn', 'orbit'], starfall: ['유성우', 'meteor', 'corpse'],
+  // 최종 진화
+  swordstorm: ['검의 폭풍', 'wave', 'twin', 'orbit'], thunderlord: ['천둥 군주', 'bolt', 'orbit', 'meteor'], iceage: ['대빙하', 'frost', 'wide', 'meteor'], inferno: ['불바다', 'trail', 'meteor', 'corpse'], bloodlord: ['피의 군주', 'bleed', 'corpse', 'orbit'],
+  thornlord: ['가시 군주', 'thorn', 'orbit', 'wide'], soulmarch: ['사신의 행렬', 'wave', 'corpse', 'bleed'], zero: ['절대 영도', 'frost', 'twin', 'corpse'], stormeye: ['폭풍의 눈', 'bolt', 'thorn', 'trail'],
+};
+// 조합이 하는 일 한 줄. 도감에서는 처음 켜 볼 때까지 이름과 함께 가려 둔다
+const DUOP = {
+  cross: '검기가 네 방향으로 나감', frostwave: '검기에 맞은 적이 얼어붙음', bigwave: '검기가 크고 멀리 나감', bloodwave: '검기가 되돌아오며 출혈', boltwave: '검기에 맞은 적에게 번개', firewave: '검기가 지나간 자리에 불길',
+  spin: '연이은 공격이 둘레를 한 바퀴 벰', shred: '연이은 공격이 쌓인 출혈을 터뜨림', twinmeteor: '운석이 둘씩 떨어짐',
+  bloodmist: '세 번째 공격이 출혈을 둘레로 퍼뜨림', blizzard: '세 번째 공격마다 둘레가 얼어붙음', bigblade: '칼날이 크고 멀리 돎', bigmeteor: '운석이 두 배로 커짐', bigthorn: '반격이 두 배로 넓어짐',
+  icemeteor: '운석에 맞은 적이 얼어붙음', icethorn: '반격에 맞은 적이 얼어붙음', iceblade: '칼날이 얼어붙은 적을 깨뜨림', icecorpse: '얼어붙은 적이 죽으면 파편이 튐',
+  bloodburst: '시체 폭발에 출혈 3중첩', conduct: '번개가 출혈 중인 적 모두에게 이어짐', bloodblade: '칼날로 잡을 때마다 칼날이 늘어남',
+  zapblade: '칼날이 닿으면 번개', stormthorn: '반격할 때 번개', boltmeteor: '운석이 떨어지면 사방으로 번개',
+  fireblade: '칼날이 불길을 남김', pyre: '처치한 자리에 불길', lavameteor: '운석 자리가 한동안 들끓음', bladethorn: '맞으면 칼날이 사방으로 날아감', starfall: '처치할 때 작은 운석',
+  swordstorm: '공격마다 칼날이 검기가 되어 쏟아짐', thunderlord: '운석 대신 벼락 기둥이 잇달아 떨어짐', iceage: '빙산이 떨어져 온 둘레가 얼어붙음', inferno: '불길 속에서 죽은 적이 불기둥이 됨', bloodlord: '핏빛 낫 여섯 자루가 돌며 흡혈',
+  thornlord: '몸에 닿는 적이 모두 베임', soulmarch: '처치할 때마다 다음 적에게 낫이 날아감', zero: '얼어붙은 적은 한 번에 깨짐', stormeye: '둘레에 벼락이 끊이지 않음',
+};
+// 조합을 새로 하나 찾을 때마다 영구히 오르는 공격력(%). 찾은 것은 S.duo
+const FIND = 1;
+// 공격 방식의 짧은 이름과 빛깔. 조합 도감, 장비에 붙는 표, 모루가 같이 쓴다
+const FORMN = {
+  wave: ['검기', '#b4c6ff'], twin: ['연격', '#f0e6d2'], wide: ['범위', '#6fe0b0'], frost: ['빙결', '#5cc8ff'], bleed: ['출혈', '#e8493a'], bolt: ['번개', '#ffd84a'],
+  trail: ['불길', '#ff6b2b'], thorn: ['반격', '#ff9b45'], orbit: ['칼날', '#9fb4c8'], meteor: ['운석', '#c79bff'], corpse: ['폭발', '#b7d65a'],
 };
 // 정예가 지니는 힘. 움직임은 field.js 의 modStep
 const MODS = { lava: '용암의', frost: '서리의', blink: '그림자', split: '분열하는', haste: '질주하는', ward: '수호하는', mark: '노리는' };
@@ -165,7 +227,8 @@ const COMBO = [[15, '학살'], [40, '대학살'], [80, '지옥도']];
 // 전리품 배율: 한 층을 토벌할 때마다 step씩 오르고 귀환하면 처음으로 돌아간다. 골드는 귀환할 때 통째로 곱하고, 장비는 높은 등급이 나올 확률에 곱한다
 // danger: 배율이 한 칸 오를 때마다 적이 세지는 몫, hunt: 이만큼 토벌할 때마다 사냥개가 붙는다. 잡거나 귀환할 때까지 다음 층으로도 따라온다
 // hell, altar, mine, clean, neat: 지옥문을 이겨 냈을 때, 피의 제단에 바쳤을 때, 타락한 나에게 복수했을 때, 보스와 파수꾼을 한 대도 안 맞고 잡았을 때 max 와 상관없이 더 붙는 배율
-const LOOT = { step: 0.2, max: 3, danger: 0.05, hunt: 3, hell: 0.5, altar: 0.3, mine: 0.2, clean: 0.3, neat: 0.1 };
+// max 를 넘은 뒤로는 한 층에 far 씩, 끝없이 오른다
+const LOOT = { step: 0.2, max: 3, far: 0.1, danger: 0.05, hunt: 3, hell: 0.5, altar: 0.3, mine: 0.2, clean: 0.3, neat: 0.1 };
 // 지옥문: from번 넘게 토벌하면 갈림길에 odds(%)로 열린다. 들어가면 time초를 버티고 지옥 파수꾼을 잡을 때까지 귀환도 계단도 없다. 이기면 전설 하나
 // gap: 몰려오는 간격(초), cap: 한꺼번에 있는 수
 const HELL = { from: 5, odds: 40, time: 40, gap: 1, cap: 60 };
@@ -173,6 +236,8 @@ const HELL = { from: 5, odds: 40, time: 40, gap: 1, cap: 60 };
 const IMP = { odds: 16, life: 14 };
 // 피의 제단: 한 층에 나올 확률(%). 위에 서 있으면 남은 체력의 절반을 바친다
 const ALTAR = { odds: 22 };
+// 모루: 한 층에 나올 확률(%). 가방 속 장비를 부수고 그 공격 방식을 지금 낀 것에 옮긴다. 하나에 한 번
+const ANVIL = { odds: 26 };
 // 떠돌이 상인: 한 층에 나올 확률(%)과 물건값. 값에는 (0.6 + 0.2 × 층)을 곱한다. leg: 장비가 전설일 확률(%), plus: 사면 붙는 배율
 const SHOP = { odds: 20, heal: 35, gear: 150, legend: 400, luck: 110, leg: 18, plus: 0.3 };
 // 보스 전용 전설을 이미 얻은 뒤에 또 나올 확률(%). 처음에는 꼭 나온다
@@ -208,8 +273,19 @@ const JOBS = [
   { hunt: ['마왕의 사냥개 처치', '사냥개', () => 1, 3], epic: ['영웅 장비 {n}개 획득', '영웅 장비', () => 2, 3], boss: ['보스 처치', '보스', () => 1, 4], hell: ['지옥문 돌파', '지옥문', () => 1, 4] },
 ];
 // 갈림길: 계단마다 다음 층이 다르다
-const KINDS = { horde: ['악마 소굴', '악마 떼'], tomb: ['타락의 방', '타락자 셋'], vault: ['금고', '상자 셋'], arena: ['투기장', '정예 넷'], gild: ['황금의 방', '골드 3배'], dark: ['칠흑의 방', '어둠'], rage: ['광란의 방', '모두 빨라짐'], hell: ['지옥문', '전설 확정'] };
+// [이름, 얻는 것, 치르는 것]. 단추와 계단에 얻는 것은 금색, 치르는 것은 붉은색으로 적힌다. 적힌 것은 꼭 지킨다
+const KINDS = { horde: ['악마 소굴', '경험치 2배', '적 1.7배'], tomb: ['타락의 방', '영웅 장비', '타락자 셋'], vault: ['금고', '상자 셋', '함정 매복'], arena: ['투기장', '전리품 +0.2', '정예 넷'], gild: ['황금의 방', '골드 3배', '장비 없음'], dark: ['칠흑의 방', '전리품 +0.3', '어둠'], rage: ['광란의 방', '전리품 +0.3', '모두 가속'], rest: ['쉼터', '체력 회복', '전리품 -0.2'], curse: ['저주의 방', '희귀 이상', '피해 1.5배'], hell: ['지옥문', '전설 확정', '귀환 불가'] };
 // 위험한 방을 토벌하면 max 와 상관없이 더 붙는 배율. 들어가기 전에 단추의 배율에 더해서 보여 준다
-const ROOMUP = { hell: LOOT.hell, dark: 0.3, rage: 0.3 };
+const ROOMUP = { hell: LOOT.hell, dark: 0.3, rage: 0.3, arena: 0.2 };
+// 쉼터: 들어갈 때 내는 배율, 떠돌이 상인이 있을 확률(%)
+const REST = { fee: 0.2, shop: 50 };
+// 갈림길이 셋으로 갈라질 확률(%)과 그때부터의 층
+const FORK3 = { from: 3, odds: 40 };
 // 그 방의 규칙. 황금: 골드 배수, 칠흑: 보이는 거리, 광란: 적의 빠르기(me는 나)
-const ODD = { gold: 3, see: 172, fast: 1.3, me: 1.35 };
+// exp: 소굴의 경험치 배수, hurt: 저주의 방에서 내가 받는 피해 배수
+const ODD = { gold: 3, see: 172, fast: 1.3, me: 1.35, exp: 2, hurt: 1.5 };
+// 봉인된 상자: 첫 파수꾼이 남기고, 들고서 토벌할 때마다 자란다. 집에서만 열리고 죽으면 잃는다. [이만큼 토벌한 뒤부터, 등급, 장비 수]
+const BOX = [[0, 2, 1], [2, 3, 1], [5, 4, 1], [8, 4, 2], [12, 4, 3]];
+const boxAt = (n) => BOX.reduce((m, q, i) => (n >= q[0] ? i : m), 0), boxRar = (n) => BOX[boxAt(n)][1], boxName = (n) => { const q = BOX[boxAt(n)]; return RAR[q[1]] + (q[2] > 1 ? ` ${q[2]}개` : ''); };
+// 성이 깨어나는 정도: 적이 이만큼(%) 세질 때마다 눈과 둘레가 붉어진다. 1단계부터 정예가 한 무리 더, 2단계에는 한 무리에 정예가 둘
+const WRATH = [[50, '성이 깨어난다'], [100, '성이 깨어났다']];
