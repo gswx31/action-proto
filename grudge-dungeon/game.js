@@ -330,6 +330,21 @@
   }
   let tab = 'gear', shown = '';
   const TABS = { gear: '장비', job: '의뢰', train: '훈련', log: '마을' };
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches, blink = (el) => { if (el && !calm()) el.animate([{ filter: 'brightness(2.4)', transform: 'scale(.96)' }, { filter: 'none', transform: 'none' }], 320); };
+  // 세진 만큼 숫자가 차오르고 아래에 얼마나 올랐는지 뜬다
+  let pwAt = 0;
+  function powUp() {
+    const el = app.querySelector('.fl strong'), from = pwAt, to = pwAt = Math.round(power(S.eq)); if (!from || to <= from || calm()) return;
+    const u = document.createElement('em'), n = el.firstChild, t0 = performance.now(); u.className = 'pu'; u.textContent = '+' + num(to - from); el.appendChild(u); blink(u);
+    const go = (t) => { if (!el.isConnected) return; const k = clamp((t - t0) / 450, 0, 1); n.nodeValue = '전투력 ' + num(from + (to - from) * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(go); }; go(t0); requestAnimationFrame(go);
+  }
+  // 강화한 순간: 모루를 친 것처럼 번쩍이고 불꽃이 튀며 단계가 찍힌다. 다섯 단계마다 더 크게
+  function forged(it, s) {
+    const c = sheet.querySelector('.card'); if (!c || calm()) return; const big = it.plus % 5 === 0, f = document.createElement('div'); f.className = 'fg' + (big ? ' big' : '');
+    f.innerHTML = Array.from({ length: big ? 26 : 13 }, () => { const a = Math.random() * Math.PI * 2, d = (big ? 60 : 34) + Math.random() * (big ? 90 : 52); return `<i style="--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(Math.sin(a) * d)}px"></i>`; }).join('') + `<b>+${it.plus}</b><span>${s}</span>`;
+    c.appendChild(f); setTimeout(() => f.remove(), 1100); c.animate([{ filter: `brightness(${big ? 2.6 : 1.8})`, transform: 'translateY(4px)' }, { filter: 'none', transform: 'none' }], big ? 420 : 240);
+    const ic = c.querySelector('.ic'); if (ic) ic.animate([{ transform: 'scale(.8) rotate(-16deg)' }, { transform: 'scale(1.4) rotate(5deg)' }, { transform: 'none' }], 340);
+  }
   function townView() {
     const at = app.className === 'town' && shown === tab ? app.querySelector('.scroll').scrollTop : 0; app.className = 'town'; S.run = null; sound.music('town'); shown = tab; jobsOk();
     const row = (it, s) => (it ? `<button class="row b${it.r}" data-a="it:${it.id}"><small>${icon(it)}</small><span>${nameOf(it)}</span><i>${s ? '' : diffTag(it).replace('전투력 ', '')}</i></button>` : `<div class="row none"><small>${icon({ s })}</small><span>${SLOTS[s]} 없음</span></div>`);
@@ -348,7 +363,7 @@
       ${g ? `<p class="grave">타락한 나  마왕성 ${g.f}층  장비 ${g.items.length}개</p>` : ''}
       <div class="lifts">${zones()}</div>
       <div class="acts"><button class="btn main" data-a="enter">마왕성 ${S.lift}층 입장</button></div>`;
-    field.portrait($('#me'), S.eq, S.dog, 0, S.folk); app.querySelector('.scroll').scrollTop = at; const on = app.querySelector('.lifts .on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 70;
+    powUp(); field.portrait($('#me'), S.eq, S.dog, 0, S.folk); app.querySelector('.scroll').scrollTop = at; const on = app.querySelector('.lifts .on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 70;
   }
   // 갈 수 있는 지역과 아직 잠긴 지역. 심연은 마왕을 잡고 길이 열리기 전에는 보이지 않는다
   function zones() {
@@ -444,7 +459,7 @@
     lift: (v) => { S.lift = +v; save(); townView(); },
     tab: (v) => { if (TABS[v]) { tab = v; townView(); } },
     swap: () => { const c = swapCost(); if (S.run || S.gold < c) return; S.gold -= c; S.jobs = S.jobs.map((j, i) => newJob(i, j.k)); save(); townView(); },
-    train: (v) => { if (S.run || !TRAIN[v] || trLv(v) >= TRAIN[v][2] || S.gold < trCost(v)) return; S.gold -= trCost(v); S.tr[v] = trLv(v) + 1; snd('good'); buzz(20); save(); townView(); },
+    train: (v) => { if (S.run || !TRAIN[v] || trLv(v) >= TRAIN[v][2] || S.gold < trCost(v)) return; S.gold -= trCost(v); S.tr[v] = trLv(v) + 1; snd('good'); buzz(20); save(); townView(); blink(app.querySelector(`[data-a="train:${v}"]`)); },
     feed: () => { if (S.run || !canFeed()) return; S.gold -= feedCost(); const s = dogUp(); buzz(20); save(); townView(); pet(); if (s) toast(`${dogName()}  ${s}`); },
     pet, dname: () => { if (!S.run && S.dog) openSheet(`<div class="scroll"><label class="nm">사냥개 이름<input id="dnIn" maxlength="6" autocomplete="off" placeholder="사냥개" value="${esc(S.dog.n)}"></label></div><div class="acts"><button class="btn" data-a="close">닫기</button><button class="btn main" data-a="dnset">확인</button></div>`); },
     dnset: () => { const i = $('#dnIn'); if (i && S.dog) { S.dog.n = ''; nameDog(i.value); S.dog.ask = 1; save(); } closeSheet(); townView(); },
@@ -456,15 +471,15 @@
     bsafe: (v) => { if (!live()) return; const R = S.run; R.safe = R.safe === +v ? 0 : +v; save(); after(); },
     bag: (v) => { if (live()) bagSheet(+v); },
     bdrop: (v) => { if (!live()) return; const R = S.run, i = R.bag.findIndex((x) => x.id === +v); if (i >= 0) R.gold += price(R.bag.splice(i, 1)[0]); after(); },
-    bwear: (v) => { if (!live()) return; const R = S.run, i = R.bag.findIndex((x) => x.id === +v); if (i >= 0) wearRun(R.bag.splice(i, 1)[0]); after(); },
+    bwear: (v) => { if (!live()) return; const R = S.run, i = R.bag.findIndex((x) => x.id === +v); if (i >= 0) { const it = R.bag.splice(i, 1)[0], up = Math.round(delta(it)); if (up > 0) toast(`전투력 +${num(up)}`); wearRun(it); } after(); },
     it: (v) => itemSheet(+v), close: closeSheet, codex, mute: () => { S.mute = !S.mute; save(); sound.sync(); townView(); }, bgm: () => { S.nobgm = !S.nobgm; save(); sound.sync(); townView(); }, vol: () => { const off = S.mute && S.nobgm; S.mute = S.nobgm = !off; save(); sound.sync(); volUi(); if (app.className === 'town' && tab === 'log') townView(); },
     eq: (v) => { const i = S.store.findIndex((x) => x.id === +v); if (i < 0) return; const it = S.store.splice(i, 1)[0], o = S.eq[it.s]; S.eq[it.s] = it; if (o) S.store.push(o); snd('equip'); save(); closeSheet(); townView(); },
     sell: (v) => { const i = S.store.findIndex((x) => x.id === +v); if (i < 0) return; S.gold += price(S.store.splice(i, 1)[0]); snd('coins'); save(); closeSheet(); townView(); },
-    plus: (v) => { const it = Object.values(S.eq).concat(S.store).find((x) => x && x.id === +v); if (!it) return; const c = plusCost(it); if (it.plus >= 15 || S.gold < c) return; S.gold -= c; it.plus++; snd('forge'); save(); townView(); itemSheet(it.id); },
+    plus: (v) => { const it = Object.values(S.eq).concat(S.store).find((x) => x && x.id === +v); if (!it) return; const c = plusCost(it); if (it.plus >= 15 || S.gold < c) return; const v0 = mainVal(it), p0 = power(S.eq); S.gold -= c; it.plus++; const up = Math.round(power(S.eq) - p0); snd('forge'); if (it.plus % 5 === 0) { snd('rare'); buzz([30, 40, 70]); } else buzz(25); save(); townView(); itemSheet(it.id); forged(it, up > 0 ? `전투력 +${num(up)}` : `${mainName(it)} +${num(mainVal(it) - v0)}`); },
     mark: (v) => markSheet(+v),
     domark: (v) => { const i = S.store.findIndex((x) => x.id === +v), it = S.store[i], cur = it && S.eq[it.s]; if (!cur || !formOf(it) || S.gold < markCost(it)) return; S.gold -= markCost(it); S.eq[it.s] = marked(cur, it); S.store.splice(i, 1); snd('forge'); buzz(40); save(); townView(); itemSheet(cur.id); },
     bbest: () => { if (!live()) return; const R = S.run, p0 = power(R.eq), b = bestEq(R.eq, R.bag); Object.keys(SLOTS).forEach((s) => { const i = R.bag.indexOf(b.eq[s]); if (i >= 0) wearRun(R.bag.splice(i, 1)[0]); }); const up = Math.round(power(R.eq) - p0); if (up > 0) toast(`전투력 +${num(up)}`); save(); after(); },
-    best: () => { if (S.run) return; const b = bestEq(); if (b.up < 1) return; S.eq = b.eq; const on = Object.values(S.eq); S.store = b.all.filter((it) => !on.includes(it)); snd('equip'); buzz(30); save(); toast(`전투력 +${num(b.up)}`); if (app.className === 'town') townView(); else { const e = $('#best'); if (e) e.remove(); } },
+    best: () => { if (S.run) return; const b = bestEq(); if (b.up < 1) return; S.eq = b.eq; const on = Object.values(S.eq); S.store = b.all.filter((it) => !on.includes(it)); snd('equip'); buzz(30); save(); if (app.className === 'town') townView(); else { toast(`전투력 +${num(b.up)}`); const e = $('#best'); if (e) e.remove(); } },
     junk: () => { S.store = S.store.filter((it) => { if (it.r <= 2 && !it.gr) { S.gold += price(it); return false; } return true; }); snd('coins'); save(); townView(); },
   };
   function after() { closeSheet(); hidePick(); hud(true); }
