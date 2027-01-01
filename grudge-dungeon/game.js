@@ -243,8 +243,8 @@
     tip: (k, t) => { if (S.tip[k]) return; S.tip[k] = 1; toast(t); save(); }, // 한 번만 알려 준다
     onShop: (o) => { shop = o; if (!o.pay) stock(o); snd('coins'); shopSheet(); },
     chest: () => [makeItem(S.run.f, rollRarity(2, greed() + 40 + stats(S.run.eq).a.find))],
-    canPick: (it) => S.run.bag.length < stats(S.run.eq).bag || junk(it),
-    onPick: (it) => { seen(it); if (junk(it)) { const g = price(it); S.run.gold += g; return g; } S.run.bag.push(it); hud(true); showPick(it); return 0; },
+    canPick: (it) => S.run.bag.length < stats(S.run.eq).bag || junk(it) || !!spare(it),
+    onPick: (it) => { seen(it); if (junk(it)) { const g = price(it); S.run.gold += g; return g; } const R = S.run, low = R.bag.length >= stats(R.eq).bag ? spare(it) : null; if (low) { R.gold += price(low); R.bag.splice(R.bag.indexOf(low), 1); } R.bag.push(it); hud(true); showPick(it); return low ? -price(low) : 0; }, // 0보다 작으면 가방에서 하나 팔고 주웠다는 뜻
     onDying: (by) => { S.run.phase = 'dead'; S.run.by = by; S.run.take = dogTake(S.run); S.run.ground = field.ground(); closeSheet(); save(); buzz([60, 40, 160]); snd('die'); sound.music(''); if (window.Playtest) Playtest.event('death', { by }); },
     onDie: () => die(S.run.by),
     onNear: () => exits(), onHome: () => goHome(),
@@ -252,6 +252,12 @@
   });
   // 고급 이하이면서 지금 낀 것보다 약하면(희귀부터는 공격 방식이 달라지니 직접 고르게 둔다) 줍는 순간 팔린다. 가방을 채워 세지는 조합이면 팔지 않는다
   function junk(it) { if (it.r > 1 || it.gr) return false; const s = stats(S.run.eq); return !s.a.full && !s.u.greedy && delta(it) <= 0.5; }
+  // 가방이 가득 찼을 때 더 높은 등급이 나오면 팔아서 자리를 낼 것. 보관한 것, 마기가 깃든 것, 지금 낀 것보다 센 것은 팔지 않는다
+  let spKey = '', spIt = null;
+  function spare(it) {
+    const R = S.run, key = [it.r, R.safe].concat(R.bag.map((x) => x.id), Object.values(R.eq).map((x) => x && x.id)).join(); if (key === spKey) return spIt; spKey = key; spIt = null;
+    R.bag.forEach((x) => { if (x.r < it.r && x.id !== R.safe && !x.gr && (!spIt || x.r < spIt.r || (x.r === spIt.r && price(x) < price(spIt))) && delta(x) <= 0.5) spIt = x; }); return spIt;
+  }
   let pickT = 0;
   function hidePick() { clearTimeout(pickT); const p = $('#pick'); if (p) p.innerHTML = ''; }
   function showPick(it) {
