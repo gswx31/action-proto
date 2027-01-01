@@ -19,7 +19,7 @@ window.makeField = (G) => {
 
   let cv = null, c = null, sc = 1, vh = 700, dpr = 1, ground = null;
   let W = null, P = null, st = null, raf = 0, last = 0, stop = 0, slow = 0, shake = 0; // stop: 멈칫, slow: 느리게 흐르는 시간
-  let combo = { n: 0, t: 0, nova: 0 }, buff = null, topY = 81, botY = 500, jobY = 0, jobR = 0, lidY = -1e9; // topY, botY: 위 막대의 아래 끝과 아래 단추의 위 끝(캔버스 좌표). lidY: 이보다 위에 있는 글자는 위 막대에 가려 그리지 않음
+  let combo = { n: 0, t: 0, nova: 0 }, buff = null, topY = 81, botY = 500, jobY = 0, jobR = 0, ultX = 1e9, ultY = 1e9, edgeT = 0, lid = null; // topY, botY: 위 막대의 아래 끝과 아래 단추의 위 끝(캔버스 좌표). ultX, ultY: 필살기 단추의 왼쪽과 위. lid: 던전 안의 것을 그리는 동안의 화면 왼쪽 위
   const rage = () => COMBO.filter((q) => combo.n >= q[0]).length, comboT = () => (st.u.chain ? 6.4 : 3.2) + (G.has('bard') ? 2 : 0);
   const quick = () => (1 + 0.12 * rage()) * (buff && buff.k === 'wind' ? 1.35 : 1) * (W.rage ? ODD.me : 1);
   let D = null, F = null; // 길들인 사냥개, 데리고 나가는 사람. 없으면 null
@@ -57,7 +57,7 @@ window.makeField = (G) => {
     W = { f, zi, w, h, boss, pl, mk, look: { g: pl.c[0], s: pl.c[1], d: pl.c[2], w: pl.c[3], p: pl.c[4] }, traps: [], pil: [], en: [], drops: [], orbs: [], shots: [], zones: [], parts: [], nums: [], bolts: [], objs: [], t: 0,
       portal: { x: w / 2, y: h - 80 }, stairs: won || (pit && !shut) ? fork(f, w / 2 - 110, w / 2 + 110, 110) : small ? [] : fork(f, w / 2 - rnd(sx * 0.6, sx), w / 2 + rnd(sx * 0.6, sx), 100), kn: [], met: [], fire: [], dead: [], pools: [], corpse: [], stopT: 0, kills: 0, hT: R.chase && !small ? 6 : 0,
       coin: [], ban: null, cut: null, hits: 0, gild: kind === 'gild', dark: kind === 'dark', rage: kind === 'rage', dawn: won && zi === 3 ? 9 : 0, hell: pit ? { on: shut, t: shut ? HELL.time : 0, n: 1.8, e: 2 } : null };
-    document.body.classList.toggle('bs', boss); if (f === R.b0 + 1 && !R.recd) { R.recd = 1; G.toast('최고 기록'); G.snd('good'); }
+    document.body.classList.toggle('bs', boss); if (f > R.b0 && R.b0 > 2 && !R.recd) { R.recd = 1; W.rec = 0.3; }
     if (!small && !kind && (f - 1) % 10 % 3 === 0) title(pl.n, `마왕성 ${f}층`); else title(pit ? KINDS.hell[0] : `마왕성 ${f}층`, pit && !shut ? '' : pit ? `${HELL.time}초 생존` : kind ? KINDS[kind].join('  ') : pl.n, small ? '#ff6a4a' : kind ? '#ffce5a' : '#e9e4dc'); // 새 자리에 들어서면 그 이름이 크게 뜬다
     P = { x: w / 2, y: h - 130, r: 12, a: -Math.PI / 2, cd: 0, sw: 0, swA: 0, n: 0, sh: 0, shT: 0, psn: 0, psnT: 0, ph: 0, flash: 0, mv: false, dead: 0, side: 1, sk: 0, dash: null, spin: 0, spinT: 0, tw: 0, oa: 0, fT: 0, fH: 0, mT: 1.5, home: 0, fed: 0, ult: null, roll: null, rc: 0 };
     refresh(); P.sh = shieldOwn(); dogIn(P.x - 34, P.y + 16); folkIn(P.x + 34, P.y + 22);
@@ -741,6 +741,7 @@ window.makeField = (G) => {
     W.dead = W.dead.filter((q) => { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 1 - 2.6 * dt; q.vy *= 1 - 2.6 * dt; q.r += q.vr * dt; return q.t < q.T; });
     if (W.ban && (W.ban.t += dt) > W.ban.T) W.ban = null;
     if (W.soon > 0 && !W.ban && (W.soon -= dt) <= 0) { title(W.f < ZONES.length * 10 ? ZONES[W.zi + 1].n : `${W.f + 1}층`, `개방  ${W.f + 1}층부터 입장`, '#ffce5a'); W.ban.way = true; G.snd('good'); G.buzz(40); }
+    if (W.rec > 0 && !W.ban && !W.cine && !P.dead && (W.rec -= dt) <= 0) { title('최고 기록', `마왕성 ${W.f}층`, '#ffce5a'); for (let i = 0; i < 3; i++) W.bolts.push({ k: 'ring', x: P.x, y: P.y, r: 70 + i * 60, t: -i * 0.08, T: 0.7, col: i % 2 ? '#fff2c0' : '#ffce5a' }); burst(P.x, P.y - 10, '#ffce5a', 24, 280); G.snd('good'); G.buzz([30, 40, 60]); } // 층 이름이 지나간 뒤에 뜬다
     if (W.cut && (W.cut.t += dt) > W.cut.T) W.cut = null;
     if (W.say && (W.say.t += dt) > W.say.T) W.say = null;
     if (W.cine) { const q = W.cine, was = q.t; q.t += dt; if (was < 0.5 && q.t >= 0.5) shake = calm ? 0 : 9; if (q.t > q.T) W.cine = null; }
@@ -843,13 +844,14 @@ window.makeField = (G) => {
     if (t === 'ref') { c.strokeStyle = C('#d8c8a8'); c.lineWidth = 2.5; for (let i = 0; i < 9; i++) { const a = i * TAU / 9 + 0.2; c.beginPath(); c.moveTo(e.x + Math.cos(a) * 9 * s, e.y - 8 * s + Math.sin(a) * 9 * s); c.lineTo(e.x + Math.cos(a) * 18 * s, e.y - 8 * s + Math.sin(a) * 18 * s); c.stroke(); } }
     fig(c, e.x, e.y, { s: s * 0.95, body: L.body, pad: L.pad, skin: L.skin, hood: L.hood, horn: L.horn, shield: L.shield, w: L.w, wc: '#847e76', eye: '#ffb02a', a: e.a, sw, side: 1, ph: e.ph, mv: e.aw && e.stun <= 0 && !e.wind, white: e.flash > 0 });
   }
-  function label(x, y, s, col, z) { if (y < lidY) return; c.font = `700 ${z || 12}px system-ui,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 3.4; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y); }
+  const under = (x, y) => y < topY + 12 || y > botY + 4 || (x > ultX - 14 && y > ultY - 4) || (x < jobR && y < jobY + 4); // 위 막대, 아래 단추, 필살기 단추, 의뢰 글자에 깔리는 자리
+  function label(x, y, s, col, z) { if (lid && under(x - lid[0], y - lid[1])) return; c.font = `700 ${z || 12}px system-ui,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 3.4; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y); }
   function draw() {
     const R = G.run(); if (!R) return;
     let E = P.ult && P.ult.w === 'sword' ? P.ult : P; // 난무 중에는 화면이 처음 자리에 머문다
     if (W.cine) { const q = W.cine, s = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, k = Math.min(s(q.t / 0.45), s((q.T - q.t) / 0.35)); E = { x: P.x + (q.e.x - P.x) * k, y: P.y + (q.e.y - 20 - P.y) * k }; }
     const cx = W.w > VW ? clamp(E.x - VW / 2, -30, W.w - VW + 30) : (W.w - VW) / 2, cy = clamp(E.y - vh * 0.47, -90, W.h - vh + 190), sx = rnd(-shake, shake), sy = rnd(-shake, shake);
-    c.setTransform(dpr * sc, 0, 0, dpr * sc, 0, 0); c.fillStyle = '#0c0b0d'; c.fillRect(0, 0, VW, vh); c.save(); c.translate(-cx + sx, -cy + sy); c.drawImage(ground, 0, 0); lidY = cy + topY + 12;
+    c.setTransform(dpr * sc, 0, 0, dpr * sc, 0, 0); c.fillStyle = '#0c0b0d'; c.fillRect(0, 0, VW, vh); c.save(); c.translate(-cx + sx, -cy + sy); c.drawImage(ground, 0, 0); lid = [cx, cy];
     // 귀환문과 계단
     const pt = W.portal; if (!shutIn()) for (let i = 0; i < 3; i++) { c.strokeStyle = `rgba(116,184,255,${0.75 - i * 0.2})`; c.lineWidth = 3; c.beginPath(); c.ellipse(pt.x, pt.y, 26 - i * 7 + Math.sin(W.t * 3 + i) * 2, 15 - i * 4, 0, 0, TAU); c.stroke(); } if (!shutIn()) label(pt.x, pt.y + 32, '귀환문', '#9fcbff');
     W.stairs.forEach((s) => {
@@ -928,10 +930,10 @@ window.makeField = (G) => {
       tags.push({ x: q.x, y, w }); label(q.x, y, s, RC[q.it.r], z);
     });
     if (!P.dead) { const q = clamp(R.hp / st.hp, 0, 1); c.fillStyle = 'rgba(0,0,0,.75)'; c.fillRect(P.x - 21, P.y - 45, 42, 7); c.fillStyle = q < 0.35 ? '#ff5a4a' : '#7fd07a'; c.fillRect(P.x - 20, P.y - 44, 40 * q, 5); if (P.sh > 0) { c.fillStyle = '#74b8ff'; c.fillRect(P.x - 20, P.y - 44, 40 * clamp(P.sh / st.hp, 0, 1), 2); } }
-    W.nums.forEach((n) => { const p = n.t / 0.75; c.globalAlpha = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4; label(n.x, n.y - p * 26, n.s, n.col, n.z * (p < 0.12 ? 1.5 - p * 4 : 1)); }); c.globalAlpha = 1; c.restore(); lidY = -1e9;
+    W.nums.forEach((n) => { const p = n.t / 0.75; c.globalAlpha = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4; label(n.x, n.y - p * 26, n.s, n.col, n.z * (p < 0.12 ? 1.5 - p * 4 : 1)); }); c.globalAlpha = 1; c.restore(); lid = null;
     // 화면 밖에 있는 것 가리키기
-    const pins = [], ty = topY + 20, mark = (o, col, s) => { const x = o.x - cx, y = o.y - cy; if (x > 10 && x < VW - 10 && y > topY && y < botY) return; const mx = VW / 2, my = vh * 0.45, a = Math.atan2(y - my, x - mx), kx = (VW / 2 - 24) / Math.abs(Math.cos(a) || 0.001), ky = (vh * 0.45 - 105) / Math.abs(Math.sin(a) || 0.001), k = Math.min(kx, ky); let ax = mx + Math.cos(a) * k, ay = Math.min(botY - 34, Math.max(my + Math.sin(a) * k, ty + 36)); if (ax < Math.max(132, jobR + 26)) ay = Math.max(ay, jobY + 16);
-      for (let i = 0; i < 5; i++) { const q = pins.find((q) => Math.abs(q[0] - ax) < 44 && Math.abs(q[1] - ay) < 34); if (!q) break; if (ky < kx) ax = q[0] + (q[0] > VW / 2 ? -46 : 46); else ay = q[1] + (q[1] > my ? -38 : 38); } pins.push([ax, ay]); c.save(); // 가리키는 것끼리 겹치면 안쪽으로 비켜 준다
+    const pins = combo.n >= 5 ? [[VW - 48, 178], [VW - 48, 225]] : [], ty = topY + 20, mark = (o, col, s) => { const x = o.x - cx, y = o.y - cy; if (x > 10 && x < VW - 10 && y > topY && y < botY) return; const mx = VW / 2, my = vh * 0.45, a = Math.atan2(y - my, x - mx), kx = (VW / 2 - 24) / Math.abs(Math.cos(a) || 0.001), ky = (vh * 0.45 - 105) / Math.abs(Math.sin(a) || 0.001), k = Math.min(kx, ky); let ax = mx + Math.cos(a) * k, ay = Math.min(botY - 34, Math.max(my + Math.sin(a) * k, ty + 36)); if (ax < Math.max(132, jobR + 26)) ay = Math.max(ay, jobY + 16); const low = ax > ultX - 16 ? Math.min(botY - 34, ultY - 36) : botY - 34; ay = Math.min(ay, low);
+      for (let i = 0; i < 5; i++) { const q = pins.find((q) => Math.abs(q[0] - ax) < 44 && Math.abs(q[1] - ay) < 34); if (!q) break; const ny = q[1] + (q[1] > my ? -38 : 38); if (ky < kx || ny > low) ax = q[0] + (q[0] > VW / 2 ? -46 : 46); else ay = ny; } pins.push([ax, ay]); c.save(); // 가리키는 것끼리 겹치면 안쪽으로 비켜 준다
       c.translate(ax, ay); c.rotate(a); c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 3; c.beginPath(); c.moveTo(12, 0); c.lineTo(-7, -8); c.lineTo(-3, 0); c.lineTo(-7, 8); c.closePath(); c.stroke(); c.fill(); c.restore(); label(clamp(ax, 34, VW - 34), ay + 24, s, col, 11.5); };
     W.en.forEach((e) => { if (e.hunt) mark(e, '#ff4a2a', '사냥개'); if (e.k === 'imp') mark(e, '#ffce5a', '보물 임프'); if (e.k === 'mine') mark(e, '#5fe0b0', '타락한 나'); if (e.k === 'ghost') mark(e, RC[e.items[0].r], '타락자'); }); W.objs.forEach((o) => { if (o.k === 'shop') mark(o, '#ffce5a', '상인'); if (o.k === 'cage' && !o.used) mark(o, '#9fe8ff', '갇힌 사람'); if (o.k === 'chest' && !o.used && R.kind === 'vault') mark(o, '#e0a53a', '상자'); }); W.drops.forEach((q) => { if (q.it.r === 4 && q.t > 0.35 && !q.far) mark(q, '#ffab3d', '전설'); });
     if (combo.n >= 5) { const r = rage(), z = 26 + r * 5 + Math.max(0, combo.t - comboT() + 0.2) * 40; label(VW - 48, 206, String(combo.n), ['#e9e4dc', '#ffce5a', '#ff8a3a', '#ff4a2a'][r], z); label(VW - 48, 224, r ? COMBO[r - 1][1] : '연속 처치', '#c9bdae', 12); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(VW - 74, 230, 52, 4); c.fillStyle = '#ff8a3a'; c.fillRect(VW - 74, 230, 52 * clamp(combo.t / comboT(), 0, 1), 4); }
@@ -982,12 +984,16 @@ window.makeField = (G) => {
 
   /* ---------- 돌리기 ---------- */
   function size() { if (!cv) return; const b = cv.getBoundingClientRect(); if (!b.width) return; dpr = Math.min(2, window.devicePixelRatio || 1); sc = b.width / VW; vh = b.height / sc; cv.width = Math.round(b.width * dpr); cv.height = Math.round(b.height * dpr); edges(); }
-  function edges() { if (!cv || !cv.parentNode) return; const t = cv.getBoundingClientRect().top, x = cv.parentNode.querySelector('.xp'), d = cv.parentNode.querySelector('#near'), j = cv.parentNode.querySelector('#job'); topY = x ? (x.getBoundingClientRect().bottom - t) / sc : 81; botY = d ? (d.getBoundingClientRect().top - t) / sc : vh - 230; jobY = j && j.textContent ? (j.getBoundingClientRect().bottom - t) / sc : 0; jobR = jobY ? (j.getBoundingClientRect().right - cv.getBoundingClientRect().left) / sc : 0; }
+  function edges() { // 글자와 화살표가 피할 자리. 장비 카드가 뜨면 필살기 단추가 위로 밀리므로 0.2초마다 다시 잰다
+    if (!cv || !cv.parentNode) return; const o = cv.getBoundingClientRect(), q = (s) => { const e = cv.parentNode.querySelector(s), b = e && e.getBoundingClientRect(); return b && b.width && b.height ? { x: (b.left - o.left) / sc, y: (b.top - o.top) / sc, r: (b.right - o.left) / sc, b: (b.bottom - o.top) / sc } : null; };
+    const x = q('.xp'), n = q('#pick') || q('#near'), j = cv.parentNode.querySelector('#job'), k = j && j.textContent ? q('#job') : null, u = q('#ult');
+    topY = x ? x.b : 81; botY = n ? n.y : vh - 230; jobY = k ? k.b : 0; jobR = k ? k.r : 0; ultX = u ? u.x : 1e9; ultY = u ? u.y : 1e9;
+  }
   function loop(t) {
     raf = 0; if (!cv || !G.run()) return;
     const dt = Math.min(0.05, Math.max(0, (t - last) / 1000)); last = t;
     if (!G.paused()) { if (stop > 0) stop -= dt; else { const q = slow > 0 ? 0.3 : 1; slow = Math.max(0, slow - dt); step(dt * q); } if (!cv || !G.run()) return; fx(dt); G.onHud(); }
-    draw(); if (W) W.sparks = 0; raf = requestAnimationFrame(loop);
+    if ((edgeT -= dt) <= 0) { edgeT = 0.2; edges(); } draw(); if (W) W.sparks = 0; raf = requestAnimationFrame(loop);
   }
   const pos = (e) => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   function start(canvas) {
