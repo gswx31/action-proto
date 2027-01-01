@@ -265,7 +265,7 @@ window.makeSound = (() => {
       bow: () => { lay('tok', 0.22, 1.75); lay('swish', 0.22, 1.75, 0.015); }, staff: () => { lay('gust', 0.26, 1.5); lay('spark', 0.16, 0.8); },
     };
     const COOK = {
-      tap: [0.05, 1, () => { lay('tok', 0.28, 1.5); lay('thud', 0.18, 1.3); }], atk: [0.16, 0, (o) => (SWING[o.w] || SWING.sword)(o.n)],
+      tap: [0.05, 1, () => { lay('tok', 0.28, 1.5); lay('thud', 0.18, 1.3); }], atk: [0.16, 0, (o) => { (SWING[o.w] || SWING.sword)(o.n); if (o.fin) { lay('sweep', 0.3, 0.8); if (o.n) { lay('dum', 0.5, 0.8); lay('thock', 0.4, 0.72); } } }],
       hit: [0.14, 0, () => { lay('soft', 0.5, rnd(0.9, 1.1)); lay('chop', 0.34, rnd(1, 1.2)); }],
       crit: [0.3, 0, () => { lay('sweep', 0.42, 1.05); lay('ting', 0.16, 1.2); lay('dum', 0.42); lay('chop', 0.4, 0.9); }],
       slay: [0.3, 0, () => { // 악마가 터진다. 잇달아 잡으면 다섯 음을 밟고 올라간다

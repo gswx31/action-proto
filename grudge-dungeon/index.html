@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta name="build" content="22">
+<meta name="build" content="23">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0809">
@@ -119,7 +119,10 @@ nav .dot::after{content:"";position:absolute;right:9px;top:8px;width:8px;height:
 .lost .big{color:var(--burn)}
 .wh{font-size:17px;white-space:pre-wrap}.wh.dim{color:var(--dim);font-size:15px}
 .cap2{margin-top:10px;font-size:14px;color:var(--dim)}
-.got li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-weight:600}
+.got li{display:flex;justify-content:space-between;gap:10px;margin-top:4px;padding:7px 11px;border-left:3px solid var(--c,#5a555f);border-radius:4px;background:linear-gradient(90deg,var(--g,rgba(140,134,148,.16)),rgba(19,17,21,.5) 75%);font-weight:600;animation:gotin .3s both;animation-delay:calc(.25s + var(--i,0)*.09s)}
+.got li span+em{margin-right:auto}.got .b1{--c:#7fd07a;--g:rgba(127,208,122,.16)}.got .b2{--c:#6fa8ff;--g:rgba(111,168,255,.2)}.got .b3{--c:#c78bff;--g:rgba(199,139,255,.24)}.got .b4{--c:#ffab3d;--g:rgba(255,171,61,.34);animation:gotin .3s both,shine .9s ease-out both;animation-delay:calc(.25s + var(--i,0)*.09s),calc(.4s + var(--i,0)*.09s)}
+@keyframes gotin{from{opacity:0;transform:translateX(-22px)}}@keyframes shine{from{box-shadow:0 0 0 1px rgba(255,206,110,.95)}to{box-shadow:0 0 26px 12px rgba(255,171,61,0)}}@media (prefers-reduced-motion:reduce){.got li{animation:none!important}}
+.sum{display:flex;gap:7px;margin-top:8px}.sum p{flex:1;padding:8px 4px 7px;border-radius:9px;background:rgba(19,17,21,.72);text-align:center}.sum small{display:block;font-size:12.5px;color:var(--dim)}.sum b{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}
 label.nm{display:block;margin-top:14px;font-size:14px;color:var(--dim)}
 label.nm input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14px;border-radius:10px;border:1px solid #4a4550;background:var(--pane);color:var(--ink);font-size:18px;-webkit-user-select:text;user-select:text}
 /* 아래에서 올라오는 창 */
@@ -146,11 +149,11 @@ label.nm input{display:block;width:100%;height:52px;margin-top:6px;padding:0 14p
 <div id="sheet"></div>
 <div id="story"></div>
 <div id="toast" role="status"></div>
-<script src="data.js?v=27"></script>
-<script src="place.js?v=27"></script>
-<script src="foes.js?v=27"></script>
-<script src="sound.js?v=27"></script>
-<script src="field.js?v=27"></script>
-<script src="game.js?v=27"></script>
+<script src="data.js?v=28"></script>
+<script src="place.js?v=28"></script>
+<script src="foes.js?v=28"></script>
+<script src="sound.js?v=28"></script>
+<script src="field.js?v=28"></script>
+<script src="game.js?v=28"></script>
 </body>
 </html>
