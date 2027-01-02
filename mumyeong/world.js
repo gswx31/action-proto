@@ -566,6 +566,10 @@ export function makeWorld(ctx) {
     const g = q ? q.warm : null; G.uWarm.value.set(g ? g[0] : 1, g ? g[1] : 1, g ? g[2] : 1, cur ? 1 / Math.max(0.05, q.night) : g ? 0 : 1); // 넷째 값은 반딧불이의 세기
     bulb = q ? q.bulb : '#ffb066'; for (const o of slots) o.l.color.set((o.s && o.s.c) || bulb);
   }
+  function haze(sky, sun2, k) { // 탑의 빛깔을 제 빛 위에 섞어요. k가 0이면 제 빛 그대로예요
+    setMood(moodAt); if (!(k > 0)) return; const q = [0, 0, 0], c = sky.clone().convertLinearToSRGB(), mixIn = (u, m, d) => { const a = u.value, t = [c.r * d, c.g * d, c.b * d]; a.toArray(q); for (let i = 0; i < 3; i++) q[i] = lerp(q[i], t[i], m); a.fromArray(q); };
+    mixIn(SU.uFog, k, 1); mixIn(SU.uLow, k, 1); mixIn(SU.uMid, k, 0.8); mixIn(SU.uTop, k, 0.5); mixIn(G.uMist, k, 1); scene.fog.color.lerp(sky, k); scene.background.copy(scene.fog.color); sun.color.lerp(sun2, Math.min(1, k * 1.7)); hemi.color.lerp(sky, k * 0.8);
+  }
   // ───────── 땅 갈아 끼우기 ─────────
   const lands = makeLands({ M, G, scene }), gone = new Map(); // gone: 스테이지마다 부순 항아리와 상자의 번호. 앱이 켜져 있는 동안 기억해서, 다시 가도 되살아나지 않아요
   function enter(t, a) {
@@ -647,7 +651,7 @@ export function makeWorld(ctx) {
   const world = {
     size: SIZE, start: START, inn: { ...INN }, flip: 1, setTheme, land: null, props: [], // land와 props는 setTheme가 지금 땅의 것으로 채워요. props는 늘 같은 배열이에요
     zones: SPOTS.map(([z1, z0, ...p]) => ({ z0, z1, spots: p.map(([x, z]) => ({ x, z })) })), // 옛 땅의 띠 셋. z0이 북쪽 끝, z1이 남쪽 끝
-    masters: MASTER.map(([x, z]) => ({ x, z })), blocked, groundY: (x, z) => (cur ? cur.groundY(x, z) : groundY(x, z)), openGate, gateRev: 0, breakProp, setMood, duelMode, update,
+    masters: MASTER.map(([x, z]) => ({ x, z })), blocked, groundY: (x, z) => (cur ? cur.groundY(x, z) : groundY(x, z)), openGate, gateRev: 0, breakProp, setMood, haze, duelMode, update,
   };
   setTheme(0, 0); update(0, START);
   return world;

@@ -102,7 +102,7 @@ export function makeProps(F, H) {
   // ───────── 때리기: 전체 체력의 몫으로 깎고, 센 적은 물건 하나에 정해진 만큼까지만 ─────────
   const event = (o) => ({ x: o.x, y: o.y, z: o.z, t: 0, took: new Map(), n: 0, dead: 0, slow: false });
   function share(f, k, e) {
-    if (!heavy(f)) return k; const was = e.took.get(f) || 0, got = Math.min(k, (f.boss ? PROPS.boss : PROPS.rich) - was); if (got < 1e-4) return 0; e.took.set(f, was + got);
+    if (!heavy(f) && !f.thief) return k; /* 황금 도적도 센 적처럼 물건 하나에 정해진 만큼까지만 */ const was = e.took.get(f) || 0, got = Math.min(k, (f.boss ? PROPS.boss : PROPS.rich) - was); if (got < 1e-4) return 0; e.took.set(f, was + got);
     return got / ((f.open > 0 ? 1 + f.openK : 1) * (f.boss || f.big ? 1 + F.stat.boss : 1));
   }
   const fell = (e) => { e.dead++; if (e.dead >= PROPS.many && !e.slow) { e.slow = true; H.slow(); } };
@@ -163,7 +163,7 @@ export function makeProps(F, H) {
   }
   DO.ice = (o) => { // 둘레가 얼어붙어요
     const T = PROP.ice, p = at(o), e = event(o); spent(o); snd('split', { gain: 1, rate: 1.5 }); snd('crack', { gain: 0.6, rate: 1.7 }); nudge(0.014); pieces({ x: o.x, y: o.y + 0.7, z: o.z, kind: 'ice' }, 9, 1.7); fx('splash', p, { color: '#dff8ff', size: T.r * 1.5, secs: 0.45 }); ring(p, '#f2fdff', T.r * 2, 0.35); ring(p, T.c, T.r * 2, 0.6); fx('spark', V(o.x, o.y + 1, o.z), { n: few(20), color: '#dff6ff', power: 1.7 }); fx('smoke', V(o.x, o.y + 0.6, o.z), { n: few(10), color: '#dff4ff' }); scar(o.x, o.z, T.r, 'frost', 3);
-    for (const f of inR(o, T.r)) { wake(f); if (!stun(f, T.secs)) continue; f.iced = H.clock() + f.stunT; f.fig.flash('#9fe2ff', f.stunT); const old = frosts.findIndex((q) => q.f === f); if (old >= 0) frosts.splice(old, 1); frosts.push({ f, e, t: f.stunT, all: f.stunT, a: rnd(TAU) }); }
+    for (const f of inR(o, T.r)) { wake(f); if (f.thief) { f.stunT = T.secs; f.cold = Math.max(f.cold || 0, T.secs); continue; } /* 도적은 잠깐 어질하고 느려지기만 해요 */ if (!stun(f, T.secs)) continue; f.iced = H.clock() + f.stunT; f.fig.flash('#9fe2ff', f.stunT); const old = frosts.findIndex((q) => q.f === f); if (old >= 0) frosts.splice(old, 1); frosts.push({ f, e, t: f.stunT, all: f.stunT, a: rnd(TAU) }); }
   };
   function frostStep(dt) { // 언 채로 쓰러지면 파편이 곁의 적에게 튀어요
     const T = PROP.ice; for (let i = frosts.length - 1; i >= 0; i--) {

@@ -81,7 +81,8 @@ export const GO = Q.has('zone') ? clamp(Math.floor(+Q.get('zone')) || 1, 1, 20) 
 export const RE = Q.has('re') ? clamp(Math.floor(+Q.get('re')) || 0, 0, 9) : -1; // ?re면 첫 환생 바로 앞, ?re=2면 두 번 환생한 모습으로 시작하는 판
 export const KIT = (Q.get('kit') || '').replace(/,/g, ' '); // ?kit=donut,quake면 어느 보스든 이 큰 기술만 쓰는 시험판(boss_kit.js의 SHAPE)
 export const DEEP = Q.has('deep') ? clamp(Math.floor(+Q.get('deep')) || 1, 1, 2) : 0; // ?zone=4&deep=1이면 4지역 앞의 보스를 다 이기고 그 악몽(2면 지옥) 앞에 선 판. 열 때마다 새로 시작해요
-const KEY0 = DEEP ? `mumyeong:deep${DEEP}` : RE >= 0 ? `mumyeong:re${RE}` : ALL ? 'mumyeong:all' : GO ? `mumyeong:zone${GO}${PALS ? ':mate' : ''}` : TRY ? `mumyeong:job${TRY}` : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1', KEY = KEY0 + (WHO ? `:${WHO}` : ''); // 맛보기 판과 ?new(열 때마다 처음부터)는 기록을 따로 둬요
+export const TOW = Q.has('tower') ? clamp(Math.floor(+Q.get('tower')) || 12, 1, 300) : 0; // ?tower면 최고 기록 12층인 모습으로, ?tower=30이면 30층인 모습으로 곧바로 무한의 탑에 들어가는 판. 기록은 남기지 않아요
+const KEY0 = DEEP ? `mumyeong:deep${DEEP}` : TOW ? 'mumyeong:tower' : RE >= 0 ? `mumyeong:re${RE}` : ALL ? 'mumyeong:all' : GO ? `mumyeong:zone${GO}${PALS ? ':mate' : ''}` : TRY ? `mumyeong:job${TRY}` : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1', KEY = KEY0 + (WHO ? `:${WHO}` : ''); // 맛보기 판과 ?new(열 때마다 처음부터)는 기록을 따로 둬요
 export const JOB_LV = 30, JOB_MAX = 5; // 이 레벨에 전직해요. 전직은 다섯 번이고, 마지막 직업은 레벨에 끝이 없어요
 export const PER = 5, ZONE_N = 20, STAGE_N = ZONE_N * PER; // 지역마다 스테이지 다섯, 지역 스물이라 모두 백이에요. 앞의 여섯 지역은 전직 단계와 짝이고, 그 뒤는 마지막 직업으로 올라가요
 export const JING_N = 8; // 경지의 수(grow.js의 JING)
@@ -119,6 +120,7 @@ const fresh = () => ({
   jing: 0, xin: 0, // 경지(grow.js의 JING)와 모아 둔 심득. 환생해도 그대로예요
   mate: -1, mates: Array(MATE_N).fill(0), // 데리고 다니는 동료(rival.js의 몇째인지, 없으면 -1)와 고수마다 이긴 횟수. 환생해도 그대로예요
   tz: Array(ZONE_N).fill(0), tw: -1, th: Array(ZONE_N).fill(0), // 지역 보물(relic.js): 단계(0이면 없음), 지닌 것(없으면 -1), 마지막으로 얻은 뒤 잡은 몫. 환생해도 그대로예요
+  thf: 300, // 다음 황금 도적까지 남은 사냥 시간(초). thief_run.js가 써요. 환생해도 그대로예요
   dae: 0, fb: 0, stl: 300, // 대두목까지 잡은 우두머리(0~10), 가장 길었던 연속 처치, 다음 비석까지 남은 사냥 시간(초). 모두 hunt_run.js가 써요. 환생해도 그대로예요
   soul: -1, us: Array(STAGE_N).fill(0), fu: 0, // 무기 혼(soul.js): 얹은 고유 무기(없으면 -1), 고유 무기마다 처음 뒤로 더 얻은 수, 한 번이라도 터뜨린 합일(한 자리씩). 환생해도 그대로예요
   dm: Array(STAGE_N).fill(0), // 보스마다 이번 생에 이긴 깊은 단계: 0이면 보통까지, 1이면 악몽까지, 2면 지옥까지(depth.js). 환생하면 지워요
@@ -138,7 +140,7 @@ export const skillPow = (l = level()) => { const n = 1.2 * (Math.max(1, l) - 1);
 // 스테이지마다 제 땅이 하나씩 있어요(world.js의 setTheme). 첫 땅에만 객잔 마당이 딸려 있어요. 땅을 바꾸는 것은 main.js의 settle 한 곳에서만 해요
 export const EDGE = [-6, -35, -68]; // 옛 땅의 구역이 시작하는 z. 첫 값은 마당이 끝나는 자리예요
 export const land = { i: 0, zone: 0, yard: true }; // 지금 서 있는 땅: 몇째 스테이지의 것인지, 어느 지역인지, 마당이 딸렸는지
-export const arena = { on: '', st: null, left: 0, rich: 0, floor: 0 }; // 던전과 탑에 들어가 있을 때(trial_run.js). on: 무엇인지, st: 사냥터를 대신하는 가짜 스테이지, left: 아직 안 나온 적의 수, rich: 아직 안 나온 우두머리의 수, floor: 탑의 지금 층
+export const arena = { on: '', st: null, left: 0, rich: 0, big: 0, floor: 0 }; // 던전과 탑에 들어가 있을 때(trial_run.js). on: 무엇인지, st: 사냥터를 대신하는 가짜 스테이지, left: 아직 안 나온 적의 수, rich: 아직 안 나온 우두머리의 수, floor: 탑의 지금 층
 export const zoneAt = (z) => (land.yard && z > EDGE[0] ? -1 : land.zone); // -1은 객잔 마당
 
 const opts = (a) => (Array.isArray(a) ? a.filter((q) => Array.isArray(q) && typeof q[0] === 'string' && +q[1] > 0).slice(0, 6).map((q) => [q[0], +q[1]]) : []); // 장비 효과: [이름, 크기]들
@@ -146,7 +148,7 @@ const K12 = [1, 1.3, 1.7, 2.2, 3], K13 = [1, 1.15, 1.35, 1.6, 2], K14 = [1, 1.12
 const tags = (g) => ({ ...(+g.dp > 0 ? { dp: +g.dp > 1 ? 2 : 1 } : {}), ...(g.lock ? { lock: 1 } : {}), ...(Array.isArray(g.rf) ? { rf: [Math.max(0, Math.floor(+g.rf[0]) || 0), Math.max(0, Math.floor(+g.rf[1]) || 0)] } : {}) }); // 장비에 붙은 표시: 악몽(1)이나 지옥(2)에서 나온 것, 잠금, 재련
 let mem = null, farAt = -1e9;
 export function load() {
-  if (Q.has('new') || DEEP) return false;
+  if (Q.has('new') || DEEP || TOW) return false;
   let raw = null;
   try { raw = localStorage.getItem(KEY); } catch (e) { raw = mem; }
   const far = window.MM_PLATFORM && window.MM_PLATFORM.saved; // 토스가 간직한 기록. 더 나중 것을 써요
@@ -181,6 +183,7 @@ export function load() {
     S.ms = f.ms.map((n, i) => Math.max(0, Math.floor(Array.isArray(S.ms) && +S.ms[i]) || 0));
     S.fi = d.fi === undefined ? (S.masks > 1500 || S.re > 0 || S.job > 0 ? 99 : S.masks > 60 ? 2 : 0) : clamp(Math.floor(S.fi) || 0, 0, 99); if (!S.fi && S.masks > 1500) S.fi = 99; // 오래 사냥한 옛 기록은 처음 10분을 안 봐요
     S.dae = clamp(Math.floor(S.dae) || 0, 0, 10); S.fb = Math.max(0, Math.floor(S.fb) || 0); S.stl = clamp(+S.stl || 0, 0, 900);
+    S.thf = clamp(+S.thf || 0, 0, 480);
     for (const it of [S.gear.sword, ...S.bag.filter((q) => q.k === 'sword')]) if (it.g > 3 && it.s > 0) S.uq[it.s - 1] = Math.max(S.uq[it.s - 1], it.g); // 가지고 있는 전설 이상의 무기는 그 스테이지의 고유 무기예요
     for (const k of ['tr', 'br', 'qk']) { const o = S[k]; S[k] = {}; if (!Array.isArray(o)) for (const q in o) if (+o[q] > 0) S[k][q] = k === 'br' ? Math.min(7200, +o[q]) : Math.min(100, Math.floor(+o[q])); }
     for (const k of ['re', 'qi']) S[k] = Math.max(0, Math.floor(S[k]) || 0); S.best = clamp(Math.floor(S.best) || 0, 0, STAGE_N);
@@ -198,7 +201,7 @@ export function load() {
 }
 export function save() {
   S.at = Date.now();
-  const s = JSON.stringify(S); mem = s;
+  if (TOW) return; const s = JSON.stringify(S); mem = s;
   try { localStorage.setItem(KEY, s); } catch (e) { /* 막혀 있으면 이번 판에서만 기억해요 */ }
   const n = performance.now(); if (n - farAt > 4000) { farAt = n; pf('save', s); } // 토스 쪽은 4초에 한 번까지만
 }

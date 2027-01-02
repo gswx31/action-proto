@@ -25,6 +25,7 @@ import { SOUL_CSS, SOUL_HTML, makeSoulUi } from './soul_ui.js';
 import { gemLog, gemText } from './soul.js';
 import { LOUD, painter, speak, card, logSkip, folds, keeps } from './voice.js'; // 알림의 차례
 import { firstLife } from './first.js';
+import { CLIMB_CSS, makeClimbUi } from './climb_ui.js';
 
 const r2 = (v) => +v.toFixed(2);
 const euro = (w) => { const k = (w.charCodeAt(w.length - 1) - 0xac00) % 28; return `${w}${k && k !== 8 ? '으로' : '로'}`; }; // 검객으로, 검호로
@@ -319,6 +320,18 @@ const CSS = `${GEAR_CSS}
 .h-edge{position:absolute;left:-21px;top:-21px;width:42px;height:42px;display:none;filter:drop-shadow(0 0 1px #053a2a) drop-shadow(0 0 6px #37e6ae) drop-shadow(0 1px 2px #000)}
 .h-edge.on{display:block}
 .h-edge::before{content:'';position:absolute;inset:0;background:#c9fff0;clip-path:polygon(50% 2%,90% 84%,50% 62%,10% 84%);animation:h-edge .6s ease-in-out infinite alternate}
+/* 황금 도적 쪽을 가리키는 화살표. 둘레의 가는 고리가 남은 시간이에요 */
+.h-thf{position:absolute;left:-26px;top:-26px;width:52px;height:52px;display:none;filter:drop-shadow(0 0 1px #3a2000) drop-shadow(0 0 7px #ffae2a) drop-shadow(0 1px 2px #000)}
+.h-thf.on{display:block}
+.h-thf::before{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(#ffe08a calc(var(--k,1)*360deg),rgba(44,26,4,.62) 0);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));mask:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3px))}
+.h-thf b{position:absolute;inset:9px;background:linear-gradient(180deg,#fff3c4,#ffc22e);clip-path:polygon(50% 0,92% 88%,50% 66%,8% 88%)}
+/* 황금 시간: 가장자리의 따뜻한 빛과 맨 위의 금빛 줄 */
+.h-gld{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .6s;background:radial-gradient(ellipse 78% 62% at 50% 48%,rgba(255,200,90,.04) 30%,rgba(255,178,52,.2) 78%,rgba(255,158,28,.4) 112%)}
+.h-gld.on{opacity:1}
+.h-gbar{position:absolute;z-index:6;left:0;right:0;top:var(--st);height:5px;display:none;pointer-events:none;background:rgba(34,20,4,.72)}
+.h-gbar.on{display:block}
+.h-root:not([data-m=field]) .h-gbar{display:none}
+.h-gbar i{display:block;height:100%;transform-origin:0 50%;background:linear-gradient(180deg,#fff6cf,#ffcb42 45%,#dc9416);box-shadow:0 0 9px #ffb52e}
 @keyframes h-edge{from{transform:translateY(4px)}to{transform:translateY(-3px)}}
 .h-stk i{display:none;width:28px;height:28px;color:var(--fc);filter:drop-shadow(0 0 6px var(--fc));transform-origin:50% 100%;animation:h-fire .5s ease-in-out infinite alternate}
 .h-stk.s1{--fc:#ff9a3a}.h-stk.s2{--fc:#ff5a2a}.h-stk.s3{--fc:#8fe0ff}
@@ -337,6 +350,9 @@ const CSS = `${GEAR_CSS}
 .h-pi em{display:block;font-size:13.5px;line-height:1.25;color:#f0b09a}
 .h-plate.ok .h-pi em{color:var(--g2)}
 .h-plate.ok .h-pi::after{clip-path:${ring(8, 2, 4)};background:linear-gradient(180deg,#f8dea0,#c99238)}
+.h-plate.gd .h-pi{min-height:0;padding:4px 12px 5px}
+.h-plate.gd .h-pi em{display:none}
+.h-plate.gd .h-pi b{color:#ffd95e;text-shadow:0 0 8px rgba(255,170,30,.7),0 1px 2px #000}
 .h-tail{position:absolute;left:-7px;bottom:0;width:14px;height:8px;clip-path:polygon(0 0,100% 0,50% 100%);background:rgba(26,20,14,.88)}
 .h-bub{padding-bottom:7px}
 .h-bb{position:relative;isolation:isolate;display:block;width:max-content;max-width:min(250px,76vw);padding:7px 14px 8px;color:var(--ink);font-size:15.5px;line-height:1.3;text-align:center}
@@ -634,6 +650,7 @@ ${QI_CSS}
 ${QUEST_CSS}${REST_CSS}${STAR_CSS}${MATE_CSS}
 ${RELIC_CSS}
 ${SOUL_CSS}
+${CLIMB_CSS}
 /* 경지: 스킬 창 맨 위의 한 칸. 심득을 모아 돌파해요 */
 .h-jg{--jc:#b9b2a4;flex:none;display:flex;align-items:center;gap:10px;margin:0 0 9px;padding:7px 8px 9px 11px;border:2px solid color-mix(in srgb,var(--jc) 72%,#3a2a14);background:linear-gradient(180deg,color-mix(in srgb,var(--jc) 24%,#17110c),#120d09);box-shadow:0 0 0 1px #120c07,inset 0 2px 6px rgba(0,0,0,.5)}
 .h-jgt{flex:1;min-width:0}
@@ -935,6 +952,7 @@ export function makeUi(ctx) {
   const bag = makeGearUi(U, sheets.bag), book = makeBookUi(U, sheets.book), shop = makeShopUi(U, sheets.shop), qi = makeQiUi(U, sheets.qi), mate = makeMateUi(U, sheets.mate), quest = makeQuestUi(U, q('.h-qst')), stars = makeStarUi(U, q('.h-stg'), q('.st-t')), rest = makeRestUi(U, () => { lock = performance.now() + 350; dirty = true; refresh(); });
   const treas = makeRelicUi(U, sheets, () => { dirty = true; }); // 지역 보물과 불타는 사냥터
   const gems = makeSoulUi(U, sheets); // 무기 혼과 합일
+  const souls = makeClimbUi(U); // 무한의 탑에서 고르는 혼
   // 장비와 도감, 상점과 내공, 이동과 옵션, 스킬과 동료는 짝이에요. 창 위의 탭으로 오가요
   const subs = {};
   for (const pair of [[['bag', '장비'], ['book', '도감']], [['shop', '상점'], ['qi', '내공']], [['map', '이동'], ['opt', '옵션']], [['mu', '스킬'], ['mate', '동료']]]) for (const [name] of pair) {
@@ -1242,6 +1260,7 @@ export function makeUi(ctx) {
       o.d = vis ? d : null; if (!vis) continue;
       if (o.title !== d.title) { o.title = d.title; o.t.style.color = d.ink || ''; o.t.textContent = d.title || ''; o.w = 0; }
       if (o.sub !== d.sub) { o.sub = d.sub; o.s.textContent = d.sub || ''; o.w = 0; }
+      const gd = !!d.gold; if (o.gold !== gd) { o.gold = gd; o.e.classList.toggle('gd', gd); o.w = 0; } // 황금 도적의 이름은 작고 금빛이에요
       const ok = !!d.ok; if (o.ok !== ok) { o.ok = ok; o.e.classList.toggle('ok', ok); }
       if (!o.w) { o.w = o.e.offsetWidth; o.h = o.e.offsetHeight; }
       place(o, _s.x, _s.y - 4, true); tog(o.e, 'un', zoneT > 0 && zoneY >= 0 && o.py < zoneY + 80 && o.py + o.h > zoneY + 6 && o.px < view.w / 2 + 150 && o.px + o.w > view.w / 2 - 150); // 큰 글 밑에서는 숨어요
@@ -1287,6 +1306,20 @@ export function makeUi(ctx) {
       if (on) { const s = Math.min((x1 - x) / Math.max(1, Math.abs(dx)), (y1 - y) / Math.max(1, Math.abs(dy))), at = `translate3d(${Math.round(x + dx * s)}px,${Math.round(y + dy * s)}px,0) rotate(${Math.atan2(dx, -dy).toFixed(2)}rad)`; if (at !== edge.at) { edge.at = at; edge.e.style.transform = at; } }
     }
     if (on !== edge.on) { edge.on = on; tog(edge.e, 'on', on); }
+  }
+  // ───────── 황금 도적 ─────────
+  const thf = { e: make('i', 'h-thf', '<b></b>'), b: null, on: false, at: '', turn: '', k: -1 }, gld = { e: make('div', 'h-gld'), bar: make('div', 'h-gbar', '<i></i>'), f: null, on: false }; thf.b = q('b', thf.e); gld.f = q('i', gld.bar); D.live.append(thf.e); D.live.prepend(gld.e); R.appendChild(gld.bar);
+  function layThief() { // 화면 밖이나 가로 화면의 오른쪽 판 뒤에 있는 도적을 가장자리에서 가리키고, 황금 시간의 남은 만큼을 맨 위에 그려요
+    const o = field('thief'), g = field('golden') || 0; let on = false;
+    if (o) {
+      toScreen(o.tip, ctx.cam, _s); const under = !view.portrait && lim.botL > 200 && _s.y > lim.bot, side = under || (!view.portrait && lim.botL > 200 && lim.bot < view.h * 0.6) ? lim.botL : view.w, x0 = 29, x1 = side - 29, y0 = (view.portrait ? view.top0 : lim.top) + 66, y1 = (view.portrait ? view.bot0 : view.h) - 44, x = (x0 + x1) / 2, y = (y0 + y1) / 2, k = _s.behind ? -1 : 1, dx = (_s.x - x) * k, dy = (_s.y - y) * k;
+      on = _s.behind || _s.x < 4 || _s.x > (under ? side : view.w) - 4 || _s.y < y0 - 40 || _s.y > y1 + 24;
+      if (on) {
+        const s = Math.min((x1 - x) / Math.max(1, Math.abs(dx)), (y1 - y) / Math.max(1, Math.abs(dy))), at = `translate3d(${Math.round(x + dx * s)}px,${Math.round(y + dy * s)}px,0)`, turn = `rotate(${Math.atan2(dx, -dy).toFixed(2)}rad)`, left = Math.round(o.k * 100) / 100;
+        if (at !== thf.at) { thf.at = at; thf.e.style.transform = at; } if (turn !== thf.turn) { thf.turn = turn; thf.b.style.transform = turn; } if (left !== thf.k) { thf.k = left; thf.e.style.setProperty('--k', left); }
+      }
+    }
+    if (on !== thf.on) { thf.on = on; tog(thf.e, 'on', on); } const lit = g > 0; if (lit !== gld.on) { gld.on = lit; tog(gld.e, 'on', lit); tog(gld.bar, 'on', lit); } if (lit) setX(gld.f, g);
   }
   // ───────── 보스의 말 ─────────
   // 얼굴, 이름, 말 한마디. 새 말이 오면 바로 바꾸고, 창이 열려 있는 동안에는 숨어요. D가 없으면 치워요
@@ -1334,7 +1367,7 @@ export function makeUi(ctx) {
     D.red.hidden = !(rB || (LOUD.on && treas.wait) || offer() || SLOT_IDS.some(canUpGear)); D.redS.hidden = !(rS || rQ); subs.bag.red.book.hidden = !rB; subs.shop.red.qi.hidden = !rQ; if (subs.shop.bar.hidden === qi1) subs.shop.bar.hidden = !qi1; drawFit();
     D.redM.hidden = !(higher() || (S.top > 0 && !S.seen.tower)); // 더 높은 스테이지가 열려 있거나, 무한의 탑을 아직 안 봤어요
     const rK = canBreak(), rM = mateSum() > (S.seen.mt || 0); D.redK.hidden = !(rK || rM); subs.mu.red.mate.hidden = subs.mate.red.mate.hidden = !rM; subs.mate.red.mu.hidden = !rK; if (rK && told !== S.jing) { told = S.jing; log('경지 돌파 가능', '스킬', '#ffd976'); play('gong', { gain: 0.3 }); } // 심득이 다 모였으면 한 번만 알려요
-    drawBrews(); drawWave(); stars.draw(); treas.draw(); gems.draw(); if (quest.draw()) dirty = true;
+    drawBrews(); drawWave(); stars.draw(); treas.draw(); gems.draw(); souls.draw(); if (quest.draw()) dirty = true;
     drawPower();
     tog(D.auto, 'on', S.auto); const abo = S.auto && S.abo && qiLv('auto') > 0; if (D.abo.hidden === abo) D.abo.hidden = !abo; const sp = qiLv('speed') > 0; if (D.spd.hidden === sp) { D.spd.hidden = !sp; dirty = true; } if (sp) { put(D.spn, `×${speed()}`); tog(D.spd, 'on', speed() > 1); } if (D.auto._p !== S.auto) { D.auto._p = S.auto; D.auto.setAttribute('aria-pressed', S.auto); }
     drawMute(); drawJob(); drawNext(); drawSkills(); drawEq(); news(); cards();
@@ -1345,7 +1378,7 @@ export function makeUi(ctx) {
     if (m !== 'end') hideEnd(); if (m !== 'field') rest.stop();
     if (m === 'title') drawTitle();
     if (m === 'field' || m === 'title') closePick();
-    if (m !== 'field') { close(); closeAway(); clearLive(); treas.hide(); gems.hide(); return; }
+    if (m !== 'field') { close(); closeAway(); clearLive(); treas.hide(); gems.hide(); souls.off(); return; }
     if (was === m) { refresh(); return; }
     lock = performance.now() + 420; hold = 0.55; poll = 0.25; gearT = 0.7; dirty = true; refresh();
     if (toastQ) { const a = toastQ; toastQ = null; toast(a[0], a[1]); }
@@ -1362,14 +1395,14 @@ export function makeUi(ctx) {
     if (dirty) measure();
     roll(r); hpBar(r); coolDown(); bossHp(r);
     if (logQ.length && (gearT -= r) <= 0) { gearT = 0.24; log(...logQ.shift()); }
-    treas.update(r); gems.update(r); drawStreak(r); voStep(r); fade(logs, r, 0.3); fade(toasts, r, 0.21);
+    treas.update(r); gems.update(r); souls.update(r); drawStreak(r); voStep(r); fade(logs, r, 0.3); fade(toasts, r, 0.21);
     if (zoneT > 0 && (zoneT -= r) <= 0) { tog(D.zone, 'on', false); tog(R, 'h-ban', false); }
     if (ctx.cam) {
       if ((plateList && plateList.length) || bubN) ctx.cam.updateMatrixWorld(); // 카메라가 방금 옮겨 간 자리로 맞춰요. 안 그러면 한 박자 늦게 따라와요
-      layPlates(); layBubs(r); layEdge();
+      layPlates(); layBubs(r); layEdge(); layThief();
     }
   }
 
   mode(ctx.mode || 'title');
-  return { mode, refresh, toast, log, streak, gear, zone, bubble, voice, plates, relic: (o) => { save(); card('relic', 4.8, (late) => { if (late) o.p = null; treas.got(o); }); }, mix: (p) => card('mix', 3.1, () => gems.mix(p)), away, end, win, pick, closePick, open, closeAll, get anyOpen() { return !!sheet || awayOn || winOn || endOn; }, get blocking() { return awayOn || winOn || endOn; }, wakeUp: () => rest.stop(), update };
+  return { mode, refresh, toast, log, streak, gear, zone, bubble, voice, plates, relic: (o) => { save(); card('relic', 4.8, (late) => { if (late) o.p = null; treas.got(o); }); }, mix: (p) => card('mix', 3.1, () => gems.mix(p)), climb: (...a) => souls.show(...a), climbOff: () => souls.off(), soulHit: (n) => souls.hit(n), fused: (p) => { souls.fused(p); if (ctx.trial) ctx.trial.fused(p); }, away, end, win, pick, closePick, open, closeAll, get anyOpen() { return !!sheet || awayOn || winOn || endOn; }, get blocking() { return awayOn || winOn || endOn; }, wakeUp: () => rest.stop(), update };
 }

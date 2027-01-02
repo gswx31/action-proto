@@ -155,7 +155,7 @@ export function makeSoulUi(U, sheets) {
   function mix(p) { save(); line.push(p); U.log('합일 발견', FUSE[p].n, FUSE[p].c, `${mixCount()}/${FUSE.length}`); play('link', { gain: 0.9, rate: 1.5 }); }
   const stop = () => { if (now >= 0) { now = -1; m.e.hidden = true; } };
   function update(r) {
-    if (now < 0) { if (!line.length || view.rest || (ctx.ui && ctx.ui.anyOpen)) return; now = line.shift(); t = 0; const f = FUSE[now]; m.e.style.setProperty('--fc', f.c); sign(m.g[0], f.a); sign(m.g[1], f.b); put(m.b, f.n); put(m.s, `공격력, 체력 +${Math.round(MIX.gain * 100)}%`); m.e.hidden = false; }
+    if (now < 0) { if (!line.length || view.rest || U.root._cl || (ctx.ui && ctx.ui.anyOpen)) return; now = line.shift(); t = 0; const f = FUSE[now]; m.e.style.setProperty('--fc', f.c); sign(m.g[0], f.a); sign(m.g[1], f.b); put(m.b, f.n); put(m.s, `공격력, 체력 +${Math.round(MIX.gain * 100)}%`); m.e.hidden = false; }
     t += r; if (t > MS) { stop(); return; }
     const w = view.w, h = view.h, side = w > h || w > 900 ? Math.min(430, w * 0.52) : 0, x = (w - side) / 2, y = h * 0.3, k = smooth(0, 0.3, t), pop = t < 0.3 ? 0 : Math.exp(-(t - 0.3) * 5), bye = clamp((MS - t) / 0.35, 0, 1), gap = 150 * (1 - k) + 40 * k - pop * 12;
     m.g.forEach((e, i) => { e.style.transform = `translate(${(x + (i ? gap : -gap)).toFixed(1)}px,${y.toFixed(1)}px) scale(${(1 + pop * 0.5).toFixed(3)})`; e.style.opacity = (clamp(t * 8, 0, 1) * bye).toFixed(2); });

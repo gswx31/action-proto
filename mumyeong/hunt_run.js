@@ -222,16 +222,17 @@ export function makeHunt(F, H) {
   }
   function stoneStep(free, dt) {
     if (!STONE.on) return;
+    if (H.hold() && !(stone && stone.on)) return; // 황금 도적이 나와 있거나 황금 시간이면 비석도 기다려요
     if (!stone || !stone.on) { if (!free || storm) return; S.stl -= dt; if (S.stl <= 0) { S.stl = 0; if (!fighting() && !(due() && daeT < 6) && EVENT.ask('stone')) raise(); } return; }
     if (!H.truce()) stone.t += dt; const k = Math.min(1, stone.t / 1.1), s = Math.sin(stone.t * 2.4); stone.body.position.y = -2.4 * (1 - k) * (1 - k); stone.light.material.opacity = (0.3 + 0.08 * s) * k; stone.core.material.opacity = 0.4 * k; stone.face.material.opacity = 0.75 + 0.25 * s; stone.base.material.opacity = 0.55 + 0.3 * s;
-    if (free && stone.t > 0.7 && gap(stone) < STONE.touch) touch();
+    if (free && !H.gold() && stone.t > 0.7 && gap(stone) < STONE.touch) touch();
   }
 
   // ═════════ 소굴의 물결 ═════════
   let waveN = 0, waveT = 0; // 지금 몇째 물결인지, 다음 물결이 저절로 오기까지
-  const waves = () => WAVE.on && !off() && stageNow().kind === 'horde', thick = () => thickT > 0 || (!!storm && storm.id === 'wind' && !off());
+  const waves = () => WAVE.on && !off() && stageNow().kind === 'horde', thick = () => thickT > 0 || H.gold() || (!!storm && storm.id === 'wind' && !off());
   const swell = (k) => (!thick() ? 1 : stageNow().kind === 'elite' ? THICK.elite : k), rushing = () => thick() && !off() && stageNow().kind !== 'elite'; // rushing: 나오는 졸개가 서성이지 않고 바로 달려드는지
-  const alive = (r = 99) => { let n = 0; for (const f of foes) if (f.alive && !f.boss && !f.dae && f.d < r) n++; return n; }, few = () => view.low || view.few;
+  const alive = (r = 99) => { let n = 0; for (const f of foes) if (f.alive && !f.boss && !f.dae && !f.thief && f.d < r) n++; return n; }, few = () => view.low || view.few;
   const room = () => alive() < H.most(Math.round(WAVE.max * (few() ? WAVE.low : 1)), few()); // 벌집 향낭을 지녔으면 더 많이 나와 있어요
   function wave() { // 다 잡았거나 때가 됐으면 다음 물결
     if (waveN && (H.truce() || (waveT > 0 && alive() > (alive(WAVE.near) ? WAVE.left : WAVE.lag)))) return null; // 담 너머에 뒤처진 몇을 기다리느라 쉬지 않아요
@@ -276,7 +277,7 @@ export function makeHunt(F, H) {
     } else H.speedTo(f, 0, 10, 16, dt);
     H.turnTo(f, face, 9, dt); H.gait(f, 'guard', 0.5);
   }
-  function hurtOnes(f) { const M = ROLE.heal; return foes.filter((o) => o !== f && o.alive && !o.boss && !o.dae && o.drop <= 0 && o.hp < o.max * M.low && F.gapOf(o, f) < M.r).sort((a, b) => a.hp / a.max - b.hp / b.max).slice(0, M.n); }
+  function hurtOnes(f) { const M = ROLE.heal; return foes.filter((o) => o !== f && o.alive && !o.boss && !o.dae && !o.thief && o.drop <= 0 && o.hp < o.max * M.low && F.gapOf(o, f) < M.r).sort((a, b) => a.hp / a.max - b.hp / b.max).slice(0, M.n); }
   function cure(f) { // 손에 모은 기운이 다친 둘에게 이어져요
     const M = ROLE.heal; for (const o of hurtOnes(f)) { const n = o.max * (o.big || o.rich ? M.big : M.k); o.hp = Math.min(o.max, o.hp + n); o.crack = clamp(1 - o.hp / o.max, 0, 1); o.fig.crack(o.crack); fx('bolt', V(f.x, f.y + f.fig.height * 0.8, f.z), V(o.x, o.y + o.fig.height * 0.6, o.z), { color: M.c, secs: 0.4, width: 1.3 }); fx('ring', up(o.x, o.z), { color: M.c, size: 1.8, secs: 0.4, flat: true }); fx('num', V(o.x, o.y + o.fig.height + 0.2, o.z), `+${fmtNum(n)}`, { cls: 'heal' }); }
     snd('skill', { gain: 0.3, rate: 1.4, pan: H.panOf(f) });
@@ -323,7 +324,7 @@ export function makeHunt(F, H) {
     if (!path.ok || !path.n) return null; while (path.i < path.n - 1 && Math.hypot(path.x[path.i] - me.x, path.z[path.i] - me.z) < 0.5) path.i++; return put(path.x[path.i], path.z[path.i], path.i === path.n - 1 ? stop2 : 0);
   }
   const nextOrb = (r) => { let best = null, bd = r; for (const o of orbs) if (o.on && !o.skip) { const d = gap(o); if (d < bd && H.safe(o.x, o.z)) { bd = d; best = o; } } return best; };
-  const calls = () => !!stone && stone.on && stone.t > STONE.walk && !fighting(); // 비석으로 갈 때가 됐는지
+  const calls = () => !!stone && stone.on && stone.t > STONE.walk && !fighting() && !H.hold(); // 비석으로 갈 때가 됐는지
   function lead(f, arms) { // 싸우는 동안 발이 갈 데. 그동안에도 f를 쳐요. 갈 데가 없으면 null
     const me = F.me; if (off()) return null;
     for (const o of foes) { // 곧 꽂힐 화살과 들이받기에서 옆으로 비켜서요
@@ -347,7 +348,7 @@ export function makeHunt(F, H) {
   function step(dt, live) {
     if (!live) return; fillHoop(dt); gloom(dt); orbStep(dt); if (off()) return; const free = H.free();
     if (thickT > 0 && free) thickT -= dt; if (waveT > 0 && !H.truce()) waveT -= dt;
-    if (!dae && due() && free && (daeT -= dt) <= 0) { if (ctx.heroHp < F.stat.hp * 0.5) daeT = 1; else if (EVENT.ask('dae')) arrive(); } // 지쳐 있으면 조금 기다려 줘요
+    if (!dae && due() && free && !H.hold() && (daeT -= dt) <= 0) { if (ctx.heroHp < F.stat.hp * 0.5) daeT = 1; else if (EVENT.ask('dae')) arrive(); } // 지쳐 있으면 조금 기다려 줘요
     stoneStep(free, dt); stormStep(free, dt);
   }
 
@@ -356,7 +357,8 @@ export function makeHunt(F, H) {
     fall() { hideHoop(); return fighting(); }, // 주인공이 쓰러졌어요. 대두목과 싸우다 쓰러졌으면 참
     crowd: () => (off() ? 1 : fighting() ? DAE.cap : swell(THICK.full)), // 나와 있는 졸개의 수에 곱하는 값
     more: () => (off() || fighting() ? 1 : swell(THICK.more)), rush: () => !fighting() && rushing(), // 한 무리의 수에 곱하는 값, 나오자마자 달려드는지
-    busy: () => !off() && (fighting() || !!storm || (due() && daeT < 5)), // 이동안에는 난입 고수도, 자동 보스 도전도 기다려요
+    free: () => H.free(), swollen: () => thick(), wake: () => wakeAll(), // 황금 도적이 물어봐요
+    busy: () => !off() && (H.hold() || fighting() || !!storm || (due() && daeT < 5)), // 이동안에는 난입 고수도, 자동 보스 도전도 기다려요
     boost(st) { if (storm && storm.id === 'wind' && !off()) { st.haste *= storm.M.haste; st.move *= storm.M.move; } return st; }, // 질풍
     seen: () => (fighting() && dae.d < 8.5 ? dae : null), // 카메라가 같이 담을 대두목
     bar: () => (fighting() ? { name: dae.dae.name, lv: dae.dae.lv, k: clamp(dae.hp / dae.max, 0, 1), hp: Math.max(0, dae.hp), max: dae.max } : null),

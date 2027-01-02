@@ -35,7 +35,7 @@ export const brewLeft = (id) => S.br[id] || 0; // 남은 초
 export const brewCost = () => Math.round(4.5 * Math.max(full(), Math.max(S.best, S.top) * 3)) * 10; // 레벨을 따라 비싸져요. 환생한 뒤에도 가 본 데까지는 셈에 넣어요
 export const brewFull = (id) => brewLeft(id) > brewSecs() * 5; // 여섯 번까지 쌓여요
 export function drink(id) { if (!BREW[id] || brewFull(id) || !pay(brewCost())) return false; S.br[id] = brewLeft(id) + brewSecs(); turn++; return true; }
-export function giveBrew(id, secs) { S.br[id] = Math.min(7200, brewLeft(id) + secs); turn++; } // 은자 없이 얻은 영약(전서구)
+export function giveBrew(id, secs) { S.br[id] = Math.min(7200, brewLeft(id) + secs); turn++; } // 은자 없이 얻은 영약(황금 도적)
 export function brewStep(dt) { let end = ''; for (const id in S.br) if ((S.br[id] -= dt) <= 0) { delete S.br[id]; turn++; end = id; } return end; } // 방금 다한 영약을 돌려줘요
 
 // ───────── 경지: 심득을 모아 돌파해요. 실패는 없고 환생해도 그대로예요 ─────────

@@ -6,7 +6,7 @@ import { UNIQ, uniqSay } from './uniq.js';
 export const SOUL = { on: true, k: 0.8, star: 0.2, big: 1.3, twice: 0.6, gap: 0.3, steps: [1, 2, 4, 8, 16], pow: 0.12, powStar: 0.02, powMix: 0.04, due: 0.16, dueAt: [60, 75] }; // on: 거짓이면 혼과 별이 꺼져요, k: 혼으로 얹은 힘의 몫, star: 별 하나마다 세지는 몫, big: 별 셋의 넓이와 수, twice·gap: 별 다섯의 두 번째 힘과 늦은 초, steps: 별마다 더 얻을 수, pow: 전투력에 넣는 몫, due: 적이 미리 셈하는 몫, dueAt: 그 몫이 차기 시작하는 레벨과 다 차는 레벨
 export const MIX = { on: true, every: 6, wait: 0.8, force: 0.55, gain: 0.02 }; // on: 거짓이면 합일이 꺼져요, every: 몇 초마다, wait: 두 힘이 잠잠하면 이만큼 더 기다렸다가 저절로, force: 1초에 내는 몫(지역의 몫에 곱해요), gain: 처음 터뜨릴 때마다 영영 오르는 공격력과 체력
 const LEG = [0, 0, 0, 0, 1, 1.25, 1.5]; // 등급의 배수. data.js의 legK와 같아요
-const TEST = Q.has('soul') && ['new', 'zone', 'job', 'all'].some((k) => Q.has(k)); // 시험: ?zone=3&soul이면 고유 무기 몇을 지니고 시작해요. 맛보기 판에서만 들어요
+const TEST = Q.has('soul') && ['new', 'zone', 'job', 'all', 'tower'].some((k) => Q.has(k)); // 시험: ?zone=3&soul이면 고유 무기 몇을 지니고 시작해요. 맛보기 판에서만 들어요
 
 // ───────── 여덟 기운 ─────────
 export const ELEM = [
@@ -52,8 +52,8 @@ export const gemStar = (i) => (SOUL.on && S.uq[i] > 0 ? starAt(S.us[i]) : 0); //
 export const gemNext = (i) => { let n = S.us[i]; for (const to of SOUL.steps) { if (n < to) return { n, to }; n -= to; } return null; }; // 다음 별까지: 얻은 수, 드는 수. 다 찼으면 null
 export const gemK = (i) => 1 + SOUL.star * gemStar(i);
 const MANY = new Set(['spike', 'cuts', 'wolf', 'snake', 'knives', 'bolt', 'shade', 'pet', 'bomb']), HARD = new Set(['echo', 'drink', 'pillars', 'lance']), bigger = {}; // 수가 느는 것, 넓이도 수도 없어서 그만큼 세지는 것. 나머지는 넓어져요
-export function gemOf(i) { // 별 셋부터 달라지는 그 힘의 숫자
-  const u = UNIQ[i], s = gemStar(i); if (s < 3) return u; const key = `${i}|${s > 4}`; if (bigger[key]) return bigger[key];
+export function gemOf(i, s = gemStar(i)) { // 별 셋부터 달라지는 그 힘의 숫자
+  const u = UNIQ[i]; if (s < 3) return u; const key = `${i}|${s > 4}`; if (bigger[key]) return bigger[key];
   const o = { ...u }, K = SOUL.big; if (u.fx === 'moon') o.secs = +(u.secs * K * (s > 4 ? 1.25 : 1)).toFixed(1); else if (MANY.has(u.fx)) { o.hits = Math.round(u.hits * K); o.k = (u.k * u.hits * K) / o.hits; } else if (HARD.has(u.fx)) o.k = u.k * K; else o.r = u.r * K; return (bigger[key] = o);
 }
 export const gemText = (i) => { const s = gemStar(i), g = gemNext(i); return S.uq[i] > 0 ? [s ? `★${s}` : '', g ? `${g.n}/${g.to}` : ''].filter(Boolean).join(' ') : ''; }; // ★2 3/4

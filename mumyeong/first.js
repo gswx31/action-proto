@@ -39,7 +39,7 @@ export function makeFirst(H) {
   const k = () => NAMES[S.fi], at = () => FIRST.steps[S.fi].at;
   const uniqs = () => S.uq.reduce((n, g) => n + (g > 0 ? 1 : 0), 0);
   const HAD = { // 저절로 벌써 일어났는지
-    dae: () => EVENT.begun.has('dae'), stone: () => EVENT.begun.has('stone'), relic: () => S.tz.some((n) => n > 0), rival: () => S.mates.some((n) => n > 0), uniq: () => S.fu > 0 || uniqs() > 1, boss: () => S.top > 0 || H.strong(),
+    dae: () => EVENT.begun.has('dae'), stone: () => EVENT.begun.has('stone'), relic: () => S.tz.some((n) => n > 0), rival: () => S.mates.some((n) => n > 0), uniq: () => uniqs() > 1, /* 합일은 탑에서 빌린 혼으로도 보니까 세지 않아요 */ boss: () => S.top > 0 || H.strong(),
   };
   const DO = { // 불러와요. 참을 돌려주면 마친 거예요
     crowd: () => true,

@@ -11,8 +11,10 @@ import { RIVALS } from './rival.js';
 import { DEPTH, openTo, nextOf, aimAt, keepAt, turnTo } from './depth.js';
 import { relicPow, relicRest, burnOn, BURN } from './relic.js';
 import { HUNT } from './hunt.js';
+import { THIEF } from './thief.js';
 import { gemK, gemOf, gemDrop, mixK, mixFind, soulPow, soulDue, soulPick } from './soul.js';
 import { CRAFT } from './craft.js';
+import { CLIMB, ELITE, rise, risePay, faceOf, faceN } from './climb.js';
 export { SLOT_IDS };
 
 // ───────── 장비 ─────────
@@ -743,20 +745,35 @@ export function daePrize(st) { // 희귀 이상 장비를 칸마다 하나씩. �
   for (let k = 0; k < D.loot; k++) { const u = lucky && !k, slot = u ? 'sword' : slotFor(st, got.length < SLOT_IDS.length ? got : []), g = u ? rollGrade(UQ_G) : rollGrade(odds, k === 1 ? 3 : 2); got.push(slot); if (g > 2) S.dryG = 0; gears.push(giveGear(slot, st, g, 1.05)); }
   return { gears: gears.sort((a, b) => a.g - b.g), xin: gainXin(XIN.rival, st.zone) };
 }
+// ───────── 황금 도적(thief.js) ─────────
+export const thiefPay = (st, mobs, secs) => { const lv = foeLv(st); let hp = 0, coin = 0; for (const k of st.foes) { const q = foeStats(k, lv, st.zone); hp += q.hp / st.foes.length; coin += q.coin / st.foes.length; } return { hp: Math.max(hp * mobs, (daeOf(st).hp * secs) / HUNT.dae.secs), coin }; }; // hp: 도적의 체력. 졸개 mobs마리 몫과, 권장 전투력의 주인공이 secs초 치는 몫 가운데 큰 쪽. coin: 졸개 한 마리의 은자. 정예와 소굴에서도 보통 졸개로 쳐요
+const sackOdds = (st) => finer(st.K.odds).map((v, g) => (g > 2 ? v * THIEF.rare : v));
+export function thiefGear(st, min) { const g = rollGrade(sackOdds(st), min); if (g > 2) S.dryG = 0; return giveGear(slotFor(st), st, g); } // 금자루에서 튀어나오는 것 하나
+export function thiefPrize(st, n, min, best, uniq) { // 잡은 상. 하나는 best 등급 이상이고, uniq 확률로 하나가 그 스테이지의 고유 무기예요. 좋은 것이 뒤에
+  const lucky = chance(uniq), got = [], gears = [];
+  for (let k = 0; k < n; k++) { const u = lucky && !k, slot = u ? 'sword' : slotFor(st, got.length < SLOT_IDS.length ? got : []), g = u ? rollGrade(UQ_G) : rollGrade(sackOdds(st), k === 1 ? best : min); got.push(slot); if (g > 2) S.dryG = 0; gears.push(giveGear(slot, st, g, 1.05)); }
+  return gears.sort((a, b) => a.g - b.g);
+}
 // ───────── 무한의 탑 ─────────
 // 층마다 지금 사냥터의 졸개가 떼로 몰려오고, 다섯 층마다 떠돌이 고수(rival.js)가 하나 막아서요. 층이 곧 적의 레벨이라 어느 사냥터에서 들어가도 세기는 같아요
 // lv0·lv: 1층의 레벨과 한 층에 오르는 레벨, n: 한 층의 졸개 수(고수 앞으로 갈수록 둘씩 늘어요), boss: 몇 층마다 고수인지, hp·atk: 졸개의 세기에 곱하는 값, secs: 고수를 이기는 데 드는 초(어림), coin: 층을 깨면 주는 은자(밑값, 레벨마다), rest: 다음 층까지의 틈(초), stall: 이만큼 아무도 못 잡으면 먼 적을 가까이 다시 불러요
 export const TOWER = { lv0: 4, lv: 2, n: 12, boss: 5, hp: 1, atk: 1, secs: 12, coin: [10, 6], rest: 0.9, stall: 12 };
 const towerL = (f) => TOWER.lv0 + TOWER.lv * f, towerZ = (L) => Math.max(0, Math.ceil(L / JOB_LV) - 1);
-export const towerBossAt = (f) => f % TOWER.boss === 0, towerN = (f) => TOWER.n + 2 * (f % TOWER.boss), towerCoin = (f) => Math.round((TOWER.coin[0] + TOWER.coin[1] * towerL(f)) * (towerBossAt(f) ? 3 : 1));
+export const towerBossAt = (f) => f % TOWER.boss === 0, towerN = (f) => (rise.on && faceOf(f) ? faceN(faceOf(f).n, f) : TOWER.n + 2 * (f % TOWER.boss)), towerCoin = (f) => Math.round((TOWER.coin[0] + TOWER.coin[1] * towerL(f)) * (towerBossAt(f) ? 3 : 1) * towerLow(f));
+const towerLow = (f) => (rise.on && f <= rise.was ? CLIMB.low : 1); // 벌써 깬 층은 은자를 조금만 줘요
+export const towerBig = (f) => (rise.on && faceOf(f) ? faceN(faceOf(f).big, f) : 0), towerRich = (f) => (rise.on && faceOf(f) ? faceN(faceOf(f).rich, f) : 0); // 그 층에 섞여 나오는 정예와 우두머리의 수
 export function towerStage(f) { // f층의 가짜 스테이지. 땅과 졸개의 생김새는 고른 스테이지의 것이고 세기만 그 층의 것이에요. zone은 고른 스테이지의 것을 그대로 둬서(졸개의 말, 지도와 도감이 여는 탭) 지역의 벽은 K에 곱해 넣어요
   const home = stageHome(), L = towerL(f), zt = towerZ(L), zh = home.zone, lv = L - zh * JOB_LV, H = KIND.horde;
   const K = { ...H, max: 16, low: 10, pack: [6, 8], see: 16, drop: 0, hp: (H.hp * TOWER.hp * mobK(zt) * wall(zt)) / (mobK(zh) * wall(zh)), atk: (H.atk * TOWER.atk * wallA(zt)) / wallA(zh) };
+  const F = rise.on ? faceOf(f) : null; if (F) Object.assign(K, { max: F.max, low: F.low, pack: F.pack, hp: K.hp * F.hp * risePay(), atk: K.atk * F.atk, coin: (H.coin || 1) * towerLow(f), big: ELITE }); // 혼을 쌓으며 오르는 탑은 층마다 얼굴이 달라요(climb.js)
   return { ...home, arena: 'tower', floor: f, kind: 'horde', K, lv: [lv, lv] };
 }
 export function towerBoss(f, R) { // 다섯 층마다 막아서는 고수. 난입 고수(rivalOf)와 같은 셈이고 레벨만 그 층의 것이에요
   const L = towerL(f), z = towerZ(L), h = due(L);
-  return { ...R, trial: true, stage: stageHome().i, big: false, lv: lvShow(z, L - z * JOB_LV), full: L, hp: Math.round(h.atk * (1.5 * h.haste + skillK(z) * 1.35) * 0.55 * TOWER.secs * wall(z) * CRAFT_K), atk: h.hp * (1 + h.def / DEF) * 0.055 * wallA(z) };
+  return { ...R, trial: true, stage: stageHome().i, big: false, lv: lvShow(z, L - z * JOB_LV), full: L, hp: Math.round(h.atk * (1.5 * h.haste + skillK(z) * 1.35) * 0.55 * TOWER.secs * wall(z) * CRAFT_K * risePay()), atk: h.hp * (1 + h.def / DEF) * 0.055 * wallA(z) };
+}
+export function giveSoul(i) { // 탑에서 가져온 혼 하나. 처음이면 그 고유 무기를 전설로 얻고, 있던 것이면 하나 더 얻은 것이 돼요. 돌려주는 값은 soul_run.js의 got과 같은 꼴이에요
+  const first = !(S.uq[i] > 0); if (first) { S.uq[i] = 4; S.hunt[i] = 0; } rev++; return { u: i, first, name: uniqName(i), ...gemDrop(i, first) };
 }
 export function towerPrize() { // 고수를 이긴 층에서 주는 장비 하나. 고른 스테이지의 것이고 희귀 이상이에요
   const st = stageHome(), g = rollGrade(RE[1]); if (g > 2) S.dryG = 0; return giveGear(slotFor(st), st, g, 1.05);

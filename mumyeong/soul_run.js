@@ -5,6 +5,8 @@ import { UNIQ } from './uniq.js';
 import { SOUL, MIX, FUSE, gemStar, gemOf, gemLog, gemK, soulNow, soulK, soulUp, mixForce, pairNow, soulTry } from './soul.js';
 import { S, chance } from './core.js';
 import { autoSoul, foundMix, uniqName } from './data.js';
+import { makeTeam, HUSH } from './climb_run.js';
+import { climbZone, rise } from './climb.js';
 
 const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), at = (x, y, z) => ({ x, y, z });
 const live = (o) => o && o.alive && !(o.drop > 0);
@@ -14,11 +16,13 @@ export function askTag(t, text) { // 바닥의 이름 옆에 금빛 물음표. �
   const m = t.material.map, g = m.image.getContext('2d'); g.font = '700 46px "Song Myung","Nanum Myeongjo","Batang",serif'; const x = Math.min(484, 256 + g.measureText(text).width / 2 + 34); g.font = '700 58px "Song Myung","Nanum Myeongjo","Batang",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 11; g.strokeStyle = 'rgba(14,9,6,.95)'; g.strokeText('?', x, 41); g.fillStyle = '#ffd54a'; g.fillText('?', x, 41); m.needsUpdate = true;
 }
 
-export function makeSoul(F, H) {
+export function makeSoul(F, H, bare) { // bare: 그림 없이 합일만 낼 때 쓰는 둘째 벌(climb_run.js)
   const wrap = (pow, more) => Object.create(F, { strike: { value: (f, q, o) => F.strike(f, q, { ...o, pow }) }, knife: { value: (f, q, o) => F.knife(f, q, { ...o, pow }) }, area: { value: (r, k, o) => F.area(r, k, { ...o, pow }) }, ...more });
   const mute = { addCoin: { value: () => {} } }, sets = {}, set = (id, pow, more) => sets[id] || (sets[id] = makeUniq(wrap(pow, more))); // 힘마다 따로 둬요. 둘레를 도는 칼이 서로를 걷어 내지 않아요
   const G = { fire: (u, f, k) => set('mix', 3).fire(u, f, k) }, P = wrap(3);
   let mark = 0, it = null, left = 0, next = 0, count = 0, mixT = MIX.every * 0.5, pair = -1, stageZ = 0;
+
+  let low = null; const team = bare ? null : makeTeam(F, H, { fire: set, blend: (p, f, k, show) => (show ? { blend } : low || (low = makeSoul(Object.create(F, HUSH), H, true))).blend(p, f, k) }); // 무한의 탑에서 쌓은 혼들
 
   // ───────── 힘 하나를 내요. 별 다섯이면 조금 늦게 한 번 더 ─────────
   function burst(id, pow, i, f, k, rate = 1) { // rate: 피해에만 곱하는 지역의 몫
@@ -31,7 +35,7 @@ export function makeSoul(F, H) {
   // ───────── 혼: 낀 무기와 같은 규칙으로 따로 세요 ─────────
   function sync() { // 1초에 네 번. 얹은 것과 지역이 바뀌었는지 봐요
     if (!SOUL.on) { it = null; pair = -1; return; } if (S.way) soulTry(); if (autoSoul()) F.ui('log', '혼 장착', uniqName(S.soul), UNIQ[S.soul].c);
-    stageZ = H.stage().zone; const i = soulNow(); pair = pairNow(); if (i < 0) { it = null; return; }
+    stageZ = H.stage().zone; let i = soulNow(); pair = pairNow(); if (team && team.sync()) { pair = -1; stageZ = climbZone(); if (rise.held.some((h) => h.i === i)) i = -1; /* 탑에서 얹은 혼과 같으면 한 번만 터져요 */ } if (i < 0) { it = null; return; }
     const k = soulK(i), rate = soulUp(i, stageZ); if (it && it.i === i) { it.k = k; it.rate = rate; } else { it = { i, u: UNIQ[i], k, rate }; left = 2; next = 0; count = 0; }
   }
   function proc(on, f) {
@@ -40,13 +44,14 @@ export function makeSoul(F, H) {
     F.later(0.09, () => { if (F.ok()) burst('two', 2, i, f, k, rate); });
   }
   function hit(f, q, o) { // 때릴 때마다. 쓰러뜨렸으면 어느 힘이었는지 적어 둬요
+    if (team) team.hit(f, q, o);
     mark = f.hp <= 0 ? o.pow || 0 : 0; if (!it || !o.main || o.zap) return; const on = it.u.on; proc(q.crit && on === 'crit' ? 'crit' : on === 'every' ? 'every' : 'hit', f);
   }
   const mine = () => mark < 2; // 낀 무기의 '처치 시'를 불러도 되는지. 혼과 합일이 잡은 것으로는 안 터져요
-  function kill(f, mute) { const m = mark; mark = 0; f.pow = m; /* 날아가는 몸과 옷의 폭발이 이어받아요 */ if (it && !mute && m !== 1 && m !== 3) proc('kill', { x: f.x, y: f.y, z: f.z, fig: f.fig, alive: false }); }
-  const cast = (f) => { if (it) F.later(0.4, () => proc('skill', f)); };
+  function kill(f, mute) { const m = mark; mark = 0; f.pow = m; /* 날아가는 몸과 옷의 폭발이 이어받아요 */ if (team) team.kill(f, m); if (it && !mute && m !== 1 && m < 3) proc('kill', { x: f.x, y: f.y, z: f.z, fig: f.fig, alive: false }); }
+  const cast = (f) => { if (team) team.cast(f); if (it) F.later(0.4, () => proc('skill', f)); };
   function step(dt) {
-    const f = H.foe(); if (!H.fighting() || !live(f)) { if (mixT > 0) mixT = Math.max(0, mixT - dt); return; } // 걸어가는 동안에도 합일의 때는 차요
+    if (team) team.step(dt); const f = H.foe(); if (!H.fighting() || !live(f)) { if (mixT > 0) mixT = Math.max(0, mixT - dt); return; } // 걸어가는 동안에도 합일의 때는 차요
     if (it && it.u.on === 'time' && (left -= dt) <= 0) left = burst('two', 2, it.i, f, it.k, it.rate) === false ? 0.5 : it.u.v;
     if (pair >= 0 && (mixT -= dt) < -MIX.wait) { mixT = MIX.every; fuse(f); }
   }
@@ -169,11 +174,12 @@ export function makeSoul(F, H) {
     const q = FUSE[p], c = foot(o), k = (mixForce(stageZ) * q.m) / q.hits; ring(me(), q.c, 3, 0.35); const found = foundMix(p); if (!found) fx('num', up(c, 3), q.n, { cls: 'big', ink: q.c, k: 1.35 }); SHOW[q.n](c, o, k, q);
     if (found) { F.slow(0.28, 0.45); F.ui('mix', p); }
   }
+  const blend = (p, f, k) => { const q = FUSE[p]; SHOW[q.n](foot(f), f, k, q); }; // 세기를 정해서 합일 하나를 내요
   // ───────── 거듭 얻은 고유 무기 ─────────
   function got(r) { // 주운 순간. 빛이 몸으로 빨려 들어가고, 왼쪽 알림에 별이 적혀요
     if (!r || !(r.u >= 0) || !r.more) return; const c = UNIQ[r.u].c, m = me(); for (let i = 0; i < 3; i++) fx('flow', up(spot(m, i * 2.1, 1.7), 0.4 + i * 0.5), F.me.fig.chest, { n: 9, color: c, secs: 0.45 });
     if (r.coin) F.ui('log', ...gemLog(r)); if (!r.rose) return; // 바닥에서 주워 안 팔린 것은 screen.js의 gear가 적어요
     ring(m, c, 4.5, 0.6); fx('burst', m, { color: c, size: 3.4, secs: 0.8 }); F.snd('level', { gain: 0.6 });
   }
-  return { worn, hit, mine, kill, cast, sync, step, leave, got, show: (p, f) => { const q = FUSE[p]; SHOW[q.n](foot(f), f, 0.01, q); } };
+  return { worn, hit, mine, kill, cast, sync, step, leave, got, blend, show: (p, f) => { const q = FUSE[p]; SHOW[q.n](foot(f), f, 0.01, q); } };
 }

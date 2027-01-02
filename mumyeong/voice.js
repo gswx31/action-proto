@@ -41,7 +41,7 @@ export const painter = { big: null, small: null, log: null, low: 0, busy: null }
 // big(글, { color, secs, ask })와 log는 screen.js가, small(글, 빛깔, 몇째 줄)은 fx.js가 걸어요
 export const lamp = { sum: 0, dim: 1, near: false }; // fx.js가 적어요: 바로 앞 프레임에 더한 빛의 합, 지금의 짙기, 붉은 자리가 곁에 있는지
 let ctx = null, raw0 = null, now = null, rest = 0, queue = [], minor = [], slots = [0, 0], held = [], claim = {}, clock = 0;
-const live = () => !!ctx && ctx.mode === 'field' && !view.rest, field = () => ctx && ctx.field, open = () => !!(ctx && ctx.ui && ctx.ui.anyOpen);
+const live = () => !!ctx && ctx.mode === 'field' && !view.rest, field = () => ctx && ctx.field, open = () => !!(ctx && ((ctx.ui && ctx.ui.anyOpen) || (ctx.trial && ctx.trial.still))); // 탑의 카드가 떠 있는 동안에도 기다려요
 export const fighting = () => { const f = field(); return !!(f && f.bossBar && f.bossBar()); }; // 보스, 난입 고수, 대두목과 싸우는 중인지
 
 export function hook(c) { // fx.js가 만들어질 때 한 번. 소리는 이보다 먼저 만들어져 있어요
