@@ -4,6 +4,7 @@
 import { S, clamp, PER, SLOT_IDS } from './core.js';
 import { ZONES, STAGES, stageNow, stageLock, OPT, SLOT_NAME, GRADE, bookOf, bookSum, ownCount, hasPiece, uniqName, uqLeft, legK, BOOK_ALL } from './data.js';
 import { UNIQ, uniqSay } from './uniq.js';
+import { gemK, gemOf } from './soul.js';
 import { put, putH, tog, anim, POP, headHTML, cut, GOLD, railOf } from './ui_kit.js';
 import { pic } from './pics.js';
 
@@ -74,7 +75,7 @@ export function makeBookUi(U, sheet) {
       tog(o.e, 'all', B.hasSet && B.hasUniq); tog(o.e, 'no', lk);
       put(q('span', o.set), gain(B.set)); tog(o.set, 'on', B.hasSet);
       put(q('b', o.uq), uniqName(i)); put(q('span', o.uq), gain(B.uniq)); tog(o.uq, 'on', B.hasUniq);
-      put(o.left, lk ? '' : B.hasUniq ? `${GRADE[S.uq[i]].name} | ${uniqSay(i, legK(S.uq[i]))}` : `고유 무기 확정까지 ${uqLeft(i)}마리`);
+      put(o.left, lk ? '' : B.hasUniq ? `${GRADE[S.uq[i]].name} | ${uniqSay(i, legK(S.uq[i]) * gemK(i), gemOf(i))}` : `고유 무기 확정까지 ${uqLeft(i)}마리`);
       put(o.go, lk ? '잠김' : hunt ? '사냥 중' : '파밍하러 가기'); tog(o.go, 'here', hunt);
     });
   }

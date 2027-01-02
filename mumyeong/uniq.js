@@ -72,7 +72,7 @@ const RATE = { hit: (v) => 2.2 * v, every: (v) => 2.2 / v, crit: (v) => Math.min
 const SHARE = [0.7, 0.8, 1, 1.2, 1.5, 1.8], by5 = (v) => Math.max(1, Math.round(v * 20)) / 20;
 UNIQ.forEach((u, i) => { const z = Math.floor(i / 5); u.k = u.hits ? by5(((z < 6 ? SHARE[z] : 1.8 + 0.06 * (z - 5)) * u.m) / RATE[u.on](u.v) / u.hits) : 0; }); // 한 번 때리는 세기
 const WHEN = { hit: (v) => `공격 시 ${pc(v)} 확률로`, every: (v) => `공격 ${v}번마다`, crit: () => '치명타 시', kill: (v) => (v < 1 ? `처치 시 ${pc(v)} 확률로` : '처치 시'), skill: () => '스킬 사용 시', time: (v) => `${v}초마다` };
-export function uniqSay(i, k = 1) { // 특수 효과를 적은 글. k는 등급의 배수
-  const u = UNIQ[i], L = [`${WHEN[u.on](u.v)} ${u.name}`]; if (u.hits) L.push(`공격력의 ${pc(u.k * k)} 피해${u.hits > 1 ? ` ${u.hits}회` : ''}`); if (u.atk) L.push(`${u.secs}초 동안 공격력 +${pc(u.atk * k)}`);
+export function uniqSay(i, k = 1, u = UNIQ[i]) { // 특수 효과를 적은 글. k는 등급의 배수, u는 별이 붙어 달라진 숫자(soul.js)
+  const L = [`${WHEN[u.on](u.v)} ${u.name}`]; if (u.hits) L.push(`공격력의 ${pc(u.k * k)} 피해${u.hits > 1 ? ` ${u.hits}회` : ''}`); if (u.atk) L.push(`${u.secs}초 동안 공격력 +${pc(u.atk * k)}`);
   if (u.stun) L.push(`기절 ${u.stun}초`); if (u.cold) L.push('느려짐'); if (u.burn) L.push(`${u.burn}초 동안 불탐`); if (u.open) L.push(`받는 피해 +${pc(u.open)}`); if (u.heal) L.push(`체력 ${pc(u.heal * k)} 회복`); if (u.coin) L.push('은자 추가 획득'); return L.join(', ');
 }

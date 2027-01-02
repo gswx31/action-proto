@@ -119,6 +119,7 @@ const fresh = () => ({
   mate: -1, mates: Array(MATE_N).fill(0), // 데리고 다니는 동료(rival.js의 몇째인지, 없으면 -1)와 고수마다 이긴 횟수. 환생해도 그대로예요
   tz: Array(ZONE_N).fill(0), tw: -1, th: Array(ZONE_N).fill(0), // 지역 보물(relic.js): 단계(0이면 없음), 지닌 것(없으면 -1), 마지막으로 얻은 뒤 잡은 몫. 환생해도 그대로예요
   dae: 0, fb: 0, stl: 300, // 대두목까지 잡은 우두머리(0~10), 가장 길었던 연속 처치, 다음 비석까지 남은 사냥 시간(초). 모두 hunt_run.js가 써요. 환생해도 그대로예요
+  soul: -1, us: Array(STAGE_N).fill(0), fu: 0, // 무기 혼(soul.js): 얹은 고유 무기(없으면 -1), 고유 무기마다 처음 뒤로 더 얻은 수, 한 번이라도 터뜨린 합일(한 자리씩). 환생해도 그대로예요
   near: [], // 아직 못 이긴 보스에게 가장 가까이 간 기록: [스테이지, 남은 체력(%)]. 도전 단추에 보여요. 이기면 안 보이고, 환생하면 지워요
   qs: 0, qn: 0, noq: false, // 임무(quest.js): 지금 몇째인지, 그 임무를 받은 뒤로 한 몫, 화면에서 껐는지. 환생해도 이어져요
   seen: {}, // 한 번씩만 보여 준 것
@@ -184,6 +185,7 @@ export function load() {
     }
     S.tower = Math.max(0, Math.floor(S.tower) || 0); S.jing = clamp(Math.floor(S.jing) || 0, 0, JING_N - 1); S.xin = Math.max(0, Math.floor(d.xin === undefined ? +d.keys : S.xin) || 0); // v37까지 모은 열쇠는 쓸 데가 없었어요. 그만큼 심득으로 바꿔 줘요
     S.tz = f.tz.map((n, i) => clamp(Math.floor(Array.isArray(S.tz) && +S.tz[i]) || 0, 0, 6)); S.th = f.th.map((n, i) => Math.max(0, (Array.isArray(S.th) && +S.th[i]) || 0)); S.tw = clamp(Math.floor(+S.tw), -1, ZONE_N - 1); if (!(S.tz[S.tw] > 0)) S.tw = -1;
+    S.us = f.us.map((n, i) => (S.uq[i] > 0 ? clamp(Math.floor(Array.isArray(S.us) && +S.us[i]) || 0, 0, 9999) : 0)); S.fu = Math.max(0, Math.floor(+S.fu) || 0) & (2 ** 28 - 1); S.soul = Number.isFinite(+S.soul) ? clamp(Math.floor(+S.soul), -1, STAGE_N - 1) : -1; if (!(S.uq[S.soul] > 0)) S.soul = -1;
     S.mates = f.mates.map((n, i) => Math.max(0, Math.floor(Array.isArray(S.mates) && +S.mates[i]) || 0)); S.mate = clamp(Math.floor(+S.mate), -1, MATE_N - 1); if (!(S.mates[S.mate] > 0)) S.mate = -1;
     S.qs = d.qs === undefined ? -1 : Math.floor(+S.qs) || 0; S.qn = Math.max(0, Math.floor(+S.qn) || 0); // -1이면 quest.js가 알맞은 자리를 찾아요
     return true;

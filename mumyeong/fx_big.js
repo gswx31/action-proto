@@ -329,7 +329,7 @@ export function makeBig(K) {
   const arcK = kit(null, 64, lit(arcGeo(), 64));
   const flatGeo = new THREE.BufferGeometry(); flatGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1], 3)); flatGeo.setIndex([0, 1, 2, 0, 2, 3]);
   const LAND = 20, landA = new THREE.InstancedBufferAttribute(new Float32Array(LAND * 4), 4); landA.setUsage(THREE.DynamicDrawUsage); flatGeo.setAttribute('aK', landA);
-  const landK = kit(null, LAND, swarm(flatGeo, landMat, LAND)); landK.m.renderOrder = 9;
+  const landK = kit(null, LAND, swarm(flatGeo, landMat, LAND)); landK.m.renderOrder = 1; // 붉은 자리(2)보다 먼저 그려서, 바닥의 독이나 진이 붉은 자리를 가리지 않아요
   function land(kind, x, y, z, r, c, k, seed, a) {
     if (landK.n >= LAND || !(a > 0.004)) return; const i = landK.n * 4, d = landA.array; d[i] = kind; d[i + 1] = k; d[i + 2] = seed; d[i + 3] = a;
     _q.identity(); lay(landK, x, y + 0.03, z, r, 1, r, c);

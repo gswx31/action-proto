@@ -1607,6 +1607,7 @@ export function makeFx(ctx) {
     w.fs = Math.min(clamp(view.w * 0.15, 44, 96) * (String(cls).includes('big') ? 1.2 : 1), (view.w * 0.84) / Math.max(1, wideOf(s))); // 긴 말도 화면 안에 들어오게
     w.half = Math.min(view.w / 2, (wideOf(s) * w.fs) / 2 + 10);
     w.el.className = 'f-word' + tags(cls, 'f-w-'); w.el.style.color = color; w.tx.textContent = s;
+    if (o && o.ask) { w.tx.textContent = s.slice(0, -1); const mk = document.createElement('s'); mk.textContent = '?'; mk.style.cssText = 'color:#ffd54a;text-decoration:none'; w.tx.append(mk); } // 아직 못 본 합일을 낼 고유 무기는 끝의 물음표만 금빛이에요
     w.el.style.fontSize = w.fs.toFixed(1) + 'px'; w.el.style.visibility = 'visible';
     drawWord(w);
   }

@@ -10,6 +10,8 @@ import { WAYS, wayMap } from './ways.js';
 import { RIVALS } from './rival.js';
 import { relicPow, relicRest, burnOn, BURN } from './relic.js';
 import { HUNT } from './hunt.js';
+import { gemK, gemOf, gemDrop, mixK, mixFind, soulPow, soulDue, soulPick } from './soul.js';
+import { CRAFT } from './craft.js';
 export { SLOT_IDS };
 
 // ───────── 장비 ─────────
@@ -86,7 +88,7 @@ export const legendOn = (slot) => legK(S.gear[slot].g);
 // 고유 무기: 무기 칸의 전설 이상은 모두 그 스테이지의 고유 무기예요. 몇째 것인지 돌려주고, 아니면 -1이에요
 export const uniqOf = (slot, it) => (slot === 'sword' && it.g > 3 && it.s > 0 ? it.s - 1 : -1);
 export const uniqName = (i, way = S.way) => `${UNIQ[i].n}${TAIL[way] || NOUN[way] || '검'}`;
-export const powerOf = (slot, it) => { const k = legK(it.g), u = uniqOf(slot, it); return !k ? '' : u >= 0 ? uniqSay(u, k) : LEGEND[slot] ? LEGEND[slot].say(k) : ''; }; // 그 장비의 특수 효과를 적은 글. 없으면 빈 글
+export const powerOf = (slot, it) => { const k = legK(it.g), u = uniqOf(slot, it); return !k ? '' : u >= 0 ? uniqSay(u, k * gemK(u), gemOf(u)) : LEGEND[slot] ? LEGEND[slot].say(k) : ''; }; // 그 장비의 특수 효과를 적은 글. 없으면 빈 글
 
 // ───────── 장비 효과 ─────────
 // 등급이 좋을수록 많이 붙어요: 일반 없음, 고급 하나, 희귀 둘, 영웅과 전설 셋, 신화와 불멸 넷. 희귀부터 무기에는 꼭 속성이 붙어요
@@ -242,7 +244,7 @@ export const starNext = (i) => { const n = S.ms[i], to = STAR[STAGES[i].kind][Ma
 export const starSum = () => { let n = 0; for (let i = 0; i < STAGE_N; i++) n += starOf(i); return n; };
 export const starK = () => Math.floor(starSum() / STAR_N) * STAR_K;
 export function hunted(i, n = 1) { const was = starOf(i); S.ms[i] += n; const now = starOf(i); if (now === was) return 0; rev++; return now; } // n마리를 잡았어요. 별이 새로 붙었으면 이제 몇 개인지를 돌려줘요
-const allSum = (gear = S.gear, brew = true) => { const t = optSum(gear), b = bookSum(); for (const k in b) t[k] += b[k]; const k = towerK() + starK(); t.atk += k; t.hp += k; if (S.mate >= 0) { const [id, v] = mateGive(S.mate); t[id] += v; } return addGrow(t, brew); }; // 장비 효과와 도감과 동료와 수련과 영약과 내공을 더한 것
+const allSum = (gear = S.gear, brew = true) => { const t = optSum(gear), b = bookSum(); for (const k in b) t[k] += b[k]; const k = towerK() + starK() + mixK(); t.atk += k; t.hp += k; if (S.mate >= 0) { const [id, v] = mateGive(S.mate); t[id] += v; } return addGrow(t, brew); }; // 장비 효과와 도감과 동료와 수련과 영약과 내공을 더한 것
 
 // 동료: 난입 고수를 처음 이기면 합류하고, 같은 고수를 UP만큼 이길 때마다 별이 다섯까지 붙어요. 데리고 다니는 한 명만 같이 싸우고 능력치를 올려 줘요. 숫자는 어림이에요
 // k: 동료의 한 방(공격력에 곱해요), up: 별 하나마다 세지는 몫
@@ -262,11 +264,15 @@ let rev = 0; // 장비가 바뀔 때마다 하나씩 올라가요
 export const UP_MAX = 20;
 export const upCost = (slot) => Math.round(12 * 1.5 ** S.gear[slot].up * (1 - qiV('forge'))) * 5;
 export const canUpGear = (slot) => S.gear[slot].up < UP_MAX && S.coin >= upCost(slot);
+export function putSoul(i) { S.soul = i; S.seen.sl = 1; rev++; } // 혼을 손으로 골랐어요. 그 뒤로는 저절로 바뀌지 않아요
+export function autoSoul() { const i = soulPick(); if (i < 0 || i === S.soul) return false; S.soul = i; rev++; return true; } // 고유 무기가 둘이 되면 저절로 얹어요
+export function foundMix(p) { if (!mixFind(p)) return false; rev++; return true; } // 처음 터뜨린 합일이면 참
 export function upGear(slot) { if (!canUpGear(slot)) return false; S.coin -= upCost(slot); S.gear[slot].up++; rev++; return true; }
 
 // ───────── 능력치 ─────────
 const STEP_LV = JOB_LV / PER; // 스테이지 하나가 여섯 레벨이에요
 const JOB_K = [1, 1.15, 1.35, 1.6, 1.9, 2.3]; // 전직마다 오르는 공격력과 체력
+const CRAFT_K = CRAFT.on ? CRAFT.foe : 1; // 캐릭터마다 쌓고 터뜨리는 몫(craft.js)만큼 적의 체력도 늘려요. 권장 전투력은 그대로예요
 const BASE = { atk: 30, hp: 300, lv: 0.05 }; // 맨몸의 공격력과 체력, 레벨마다 오르는 몫
 const UNIT = { sword: 1.2, robe: 12, hat: 1.4 }, STEP = { sword: 1.2, robe: 12, hat: 2 }, UP_K = 0.07; // 세기 1과 강화 한 번이 그 칸에서 얼마인지, 강화 한 번에 장비가 세지는 몫
 export const DEF = 500; // 방어력이 이만큼이면 받는 피해가 절반이에요
@@ -297,12 +303,12 @@ const might = (h, kit) => 2 * Math.sqrt(h.atk * (1.5 * h.haste + kit / (1 - Math
 const deckPow = () => skillPow() * (1 + qiV('skill')) * (1 + jingK()); // 스킬이 레벨과 내공과 경지로 세진 몫
 const NONE = { critK: 0, boss: 0, leech: 0, dodge: 0, cool: 0, coin: 0, exp: 0, drop: 0, el: 0 };
 const FLAIR = { sword: 0.12, robe: 0.06, hat: 0.06, glove: 0.06, shoe: 0.03, charm: 0.03 }, flair = (gear) => SLOT_IDS.reduce((n, k) => n + FLAIR[k] * legK(gear[k].g), 1); // 전설부터 붙는 특수 효과도 전투력에 넣어요(어림). 안 넣으면 특수 효과가 없는 장비가 더 좋다고 나와요
-const force = (gear = S.gear) => might(heroStats(gear), FORCE[S.job] * deckPow()) * flair(gear) * extraK(gear) * (1 + relicPow()); // 반올림하지 않은 전투력. 조금 오르는 것도 놓치지 않고 견줘요
+const force = (gear = S.gear) => might(heroStats(gear), FORCE[S.job] * deckPow()) * flair(gear) * extraK(gear) * (1 + relicPow()) * (1 + soulPow(gear)); // 반올림하지 않은 전투력. 조금 오르는 것도 놓치지 않고 견줘요
 export const power = (gear = S.gear) => Math.round(force(gear)); // 전투력. 레벨과 장비와 스킬을 숫자 하나로
 // 그 레벨의 스테이지에서 장비를 맞춘 주인공 어림(희귀쯤, 강화도 제때). 적의 세기와 권장 전투력은 모두 여기에 맞춰요
 const DUE = Array.from({ length: ZONE_N * JOB_LV + 301 }, (_, L) => { // 마지막 직업은 레벨에 끝이 없어서 300레벨 더 셈해 둬요. far는 6지역을 지난 뒤로 지나온 지역 수(도감이 쌓이는 몫)
  
-  const job = clamp(Math.ceil(L / JOB_LV) - 1, 0, JOB_MAX), far = Math.max(0, L / JOB_LV - JOB_MAX - 1), g = { p: (L + 8) * 1.25, up: Math.min(UP_MAX, 2 + L / 12) }, k = JOB_K[job] * (1.02 + 0.03 * job + 0.02 * far), aid = Math.min(1, L / 12), h = { atk: (BASE.atk + plain('sword', g) + sideSum('sword', () => g) * aid) * (1 + BASE.lv * L) * k, hp: (BASE.hp + plain('robe', g) + sideSum('robe', () => g) * aid) * (1 + BASE.lv * L) * k, def: plain('hat', g), haste: 1 + soft('glove', g), move: 1 + soft('shoe', g), crit: soft('charm', g) };
+  const job = clamp(Math.ceil(L / JOB_LV) - 1, 0, JOB_MAX), far = Math.max(0, L / JOB_LV - JOB_MAX - 1), g = { p: (L + 8) * 1.25, up: Math.min(UP_MAX, 2 + L / 12) }, k = JOB_K[job] * (1.02 + 0.03 * job + 0.02 * far), aid = Math.min(1, L / 12), h = { atk: (BASE.atk + plain('sword', g) + sideSum('sword', () => g) * aid) * (1 + BASE.lv * L) * k * soulDue(L), hp: (BASE.hp + plain('robe', g) + sideSum('robe', () => g) * aid) * (1 + BASE.lv * L) * k, def: plain('hat', g), haste: 1 + soft('glove', g), move: 1 + soft('shoe', g), crit: soft('charm', g) };
   return { ...h, power: might({ ...h, ...NONE }, skillK(Math.max(0, Math.ceil(L / JOB_LV) - 1)) * 1.35) };
 });
 export const due = (L) => DUE[clamp(Math.round(L), 1, DUE.length - 1)];
@@ -375,7 +381,7 @@ export const FOE_CRY = ['내 가면!', '두고 보자!', '크윽!', '졌다!', '
 export function foeStats(kind, lv, zone, K = KIND.norm) { // lv는 그 지역 안의 레벨(1~30). K는 스테이지의 종류
   const k = FOES[kind], big = Math.sqrt(k.hpK), L = zone * JOB_LV + lv, h = due(L);
   return {
-    hp: h.atk * mobK(zone) * k.hpK * K.hp * wall(zone),
+    hp: h.atk * mobK(zone) * k.hpK * K.hp * wall(zone) * CRAFT_K,
     atk: (h.hp / 32) * (1 + h.def / DEF) * k.atkK * K.atk * wallA(zone),
     exp: (perKill() * big * K.exp) / KIND.norm.exp, // 이기면 얻는 경험치(레벨의 몇 배인지). 주인공의 레벨과 전직 단계를 따라가서, 앞선 지역으로 먼저 가도 갑자기 빨라지지 않아요
     coin: Math.max(1, Math.round((rint(3, 6) + 1.2 * L) * big * K.coin)),
@@ -564,7 +570,7 @@ export const STAGES = WHO.map((D, i) => {
     i, zone, n, kind, K: KIND[kind], no: `${zone + 1}-${n + 1}`, name: PLACE[zone][n], lv: [lv - STEP_LV + 1, lv], foes: PACK[i], land: FAR[zone - 6] ? FAR[zone - 6].land[n] : null, // land: 7지역부터의 하늘과 바람, 땅이 없을 때 빌려 쓸 땅(like)
    
     set: i + 1, ilv: L, need: round3(h.power * Math.sqrt((secs / 20) * bite) * wall(zone) ** 0.875 * 1.15), // 여기서 나오는 벌, 그 장비의 레벨, 권장 전투력
-    boss: { ...D, stage: i, big: n === PER - 1, lv: lvShow(zone, lv), full: L, hp: Math.round(h.atk * (1.5 * h.haste + sk * 1.35) * 0.55 * secs * wall(zone)), atk: h.hp * (1 + h.def / DEF) * 0.06 * bite * wallA(zone) },
+    boss: { ...D, stage: i, big: n === PER - 1, lv: lvShow(zone, lv), full: L, hp: Math.round(h.atk * (1.5 * h.haste + sk * 1.35) * 0.55 * secs * wall(zone) * CRAFT_K), atk: h.hp * (1 + h.def / DEF) * 0.06 * bite * wallA(zone) },
   };
 });
 export const stageHome = () => STAGES[clamp(S.stage, 0, STAGES.length - 1)], stageNow = () => arena.st || stageHome(); // Home은 고른 스테이지, Now는 지금 싸우는 곳. 던전과 탑에서는 가짜 스테이지예요
@@ -615,6 +621,7 @@ export function giveGear(slot, st, g, k = rnd(0.9, 1.1), want = '') {
   const bit = 1 << SLOT_IDS.indexOf(slot), had = S.own[st.i], it = { k: slot, g, p: gearP(ilvOf(st), g, k), s: st.set, o: rollOpts(slot, g, want), n: 1 }, u = uniqOf(slot, it), gain = gainOf(it), even = evenOf(it, gain), first = u >= 0 && !S.uq[u]; rev++;
   S.own[st.i] = had | bit; if (u >= 0) { S.uq[u] = Math.max(S.uq[u], g); S.hunt[u] = 0; }
   const r = { slot, g, s: it.s, u, first, name: gearName(slot, it), tag: u >= 0 || g > 3 ? gearName(slot, it) : wareName(slot, it.s), better: gain > 0.5 && !even, even, gilt: !!giltOf(it), up: Math.max(1, Math.round(gain)), coin: 0, fresh: !(had & bit), done: had !== BOOK_ALL && S.own[st.i] === BOOK_ALL, book: `${st.no} ${st.name}` };
+  if (u >= 0) Object.assign(r, gemDrop(u, first)); // 거듭 얻은 고유 무기에는 별이 붙어요(soul.js)
   if (!r.better && !even && g < Math.min(4, S.low)) { r.coin = gainCoin(priceOf(it)); return r; }
   S.bag.push(it); if (S.bag.length > bagMax()) { const out = S.bag.filter((q) => !q.lock && gainOf(q) <= 0.5).sort((a, b) => priceOf(a) - priceOf(b))[0] || S.bag.find((q) => !q.lock) || S.bag[0], got = sell(out); if (out === it) r.coin = got; } return r; // 방금 얻은 것이 팔렸으면 팔았다고 알려요
 }
@@ -674,7 +681,7 @@ export function givePrize(D, first = true) {
 // 난입 고수: 사냥하다 보면 이따금 뛰어들어 겨루자고 하는 떠돌이(rival.js). 주인공의 레벨에 맞춰 세지고, 열두 초쯤이면 이기는 체력이에요. 져도 잃는 것은 없어요
 export function rivalOf(st, R) {
   const L = Math.max(st.ilv, full()), z = clamp(Math.ceil(L / JOB_LV) - 1, 0, ZONE_N - 1), h = due(L);
-  return { ...R, rival: true, stage: st.i, big: false, lv: lvShow(z, L - z * JOB_LV), full: L, hp: Math.round(h.atk * (1.5 * h.haste + skillK(z) * 1.35) * 0.55 * 12 * wall(z)), atk: h.hp * (1 + h.def / DEF) * 0.055 * wallA(z) };
+  return { ...R, rival: true, stage: st.i, big: false, lv: lvShow(z, L - z * JOB_LV), full: L, hp: Math.round(h.atk * (1.5 * h.haste + skillK(z) * 1.35) * 0.55 * 12 * wall(z) * CRAFT_K), atk: h.hp * (1 + h.def / DEF) * 0.055 * wallA(z) };
 }
 export function rivalPrize(D) { // 희귀 이상 장비 둘과 은자와 경험치. 드물게 하나가 그 스테이지의 고유 무기예요
   const st = STAGES[D.stage], lucky = chance(0.05), got = [], gears = [];
@@ -707,7 +714,7 @@ export function towerStage(f) { // f층의 가짜 스테이지. 땅과 졸개의
 }
 export function towerBoss(f, R) { // 다섯 층마다 막아서는 고수. 난입 고수(rivalOf)와 같은 셈이고 레벨만 그 층의 것이에요
   const L = towerL(f), z = towerZ(L), h = due(L);
-  return { ...R, trial: true, stage: stageHome().i, big: false, lv: lvShow(z, L - z * JOB_LV), full: L, hp: Math.round(h.atk * (1.5 * h.haste + skillK(z) * 1.35) * 0.55 * TOWER.secs * wall(z)), atk: h.hp * (1 + h.def / DEF) * 0.055 * wallA(z) };
+  return { ...R, trial: true, stage: stageHome().i, big: false, lv: lvShow(z, L - z * JOB_LV), full: L, hp: Math.round(h.atk * (1.5 * h.haste + skillK(z) * 1.35) * 0.55 * TOWER.secs * wall(z) * CRAFT_K), atk: h.hp * (1 + h.def / DEF) * 0.055 * wallA(z) };
 }
 export function towerPrize() { // 고수를 이긴 층에서 주는 장비 하나. 고른 스테이지의 것이고 희귀 이상이에요
   const st = stageHome(), g = rollGrade(RE[1]); if (g > 2) S.dryG = 0; return giveGear(slotFor(st), st, g, 1.05);

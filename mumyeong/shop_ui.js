@@ -7,6 +7,7 @@ import { TRAIN, TRAIN_IDS, TR_MAX, trLv, trVal, trCost, train, BREW, BREW_IDS, b
 import { COIN } from './signs.js';
 import { put, putH, tog, anim, POP, GLOW, headHTML, holdOf, svg, IC } from './ui_kit.js';
 import { did } from './quest.js';
+import { gemLog } from './soul.js';
 import { pic } from './pics.js';
 
 const pct = (v) => `${+(v * 100).toFixed(1)}%`, clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -111,6 +112,7 @@ export function makeShopUi(U, sheet) {
       const g = r.g, wait = 60 + i * 75; anim(cells[i].e, [{ transform: 'rotateY(90deg) scale(.86)', filter: 'brightness(3)' }, { transform: `scale(${1.06 + Math.max(0, g - 2) * 0.09})`, filter: `brightness(${1.5 + g * 0.3})`, offset: 0.55 }, { transform: 'none', filter: 'none' }], 330 + g * 40, { delay: wait, fill: 'backwards' });
       if (g > 2) play(g > 3 ? 'gong' : 'skill', { gain: g > 3 ? 0.5 : 0.28, rate: 1 + i * 0.03, delay: wait / 1000 }); if (g > top) { top = g; topAt = i; }
       if (r.done) U.log('도감 완성', r.book, '#f3d48a');
+      U.log(...gemLog(r)); // 거듭 얻은 고유 무기의 별
     });
     if (top > 3) { const r = got[topAt]; toast(`${GRADE[r.g].name}${r.u >= 0 ? ' 고유 무기' : ' 장비'} 획득: ${r.name}`, 2.4); }
   }
