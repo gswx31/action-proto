@@ -15,7 +15,7 @@ window.makeField = (G) => {
   const RC = ['#b9b4ab', '#7fd07a', '#6fa8ff', '#c78bff', '#ffab3d'];
   const HOT = { g: '#2b120e', s: '#381812', d: '#180907', w: '#4f1d13', p: '#8a3420' }; // 지옥문 안
   const look = () => (W.hell ? HOT : W.look);
-  const base = (f) => { const k = 1 + LOOT.danger * (G.run().streak || 0); return { hp: (14 + 5.5 * f + 0.4 * f * f) * k * (SWAP.on && G.run().w2 ? SWAP.foe : 1), atk: (4 + 0.95 * f + 0.022 * f * f) * k }; }; // 오래 머물수록 조금씩 더 세다. 등에 무기를 메면 파수꾼과 보스까지 그만큼 더 버틴다
+  const base = (f) => { const k = 1 + LOOT.danger * (G.run().streak || 0); return { hp: (14 + 5.5 * f + 0.4 * f * f) * k * (SWAP.on && G.run().w2 ? SWAP.foe : 1) * (G.run().bare ? 1 : 1 + BOOKFOE[1] * Math.max(0, G.save().seen.length - BOOKFOE[0])), atk: (4 + 0.95 * f + 0.022 * f * f) * k }; }; // 오래 머물수록 조금씩 더 세다. 등에 무기를 메면 파수꾼과 보스까지 그만큼 더 버틴다
 
   let cv = null, c = null, sc = 1, vh = 700, dpr = 1, ground = null;
   let W = null, P = null, st = null, raf = 0, last = 0, stop = 0, slow = 0, shake = 0; // stop: 멈칫, slow: 느리게 흐르는 시간
@@ -376,7 +376,7 @@ window.makeField = (G) => {
       if (st.u.burst && e.bl) { let b = e.bl * bleedHit(e) * Math.max(1, e.blT); if (ELITE.on && e.ep) b = EP.hit(e, b, 'skill'); e.bl = 0; e.hp = Math.max(e.hp - b, least(e)); txt(e.x, e.y - e.r - 30, num(b), '#ff5a4a', 26); burst(e.x, e.y, '#d8241a', 18, 230); splat(e.x, e.y, 9, 'rgba(110,14,11,.5)'); }
     }
     if (st.u.exec && e.hp > 0 && e.hp <= e.max * 0.2 && least(e) < 0) { e.hp = 0; txt(e.x, e.y - e.r - 30, '처형', '#ff5a4a', 24); }
-    if (kind === 'atk' && e.hp > 0 && e.tr.includes('ref')) { if (sp(e)) hurt(e.atk * 0.08 / Math.max(1, st.aps), e, true); else if (e.act === 'curl' && W.t - (e.rT || -9) > 0.3) { e.rT = W.t; hurt(e.atk * 0.35, e, true); } } // 웅크린 가시를 치면 찔린다
+    if (kind === 'atk' && e.hp > 0 && e.tr.includes('ref')) { if (sp(e)) { const F = fm(); if (!(F || past) || e.rfA !== P.n) { e.rfA = P.n; hurt(e.atk * 0.08 / Math.max(1, st.aps) / ((F && F.rate) || 1), e, true); } } else if (e.act === 'curl' && W.t - (e.rT || -9) > 0.3) { e.rT = W.t; hurt(e.atk * 0.35, e, true); } } // 웅크린 가시를 치면 찔린다
     if (kind === 'atk' && P.fin && !held && e.k === 'mob' && !e.box && e.hp > 0 && !e.tr.includes('big')) { e.stun = Math.max(e.stun, 0.32); e.wind = 0; e.act = ''; e.z = 0; } // 세 번째 공격에는 졸개가 움찔한다
     if (e.k === 'boss' && e.hp > 0 && e.hp < e.max * (e.ob == null ? (e.ob = 0.8) : e.ob)) { e.ob -= 0.2; const o = { x: e.x + rnd(-80, 80), y: e.y + rnd(50, 100), r: 8, t: 0 }; fit(o); W.orbs.push(o); }
     dealt(e, d, kind, kb, back);
@@ -487,8 +487,12 @@ window.makeField = (G) => {
   }
   const wt = () => { const w = G.run().eq.w; return (w && w.t) || 'sword'; };
   // 공격 모양을 바꾸는 전설 무기(form.js). 지금 든 것이 그것이면 그 꼴을, 아니면 null
-  let form = null, formK = '';
-  function fm() { const w = G.run().eq.w, u = (w && w.u) || ''; if (u !== formK) { if (form && form.end) form.end(); formK = u; form = WFORM[u] ? WFORM[u](FK) : null; } return form; }
+  let form = null, formK = '', past = null; // past: 바꿔 들기 전의 무기가 이미 내보낸 것. 잠깐은 마저 친다
+  const HELD = ['whirl', 'beam', 'hook', 'swell'], THROWN = ['loose', 'rift', 'recall', 'hook', 'rod', 'spiral', 'waves'], ROUND = ['loose', 'whirl', 'rift', 'rod', 'spine', 'spiral']; // HELD 손에 쥐고 있어야 하는 것, THROWN 사거리가 휘두르는 거리가 아닌 것, ROUND 회전 베기를 스스로 그리지 않는 것
+  const pastOff = () => { if (past && past.f.end) past.f.end(); past = null; };
+  function pastStep(dt) { if (!past) return; if ((past.t -= dt) <= 0) return pastOff(); shot = true; past.f.step(dt); shot = false; }
+  const formDraw = (k) => [past && past.f, fm()].forEach((f) => { if (f && f[k]) { c.save(); f[k](); c.restore(); } });
+  function fm() { const w = G.run().eq.w, u = (w && w.u) || ''; if (u !== formK) { pastOff(); if (form && form.step && !HELD.includes(formK)) past = { f: form, t: 2.4 }; else if (form && form.end) form.end(); formK = u; form = WFORM[u] ? WFORM[u](FK) : null; } return form; }
   const wide = () => 1 + st.a.wide / 100;
   const reach = () => ({ sword: 60, dagger: 50, axe: 64, mace: 62, spear: 100, scythe: 74, bow: 215, staff: 190 })[wt()] * (wt() === 'staff' ? 1 : wide()) * artR() * ((fm() && form.reach) || 1) * SR.reach();
   const near2 = (x, y, r) => foes().filter((e) => Math.hypot(e.x - x, e.y - y) < r + e.r);
@@ -503,10 +507,12 @@ window.makeField = (G) => {
   const foes = () => W.en.filter((e) => e.hp > 0 && (e.aw || (e.k !== 'ghost' && e.k !== 'mine')) && (!W.pen || within(e))); // 불길 밖에서 구경하는 것은 맞지 않는다
   function aim(r) { let t = null, b = r; foes().forEach((e) => { const d0 = Math.hypot(e.x - P.x, e.y - P.y) - e.r, d = d0 - lure(e); if (d0 < r && d < b) { b = d; t = e; } }); return t; }
   const coolT = () => WSK[wt()][1] * (st.u.crown ? 0.5 : 1);
+  function part(f) { const v = st.atk; if (ent && ent.dm < 1) st.atk = v * ent.dm; const r = f(); st.atk = v; return r; } // 뽑으면서 나가는 스킬은 나중에 닿아도 그 몫만큼만 아프다
   function skill() {
     if (P.dead || P.sk > 0 || !G.run()) return;
+    if (P.art && P.art.w !== wt()) artIn(true); // 방금 바꿔 든 무기라면 먼저 새로 쥔다. 나중에 쥐면 이 스킬이 내보낸 것까지 지워진다
     const w = wt(), t = aim(240), full = artBig(t), m = wide() * full; P.fin = false; P.sk = coolT(); W.fall.wary(145); if (t) P.a = Math.atan2(t.y - P.y, t.x - P.x);
-    if (fm() && form.skill && form.skill({ t, full, m })) { G.snd('crit'); G.buzz(25); return; }
+    if (fm() && form.skill && part(() => form.skill({ t, full, m }))) { G.snd('crit'); G.buzz(25); return; }
     if (w === 'sword') { P.dash = { t: 0.24, a: P.a, hit: [], big: full }; P.sw = 1; P.swA = P.a; }
     if (w === 'dagger') for (let i = -5; i <= 5; i++) fling('knife', P.a + i * 0.15, { kb: 90, kind: full > 1 ? 'back' : 'skill' });
     if (w === 'axe') { P.spin = 2; P.spinT = 0; P.spinB = full; }
@@ -592,7 +598,7 @@ window.makeField = (G) => {
   }
   function swing(t) { attack(t); if (chance(st.a.twin)) { if (P.tw > 0 && !P.dead) again(t); P.tw = 0.13; } } // 아주 빠르게 휘두르면 앞의 연격을 먼저 낸다
   function attack(t) {
-    const A = artUse(), a = st.a, w = wt(), F = fm(), fin = ++P.n % FIN.n === 0 || SR.is('fury'), R = reach() * (fin ? FIN.r : 1) * (P.ring ? 1.15 : 1) * A.r, big = (fin ? FIN.dmg : 1) * A.d * ((F && F.dmg) || 1), v = st.atk * st.wt.mul * big; P.fin = fin; P.a = P.swA = Math.atan2(t.y - P.y, t.x - P.x); P.sw = 1; P.side *= -1; smash(P.x, P.y, Math.min(R, 100) * 0.8, 1); slash(t, R, w, fin, A);
+    const A = artUse(), a = st.a, w = wt(), F = fm(), fin = ++P.n % FIN.n === 0 || SR.is('fury'), R = reach() * (fin ? FIN.r : 1) * (P.ring ? 1.15 : 1) * A.r, big = (fin ? FIN.dmg : 1) * A.d * ((F && F.dmg) || 1), v = st.atk * st.wt.mul * big; P.fin = fin; P.a = P.swA = Math.atan2(t.y - P.y, t.x - P.x); P.sw = 1; P.side *= -1; smash(P.x, P.y, Math.min(R, 100) * 0.8, 1); slash(t, F && THROWN.includes(formK) ? R / F.reach : R, w, fin, A);
     const inR = (e, r) => Math.hypot(e.x - P.x, e.y - P.y) < r + e.r;
     const off = (e, b) => { let q = Math.atan2(e.y - P.y, e.x - P.x) - (b == null ? P.a : b); while (q > Math.PI) q -= TAU; while (q < -Math.PI) q += TAU; return Math.abs(q); };
     let hit = [];
@@ -854,7 +860,7 @@ window.makeField = (G) => {
   const ranged = () => wt() === 'bow' || wt() === 'staff';
   function again(t) {
     const d = st.d; P.ring = !!d.spin; attack(t); P.ring = false; if (P.dead) return;
-    if (d.spin) { const r = (ranged() ? 84 * wide() : reach() * 1.15) * (P.fin ? FIN.r : 1); show({ k: 'whirl', r, T: 0.36, a: P.swA, col: '#ffdf9a' }); if (ranged()) near2(P.x, P.y, r).forEach((e) => { if (strike(e, st.atk * st.wt.mul * 0.8, 'atk', 90)) proc(e); }); }
+    if (d.spin) { const far = ranged() || (!!fm() && ROUND.includes(formK)), r = (far ? 84 * wide() : reach() * 1.15) * (P.fin ? FIN.r : 1); show({ k: 'whirl', r, T: 0.36, a: P.swA, col: '#ffdf9a' }); if (far) near2(P.x, P.y, r).forEach((e) => { if (strike(e, st.atk * st.wt.mul * 0.8, 'atk', 90)) proc(e); }); }
     if (d.shred) { // 쌓인 출혈의 절반을 한꺼번에 흘리게 한다. 노린 적이 이미 쓰러졌으면 가장 많이 흘리는 적에게
       const l = near2(P.x, P.y, reach() * 1.15).filter((e) => e.bl > 1).sort((a, b) => b.bl - a.bl), e = t.hp > 0 && t.bl > 1 ? t : l[0]; if (!e) return;
       const n = Math.ceil(e.bl / 2); let v = n * bleedHit(e) * Math.max(1, e.blT) * 1.5; if (ELITE.on && e.ep) v = EP.hit(e, v, 'skill'); e.bl -= n; e.hp = Math.max(e.hp - v, least(e)); txt(e.x, e.y - e.r - 30, num(v), '#ff4a3a', 26); show({ k: 'shatter', x: e.x, y: e.y - 8, r: 72, T: 0.4, col: '#ff3020' }); show({ k: 'ring', x: e.x, y: e.y - 8, r: 50, T: 0.3, col: '#ff6a50' }); burst(e.x, e.y - 6, '#d8241a', 20, 280); splat(e.x, e.y, 9, 'rgba(110,14,11,.5)'); G.snd('crit'); if (e.hp <= 0) kill(e);
@@ -957,7 +963,7 @@ window.makeField = (G) => {
   // P.art: { w 무기, n 쌓인 수, t 남은 시간, on 되받아 벨 차례, s 멈춰 선 시간, c 모인 힘(0~1), h 기다리는 시간 }
   let edge = ''; // 지금 들어가는 공격이 싸움법을 살린 것이면 그 빛깔
   function artIn(swap) {
-    const w = wt(), R = G.run(); if (form && form.end) form.end(); form = null; formK = ''; P.art = { w, n: w === 'scythe' ? Math.min(ART.scythe[2].n, R.soul || 0) : 0, t: 0, on: false, s: 0, c: 0, h: 0 }; P.aw = ''; P.aR = 0; W.souls = []; W.crack = []; W.pop = []; W.popT = 0; W.popN = 0; // 거둔 영혼은 층을 넘어도 남는다
+    const w = wt(), R = G.run(); pastOff(); if (form && form.end) form.end(); form = null; formK = ''; P.art = { w, n: w === 'scythe' ? Math.min(ART.scythe[2].n, R.soul || 0) : 0, t: 0, on: false, s: 0, c: 0, h: 0 }; P.aw = ''; P.aR = 0; W.souls = []; W.crack = []; W.pop = []; W.popT = 0; W.popN = 0; // 거둔 영혼은 층을 넘어도 남는다
     if (swap) { const q = ART[w]; txt(P.x, P.y - 62, q[0], q[2].c, 24); W.bolts.push({ k: 'ring', x: P.x, y: P.y, r: 54, t: 0, T: 0.4, col: q[2].c }); } // 무기를 바꿔 들었다
   }
   const artR = () => { const A = P.art, w = wt(), q = ART[w][2]; return !A || A.w !== w ? 1 : w === 'axe' ? 1 + q.r * A.n : (w === 'sword' && A.on) || (w === 'bow' && A.s >= q.t) ? q.r : w === 'mace' && A.c >= 1 ? q.aim : 1; }; // 사거리
@@ -1012,7 +1018,7 @@ window.makeField = (G) => {
   function artStep(dt) {
     if (!P.art || P.art.w !== wt()) artIn(!!P.art); const A = P.art, w = A.w, q = ART[w][2], still = !P.mv && !P.roll && !P.dash && !P.ult, s0 = A.s; A.s = still ? A.s + dt : 0;
     W.crack = W.crack.filter((k) => (k.t += dt) < 3.2);
-    if (fm() && form.step) form.step(dt);
+    if (fm() && form.step) form.step(dt); pastStep(dt);
     if ((w === 'sword' || w === 'axe') && A.t > 0 && (A.t -= dt) <= 0) { A.t = A.n = 0; A.on = false; }
     if (w === 'bow' && A.s >= q.t && s0 < q.t) { P.cd = Math.min(P.cd, 0.05); G.snd('slit', { gain: 0.6, rate: 0.8 }); W.bolts.push({ k: 'ring', x: P.x, y: P.y + 4, r: 38, t: 0, T: 0.22, col: q.c }); } // 다 당겼다
     if (w === 'mace') {
@@ -1098,7 +1104,7 @@ window.makeField = (G) => {
   function beads(n, m, col, spin) { for (let i = 0; i < m; i++) { const a = -Math.PI / 2 + i * TAU / m + spin, x = P.x + Math.cos(a) * 33, y = P.y + 8 + Math.sin(a) * 17, on = i < n; el(x, y, on ? 5 : 3, on ? 4.2 : 2.4, 'rgba(0,0,0,.5)'); el(x, y, on ? 3.8 : 1.8, on ? 3.2 : 1.4, on ? col : 'rgba(255,255,255,.28)'); if (on) el(x - 0.8, y - 0.8, 1.3, 1.1, '#fff'); } }
   // 바닥에 그리는 것: 갈라진 땅, 영혼, 발밑의 고리, 창끝의 거리, 적의 등
   function artGround() {
-    if (fm() && form.under) { c.save(); form.under(); c.restore(); }
+    formDraw('under');
     W.crack.forEach((k) => { const hot = clamp(1 - k.t / 0.7, 0, 1); c.lineJoin = c.lineCap = 'round'; c.globalAlpha = clamp((3.2 - k.t) / 1.4, 0, 1) * 0.9; el(k.x, k.y, k.r * 0.34, k.r * 0.3, 'rgba(8,5,4,.5)'); [[6, '#0d0806'], [2.6, hot > 0 ? '#ffc46a' : '#33261c']].forEach(([lw, col]) => { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); k.l.forEach((p) => p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)))); c.stroke(); }); }); c.globalAlpha = 1;
     const A = P.art, w = wt(), q = ART[w][2], pulse = 0.5 + Math.sin(W.t * 9) * 0.5; if (!A || A.w !== w) return;
     W.souls.forEach((o) => { const y = o.y - 9 - Math.sin(W.t * 3 + o.x) * 3 - Math.min(1, o.t * 3) * 4, s = Math.sin(W.t * 5 + o.x) * 2.5; c.globalAlpha = clamp(o.t * 5, 0, 1) * (q.life - o.t < 2 ? 0.35 + Math.abs(Math.sin(o.t * 8)) * 0.55 : 1); el(o.x, o.y + 4, 8, 3, 'rgba(150,190,255,.3)'); el(o.x, y, 14, 15, 'rgba(160,200,255,.24)'); c.fillStyle = q.c; c.beginPath(); c.moveTo(o.x - 6, y); c.quadraticCurveTo(o.x - 6, y - 8, o.x, y - 8); c.quadraticCurveTo(o.x + 6, y - 8, o.x + 6, y); c.quadraticCurveTo(o.x + 4, y + 8, o.x + s, y + 14); c.quadraticCurveTo(o.x - 4, y + 8, o.x - 6, y); c.fill(); el(o.x - 2.2, y - 2, 1.3, 1.9, '#26335c'); el(o.x + 2.2, y - 2, 1.3, 1.9, '#26335c'); }); c.globalAlpha = 1;
@@ -1115,14 +1121,13 @@ window.makeField = (G) => {
   }
   // 어둠 위에 그리는 것: 머리 위의 불씨, 활이 겨눈 적
   function artTop() {
-    if (fm() && form.over) { c.save(); form.over(); c.restore(); }
     const A = P.art, w = wt(), q = ART[w][2]; if (!A || A.w !== w || P.dead) return;
     if (w === 'staff') W.en.forEach((e) => { if (!e.em || W.t > e.emT || e.gone) return; const z = e.k === 'mob' ? 1 : 1.35, y = e.k === 'boss' ? e.y - 116 : e.y - e.r * 2.6 - (e.k === 'mob' ? 15 : e.lord ? 16 : e.k === 'elite' ? 36 : 52); for (let i = 0; i < e.em; i++) { const x = e.x + (i - (e.em - 1) / 2) * 9.5 * z, f = 1 + Math.sin(W.t * 15 + i * 2 + e.x) * 0.16; el(x, y, 5.4 * z, 7.4 * z * f, 'rgba(20,6,2,.6)'); el(x, y - 0.5, 4 * z, 6.2 * z * f, '#ff7a22'); el(x, y + 1.2, 2.2 * z, 3.4 * z, '#ffe08a'); } });
     if (w === 'bow' && A.s >= q.t) { const t = aim(reach()); if (t) { const r = t.r + 9, y = t.y - t.r * 0.6; c.lineCap = 'round'; c.strokeStyle = q.c; c.lineWidth = 2.4; for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * TAU / 4; c.beginPath(); c.arc(t.x, y, r, a - 0.34, a + 0.34); c.stroke(); } } }
   }
   // 손에 든 무기에 드러나는 것: 철퇴는 머리 위로 들고, 활은 겨누고, 다 모이면 빛난다
   function artLook() {
-    if (fm() && form.look) { const l = form.look(); if (l) return l; }
+    if (fm() && form.look) { const l = form.look(); if (l) return Object.assign(l, XG.pose()); } // 문을 부르는 손짓은 어느 무기에서나 같다
     const xp = XG.pose(); if (xp) return xp;
     const A = P.art, w = wt(), q = ART[w][2]; if (!A || A.w !== w) return {};
     if (w === 'mace' && A.c > 0.25) return { rest: -Math.PI / 2, glow: A.c >= 1 ? 'rgba(255,196,106,.24)' : '' }; if (w === 'bow' && A.s > 0.1) return { rest: P.a };
@@ -2031,6 +2036,7 @@ window.makeField = (G) => {
     if (W.boxJ) { const q = W.boxJ, k = clamp(q.t / 0.3, 0, 1), o = clamp((q.t - 1.55) / 0.35, 0, 1), pop = q.t > 0.6 ? Math.max(0, 1 - (q.t - 0.6) * 4) : 0, x = P.x + (q.t < 0.6 ? Math.sin(q.t * 70) * q.t * 5 : 0), low = Math.max(P.y - 78, cy + Math.max(topY + 96, vh * 0.28, jobY + 48) + 50), y = P.y - 11 + (low - P.y + 11) * Math.sin(k * Math.PI / 2) * (1 - o), z = (19 + 25 * k) * (1 - 0.55 * o) * (1 + pop * 0.5), col = RC[q.c]; el(x, y, z * 0.95, z * 0.95, col + '3c'); drawIcon(c, { s: 'box' }, x, y, z, col); if (pop > 0) { c.globalAlpha = pop * (calm ? 0.3 : 0.8); el(x, y, z * 0.8, z * 0.7, '#fff'); c.globalAlpha = 1; } }
     if (LOUD.on) V.rings();
     W.bolts.forEach((b) => { if (b.t < 0 || b.hid) return; const p = b.t / b.T, dm = LOUD.on ? V.dim(b) : 1; c.globalAlpha = (1 - p) * dm; c.strokeStyle = b.col; if (b.draw) return b.draw(p); if (SHOW[b.k]) return SHOW[b.k](b, p); if (b.k === 'shape') { c.globalAlpha = (1 - p) * 0.75; trace(b.z, 1); c.fillStyle = b.col; c.fill(); return; } if (b.k === 'bang') { c.globalAlpha = Math.min(1, (1 - p) * 3); label(b.x, b.y - Math.sin(Math.min(1, p * 3) * Math.PI / 2) * 9, '!', b.col, 28 * (p < 0.15 ? 0.6 + p * 4 : 1.2 - Math.min(0.2, (p - 0.15) * 2))); } else if (b.k === 'star') { const r = b.r * (0.55 + 0.6 * p), n = b.r * 0.17 * (1 - p * 0.8); c.globalCompositeOperation = 'lighter'; c.globalAlpha = 1 - p * p; c.fillStyle = b.col; c.beginPath(); for (let i = 0; i < 8; i++) { const q = b.a + i * Math.PI / 4, l = i % 2 ? n : i % 4 ? r * 0.6 : r; c.lineTo(b.x + Math.cos(q) * l, b.y + Math.sin(q) * l); } c.fill(); c.globalCompositeOperation = 'source-over'; } else if (b.k === 'night') { c.globalAlpha = (1 - p) * 0.9; c.fillStyle = '#08021a'; c.beginPath(); c.rect(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2); b.safe.forEach((s) => { c.moveTo(s.x + s.r, s.y); c.arc(s.x, s.y, s.r, 0, TAU); }); c.fill('evenodd'); } else if (b.k === 'tile') { c.globalAlpha = (1 - p) * 0.75; c.fillStyle = b.col; c.fillRect(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2); } else if (b.k === 'ring') { c.lineWidth = (6 * (1 - p) + 1) * dm; c.beginPath(); c.arc(b.x, b.y, b.r * (0.4 + 0.6 * p), 0, TAU); c.stroke(); } else if (b.k === 'cut') { c.lineCap = 'round'; [[9, b.col], [3, '#fff']].forEach(([z, col]) => { c.lineWidth = z * (1 - p) + 0.5; c.strokeStyle = col; c.beginPath(); c.moveTo(b.x, b.y); c.lineTo(b.x2, b.y2); c.stroke(); }); } else { for (let q = 0; q < 2; q++) { c.lineWidth = q ? 1.6 : 5; c.strokeStyle = q ? '#fff' : b.col; c.beginPath(); c.moveTo(b.x, b.y); for (let i = 1; i < 6; i++) c.lineTo(b.x + (b.x2 - b.x) * i / 6 + rnd(-9, 9), b.y + (b.y2 - b.y) * i / 6 + rnd(-9, 9)); c.lineTo(b.x2, b.y2); c.stroke(); } } }); c.globalAlpha = 1;
+    formDraw('over'); // 무기의 큰 그림 위에 붉은 자리의 둘레와 적의 이름, 체력이 온다
     if (LOUD.on) V.red(); // 적의 붉은 자리는 내 빛에 묻히지 않는다
     // 이름, 체력, 숫자
     W.en.forEach((e) => {
@@ -2259,7 +2265,7 @@ window.makeField = (G) => {
   };
   const EP = EPOWER(K, { stun, ice, drop, covers, num: hitNum, body: husk, reach, want: () => G.elite() }); // 정예의 힘(elite.js)
   // 공격 모양을 바꾸는 무기(form.js)가 빌려 쓰는 것. K 에 있는 것도 다 쓴다
-  const FK = Object.create(K, Object.getOwnPropertyDescriptors({ aim, near2, proc, fling, blast, soon, show, wide, reach, wt, ranged, stun, ice, bleed, zap, ember, kindle, peril, quick, heal, foot, beads, cracks, shock, artR, within, aimed: (col, f) => { edge = col; f(); edge = ''; } }));
+  const FK = Object.create(K, Object.getOwnPropertyDescriptors({ aim, near2, smash, proc, fling, blast, soon, show, wide, reach, wt, ranged, stun, ice, bleed, zap, ember, kindle, peril, quick, heal, foot, beads, cracks, shock, artR, within, aimed: (col, f) => { edge = col; f(); edge = ''; } }));
   // 성소(shrine.js)가 더 쓰는 것
   const SR = SHRINERUN({ __proto__: K, near2, marks, smash, stun, drop, boltHit, show, shine, coins, reach, heroLook, banY, RC, canPick: G.canPick, want: G.shrineKind, pay: G.shrinePay, save: G.save, quiet: () => !LOUD.on || V.quiet(), rise: () => { if (LOUD.on) V.began(); }, get idle() { return inp.idle; }, get vh() { return vh; }, get topY() { return topY; }, get botY() { return botY; }, get jobY() { return jobY; }, get jobR() { return jobR; }, get ultX() { return ultX; }, get ultY() { return ultY; } });
   // 큰 귀환(exit.js). 보스 파일이 쓰는 것에 몇 가지를 더 얹어 준다

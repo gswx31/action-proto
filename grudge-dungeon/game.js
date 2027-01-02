@@ -50,6 +50,7 @@
   }
   function makeItem(lv, r, slot, uni) {
     if (r === 4 && !uni) {
+      if (!slot) slot = pick([...'wwwwwwwwwggghhaarrrrr']); // 부위부터 고른다. 무기 전설이 많아져도 나머지가 묻히지 않게
       let ks = Object.keys(UNI).filter((k) => UNI[k].b == null && (!slot || UNI[k].s === slot)); // 보스 전용은 그 보스만 떨어뜨린다
       const un = ks.filter((k) => !S.seen.includes(k));
       if (un.length && chance(70)) ks = un;
@@ -155,7 +156,7 @@
     dps += s.thorn * s.atk / 1.5;
     dps += s.atk / 100 * (s.aps * a.wave + a.orbit * 40 + a.corpse * 0.6 + a.trail * 1.12 + a.meteor * 0.35);
     dps *= (1 + a.twin / 100) * (1 + a.wide / 100 * 0.6) * (1 + Object.keys(s.d).reduce((n, k) => n + (DUO[k].length > 3 ? 0.3 : 0.08), 0));
-    dps *= 1 + a.low / 100 * 0.3 + (a.shield ? a.shDmg / 100 * 0.4 : 0) + a.full / 100 * 2.5 + (s.u.spite ? 0.06 * s.gr : 0) + (s.u.greedy ? 0.4 : 0) + a.first / 100 * 0.2 + (s.u.exec ? 0.2 : 0) + (s.u.devour ? 0.35 : 0) + (s.u.fang ? 0.2 : 0) + (s.u.crown ? 0.15 : 0) + (s.u.chain ? 0.08 : 0) + (s.u.echo ? 0.12 : 0);
+    dps *= 1 + a.low / 100 * 0.3 + (a.shield ? a.shDmg / 100 * 0.4 : 0) + a.full / 100 * 2.5 + (s.u.spite ? 0.06 * s.gr : 0) + (s.u.greedy ? 0.4 : 0) + a.first / 100 * 0.2 + (s.u.exec ? 0.2 : 0) + (s.u.devour ? 0.35 : 0) + (s.u.fang ? 0.2 : 0) + (s.u.crown ? 0.15 : 0) + (s.u.chain ? 0.08 : 0) + (s.u.echo ? 0.12 : 0) + (eq.w && WFORM[eq.w.u] ? 0.35 : 0);
     const stun = (a.bolt ? a.boltStun / 100 * 0.3 : 0) + (s.u.bell ? 0.35 : 0) + (s.wt.stun || 0) / 200 + a.frost / 100;
     const ehp = s.hp * (1 + a.shield / 100) / (1 - s.red) * (1 + s.ls * 5 + a.kill / 150 + (s.thorn ? a.thornLs / 30 : 0) + stun + (s.u.headless ? 0.35 : 0) + (s.u.coffin ? 0.2 : 0) + (s.u.chalice ? 0.25 : 0));
     return Math.sqrt(dps * ehp) * 4;
@@ -766,6 +767,7 @@
   if (!SWAP.on) { if (S.run && S.run.w2) { const q = S.run; if (S.w2 && q.eq.w && q.eq.w.id === S.w2.id) [q.eq.w, q.w2] = [q.w2, q.eq.w]; if (!homely(S.run.w2)) S.run.bag.push(S.run.w2); S.run.w2 = null; } if (S.w2) { S.store.push(S.w2); S.w2 = null; } } // 등에 메기를 끄면 멨던 무기는 가방과 창고로 돌아온다
   if (Q.has('w') && WTYPE[Q.get('w')]) { const it = makeItem(S.lv, 3, 'w'); it.t = Q.get('w'); it.n = pick(PRE) + ' ' + WTYPE[it.t].n; S.eq.w = it; S.w1 = 1; }
   if (Q.has('w2') && WTYPE[Q.get('w2')]) { const it = makeItem(S.lv, 3, 'w'); it.t = Q.get('w2'); it.n = pick(PRE) + ' ' + WTYPE[it.t].n; S.w2 = it; S.told = S.w1 = 1; if (Q.get('q') === '1') SWAP.cd = 0.3; } // 시험용: 등에 그 무기를 메고, q=1 이면 곧바로 다시 뽑는다
+  if (UNI[Q.get('w2')] && UNI[Q.get('w2')].s === 'w') { S.w2 = makeItem(Math.max(S.lv, AT || 1), 4, 'w', Q.get('w2')); S.told = S.w1 = 1; } // 시험용: 등에 그 전설 무기를 멘다
   if (DUO[Q.get('duo')]) { // 시험용: 그 조합만 켜지는 희귀 장비 다섯. 공격 방식을 붙을 수 있는 자리에 하나씩 나눈다
     const need = DUO[Q.get('duo')].slice(1), lv = Math.max(12, AT), can = (s, k) => (FORM[s] || []).includes(k) || AFSLOT[s].includes(k), at = {};
     const fitAll = (i) => i >= need.length || Object.keys(SLOTS).some((s) => { if (at[s] || !can(s, need[i])) return false; at[s] = need[i]; if (fitAll(i + 1)) return true; delete at[s]; return false; }); fitAll(0); S.lv = Math.max(S.lv, lv);
