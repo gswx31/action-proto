@@ -4,6 +4,7 @@
 import { S, save, fmtNum } from './core.js';
 import { RIVALS } from './rival.js';
 import { MATE, OPT, mateStar, mateNext, mateGive, mateSum, mateTake, masterTitle } from './data.js';
+import { DUET, SIGN } from './duo.js';
 import { maskPic } from './pics.js';
 import { STAR_PIC } from './star_ui.js';
 import { put, putH, tog, setX, anim, POP, headHTML } from './ui_kit.js';
@@ -26,6 +27,9 @@ export const MATE_CSS = `
 .mt-n b{font:700 16.5px/1.35 var(--fb);color:var(--mc)}
 .mt-g{font-size:14px;line-height:1.4;font-variant-numeric:tabular-nums}
 .mt-g b{color:#c9e6a8}
+.mt-d{font-size:13.5px;line-height:1.4;color:rgba(244,239,226,.8)}
+.mt-d b{margin-right:6px;font:700 14px/1.4 var(--fb);color:var(--mc)}
+.mt-row:not(.has) .mt-d,.mt-row:not(.has) .mt-d b{color:rgba(244,239,226,.52)}
 .mt-row:not(.has) .mt-n b,.mt-row:not(.has) .mt-g,.mt-row:not(.has) .mt-g b{color:rgba(244,239,226,.52)}
 .mt-r{flex:none;display:grid;justify-items:end;gap:5px;min-width:88px}
 .mt-5{display:inline-flex;gap:1px}
@@ -38,7 +42,7 @@ export const MATE_CSS = `
 @media (max-height:480px){.h-mate .h-scroll{min-height:0}.mt-row{min-height:58px}}
 `;
 export const MATE_HTML = `<section class="h-sheet h-mate h-stn" role="dialog" aria-label="동료">${headHTML('동료', '<em>합류</em><b></b>')}
-<div class="h-scroll"><p class="mt-tip">난입 고수를 이기면 합류</p><div class="mt-list">${RIVALS.map((R, i) => `<button class="h-b mt-row" data-i="${i}" type="button" style="--mc:${R.mate.c}"><span class="mt-i">${maskPic(R.fig.mask)}</span><span class="mt-t"><span class="mt-n"><em>${R.nick}</em><b>${R.name}</b></span><span class="mt-g"></span></span><span class="mt-r"><span class="mt-5">${`<i>${STAR_PIC}</i>`.repeat(TOP)}</span><span class="mt-c"></span></span><s class="st-b"><i></i></s></button>`).join('')}</div></div></section>`;
+<div class="h-scroll"><p class="mt-tip">난입 고수를 이기면 합류</p><div class="mt-list">${RIVALS.map((R, i) => `<button class="h-b mt-row" data-i="${i}" type="button" style="--mc:${R.mate.c}"><span class="mt-i">${maskPic(R.fig.mask)}</span><span class="mt-t"><span class="mt-n"><em>${R.nick}</em><b>${R.name}</b></span><span class="mt-g"></span>${DUET.on ? `<span class="mt-d"><b>${SIGN[i].name}</b>${SIGN[i].use}</span>` : ''}</span><span class="mt-r"><span class="mt-5">${`<i>${STAR_PIC}</i>`.repeat(TOP)}</span><span class="mt-c"></span></span><s class="st-b"><i></i></s></button>`).join('')}</div></div></section>`;
 
 export function makeMateUi(U, sheet) {
   const { q, qa, press, play, poor } = U, sum = q('.h-sp b', sheet);

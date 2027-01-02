@@ -2,12 +2,13 @@
 // 여기에는 표와 셈만 있어요. 들판에서 일어나는 일은 relic_run.js, 그림은 relic_art.js, 화면은 relic_ui.js예요. 기록은 core.js의 S.tz(단계), S.tw(지닌 것), S.th(마지막으로 얻은 뒤 잡은 몫)이고 환생해도 그대로예요.
 // 불타는 사냥터도 여기 있어요: 열린 사냥터 가운데 셋이 한 시간마다 바뀌며 불타요. 시각과 S.top만으로 정해져서 따로 저장하지 않아요. 숫자는 모두 어림이에요.
 import { S, Q, ZONE_N, STAGE_N, clamp, chance } from './core.js';
+import { firstRelic } from './first.js';
 
 export const TREASURE = { on: true, top: 6, up: 0.15, sure: 1.5, rich: 10, pow: [0.1, 0.02], most: 2 }; // on: 거짓이면 보물이 안 나와요, top: 단계의 끝, up: 단계마다 숫자가 커지는 몫, sure: 어림 수의 몇 배면 꼭 나오는지, rich: 우두머리 하나의 몫, pow: 전투력에 넣는 몫(밑값, 단계마다), most: 장비 드롭이 거드는 끝
 const NEED = [900, 1500, 2400, 3600, 5000, 6000]; // 지역마다 하나가 나오기까지 잡는 수(어림). 그 뒤로는 150씩 늘어요
 const TEST = Q.has('relic') && ['new', 'zone', 'job', 'all'].some((k) => Q.has(k)); // 시험: ?new&relic이면 금방 나오고, ?zone=3&relic=7이면 7번 보물을 지니고 시작해요. 맛보기 판에서만 들어요
 export const TEST_Z = TEST ? clamp(Math.floor(+Q.get('relic')) || 0, 0, ZONE_N) - 1 : -1;
-export const needOf = (z) => (TEST && TEST_Z < 0 ? 12 : NEED[z] || NEED[5] + 150 * (z - 5));
+export const needOf = (z) => (TEST && TEST_Z < 0 ? 12 : (NEED[z] || NEED[5] + 150 * (z - 5)) * firstRelic(z));
 export const lvK = (n) => 1 + TREASURE.up * (Math.max(1, n) - 1);
 
 const p = (v) => `${+(v * 100).toFixed(1)}%`, n1 = (v) => +v.toFixed(1), many = (v) => Math.max(1, Math.round(v));

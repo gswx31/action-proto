@@ -6,6 +6,7 @@ import { RELIC, TREASURE, TEST_Z, lvK, relicHunt, burnOn, BURN } from './relic.j
 import { relicUrl } from './relic_art.js';
 import { dropMore, rollDrop } from './data.js';
 import { makeFigure } from './figure.js';
+import { EVENT } from './voice.js';
 
 const live = (f) => f && f.alive && !(f.drop > 0), plain = (f) => !f.boss && !f.big && !f.rich; // plain: 우두머리도 정예도 아닌 보통 졸개
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z); // 놋방울이 넓힌 거리(F.gapOf)와 섞이지 않게 여기서는 곧은 거리를 재요
@@ -39,7 +40,7 @@ export function makeRelic(F, H) {
   function emblemStep(dt) { if (!pic) return; picT -= dt; const on = picT > 0 && !!pic.material.map && !!me(); pic.visible = on; if (!on) return; const m = me(); pic.position.set(m.x, m.y + m.fig.height + 0.75, m.z); pic.material.rotation = picSpin ? picT * picSpin : 0; const s = 0.75 * clamp(picT * 5, 0, 1); pic.scale.set(s, s, 1); }
 
   // ───────── 나오는 순간: 그 자리에 높은 금빛 기둥이 서고, 그림은 화면(relic_ui.js)이 그 자리에서 천천히 내려 보내요 ─────────
-  let pillar = null, pilT = 0; const PIL = 3.2;
+  let pillar = null, pilT = 0; const PIL = 3.2, late = []; // late: 얻었지만 아직 기둥을 못 세운 보물
   const fade = () => canvasTex(4, 128, (g) => { const q = g.createLinearGradient(0, 0, 0, 128); q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(0.5, 'rgba(255,255,255,.55)'); q.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = q; g.fillRect(0, 0, 4, 128); }); // 위로 갈수록 옅어지는 빛
   function raise(p, i, n) {
     if (!pillar) { pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.62, 14, 24, 1, true).translate(0, 7, 0), new THREE.MeshBasicMaterial({ map: fade(), color: '#ffd35a', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false, fog: false })); pillar.renderOrder = 4; scene.add(pillar); }
@@ -179,16 +180,16 @@ export function makeRelic(F, H) {
   if (TEST_Z >= 0 && !(S.tz[TEST_Z] > 0)) { S.tz[TEST_Z] = 1; S.tw = TEST_Z; } // 시험으로 지니고 시작하는 보물
 
   return {
-    step(dt, on) { pillarStep(dt); if (!me()) return; if (!on) { if (E) stop(); return; } sync(); try { if (E && E.step) E.step(dt); } catch (e) { report(e, '지역 보물'); stop(); } emblemStep(dt); },
+    step(dt, on) { pillarStep(dt); if (!me()) return; if (on && late.length && EVENT.ask('relic')) { const [i, n] = late.shift(), m = me(); raise({ x: m.x + Math.sin(m.yaw) * 1.6, y: m.y, z: m.z + Math.cos(m.yaw) * 1.6 }, i, n); } if (!on) { if (E) stop(); return; } sync(); try { if (E && E.step) E.step(dt); } catch (e) { report(e, '지역 보물'); stop(); } emblemStep(dt); },
     hit(f, q, o, src) { return !!(E && E.hit && !o.zap && E.hit(f, q, o, src)); }, // 참이면 그 자리에서 쓰러져요
-    kill(f, st) { // 쓰러진 적마다 한 번. 지역 보물이 나오는 곳도 여기예요
-      if (E && E.kill) E.kill(f); if (arena.on || f.boss) return;
-      const i = st.zone, n = relicHunt(i, f.rich ? TREASURE.rich : st.K.w, Math.min(TREASURE.most, dropMore(st)) * (burnOn(st.i) ? BURN.relic : 1)); if (n) raise({ x: f.x, y: f.y, z: f.z }, i, n);
+    kill(f, st, mute) { // 쓰러진 적마다 한 번. 지역 보물이 나오는 곳도 여기예요. mute: 터지는 물건이 쓰러뜨렸으면 지닌 보물은 쉬어요
+      if (E && E.kill && !mute) E.kill(f); if (arena.on || f.boss) return;
+      const i = st.zone, n = relicHunt(i, f.rich ? TREASURE.rich : st.K.w, Math.min(TREASURE.most, dropMore(st)) * (burnOn(st.i) ? BURN.relic : 1)); if (n && EVENT.ask('relic')) raise({ x: f.x, y: f.y, z: f.z }, i, n); else if (n) late.push([i, n]); // 다른 큰일이 끝나면 기둥이 서요
     },
     pre(i, f) { if (E && E.pre) E.pre(i, f); }, cast(i, f) { if (E && E.cast) E.cast(i, f); },
     wide: () => (E && E.wide ? E.wide() : 1), might: () => (E && E.might ? E.might() : 1), rich: () => (E && E.rich ? E.rich() : 1),
     pack: (n) => (E && E.pack && !arena.on ? Math.round(n * E.pack()) : n), most: (n, low) => (E && E.more && !arena.on ? Math.min(Q.max, Math.round(n * E.more(low))) : n),
     goal: () => (E && E.goal ? E.goal() : null), save: () => !!(E && E.save && E.save()), get ghost() { return !!(E && E.ghost && E.ghost()); },
-    leave() { stop(); pilT = 0; if (pillar) pillar.visible = false; },
+    leave() { for (const [i, n] of late.splice(0)) F.ui('relic', { z: i, n, p: null }); stop(); pilT = 0; if (pillar) pillar.visible = false; },
   };
 }

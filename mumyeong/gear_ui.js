@@ -8,6 +8,7 @@ import { S, save, fmtNum, rnd } from './core.js';
 import { GRADE, SLOT_IDS, SLOT_NAME, SLOT_STAT, inkOf, powerOf, uniqOf, gearName, baseOf, upCost, UP_MAX, upGear, canUpGear, power, heroStats, OPT, EL, elOf, wearing, gainOf, priceOf, wear, wearBest, sell, sweep, junk, lockIt, canReforge, reforgeLine, reforgeCost, reforge, setLine, isGilt, giltOf, giltSay, sideStat, sideOf, evenOf, seen, MARK, MARK_AT, markStep } from './data.js';
 import { BAG_TOP, bagMax } from './grow.js';
 import { skillOf } from './mu.js';
+import { DEPTH } from './depth.js';
 import { did } from './quest.js';
 import { COIN } from './signs.js';
 import { make, put, putH, tog, anim, POP, GLOW, headHTML, cut, ring, GOLD, IC } from './ui_kit.js';
@@ -27,7 +28,7 @@ const optLine = (o, atk) => (OPT[o[0]] ? `<p class="h-to" style="color:${optInk(
 const FLAT = { sword: 1, robe: 1, hat: 1 }, baseText = (slot, it) => (FLAT[slot] ? fmtNum(baseOf(slot, it)) : `+${pct1(baseOf(slot, it))}`);
 function tip(slot, it, tag, atk) { // 장비 하나의 설명. 이름은 등급의 빛깔이고, 그 아래로 기본 능력치와 붙은 효과가 한 줄씩이에요
   const up = S.gear[slot].up, gold = giltOf(it), side = sideStat(slot), special = powerOf(slot, it), own = uniqOf(slot, it) >= 0;
-  return `<div class="h-tip" style="--gc:${inkOf(it)}"><p class="h-tg">${tag}</p><b class="h-tn">${gearName(slot, it)}${up ? ` +${up}` : ''}</b><p class="h-tt">${GRADE[it.g].name}${own ? ' 고유' : ''} ${SLOT_NAME[slot]}</p><p class="h-tm"><b>${baseText(slot, it)}</b>${SLOT_STAT[slot]}</p>${side ? `<p class="h-ts"><b>${fmtNum(sideOf(slot, it))}</b>${side}</p>` : ''}${gold ? `<p class="h-gi">${giltText(gold)}</p>` : ''}${(it.o || []).map((o) => optLine(o, atk)).join('')}${special ? `<p class="h-tlg">${special}</p>` : ''}</div>`;
+  return `<div class="h-tip" style="--gc:${inkOf(it)}"><p class="h-tg">${tag}</p><b class="h-tn">${gearName(slot, it)}${up ? ` +${up}` : ''}</b><p class="h-tt">${it.dp ? `<b style="color:${DEPTH.ink[it.dp]}">${DEPTH.name[it.dp]}</b> ` : ''}${GRADE[it.g].name}${own ? ' 고유' : ''} ${SLOT_NAME[slot]}</p><p class="h-tm"><b>${baseText(slot, it)}</b>${SLOT_STAT[slot]}</p>${side ? `<p class="h-ts"><b>${fmtNum(sideOf(slot, it))}</b>${side}</p>` : ''}${gold ? `<p class="h-gi">${giltText(gold)}</p>` : ''}${(it.o || []).map((o) => optLine(o, atk)).join('')}${special ? `<p class="h-tlg">${special}</p>` : ''}</div>`;
 }
 const GAPS = [ // 끼거나 강화하면 달라지는 것. [이름, 값, 백분율인지]
   ['공격력', (h) => h.atk], ['체력', (h) => h.hp], ['방어력', (h) => h.def], ['속성 피해', (h) => h.el * h.atk], ['공격 속도', (h) => h.haste, 1], ['치명타 확률', (h) => h.crit, 1], ['치명타 피해', (h) => h.critK, 1], ['보스 피해', (h) => h.boss, 1], ['스킬 대기 시간 감소', (h) => h.cool, 1],
@@ -319,16 +320,16 @@ export function makeGearUi(U, sheet) {
     if (sel && typeof sel !== 'string' && !S.bag.includes(sel)) sel = '';
     put(purse, fmtNum(S.coin)); put(pw, fmtNum(power()));
     for (const slot of SLOT_IDS) {
-      const o = gr[slot], g = S.gear[slot], el = elOf(g), key = `${S.way}|${g.s}|${g.g}|${el}|${g.lock || 0}|${giltOf(g) ? 1 : 0}`;
-      if (o.key !== key) { const first = !o.key; o.key = key; o.pic.innerHTML = pic(slot, g.s, S.way, uniqOf(slot, g)); o.e.dataset.g = g.g; o.e.style.setProperty('--gc', inkOf(g)); dot(o.e, el); keep(o.e, g.lock); gem(o.e, giltOf(g)); if (!first) anim(o.pic, POP, 320); }
+      const o = gr[slot], g = S.gear[slot], el = elOf(g), key = `${S.way}|${g.s}|${g.g}|${el}|${g.lock || 0}|${giltOf(g) ? 1 : 0}|${g.dp || 0}`;
+      if (o.key !== key) { const first = !o.key; o.key = key; o.pic.innerHTML = pic(slot, g.s, S.way, uniqOf(slot, g)); o.e.dataset.g = g.g; o.e.style.setProperty('--gc', inkOf(g)); dot(o.e, el); keep(o.e, g.lock); gem(o.e, giltOf(g)); nook(o.e, g.dp); if (!first) anim(o.pic, POP, 320); }
       put(o.up, g.up ? `+${g.up}` : ''); tog(o.e, 'on', sel === slot); tog(o.e, 'up', canUpGear(slot)); const ms = markStep(slot); o.ms.forEach((e, i) => tog(e, 'on', i < ms));
     }
     let better = 0;
     const room = bagMax();
     cells.forEach((o, n) => {
       if (o.e.hidden !== n >= room) o.e.hidden = n >= room; if (n >= room) return; // 아직 안 늘린 칸
-      const it = S.bag[n], el = it ? elOf(it) : '', key = it ? `${S.way}|${it.k}|${it.s}|${it.g}|${el}|${it.n}|${it.lock || 0}|${giltOf(it) ? 1 : 0}` : '';
-      if (o.key !== key) { o.key = key; o.pic.innerHTML = it ? pic(it.k, it.s, S.way, uniqOf(it.k, it)) : ''; keep(o.e, it && it.lock); tog(o.e, 'has', !!it); if (it) { o.e.style.setProperty('--gc', inkOf(it)); o.e.dataset.g = it.g; } else { o.e.style.removeProperty('--gc'); delete o.e.dataset.g; } dot(o.e, el); gem(o.e, it && giltOf(it)); const s = q('s', o.e); if (it && it.n) { if (!s) o.e.appendChild(document.createElement('s')); } else if (s) s.remove(); o.e.setAttribute('aria-label', it ? gearName(it.k, it) : '빈 칸'); }
+      const it = S.bag[n], el = it ? elOf(it) : '', key = it ? `${S.way}|${it.k}|${it.s}|${it.g}|${el}|${it.n}|${it.lock || 0}|${giltOf(it) ? 1 : 0}|${it.dp || 0}` : '';
+      if (o.key !== key) { o.key = key; o.pic.innerHTML = it ? pic(it.k, it.s, S.way, uniqOf(it.k, it)) : ''; keep(o.e, it && it.lock); tog(o.e, 'has', !!it); if (it) { o.e.style.setProperty('--gc', inkOf(it)); o.e.dataset.g = it.g; } else { o.e.style.removeProperty('--gc'); delete o.e.dataset.g; } dot(o.e, el); gem(o.e, it && giltOf(it)); nook(o.e, it && it.dp); const s = q('s', o.e); if (it && it.n) { if (!s) o.e.appendChild(document.createElement('s')); } else if (s) s.remove(); o.e.setAttribute('aria-label', it ? gearName(it.k, it) : '빈 칸'); }
       const d = it ? gainOf(it) : 0, even = !!it && evenOf(it, d), up = d > 0.5; if (up) better++; tog(o.dir, 'ev', even); put(o.dir, even ? '=' : up ? '▲' : d < -0.5 ? '▼' : ''); tog(o.dir, 'dn', !up);
       tog(o.e, 'on', !!it && sel === it); tog(o.e, 'pk', !!it && !!bulk && bulk.has(it));
     });
@@ -354,6 +355,7 @@ export function makeGearUi(U, sheet) {
     return `<u style="width:${(up / UP_MAX) * 100}%"></u>${MARK_AT.map((_, i) => `<i class="${i < n ? 'on' : ''}" style="left:${at(i)}%"></i>`).join('')}${n ? `<b class="was">${M.name} ${size(n - 1)}</b>` : ''}${n < 3 ? `<b class="${n === 2 ? 'last' : ''}" style="left:${at(n)}%">${n ? size(n) : `${M.name} ${size(n)}`}</b>` : ''}`;
   }
   function gem(e, on) { const s = q('.h-gm', e); if (!on) { if (s) s.remove(); } else if (!s) e.appendChild(make('i', 'h-gm')); } // 금빛 줄이 있다는 마름모
+  function nook(e, d) { const s = q('.h-dp', e); if (s) s.remove(); if (d) e.insertBefore(make('b', `h-dp d${d}`), e.firstChild); } // 악몽과 지옥에서 나온 장비의 귀퉁이 표시
   function reach(list) { // 강화가 마디에 닿았어요: 칸에서 빛기둥이 솟고 효과의 이름이 떠요. 들판에서는 창을 닫으면 보여 줘요
     list.forEach((slot, i) => {
       const e = gr[slot].e, pil = make('i', 'h-pil'), w = make('b', 'h-mw', MARK[slot].name), delay = 120 + i * 420; e.append(pil, w); e.style.zIndex = 6;

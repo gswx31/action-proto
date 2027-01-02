@@ -43,7 +43,7 @@ export function makeSoul(F, H) {
     mark = f.hp <= 0 ? o.pow || 0 : 0; if (!it || !o.main || o.zap) return; const on = it.u.on; proc(q.crit && on === 'crit' ? 'crit' : on === 'every' ? 'every' : 'hit', f);
   }
   const mine = () => mark < 2; // 낀 무기의 '처치 시'를 불러도 되는지. 혼과 합일이 잡은 것으로는 안 터져요
-  function kill(f) { const m = mark; mark = 0; f.pow = m; /* 날아가는 몸과 옷의 폭발이 이어받아요 */ if (it && m !== 1 && m !== 3) proc('kill', { x: f.x, y: f.y, z: f.z, fig: f.fig, alive: false }); }
+  function kill(f, mute) { const m = mark; mark = 0; f.pow = m; /* 날아가는 몸과 옷의 폭발이 이어받아요 */ if (it && !mute && m !== 1 && m !== 3) proc('kill', { x: f.x, y: f.y, z: f.z, fig: f.fig, alive: false }); }
   const cast = (f) => { if (it) F.later(0.4, () => proc('skill', f)); };
   function step(dt) {
     const f = H.foe(); if (!H.fighting() || !live(f)) { if (mixT > 0) mixT = Math.max(0, mixT - dt); return; } // 걸어가는 동안에도 합일의 때는 차요

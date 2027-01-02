@@ -4,6 +4,7 @@
 import { THREE, S, V, view, time, save, clamp, lerp, rnd, pick, chance, toScreen, arena, fmtNum, Q } from './core.js';
 import { stageHome, ilvOf, gainCoin } from './data.js';
 import { BREW, BREW_IDS, gainXin, giveBrew } from './grow.js';
+import { EVENT } from './voice.js';
 
 const FIRST = Q.has('dove') ? 2 : 45, REST = Q.has('dove') ? [6, 8] : [150, 240]; // 처음 올 때까지, 그다음부터 쉬는 시간(초)
 const SECS = 10, FAR = 9; // 가로지르는 데 걸리는 시간, 카메라에서 떨어진 거리
@@ -38,10 +39,11 @@ export function makeDove(ctx) {
   const B = makeBird(), ray = V(), side = V(), look = V(), at = V(), px = { x: 0, y: 0, behind: false }; B.root.visible = false; ctx.scene.add(B.root);
   let wait = FIRST, fly = null, beat = 0; // fly: { u: 지나온 몫(0~1), dir, y, got: 받은 뒤로 흐른 시간(-1이면 아직) }
   const quiet = () => ctx.mode !== 'field' || arena.on || view.rest || ctx.field.fighting; // 올 수 없는 때
+  EVENT.watch('dove', () => !!fly && !view.rest); // 절전 모드에서는 step이 안 불려서, 날던 채로 남아 다른 큰일을 막지 않게
   const gone = () => { fly = null; B.root.visible = false; wait = rnd(...REST); };
 
   function step(raw) {
-    if (!fly) { if (quiet() || ctx.ui.anyOpen || !S.way || (wait -= raw) > 0) return; fly = { u: 0, dir: chance(0.5) ? 1 : -1, y: view.portrait ? rnd(0.2, 0.4) : rnd(0.54, 0.7), got: -1 }; beat = 0; B.note.visible = B.halo.visible = true; B.root.visible = true; if (ctx.snd) ctx.snd.play('page', { gain: 0.5, rate: 1.25 }); }
+    if (!fly) { if (quiet() || ctx.ui.anyOpen || !S.way || (wait -= raw) > 0 || !EVENT.ask('dove')) return; fly = { u: 0, dir: chance(0.5) ? 1 : -1, y: view.portrait ? rnd(0.2, 0.4) : rnd(0.54, 0.7), got: -1 }; beat = 0; B.note.visible = B.halo.visible = true; B.root.visible = true; if (ctx.snd) ctx.snd.play('page', { gain: 0.5, rate: 1.25 }); }
     if (ctx.mode !== 'field' || arena.on || view.rest) { gone(); return; }
     const hurry = fly.got >= 0 ? 1.5 + fly.got * 5 : ctx.field.fighting ? 3 : ctx.ui.anyOpen ? 0 : 1; if (fly.got >= 0) fly.got += raw; fly.u += (raw / SECS) * hurry; if (fly.u >= 1 || fly.got > 1.6) { gone(); return; }
     const cam = ctx.cam, e = cam.matrixWorld.elements, x = fly.dir * lerp(-1.25, 1.25, fly.u), lift = fly.got > 0 ? fly.got * fly.got * 0.5 : 0, y = fly.y + Math.sin(fly.u * 9) * 0.035 + lift;

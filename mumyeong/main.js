@@ -1,5 +1,8 @@
 // 무명검객 본체: 그림판과 카메라, 캐릭터 고르기와 전직, 지역 이동, 보스전 앞뒤, 저장, 누르기, 토스 틀과 말 주고받기
 import { THREE, S, V, view, time, bus, clamp, lerp, damp, fitDist, toScreen, report, load, save, level, capped, pf, track, Q, ALL, TRY, GO, RE, WHO, PALS, JOB_LV, JOB_MAX, PER, fmtNum, SLOT_IDS, land, zoneAt, arena } from './core.js';
+import { DEEP } from './core.js';
+import { DEPTH } from './depth.js';
+import { firstWin, deepWon, deepPick, deepNext, needOf, power } from './data.js';
 import { STAGES, UP_MAX, BOOK_ALL, gearP, lookOf, classLook, heroStats, offline, stageNow, stageLock, givePrize, firstBlade, rivalPrize, mateWon, mateGive, MATE, OPT, giveGear, rollOpts, fillOpts, masterTitle } from './data.js';
 import { LINES, LINE_IDS, jobName, takeWay, takeJob, reborn, skillOf, tint } from './mu.js';
 import { wayOpen, canReborn, RE_TOP, speed, autoBoss, JING } from './grow.js';
@@ -150,6 +153,17 @@ function dusk(raw) {
   if (ctx.world && ctx.world.setMood) ctx.world.setMood(mood);
   rim.copy(warm).lerp(cold, mood); setRim('#' + rim.getHexString(), 0.36);
 }
+// 악몽과 지옥의 보스와 싸우는 동안: 해와 하늘과 안개가 보랏빛이나 검붉은 빛으로 가라앉았다가, 싸움이 어떻게 끝나든 제 빛으로 돌아와요
+let gloom = 0, gloomD = 1, lights = null; const ink = new THREE.Color();
+function abyss(raw, snap) { // snap: 자리를 옮긴 바로 뒤라 차츰 바꾸지 않아요
+  const d = (ctx.mode === 'field' && ctx.field && ctx.field.deep) || 0, was = gloom; if (d) gloomD = d;
+  gloom = snap ? (d ? 1 : 0) : clamp(gloom + (d ? raw / DEPTH.fade[0] : -raw / DEPTH.fade[1]), 0, 1); if (!gloom && !was) return;
+  ctx.world.setMood(mood); rim.copy(warm).lerp(cold, mood); if (gloom) rim.lerp(ink.set(DEPTH.flame[gloomD]), 0.7 * gloom); setRim('#' + rim.getHexString(), 0.36 + 0.24 * gloom); gl.toneMappingExposure = 1.1 * (ctx.dim || 1) * (1 - DEPTH.dusk[gloomD].lens * gloom); if (!gloom) return; // 제 빛을 먼저 깔고 그 위에 물들여요
+  if (!lights) lights = { sun: scene.children.find((o) => o.isDirectionalLight), sky: scene.children.find((o) => o.isHemisphereLight) };
+  const C = DEPTH.dusk[gloomD], k = gloom * gloom * (3 - 2 * gloom), a = C.k * k, { sun, sky: dome } = lights;
+  if (sun) { sun.color.lerp(ink.set(C.sun), a); sun.intensity *= 1 - C.dim * k; } if (dome) { dome.color.lerp(ink.set(C.sky), a); dome.groundColor.lerp(ink.set(C.soil), a); dome.intensity *= 1 - C.dim * 0.5 * k; }
+  if (scene.fog) scene.fog.color.lerp(ink.set(C.fog), a); if (scene.background && scene.background.isColor) scene.background.lerp(ink.set(C.fog), a);
+}
 const airNow = () => { if (ctx.snd) ctx.snd.amb(sky().air); };
 
 // ───────── 장면 바꾸기 ─────────
@@ -209,6 +223,7 @@ function towerQuit() { // 스스로 나와요
 
 // ───────── 보스전 앞뒤 ─────────
 const opened = (i) => { if (STAGES[i] && ctx.ui && ctx.ui.log) ctx.ui.log('스테이지 개방', STAGES[i].name, '#ffe08a'); };
+const deepened = (D) => { const d = deepNext(D.stage); if (d && d > (D.deep || 0)) ctx.ui.log(`${DEPTH.name[d]} 개방`, STAGES[D.stage].boss.name, DEPTH.ink[d]); }; // 이겨서 다음 단계가 열렸어요
 const full30 = () => S.job * JOB_LV + level(); // 순위에 올리는 수: 전직까지 더한 레벨
 let won = null; // 이기고 아직 닫지 않은 결과: { D, first, secs }
 function bossBegin(D) { if (D.rival || D.trial) return; bout = D; kit('fightStart'); track('boss_start', { who: masterTitle(D) }); }
@@ -220,9 +235,10 @@ function bossOver(D, ok, secs = 0) { // 진 것은 heroDown으로 와요
     if (n) { const [id, v] = mateGive(i), word = n > 1 ? `${D.name} ${n}성` : `${D.name} 합류`; ctx.ui.zone(word); ctx.ui.log(n > 1 ? '동료 성장' : '동료 합류', D.name, D.mate.c, `${OPT[id].name} +${Math.round(v * 100)}%`); } // 처음 이기면 동료가 되고, 거듭 이기면 별이 붙어요
     for (const g of r.gears) { ctx.ui.gear(g); if (g.done) ctx.ui.log('도감 완성', g.book, '#f3d48a'); } ctx.ui.log('은자 획득', '', '', `+${fmtNum(r.coin)}`); ctx.ui.log('심득 획득', '', '', `+${fmtNum(r.xin)}`); ctx.ui.refresh(); track('rival_win', { who: masterTitle(D) }); return;
   }
-  const first = D.stage >= S.top; if (first) S.top = Math.min(STAGES.length, D.stage + 1);
+  const first = firstWin(D); if (D.deep) deepWon(D, autoBoss()); else if (first) S.top = Math.min(STAGES.length, D.stage + 1);
   const r = givePrize(D, first); S.duels++; won = { D, first, secs }; ctx.dressHero(); fullHp(); save();
   track('boss_win', { who: masterTitle(D), secs: Math.round(secs), first: first ? 1 : 0 }); pf('submitScore', full30());
+  if (D.deep) { ctx.ui.win(D, autoBoss() ? { ...r, first: false } : r, secs); return; } // 보스 자동 진행 중이면 창 없이 알림만 띄우고 이어 사냥해요
   if (first && autoBoss() && D.stage < STAGES.length - 1) { // 보스 자동 진행: 창 없이 알림만 띄우고 다음 스테이지로 가서 이어 사냥해요
     for (const g of r.gears) { ctx.ui.gear(g); if (g.done) ctx.ui.log('도감 완성', g.book, '#f3d48a'); }
     ctx.ui.log('스테이지 클리어', `${STAGES[D.stage].no} ${STAGES[D.stage].name}`, '#ffe08a'); ctx.ui.log('은자 획득', '', '', `+${fmtNum(r.coin)}`); ctx.ui.log('심득 획득', '', '', `+${fmtNum(r.xin)}`); setTimeout(() => winDone(true), 0); return;
@@ -232,6 +248,7 @@ function bossOver(D, ok, secs = 0) { // 진 것은 heroDown으로 와요
 function winDone(next) { // 이긴 창을 닫았어요. next면 다음 스테이지로
   const w = won; won = null; if (!w) return;
   kitEnd('win', w.D, w.secs, { 스테이지: STAGES[w.D.stage].name });
+  if (w.first) setTimeout(() => deepened(w.D), w.D.deep ? 200 : 1100); if (w.D.deep) return;
   if (w.first && w.D.stage === PER - 1) pf('askReview');
   if (w.first && w.D.stage === STAGES.length - 1) { setMode('end'); ctx.ui.end({ secs: S.secs, masks: S.masks, duels: S.duels, lost: S.lost }); return; }
   const i = w.D.stage + 1, go = next && !!STAGES[i] && travel(i); if (w.first) setTimeout(() => opened(i), go ? 900 : 150); // 옮겨 가면 도착한 뒤에 알려요
@@ -240,8 +257,8 @@ function heroDown(D, left = 0, secs = 0, drop = false) { // 잃는 것 없이 �
   const tw = arena.on === 'tower' ? arena.floor : 0; // 탑에서 쓰러졌으면 그 층. 탑은 거기서 끝나고 깬 층까지는 남아요
   const go = () => {
     if (ctx.mode === 'pick' || rite) return; // 쓰러지자마자 전직 화면을 열었어요. 돌아올 때 체력을 채워요
-    const pct = Math.max(1, Math.ceil(left * 100)), again = D && !D.rival && !D.trial && S.near[0] === D.stage, best = again && pct < S.near[1];
-    if (D && !D.rival && !D.trial) { S.lost++; if (!again || best) S.near = [D.stage, pct]; }
+    const pct = Math.max(1, Math.ceil(left * 100)), again = D && !D.rival && !D.trial && S.near[0] === D.stage && (S.near[2] || 0) === (D.deep || 0), best = again && pct < S.near[1];
+    if (D && !D.rival && !D.trial) { S.lost++; if (!again || best) S.near = D.deep ? [D.stage, pct, D.deep] : [D.stage, pct]; }
     ctx.ui.closeAll(); ctx.field.leave(); ctx.trial.end(); fullHp(); landHero();
     if (tw) { ctx.ui.toast(`무한의 탑 ${tw}층 실패`); ctx.ui.refresh(); return; }
     if (D) ctx.ui.toast(`${D.rival ? '난입 고수' : '보스'} 체력 ${pct}% 남음${best ? ' | 최고 기록' : ''}`); else if (drop) ctx.ui.toast(`${stageNow().name} 사냥터로 이동`);
@@ -493,7 +510,7 @@ function start() {
   away = S.at && S.way ? Date.now() - S.at : 0;
   save(); track('start', { lv: level(), job: S.job, stage: S.stage, bg: full ? 1 : 0 });
   if (!S.way) { openPick(0); return; }
-  veil(() => { ctx.field.leave(); landHero(); ctx.ui.zone(stageNow().name); ctx.ui.refresh(); claim(); }); // 하던 사냥터에서 바로 이어 해요
+  veil(() => { ctx.field.leave(); landHero(); ctx.ui.zone(stageNow().name); ctx.ui.refresh(); claim(); if (Q.has('low')) ctx.heroHp = heroStats().hp * 0.15; }); // 하던 사냥터에서 바로 이어 해요
 }
 function claim() { const ms = away; away = 0; if (ms) welcome(ms); } // 고르는 화면이나 전직 연출에서 자리를 비운 몫
 function welcome(ms) { const r = offline(ms); if (!r) return; ctx.dressHero(); if (!arena.on) fullHp(); ctx.ui.away(r); save(); }
@@ -514,7 +531,7 @@ function frame(t) {
   const see = !view.rest; if (see && slept) { snapFocus(); warmUp = 1.5; } slept = !see;
   if (see) {
     run('카메라', () => camera(dt, raw));
-    run('때', () => dusk(raw));
+    run('때', () => { const snap = mood < 0; dusk(raw); abyss(raw, snap); });
     run('세상', () => ctx.world.update(dt, ctx.mode === 'pick' && crew.length ? (crew[order.indexOf(chosen)] || crew[0]).fig.root.position : hero.root.position));
     if (ctx.dove) run('전서구', () => ctx.dove.step(raw));
   }
@@ -604,11 +621,17 @@ function outfit(job, lv, at = -1) { // 맛보기 판(?all, ?job=3): 그 전직 �
   SLOT_IDS.forEach((k, i) => { const g = i % 3 ? 2 : 3; S.gear[k] = { g, p: gearP(L, g), up, s: from + 1, o: rollOpts(k, g) }; }); const low = S.low; S.bag = []; S.low = 0; for (const [i, g] of [[0, 4], [5, 6], [1, 5], [2, 4], [3, 3], [4, 2], [5, 1], [0, 5]]) giveGear(SLOT_IDS[i], STAGES[Math.max(0, i ? top : top - 1)], g); S.low = low; // 인벤토리에 등급마다 하나씩 넣어 둬요
   S.own = S.own.map((n, i) => (i < top - 1 ? BOOK_ALL : n)); S.uq = S.uq.map((n, i) => (i < top - 1 && i % 2 ? 4 : n)); S.seen.p11 = 1; if (!S.way) S.way = WHO || LINE_IDS[0];
 }
+function deepOut() { // 맛보기 판(?zone=4&deep=1): 그 지역 앞까지 다 이기고, 마지막으로 이긴 보스의 악몽(2면 지옥) 앞에 서요. 그 단계를 이길 만한 차림이에요
+  const top = Math.max(1, (GO ? GO - 1 : 3) * PER), i = top - 1, at = Math.min(STAGES.length - 1, i + DEEP * DEPTH.step), z = Math.floor(at / PER);
+  outfit(Math.min(JOB_MAX, z), Math.max(0, z - JOB_MAX) * JOB_LV + JOB_LV - 1, at); Object.assign(S, { top, stage: i }); S.dm.fill(DEEP - 1, 0, top); S.own = S.own.map((n, k) => (k < top ? n : 0)); S.uq = S.uq.map((n, k) => (k < top ? n : 0));
+  for (let n = 0; n < 60 && power() < needOf(i, DEEP) * (DEEP > 1 ? 1.2 : 1.08); n++) for (const k of SLOT_IDS) S.gear[k].p *= 1.05; deepPick(i, DEEP);
+}
 const step = (k) => new Promise((ok) => { if (window.LOAD) window.LOAD(k); requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 120); }); // 불러오는 막대를 채우고, 그것이 그려질 틈을 한 번 줘요
 async function boot() {
   const P = window.MM_PLATFORM;
   if (P && P.ready) await Promise.race([Promise.resolve(P.ready).catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]);
-  const had = load(); if (!had || !S.seen.p11) { if (RE >= 0) { outfit(1, JOB_LV); Object.assign(S, { top: RE_TOP, stage: RE_TOP - 1 }); if (RE) Object.assign(S, { re: RE, qi: 150 * RE, best: RE_TOP }); } else if (ALL) outfit(0, JOB_LV); else if (GO) outfit(Math.min(JOB_MAX, GO - 1), Math.max(0, GO - 1 - JOB_MAX) * JOB_LV + 1, (GO - 1) * PER); else if (TRY) outfit(TRY - 1, JOB_LV); if (PALS) { S.mates = RIVALS.map((R, i) => (i < 7 ? MATE.up[i % MATE.up.length] : 0)); S.mate = 0; } }
+  const had = load(); if (!had || !S.seen.p11) { if (DEEP) deepOut(); else if (RE >= 0) { outfit(1, JOB_LV); Object.assign(S, { top: RE_TOP, stage: RE_TOP - 1 }); if (RE) Object.assign(S, { re: RE, qi: 150 * RE, best: RE_TOP }); } else if (ALL) outfit(0, JOB_LV); else if (GO) outfit(Math.min(JOB_MAX, GO - 1), Math.max(0, GO - 1 - JOB_MAX) * JOB_LV + 1, (GO - 1) * PER); else if (TRY) outfit(TRY - 1, JOB_LV); if (PALS) { S.mates = RIVALS.map((R, i) => (i < 7 ? MATE.up[i % MATE.up.length] : 0)); S.mate = 0; } }
+  const pal = PALS && Q.get('mate') ? Math.floor(+Q.get('mate')) : -1; if (RIVALS[pal]) { S.mates[pal] = Math.max(1, S.mates[pal]); S.mate = pal; } // ?mate=3이면 그 동료(rival.js의 차례, 0부터)를 데리고 시작해요. &low면 체력 15%로 시작해요
   await step(0.74); fillOpts(); build('snd', () => makeSnd()); if (ctx.snd) ctx.snd.setMute(S.mute);
   build('fx', () => makeFx(ctx)); if (ctx.fx) ctx.fx.leaves('leaf');
   await place(); await step(0.88); oldLand(ctx.world); // 스테이지마다의 땅을 갖춘 배경이면 oldLand는 아무 일도 안 해요

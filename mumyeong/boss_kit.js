@@ -3,9 +3,9 @@
 
 export const BRAWL = {
   on: true,                       // false면 이 파일이 생기기 전의 보스전으로 돌아가요
-  // 싸움의 길이와 세기. First는 맨 처음 보스, Last는 지역의 다섯째 보스, Light는 난입 고수, Tower는 탑의 고수
+  // 싸움의 길이와 세기. First는 맨 처음 보스, Last는 지역의 다섯째 보스, Deep은 악몽과 지옥의 나머지 넷, Light는 난입 고수, Tower는 탑의 고수
   // 권장 전투력이면 스무 초에서 서른 초, 다섯째 보스는 오십 초쯤 걸려요. 스킬이 다 찬 채로 시작하고 무력화마다 다시 차서, 체력만 보고 셈한 것보다 훨씬 빨리 깎여요
-  hp: 5.4, hpFirst: 3.4, hpLast: 4, hpLight: 1.8, hpTower: 1.15, zone: 0.05, // 체력에 곱하는 값. 지역이 하나 오를 때마다 1 + zone × 지역으로 나눠요(뒤로 갈수록 본래 오래 걸려요)
+  hp: 5.4, hpFirst: 3.4, hpLast: 4, hpDeep: 4.7, hpLight: 1.8, hpTower: 1.15, zone: 0.05, // 체력에 곱하는 값. 지역이 하나 오를 때마다 1 + zone × 지역으로 나눠요(뒤로 갈수록 본래 오래 걸려요)
   dmg: 1, dmgFirst: 0.5, dmgLight: 0.45,            // 큰 기술의 피해에 곱하는 값. 지역이 오를 때마다 1 + zone × 지역을 곱해요
   small: 1.5, smallFirst: 1, smallLight: 1,         // 예전부터 있던 베기와 내려치기와 찌르기의 피해에 곱하는 값
   // 차례
@@ -81,9 +81,17 @@ const LAST = [
 ];
 
 const ids = (s) => (s || '').split(' ').filter((id) => SHAPE[id]);
+// 악몽과 지옥(depth.js): 절반 아래에서 나오던 것을 처음부터 쓰고, 절반 아래에서는 하나를 더 얹어요. 그 하나는 그가 안 쓰던 것이고, 바로 앞 보스와 앞 지역의 같은 자리와는 달라요
+// 빠른 것이 하나도 없던 보스는 빠른 것을, 큰 것이 하나도 없던 보스는 큰 것을 얻어요
+export const FAST = ['seek', 'twin', 'slits', 'zigzag'];
+const EXTRA = KITS.reduce((all, row, z) => { all.push(row.reduce((r, say, n) => {
+  const own = ids(say.replace('|', ' ')), no = [...own, r[n - 1], z ? all[z - 1][n] : ''], every = Object.keys(SHAPE), slow = every.filter((id) => !FAST.includes(id)), pool = own.some((id) => FAST.includes(id)) ? own.some((id) => slow.includes(id)) ? every : slow : FAST, from = z * 3 + n * 4;
+  r.push(pool.map((_, k) => pool[(from + k) % pool.length]).find((id) => !no.includes(id))); return r;
+}, [])); return all; }, []);
 // 보스 하나의 차림. light: 난입 고수와 탑의 고수, last: 마지막 발악에서 하는 말(없으면 발악도 없어요)
 export function kitOf(D, test = '') {
-  const light = !!(D.rival || D.trial), i = D.stage || 0, zone = Math.floor(i / 5), n = i % 5, say = light ? GUESTS[D.name] || 'outin' : (KITS[zone] || KITS[0])[n] || 'outin|half';
+  const light = !!(D.rival || D.trial), deep = light ? 0 : D.deep || 0, i = D.stage || 0, zone = Math.floor(i / 5), n = i % 5, say = light ? GUESTS[D.name] || 'outin' : (KITS[zone] || KITS[0])[n] || 'outin|half';
   const [base, more] = (test ? `${test}|${test}` : say).split('|');
+  if (deep) return { light, deep, zone: zone + deep, first: false, base: ids(`${base} ${test ? '' : more}`), more: test ? '' : EXTRA[zone][n], last: n === 4 ? LAST[zone] || ' ' : ' ' }; // 깊은 단계는 누구든 마지막 발악을 해요. 할 말이 없는 보스는 울부짖기만 해요
   return { light, zone: light ? 0 : zone, first: !light && i === 0, base: ids(base), more: ids(more)[0] || '', last: !light && n === 4 ? LAST[zone] || '' : '' };
 }

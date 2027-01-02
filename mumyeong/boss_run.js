@@ -1,7 +1,8 @@
 // 보스전의 움직임: 바닥에 그리는 큰 기술 열한 가지, 무력화 게이지, 마지막 발악, 그리고 자동 사냥이 피하는 길.
 // 들판(field.js)이 보스와 싸우는 동안 매 프레임 불러요. 몸을 움직이는 도구(B)는 들판의 것을 그대로 써요. 누가 무엇을 쓰는지와 숫자는 모두 boss_kit.js에 있어요
 import { THREE, S, V, view, TAU, KIT, clamp, rnd, chance, angDiff } from './core.js';
-import { BRAWL as N, SHAPE, kitOf } from './boss_kit.js';
+import { BRAWL as N, SHAPE, FAST, kitOf } from './boss_kit.js';
+import { DEPTH } from './depth.js';
 
 const SEG = 48, LAY = 5, NV = (SEG + 1) * (LAY + 1), POOL = 20;   // 자리 하나의 그물: 긴 쪽과 넓은 쪽의 칸, 한꺼번에 깔 수 있는 수
 const CELL = 0.8, SIDE = 46, FINE = 0.4, MANY = 92;                // 바닥 높이와 막힌 곳을 적어 두는 표. 보스 자리에서 18 m까지예요
@@ -33,12 +34,12 @@ void main() {
   #include <colorspace_fragment>
 }`; // uK 찬 몫, uD 아직 차례가 아니면 1, uL 터지는 빛, uA 막 나타날 때 옅게
 
-function makeZones(scene, high) { // high(x, z): 그 자리의 바닥 높이
+function makeZones(scene, high, many = POOL, hue = RED) { // high(x, z): 그 자리의 바닥 높이
   const ix = new Uint16Array(SEG * LAY * 6), list = []; let c = 0;
   for (let i = 0; i < SEG; i++) for (let j = 0; j < LAY; j++) { const a = i * (LAY + 1) + j, b = a + LAY + 1; for (const v of [a, b, a + 1, a + 1, b, b + 1]) ix[c++] = v; }
   const index = new THREE.BufferAttribute(ix, 1), attr = (n) => { const a = new THREE.BufferAttribute(new Float32Array(NV * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
-  for (let i = 0; i < POOL; i++) {
-    const g = new THREE.BufferGeometry(), u = { uC: { value: new THREE.Color(RED) }, uH: { value: new THREE.Color('#fff') }, uK: { value: 0 }, uL: { value: 0 }, uD: { value: 0 }, uA: { value: 0 } };
+  for (let i = 0; i < many; i++) {
+    const g = new THREE.BufferGeometry(), u = { uC: { value: new THREE.Color(hue) }, uH: { value: new THREE.Color('#fff') }, uK: { value: 0 }, uL: { value: 0 }, uD: { value: 0 }, uA: { value: 0 } };
     g.setIndex(index); g.setAttribute('position', attr(3)); g.setAttribute('aE', attr(4)); g.setAttribute('aF', attr(1));
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, fog: false }));
     m.frustumCulled = false; m.renderOrder = 2; m.visible = false; scene.add(m); list.push({ m, g, u, on: false, glow: 0, p: null });
@@ -82,7 +83,8 @@ const ORDER = (() => { const a = []; for (let j = 0; j < SIDE; j++) for (let i =
 
 export function makeBrawl(B) {
   const { fx, ui, snd, shake, toward, gapOf, panOf, turnTo, speedTo, glide, setLoop } = B;
-  let zones = null, st = null, cur = null, fly = null, plan = null, warmAt = 0; // st: 지금 싸움, cur: 지금 쓰는 큰 기술, fly: 보스가 뛰어오른 길, plan: 자동 사냥이 뛰어갈 자리
+  let zones = null, st = null, cur = null, fly = null, plan = null, warmAt = 0, tail = null, fires = null; const burns = []; // tail: 지옥에서 큰 기술 끝에 이어지는 빠른 기술, fires와 burns: 불씨의 그림과 지금 타는 불씨.
+  // st: 지금 싸움, cur: 지금 쓰는 큰 기술, fly: 보스가 뛰어오른 길, plan: 자동 사냥이 뛰어갈 자리
   const vel = { x: 0, z: 0, px: 0, pz: 0 }, home = { x: 0, z: 0, y: 0, wild: false }, tall = new Float32Array(SIDE * SIDE), walls = new Uint8Array(MANY * MANY);
 
   // ───────── 땅 ─────────
@@ -106,15 +108,16 @@ export function makeBrawl(B) {
     if (k.light) { const m = half && D.sign ? D.sign : D.moves[1]; if (m) L.push(m); } return L;
   }
   function exit(ps, m = 0.12, far = 6) { // 이 자리들에서 벗어나는 가장 짧은 길(m)
-    const me = B.me; if (!within(ps, me.x, me.z, m)) return 0; let best = far;
+    const me = B.me; if (burns.length) ps = ps.concat(burns); if (!within(ps, me.x, me.z, m)) return 0; let best = far; // 타는 불씨도 함께 피할 길이에요
     for (let k = 0; k < 24; k++) { const s = Math.sin((k / 24) * TAU), c = Math.cos((k / 24) * TAU); for (let r = 0.2; r < best; r += 0.2) { const x = me.x + s * r, z = me.z + c * r; if (shut(x, z)) break; if (!within(ps, x, z, m)) { best = r; break; } } }
     return best;
   }
-  const lead = (ps, base, first = false) => Math.min(N.most, Math.max(base * (st.half ? 0.92 : 1), (first ? N.lead : N.next) + exit(ps) / N.run)); // 예고의 길이. 빠져나갈 틈은 늘 있어요
+  const lead = (ps, base, first = false) => Math.min(N.most, Math.max(base * (st.half ? 0.92 : 1), (first ? N.lead : N.next) + exit(ps) / N.run, behind(ps))); // 예고의 길이. 빠져나갈 틈은 늘 있어요
+  const behind = (ps) => { let t = 0; if (tail && tail.pre.t > 0) t = tail.pre.t + N.next + Math.max(exit(ps), exit(ps.concat(tail.pre.parts)) < 6 ? 0 : 1) / N.run; return t; }; // 앞선 큰 기술이 터진 뒤에도 빠져나갈 틈이 남게 늦춰요
   const when = (h, t, fn) => { h.todo.push({ t, fn }); if (t > h.end) h.end = t; };
   // 타격 하나. secs초 뒤에 parts가 한꺼번에 터져요. boom은 터지는 그림과 이어지는 타격, o.from은 이만큼 남았을 때부터 차오르는 시간
   function beat(h, parts, secs, k, boom, o = {}) {
-    const q = { parts, t: secs, secs, from: o.from || secs, k, boom, dodge: o.dodge === undefined ? chance(N.dodge) : o.dodge, react: o.react === undefined ? rnd(N.react[0], N.react[1]) : o.react, spare: rnd(N.spare[0], N.spare[1]), on: false, was: false, follow: null };
+    const q = { parts, own: h, t: secs, secs, from: o.from || secs, k, boom, dodge: o.dodge === undefined ? chance(N.dodge) : o.dodge, react: o.react === undefined ? rnd(N.react[0], N.react[1]) : o.react, spare: rnd(N.spare[0], N.spare[1]), on: false, was: false, follow: null };
     for (const p of parts) if (!p.off) zones.show(p); h.beats.push(q); return q;
   }
   const act = (clip, wind, hold) => { st.b.fig.play(clip, hold === undefined ? { wind } : { wind, hold }); };
@@ -256,33 +259,60 @@ export function makeBrawl(B) {
   // ───────── 싸움의 흐름 ─────────
   function begin(b) { // 체력과 피해를 정하고 차례를 짜요
     off(); if (!N.on) return; const D = b.D, kit = kitOf(D, KIT), far = 1 + N.zone * kit.zone; if (!kit.base.length) return;
-    b.max = b.hp = Math.round(D.hp * (D.trial ? N.hpTower : kit.light ? N.hpLight : kit.first ? N.hpFirst : (kit.last ? N.hpLast : N.hp) / far)); b.soak = 1; b.floor = kit.last ? b.max * N.lastAt : 0; b.lift = 0; b.rest = N.first;
-    st = { b, D, kit, hot: B.color(D), half: false, deck: [], i: 0, wait: 0, g: 0, need: 1, unit: kit.light ? N.fillLight : N.fill, hp: b.hp, dmg: kit.light ? N.dmgLight : (kit.first ? N.dmgFirst : N.dmg) * far, small: kit.light ? N.smallLight : kit.first ? N.smallFirst : N.small * far, mode: '', t: 0, full: 1, last: !kit.last, turn: 0, pause: 0, nick: 0, aura: null, pool: 0, star: 0 }; // g: 게이지, need: 다 차는 양, pool: 깎은 만큼 모아 두었다가 차츰 붓는 것
+    b.max = b.hp = Math.round(D.hp * (D.trial ? N.hpTower : kit.light ? N.hpLight : kit.first ? N.hpFirst : (kit.last ? (kit.deep && !D.big ? N.hpDeep : N.hpLast) : N.hp) / far)); b.soak = 1; b.floor = kit.last ? b.max * N.lastAt : 0; b.lift = 0; b.rest = N.first;
+    st = { b, D, kit, hot: B.color(D), half: false, deck: [], i: 0, wait: 0, g: 0, need: 1, unit: kit.light ? N.fillLight : N.fill, hp: b.hp, big: 0, dmg: kit.light ? N.dmgLight : (kit.first ? N.dmgFirst : N.dmg) * far, small: kit.light ? N.smallLight : kit.first ? N.smallFirst : N.small * far, mode: '', t: 0, full: 1, last: !kit.last, turn: 0, turn2: 0, chase: 0, lick: 0, sear: 0, pause: 0, nick: 0, aura: null, pool: 0, star: 0 }; // g: 게이지, need: 다 차는 양, pool: 깎은 만큼 모아 두었다가 차츰 붓는 것
     st.deck = deck(false); survey(b, kit.light); vel.x = vel.z = 0; vel.px = B.me.x; vel.pz = B.me.z;
   }
-  function drop() { if (zones) zones.clear(); cur = fly = plan = null; } // 쓰던 기술을 거둬요
+  function drop() { if (zones) zones.clear(); cur = fly = plan = tail = null; } // 쓰던 기술을 거둬요
   function glow(on) { if (st.aura && st.aura.stop) st.aura.stop(); st.aura = on ? fx('aura', st.b.fig.root, { color: '#ffd84a', r: 1.05 }) || null : null; } // 더 아프게 맞는 동안에는 몸에 노란 기운이 일어요
-  function off() { drop(); if (st) { glow(false); st.b.soak = 1; st.b.floor = 0; st = null; } } // 떠 있던 몸은 들판이 내려놓아요
-  function open(id) { const b = st.b, M = SHAPE[id]; cur = { id, M, t: 0, end: 0.1, n: M.n, todo: [], beats: [], hits: 0, seen: 0, body: null }; b.hit = b.busy = b.dash = 0; b.mv = null; say('cue', 0.5, 0.9); MOVES[id](cur, M, b); }
+  function off() { drop(); douse(); if (st) { glow(false); st.b.soak = 1; st.b.floor = 0; st = null; } } // 떠 있던 몸은 들판이 내려놓아요
+  function open(id) { const b = st.b, M = SHAPE[id]; tail = null; st.big++; cur = { done: 0, id, M, t: 0, end: 0.1, n: M.n, todo: [], beats: [], hits: 0, seen: 0, body: null }; b.hit = b.busy = b.dash = 0; b.mv = null; say('cue', 0.5, 0.9); MOVES[id](cur, M, b); }
   const gain = (k) => { if (st && (!st.mode || st.mode === 'gasp')) st.g += k; };
   function land(h, q) { // 다 찼어요
-    const b = st.b, me = B.me, hit = B.up() && within(q.parts, me.x, me.z, N.skin); h.beats.splice(h.beats.indexOf(q), 1); for (const p of q.parts) zones.pop(p, st.hot);
-    if (q.boom) q.boom(); if (hit) { h.hits++; B.hurt(b, b.D.atk * q.k * st.dmg); } else if (q.was) gain(N.save / h.n);
+    const b = st.b, me = B.me, hit = B.up() && within(q.parts, me.x, me.z, N.skin); h.beats.splice(h.beats.indexOf(q), 1); for (const p of q.parts) zones.pop(p, st.hot); q.own.done++;
+    if (q.boom) q.boom(); if (h.M.big && q.own === h && !h.todo.length && !h.beats.some((e) => e.own === h)) scatter(b, q.parts); if (hit) { h.hits++; B.hurt(b, b.D.atk * q.k * st.dmg); } else if (q.was) gain(N.save / q.own.n);
   }
   function play(b, dt) {
     const h = cur, me = B.me; h.t += dt; b.stunT = 0;
     for (let i = 0; i < h.todo.length; i++) if (h.todo[i].t <= h.t) { h.todo.splice(i--, 1)[0].fn(); if (cur !== h) return; }
+    if (tail) { tail.t += dt; for (let i = 0; i < tail.todo.length; i++) if (tail.todo[i].t <= tail.t) tail.todo.splice(i--, 1)[0].fn(); } else if (st.kit.deep >= DEPTH.chase.from) chase(h, b);
     for (const q of h.beats.slice()) {
       q.t -= dt; if (q.follow) q.follow(dt); const now = within(q.parts, me.x, me.z); if (now && !q.was) { q.was = true; h.seen++; }
       if (q.on && !now && q.t > 0 && q.t <= N.close && B.byHand()) nick(); q.on = now; if (q.t <= 0) { land(h, q); if (cur !== h) return; }
     }
-    if (h.body) h.body(dt); else { if (!fly) { turnTo(b, toward(b, me), 5, dt); part(b); } speedTo(b, 0, 10, 20, dt); glide(b, dt); if (b.loop !== 'charge' || fly) setLoop(b, 'guard'); }
-    if (h.todo.length || h.beats.length || h.t < h.end || cur !== h) return;
-    cur = plan = null; b.cd = Math.max(b.cd, 0.25); if (st.mode === 'last') { st.pause = 0.12; return; }
+    if (tail && tail.body) tail.body(dt); else if (h.body) h.body(dt); else { if (!fly) { turnTo(b, toward(b, me), 5, dt); part(b); } speedTo(b, 0, 10, 20, dt); glide(b, dt); if (b.loop !== 'charge' || fly) setLoop(b, 'guard'); }
+    if (h.todo.length || h.beats.length || h.t < h.end || (tail && (tail.todo.length || tail.t < tail.end)) || cur !== h) return;
+    cur = plan = tail = null; b.cd = Math.max(b.cd, 0.25); if (st.mode === 'last') { st.pause = 0.12; return; }
     b.rest = calm(N.rest); if (h.M.big && h.seen && !h.hits) { st.mode = 'gasp'; st.t = st.full = N.gasp; tell(b, '빈틈'); fx('smoke', V(b.x, b.y + b.fig.height * 0.8, b.z), { n: 3 }); } // 가장 큰 기술이 다 빗나갔어요
   }
+  // ───────── 지옥 ─────────
+  function chase(h, b) { // 두 번에 한 번은 마지막 타격이 터지기 바로 앞에 그의 빠른 기술이 이어져요. 바닥에 나갈 길이 없으면 잇지 않아요
+    if (st.big % DEPTH.chase.every || h.done + 1 < h.n || h.todo.length || h.beats.length !== 1 || h.body || fly) return; const q = h.beats[0]; if (q.t > DEPTH.chase.left || q.t < 0.05) return;
+    if (exit(q.parts) >= 6) return; const list = [...st.kit.base, st.kit.more].filter((id) => FAST.includes(id) && id !== h.id); if (!list.length) return;
+    const id = list[st.chase++ % list.length], M = SHAPE[id]; tail = { id, M, pre: q, done: 0, t: 0, end: 0.1, n: M.n, todo: [], beats: h.beats, hits: 0, seen: 0, body: null }; say('cue', 0.5, 1.15); MOVES[id](tail, M, b);
+  }
+  const hot = (x, z, m) => { for (const p of burns) if (p.t > 0 && p.t < DEPTH.ember.secs && Math.hypot(x - p.x, z - p.z) < p.r + m) return p; return null; };
+  function scatter(b, parts) { // 큰 타격이 지나간 자리에 불씨가 남아요. 주인공 위에는 안 켜지고, 나갈 길과 보스에게 가는 길을 막지 않아요
+    const E = DEPTH.ember, me = B.me; if (!st || st.kit.deep < E.from || !fires) return; let n = E.n[0] + (chance(0.5) ? E.n[1] - E.n[0] : 0);
+    const gx = b.x - me.x, gz = b.z - me.z, gl = gx * gx + gz * gz || 1, wide = (x, z) => { const u = clamp(((x - me.x) * gx + (z - me.z) * gz) / gl, 0, 1); return Math.hypot(x - me.x - gx * u, z - me.z - gz * u); }; // 주인공과 보스를 잇는 길에서 떨어진 거리
+    for (let k = 0; k < 40 && n > 0 && burns.length < E.most; k++) {
+      const a = rnd(TAU), d = rnd(E.away, E.far), x = me.x + Math.sin(a) * d, z = me.z + Math.cos(a) * d;
+      if (shut(x, z) || !within(parts, x, z, 0.3) || wide(x, z) < E.r + 0.75 || burns.some((p) => Math.hypot(p.x - x, p.z - z) < E.gap) || Math.hypot(x - b.x, z - b.z) < E.r + 0.8) continue;
+      const p = disc(x, z, E.r); p.t = -E.warn; burns.push(p); if (!loose() || (cur && cur.beats.length && exit(cur.beats.flatMap((e) => e.parts)) >= 6)) { burns.pop(); continue; }
+      n--; fires.show(p); fx('splash', on(x, z), { color: '#ff8a3a', size: 1.6, secs: 0.4 });
+    }
+  }
+  function loose() { // 주인공 둘레가 충분히 트여 있는지
+    const me = B.me; let n = 0; for (let k = 0; k < 20; k++) { const s = Math.sin((k / 20) * TAU), c = Math.cos((k / 20) * TAU); let ok = true; for (let r = 0.5; r < 3.1 && ok; r += 0.5) ok = !shut(me.x + s * r, me.z + c * r) && !within(burns, me.x + s * r, me.z + c * r, 0.15); if (ok) n++; } return n >= 20 * DEPTH.ember.free;
+  }
+  function douse() { burns.length = 0; if (fires) fires.clear(); }
+  function smoulder(b, raw) { // 불씨의 한 프레임. 안에 서 있으면 tick초마다 조금씩 아파요
+    const E = DEPTH.ember, me = B.me; for (let i = burns.length - 1; i >= 0; i--) { const p = burns[i]; p.t += raw; if (p.t >= E.secs) { fires.pop(p, '#ff7a2a'); burns.splice(i, 1); } }
+    if (!burns.length) return; if ((st.lick -= raw) <= 0) { st.lick = view.low ? 0.16 : 0.09; const p = burns[st.turn2++ % burns.length], a = rnd(TAU), r = rnd(0, p.r * 0.8); if (p.t > -0.2) fx('flow', on(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r), on(p.x + Math.sin(a) * r * 0.5, p.z + Math.cos(a) * r * 0.5, rnd(0.8, 1.3)), { n: 3, color: chance(0.5) ? '#ffb14a' : '#ff5a22', secs: 0.45 }); }
+    if ((st.sear -= raw) <= 0 && B.up() && hot(me.x, me.z, 0)) { st.sear = E.tick; B.hurt(b, b.D.atk * E.k * st.dmg); }
+  }
   function part(b) { const me = B.me, dx = b.x - me.x, dz = b.z - me.z, d = Math.hypot(dx, dz) || 0.01, m = (0.97 - d) / d; if (m > 0 && !shut(b.x + dx * m, b.z + dz * m)) { b.x += dx * m; b.z += dz * m; } } // 뛰어내리거나 지나간 자리가 주인공과 겹치면 보스가 비켜요. 주인공은 밀리지 않아요
-  const calm = (secs) => (st.kit.light ? rnd(N.restLight[0], N.restLight[1]) : secs) * (st.half ? N.fast : 1);
+  const calm = (secs) => (st.kit.light ? rnd(N.restLight[0], N.restLight[1]) : secs) * (st.half ? N.fast : 1) * DEPTH.rest[st.kit.deep || 0];
   const tell = (b, text) => fx('num', V(b.x, b.y + b.fig.height + 0.5, b.z), text, { cls: 'gold big' });
   function nick() { if (!st || B.clock() < st.nick) return; st.nick = B.clock() + 0.6; gain(N.nick); B.nick(); } // 손으로 아슬아슬하게 빠져나왔어요
   function breakDown(b) { // 무력화: 비틀거리는 동안 더 아프고, 스킬이 모두 찬 채로 몰아쳐요
@@ -292,7 +322,7 @@ export function makeBrawl(B) {
   }
   function lastStand(b) { // 마지막 발악: 쉬지 않고 몰아쳐요
     drop(); glow(false); B.cut(b); st.last = true; st.mode = 'last'; st.t = N.last + N.roar; st.pause = N.roar; st.turn = 0; st.g = 0; b.soak = N.hard; b.floor = 0; b.busy = 0;
-    if (b.rage && b.rage.stop) b.rage.stop(); b.rage = fx('aura', b.fig.root, { color: '#ff2a1a', r: 1.15 }) || null; b.fig.play('cheer', { wind: 0.2, hold: 0.5 }); ui('voice', b.D, st.kit.last, 3); snd('roar', { gain: 0.9, rate: 0.85 }); snd('bossIn', { gain: 0.6 });
+    if (b.rage && b.rage.stop) b.rage.stop(); b.rage = fx('aura', b.fig.root, { color: '#ff2a1a', r: 1.15 }) || null; b.fig.play('cheer', { wind: 0.2, hold: 0.5 }); if (st.kit.last.trim()) ui('voice', b.D, st.kit.last, 3); snd('roar', { gain: 0.9, rate: 0.85 }); snd('bossIn', { gain: 0.6 });
     const at = on(b.x, b.z); fx('burst', at, { color: '#ff3b2a', size: 4 }); fx('ring', at, { color: '#ff3b2a', size: 9, secs: 0.7, flat: true }); shake(0.034);
   }
   function kneel(b) { st.mode = 'kneel'; st.t = st.full = N.kneel; b.soak = N.soft; tell(b, '탈진'); if (b.rage && b.rage.stop) b.rage.stop(); b.rage = null; glow(true); fx('dust', on(b.x, b.z), { n: 14, size: 1.2 }); fx('smoke', V(b.x, b.y + 1, b.z), { n: 8 }); snd('thud', { gain: 0.8, rate: 0.8 }); }
@@ -304,6 +334,7 @@ export function makeBrawl(B) {
     if (b.half && !st.half) { st.half = true; st.deck = deck(true); st.i = st.wait = 0; }
     if (!st.last && b.hp <= b.max * N.lastAt + 1e-6) lastStand(b); else if (st.g >= st.need && (!st.mode || st.mode === 'gasp')) breakDown(b);
     if (fly) { fly.t += beatT; const u = clamp(fly.t / fly.secs, 0, 1); b.x = fly.x0 + (fly.x - fly.x0) * u; b.z = fly.z0 + (fly.z - fly.z0) * u; b.lift = fly.up * 4 * u * (1 - u); if (u >= 1) { fly = null; b.lift = 0; if (b.fig.squash) b.fig.squash(1); } } else if (b.lift > 0) b.lift = Math.max(0, b.lift - 9 * dt);
+    if (burns.length) { smoulder(b, raw); if (!st) return true; }
     if (st.mode) st.t -= raw;
     if (cur) { play(b, beatT); return true; }
     if (!st.mode) return false;
@@ -328,7 +359,7 @@ export function makeBrawl(B) {
         for (let r = 0.3; r < 6.7; r += 0.3) {
           const x = me.x + s * r, z = me.z + c * r; if (shut(x, z)) break; let cost = r + rnd(0.1);
           for (const e of list) { const go = r * Math.min(1, (v * Math.max(0, e.t - 0.03)) / r); if (within(e.parts, me.x + s * go, me.z + c * go, pad)) cost += e.t <= q.t + 0.01 ? 100 : e.t - q.t < 0.5 ? 40 : 1.2; }
-          const d = Math.hypot(x - b.x, z - b.z); if (d > arm) cost += (d - arm) * 0.5; else if (d < 1) cost += 1.5; if (old && Math.hypot(x - old.x, z - old.z) < 0.5) cost -= 0.35; // 가던 쪽을 조금 더 좋아해요
+          if (burns.length && within(burns, x, z, 0.12)) cost += 30; const d = Math.hypot(x - b.x, z - b.z); if (d > arm) cost += (d - arm) * 0.5; else if (d < 1) cost += 1.5; if (old && Math.hypot(x - old.x, z - old.z) < 0.5) cost -= 0.35; // 가던 쪽을 조금 더 좋아해요
           if (cost < bs) { bs = cost; best = { x, z, r }; }
         }
       }
@@ -336,8 +367,15 @@ export function makeBrawl(B) {
     }
     return list.some((e) => e.t < q.t - 0.05) ? null : best; // 먼저 터질 자리가 길을 막고 있으면 기다려요
   }
+  function flee(dt) { // 불씨를 밟고 서 있으면 보스를 칠 수 있는 가까운 데로 비켜서요. 다른 붉은 자리로는 안 들어가요
+    const me = B.me, b = st.b; if (!S.auto || !B.up()) { plan = null; return false; } if (plan && plan.fire) { if (Math.hypot(plan.x - me.x, plan.z - me.z) > 0.15 && (plan.till -= dt) > 0) { B.dash(plan.x, plan.z, dt); return true; } plan = null; }
+    if (!within(burns, me.x, me.z, 0.05)) { plan = null; return false; } const arm = B.from(); let best = null, bs = 1e9;
+    for (let k = 0; k < 20; k++) { const s = Math.sin((k / 20) * TAU), c = Math.cos((k / 20) * TAU); for (let r = 0.3; r < 3.4; r += 0.3) { const x = me.x + s * r, z = me.z + c * r; if (shut(x, z)) break; if (within(burns, x, z, 0.25) || each((e) => within(e.parts, x, z, 0.2))) continue; const d = Math.hypot(x - b.x, z - b.z), v = r + Math.max(0, d - arm) * 1.5 + (d < 1 ? 1.5 : 0); if (v < bs) { bs = v; best = { x, z, r }; } break; } }
+    if (!best) return false; plan = { ...best, fire: true, go: false, q: null, n: 0, till: 0.7 }; B.dash(best.x, best.z, dt); return true;
+  }
   function evade(dt) { // 들어 있는 자리 가운데 가장 먼저 터지는 것을 피해요. 늦기 전까지는 계속 쳐요
     const h = cur, me = B.me; let q = null; if (h && S.auto && B.up()) for (const e of h.beats) if (e.dodge && !(q && q.t <= e.t) && within(e.parts, me.x, me.z, 0.14)) q = e;
+    if (!q && burns.length) return flee(dt);
     if (!q || q.secs - q.t < q.react) { plan = null; return false; }
     if (!plan || plan.q !== q || plan.n !== h.beats.length || (plan.till -= dt) <= 0) { const p = search(q, plan); if (!p) { plan = null; return false; } plan = { ...p, q, n: h.beats.length, till: 0.16, go: !!plan && plan.q === q && plan.go }; }
     if (!plan.go && q.t > plan.r / B.pace() + q.spare) return false;
@@ -345,11 +383,12 @@ export function makeBrawl(B) {
   }
   const each = (fn) => { if (cur) for (const q of cur.beats) if (fn(q)) return true; return false; };
   const wary = (x, z, nx, nz) => each((q) => q.t < 1.7 && !within(q.parts, x, z, N.skin) && within(q.parts, x + nx * 0.5, z + nz * 0.5, 0.14)); // 밖에 서 있는데 한 발 앞이 붉은 자리인지
-  const bad = (x, z) => { const me = B.me; return each((q) => q.t < 1 && !within(q.parts, me.x, me.z, 0) && within(q.parts, x, z, 0.08)); }; // 내디디면 붉은 자리로 들어가는지
+  const bad = (x, z) => { const me = B.me; return (burns.length > 0 && !within(burns, me.x, me.z, 0) && within(burns, x, z, 0.08)) || each((q) => q.t < 1 && !within(q.parts, me.x, me.z, 0) && within(q.parts, x, z, 0.08)); }; // 내디디면 붉은 자리로 들어가는지
 
   return {
-    ready() { if (!zones && N.on) zones = makeZones(B.scene, high); }, begin, off, step, next, evade, wary, bad, nick,
+    ready() { if (!zones && N.on) zones = makeZones(B.scene, high); if (!fires && N.on && DEPTH.on) fires = makeZones(B.scene, high, DEPTH.ember.most + 2, '#ff7a1c'); }, begin, off, step, next, evade, wary, bad, nick,
     get on() { return !!st; }, get live() { return !!cur; },
+    halt(secs) { if (!st) return; douse(); if (!cur) return; drop(); st.b.busy = 0; st.b.rest = Math.max(st.b.rest || 0, secs); st.b.cd = Math.max(st.b.cd || 0, secs); st.pause = Math.max(st.pause, secs); }, // 동료가 막아섰을 때. 쓰던 큰 기술을 거두고 secs초를 쉬어요
     get small() { return st ? st.small : 1; }, tail: () => calm(N.tail),        // 잔 공격의 피해와 그 뒤에 쉬는 시간
     edge(h, now) { if (h.on && !now && h.t > 0 && h.t <= N.close && B.byHand()) nick(); h.on = now; if (now) h.was = true; }, // 잔 공격의 붉은 자리를 드나든 것
     saved(k) { gain(N.save * k); },                                             // 잔 공격의 붉은 자리를 피했어요
@@ -358,7 +397,7 @@ export function makeBrawl(B) {
     peril: () => !!plan && plan.go, hoard: () => !!st && st.mode === 'last',     // hoard: 필살기를 아껴 둘 때인지
     bar: () => (st ? { k: st.mode === 'down' ? clamp(st.t / st.full, 0, 1) : clamp(st.g / st.need, 0, 1), on: st.mode === 'down' } : null),
     draw(dt) { // 차오르는 붉은 바닥
-      if (!zones) return; if (cur) for (const q of cur.beats) { const k = q.t > q.from ? 0 : clamp(1 - q.t / q.from, 0.01, 1); for (const p of q.parts) zones.fill(p, k, q.t > q.from + 1e-4); } zones.step(dt);
+      if (!zones) return; if (cur) for (const q of cur.beats) { const k = q.t > q.from ? 0 : clamp(1 - q.t / q.from, 0.01, 1); for (const p of q.parts) zones.fill(p, k, q.t > q.from + 1e-4); } zones.step(dt); if (fires) { for (const p of burns) fires.fill(p, p.t < 0 ? 0.15 : 0.86 + 0.14 * Math.sin(p.t * 11 + p.x), false); fires.step(dt); }
     },
   };
 }

@@ -160,5 +160,5 @@ export function makeRelicUi(U, sheets, dirty) {
     drawField(); if (bag._on) drawBag(); else if (bag._rz) tog(bag, 'rz', false); // 창을 닫으면 목록도 접혀요
     if (offer >= 0 && S.tw === offer) ask(-1); if (first && S.way) { first = false; if (S.tw < 0 && relicSum()) ask(S.tz.indexOf(Math.max(...S.tz))); } // 얻고 나서 안 지닌 채 껐으면 다시 물어요
   }
-  return { draw, map, got, update, hide };
+  return { draw, map, got, update, hide, get on() { return !!now || line.length > 0; }, get wait() { return !card.hidden && S.tw < 0; } }; // on: 얻은 그림이 떠 있거나 기다리는지, wait: 지닌 것이 없는데 '착용' 카드에 답하지 않았는지
 }

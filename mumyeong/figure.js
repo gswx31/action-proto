@@ -1166,7 +1166,7 @@ export function makeFigure(opts = {}) {
   function twoMasks() { for (const h of halves(o.mask, LOWHAT[o.hat])) { const m = new THREE.Mesh(h.geo, mMat); m.position.copy(h.c); m.userData = { shared: true, c: h.c, s: h.s }; m.castShadow = shade; bone.head.add(m); masks.push(m); } }
 
   // 옷 입히기
-  let glows = [], trailL = null; // 왼손 자국은 두 손 무기를 처음 들 때 한 번만 만들어요
+  const lamps = []; let glows = [], trailL = null; // 왼손 자국은 두 손 무기를 처음 들 때 한 번만 만들어요
   const st = { t: rnd(10), ph: rnd(TAU), seed: rnd(TAU), carry: 'low', dual: false, heavy: o.weapon === 'maul' || o.weapon === 'club', grip: null, front: 1, back: 0.3, low: 0, bow: 0, own: null, war: -9, air: false }, TINT = new Color('#fff4da');
   function shine(b, c, rows, x, y, turn) {
     const m = new THREE.Mesh(tube(rows, 8), auraMat(c)); m.renderOrder = 4; m.position.set(x, y, 0); m.rotation.x = turn; b.add(m); glows.push(m); return m;
@@ -1309,6 +1309,10 @@ export function makeFigure(opts = {}) {
       return wind + 0.1 + clip.hold;
     },
     flash(color = '#ffffff', secs = 0.12) { mat.emissive.set(color); if (mMat) mMat.emissive.set(color); flash = flashT = secs; },
+    eyes(c) { // 가면의 두 눈에서 새는 빛. 빛깔을 안 주면 꺼요
+      for (const m of lamps) { m.removeFromParent(); m.geometry.dispose(); } lamps.length = 0; if (!c || dead) return;
+      for (const s of [-1, 1]) for (const [r, mat2] of [[0.026, moteMat(c)], [0.055, auraMat(c)]]) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), mat2); m.scale.set(1.35, 0.7, 0.6); m.position.set(s * HR * 0.62, HC[1] - 1.33 + HR * 0.15, HC[2] + HR * 1.02); m.renderOrder = 4; bone.head.add(m); lamps.push(m); }
+    },
     crack(k) { crackK = clamp(k, 0, 1); if (mMat) mMat.userData.crack.value = Math.min(0.95, crackK * 0.95); if (!thin) masks.forEach((m) => { const g = 0.013 * crackK * crackK; m.position.x = m.userData.c.x + m.userData.s * g; m.rotation.y = m.userData.s * 0.12 * crackK * crackK; }); sqv -= 0.8; },
     split() {
       if (masks.length && masks[0].userData.whole) { masks[0].removeFromParent(); masks = []; twoMasks(); } // 한 장이던 가면을 이제 둘로 나눠요
@@ -1388,7 +1392,7 @@ export function makeFigure(opts = {}) {
       if (flash > 0) { flash -= dt; const f = clamp(flash / flashT, 0, 1); mat.emissiveIntensity = f * 0.75; if (mMat) mMat.emissiveIntensity = f * 0.75; if (flash <= 0) { mat.emissive.set(0); if (mMat) mMat.emissive.set(0); } }
       trail.update(dt); if (trailL) trailL.update(dt); if (ring) spinRing(dt); if (glows.length) shimmer();
     },
-    dispose() { if (dead) return; dead = true; unring(); trail.dispose(); if (trailL) trailL.dispose(); masks.forEach((m) => m.removeFromParent()); for (const m of glows) m.geometry.dispose(); root.removeFromParent(); mat.dispose(); skel.dispose(); },
+    dispose() { if (dead) return; dead = true; unring(); trail.dispose(); if (trailL) trailL.dispose(); masks.forEach((m) => m.removeFromParent()); for (const m of lamps) m.geometry.dispose(); for (const m of glows) m.geometry.dispose(); root.removeFromParent(); mat.dispose(); skel.dispose(); },
   };
   apply();
   return fig;

@@ -5,6 +5,7 @@ import { THREE, S, V, view, rnd, clamp, damp, angDiff } from './core.js';
 import { RIVALS } from './rival.js';
 import { mateHit } from './data.js';
 import { makeFigure } from './figure.js';
+import { makeDuo } from './duo_run.js';
 
 const RUN = 5.9, SEE = 7.5, LOST = 11; // 달리는 빠르기(m/s), 주인공에게서 이 안에 있는 적을 쳐요, 이보다 멀어지면 경공으로 따라붙어요
 const EVERY = 1.05, BIG = 4, BIG_K = 2.3; // 치는 간격(초), 몇 번째마다 큰 공격인지, 큰 공격이 몇 배인지
@@ -18,6 +19,7 @@ export function makeMate(F, H) {
   const foot = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 36), new THREE.MeshBasicMaterial({ color: '#7fd0ff', transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, fog: false })); // 내 편이라는 표시
   foot.rotation.x = -Math.PI / 2; foot.renderOrder = 2; foot.scale.setScalar(0.56); foot.visible = false; ctx.scene.add(foot);
   let m = null, who = -1, met = -1, from = null, foe = null, cd = 0, busy = 0, look = 0, n = 0, stuck = 0, going = false; // met: 마지막으로 인사한 동료, from: 방금 겨루던 자리
+  const duo = makeDuo(F, H, () => m); // 합격과 구원과 뒤를 지키는 눈(duo.js)
 
   function spot(r) { const me = F.me; for (const a of SPOTS) { const x = me.x + Math.sin(me.yaw + a) * r, z = me.z + Math.cos(me.yaw + a) * r; if (!F.blocked(x, z) && F.clearTo(x, z)) return { x, z }; } return { x: me.x, z: me.z }; }
   function come(i) { // 위에서 뛰어내려요. 방금 겨뤘으면 그 자리에서 가면을 벗고 일어서요
@@ -28,11 +30,12 @@ export function makeMate(F, H) {
     if (met !== i && !near) later(0.4, () => { if (m && m.D === D) F.ui('bubble', m.fig.head, D.mate.hail, 2.2); }); met = i; from = null;
   }
   function gone(smoke = true) {
+    duo.stop();
     if (!m) return; if (smoke) fx('smoke', V(m.x, m.y + 0.8, m.z), { n: 12 }); ctx.scene.remove(m.fig.root); m.fig.dispose(); m = foe = null; who = -1; foot.visible = false;
   }
   function aim() { // 주인공에게 덤비는 적 가운데 나와 가까운 적. 치던 적을 조금 더 좋아해요
     let best = null, bd = 99; const aimed = H.aimed();
-    for (const f of foes) { if (!f.alive || f.drop > 0 || f.d > SEE || (f.mode === 'idle' && f !== aimed)) continue; const d = gapOf(f, m) - (f === foe ? 1 : 0); if (d < bd) { bd = d; best = f; } }
+    const big = (n + 1) % BIG === 0; for (const f of foes) { if (!f.alive || f.drop > 0 || f.d > SEE + duo.reach(f) || (f.mode === 'idle' && f !== aimed)) continue; const d = gapOf(f, m) - (f === foe ? 1 : 0) - duo.eye(f, big); if (d < bd) { bd = d; best = f; } }
     return best;
   }
 
@@ -49,6 +52,7 @@ export function makeMate(F, H) {
     else if (clip === 'overhead') { const r = big ? 2.3 : 1.4; fx('ring', at, { color: C, size: r * 2.1, secs: 0.4, flat: true }); if (big) { fx('dust', at, { n: 12, size: 1.2 }); fx('splash', at, { color: C, size: r, secs: 0.45 }); } more = near(o, r); }
     else more = near(m, 2.3).filter((e) => Math.abs(side(e)) < 1.1);
     const all = [o, ...more], opt = { by, zap: true, quiet: true, big, clip, color: C, blunt: BLUNT.has(D.fig.weapon) }; snd(big ? 'hitBig' : 'hit', { gain: big ? 0.36 : 0.22, rate: rnd(0.92, 1.06), pan: H.panOf(m) });
+    if (big) all.forEach(duo.foil); // 치려던 졸개를 끊어요
     for (const e of all) { strike(e, roll(k * (e === o ? 1 : 0.7)), { ...opt, main: e === o }); if (e.alive) touch(D.el, e, big); }
     if (D.el === 'bolt' && big) { // 벼락은 곁으로 튀어요
       let c = 0; const x = o.x, y = o.y + 1, z = o.z; for (const e of foes) if (c < 3 && !all.includes(e) && e.alive && e.drop <= 0 && Math.hypot(e.x - x, e.z - z) < 5) { c++; later(0.06 * c, () => { if (!ok() || !e.alive) return; fx('bolt', V(x, y, z), V(e.x, e.y + 1, e.z), { color: C, secs: 0.2 }); strike(e, roll(k * 0.6), { ...opt, big: false }); }); } if (c) snd('zap', { gain: 0.25 });
@@ -80,9 +84,10 @@ export function makeMate(F, H) {
     step(dt, live) {
       const want = live && F.me ? S.mate : -1, b = H.boss(); if (want < 0) { gone(live); return; }
       if (b && (b.D.rival || b.D.trial) && b.D.name === RIVALS[want].name) { from = { x: b.x, z: b.z }; gone(); return; } // 지금 겨루는 상대가 바로 그 동료예요
-      if (who !== want) { gone(); come(want); } act(dt);
+      if (who !== want) { gone(); come(want); } if (!duo.step(dt)) act(dt); duo.ring(foot, dt);
     },
     leave() { gone(false); from = null; },
     get at() { return m; },
+    join: duo.join, save: duo.save, get ward() { return duo.ward; }, // field.js가 연계 마무리와 쓰러질 한 방에서 불러요. ward: 구원 뒤 잠깐 다치지 않아요
   };
 }

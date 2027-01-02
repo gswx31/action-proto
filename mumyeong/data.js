@@ -8,6 +8,7 @@ import { FAR } from './far.js';
 import { addGrow, growKey, qiV, bagMax, restH, jingK, gainXin, XIN } from './grow.js';
 import { WAYS, wayMap } from './ways.js';
 import { RIVALS } from './rival.js';
+import { DEPTH, openTo, nextOf, aimAt, keepAt, turnTo } from './depth.js';
 import { relicPow, relicRest, burnOn, BURN } from './relic.js';
 import { HUNT } from './hunt.js';
 import { gemK, gemOf, gemDrop, mixK, mixFind, soulPow, soulDue, soulPick } from './soul.js';
@@ -147,6 +148,7 @@ export const GILT = {
 };
 function pc0(v) { return `${Math.round(v * 100)}%`; }
 const ORD = ['첫째 스킬', '둘째 스킬', '셋째 스킬', '필살기'], giltV = (id, g) => +(GILT[id].v * GILT_UP ** Math.max(0, g - 3)).toFixed(4);
+const sureGilt = (slot, g, list) => { if (!list.some((o) => GILT[o[0]])) { const id = pick(giltAt(slot)); list.push([id, giltV(id, g)]); } return list; }; // 금빛 줄이 꼭 붙게
 const giltAt = (slot, not = '') => Object.keys(GILT).filter((id) => GILT[id].at === slot && id !== not);
 const rollGilt = (slot, g) => { if (!chance(GILT_ODDS[g] || 0)) return null; const id = pick(giltAt(slot)); return [id, giltV(id, g)]; };
 export const isGilt = (q) => !!(q && GILT[q[0]]);
@@ -537,7 +539,7 @@ const WHO = [
     intro: '객잔 앞에서부터 지켜보고 있었다. 어디 보여 보아라.', half: '좋다. 이제 온 힘을 다하마.', win: '하늘 위에 하늘이 있었구나. 강호는 이제 네 것이다.', lose: '하늘은 아직 높다. 다시 올라오너라.', title: '천하제일인' },
 ];
 for (const r of FAR) WHO.push(...r.who);
-export const masterTitle = (m) => (m.nick ? `${m.nick} ${m.name}` : m.name);
+export const plainTitle = (m) => (m.nick ? `${m.nick} ${m.name}` : m.name), masterTitle = (m) => (m.deep ? `${DEPTH.name[m.deep]} ${m.name}` : plainTitle(m)); // 악몽과 지옥의 보스는 '악몽 만복'처럼 짧게 불러요
 
 // ───────── 스테이지 ─────────
 // 지역 스물에 다섯씩, 모두 백이에요. 앞의 여섯 지역은 전직 단계와 짝이지만, 앞 보스만 이기면 전직하지 않아도 먼저 갈 수 있어요. 7지역부터는 far.js에 있어요
@@ -564,18 +566,45 @@ const PACK = [ // 스테이지마다 나오는 졸개. 되풀이한 만큼 자�
 const SECS = [20, 22, 25, 30, 40], BITE = [1.15, 1.15, 1.15, 1.2, 1.25];
 const round3 = (n) => { const u = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1); return Math.round(n / u) * u; }; // 권장 전투력은 앞의 두 자리만 남겨요
 export const lvShow = (zone, lv) => lv + Math.max(0, zone - JOB_MAX) * JOB_LV; // 화면에 적는 적의 레벨. 7지역부터는 마지막 직업의 레벨처럼 서른을 넘어서 이어져요
+function forceAt(i) { // i째 스테이지의 보스와 권장 전투력. 마지막 스테이지를 넘어서도 이어져서 악몽과 지옥의 세기로도 써요
+  const zone = Math.floor(i / PER), n = i % PER, lv = STEP_LV * (n + 1), L = zone * JOB_LV + lv, h = due(L), sk = skillK(zone), secs = i ? SECS[n] : 14, bite = i ? BITE[n] : 1;
+  return {
+    zone, lv, L, need: round3(h.power * Math.sqrt((secs / 20) * bite) * wall(zone) ** 0.875 * 1.15),
+    hp: Math.round(h.atk * (1.5 * h.haste + sk * 1.35) * 0.55 * secs * wall(zone) * CRAFT_K), atk: h.hp * (1 + h.def / DEF) * 0.06 * bite * wallA(zone),
+  };
+}
 export const STAGES = WHO.map((D, i) => {
-  const zone = Math.floor(i / PER), n = i % PER, lv = STEP_LV * (n + 1), L = zone * JOB_LV + lv, kind = PLAN[n], h = due(L), sk = skillK(zone), secs = i ? SECS[n] : 14, bite = i ? BITE[n] : 1;
+  const { lv, L, need, hp, atk } = forceAt(i), zone = Math.floor(i / PER), n = i % PER, kind = PLAN[n];
   return {
     i, zone, n, kind, K: KIND[kind], no: `${zone + 1}-${n + 1}`, name: PLACE[zone][n], lv: [lv - STEP_LV + 1, lv], foes: PACK[i], land: FAR[zone - 6] ? FAR[zone - 6].land[n] : null, // land: 7지역부터의 하늘과 바람, 땅이 없을 때 빌려 쓸 땅(like)
    
-    set: i + 1, ilv: L, need: round3(h.power * Math.sqrt((secs / 20) * bite) * wall(zone) ** 0.875 * 1.15), // 여기서 나오는 벌, 그 장비의 레벨, 권장 전투력
-    boss: { ...D, stage: i, big: n === PER - 1, lv: lvShow(zone, lv), full: L, hp: Math.round(h.atk * (1.5 * h.haste + sk * 1.35) * 0.55 * secs * wall(zone) * CRAFT_K), atk: h.hp * (1 + h.def / DEF) * 0.06 * bite * wallA(zone) },
+    set: i + 1, ilv: L, need, // 여기서 나오는 벌, 그 장비의 레벨, 권장 전투력
+    boss: { ...D, stage: i, big: n === PER - 1, lv: lvShow(zone, lv), full: L, hp, atk },
   };
 });
 export const stageHome = () => STAGES[clamp(S.stage, 0, STAGES.length - 1)], stageNow = () => arena.st || stageHome(); // Home은 고른 스테이지, Now는 지금 싸우는 곳. 던전과 탑에서는 가짜 스테이지예요
 export function stageLock(i) { // 아직 못 가는 까닭. 갈 수 있으면 빈 글
   return i > S.top ? `${STAGES[i - 1].boss.name} 격파 필요` : ''; // 앞 보스만 이기면 열려요. 레벨이나 전직으로는 막지 않아요
+}
+// ───────── 악몽과 지옥(depth.js) ─────────
+// 이긴 보스는 더 세게 다시 만날 수 있어요. 카드에 올려 둔 단계(shown)는 저장하지 않고, 스테이지를 옮길 때마다 새로 골라요
+const shown = { i: -1, d: 0 }, deeper = new Map(), beyond = new Map();
+const aheadOf = (i, d) => { const k = i + d * DEPTH.step; if (!beyond.has(k)) beyond.set(k, forceAt(k)); return beyond.get(k); };
+export const needOf = (i, d = 0) => (d ? aheadOf(i, d).need : STAGES[i].need); // 그 단계의 권장 전투력
+export const deepOpen = (i) => openTo(i < S.top, S.dm[i]), deepNext = (i) => nextOf(i < S.top, S.dm[i]); // 도전할 수 있는 가장 깊은 단계, 아직 못 이긴 다음 단계(없으면 0)
+export function deepAt(i = stageHome().i) { // 그 스테이지의 카드에 올라 있는 단계
+  const top = deepOpen(i); if (!top) { shown.i = -1; return 0; } if (shown.i !== i) { shown.i = i; shown.d = aimAt(S.dm[i], power(), (d) => needOf(i, d)); } return Math.min(shown.d, top);
+}
+export function deepTurn(i = stageHome().i) { const d = turnTo(deepAt(i), deepOpen(i)); shown.i = i; shown.d = d; return d; } // 카드의 낱말을 눌렀어요
+export const deepPick = (i, d) => { shown.i = i; shown.d = d; }; // 맛보기 판(?deep)이 써요
+export function bossOf(st = stageNow(), d = st.arena ? 0 : deepAt(st.i)) { // 그 단계의 보스. 표에 있는 보스는 건드리지 않고 베껴 써요
+  if (!d) return st.boss; const key = `${st.i}:${d}`; if (deeper.has(key)) return deeper.get(key);
+  const F = aheadOf(st.i, d), b = st.boss, D = { ...b, deep: d, lv: b.lv + d * DEPTH.step * STEP_LV, full: F.L, hp: F.hp, atk: F.atk, fig: { ...b.fig, size: (b.fig.size || 1) * DEPTH.size[d] } }; deeper.set(key, D); return D;
+}
+export const autoNeed = (i, d) => needOf(i, d) * DEPTH.auto[d]; // 자동으로 도전할 전투력
+export const firstWin = (D) => (D.deep ? S.dm[D.stage] < D.deep : D.stage >= S.top); // 이번 생에 처음 이기는 것인지. 상을 주기 전에 불러요
+export function deepWon(D, auto) { // 악몽이나 지옥을 이겼어요
+  const i = D.stage, first = firstWin(D); if (first) S.dm[i] = D.deep; if (auto) { shown.i = i; shown.d = keepAt(D.deep, S.dm[i], power(), (d) => autoNeed(i, d)); } else if (first) shown.i = -1; // 다시 이긴 것이면 고른 단계를 그대로 둬요
 }
 const lvIn = (z) => full() - z * JOB_LV; // 주인공의 레벨을 그 지역의 눈금으로
 const LAST = STAGE_N - 1; // 마지막 스테이지에는 끝이 없어요. 레벨 30을 넘으면 졸개도 장비도 따라 세져요
@@ -608,7 +637,7 @@ export const slotFor = (st, not = [], fav = '') => { // 어느 칸이 나올지.
 // ───────── 인벤토리 ─────────
 // 그 스테이지의 장비 하나를 인벤토리에 넣어요. 자동 판매 등급보다 낮고 입은 것보다 약하면 바로 팔아요. 가득 차면 가장 싼 것부터 팔아요
 // 돌려주는 값: { slot, g, s: 어느 벌, u: 고유 무기면 몇째 것인지(아니면 -1), first: 그 고유 무기를 처음 얻었는지, name, tag: 바닥에 쓸 짧은 이름, better: 입은 것보다 센지, up: 끼면 오르는 전투력, coin: 판 값(안 팔았으면 0), fresh: 처음 모은 것인지, done: 이걸로 그 스테이지의 도감을 다 채웠는지, book: 그 스테이지의 이름 }
-const locked = (it) => ({ ...(it.lock ? { lock: 1 } : {}), ...(it.rf ? { rf: it.rf } : {}) }), asWorn = (it) => ({ g: it.g, p: it.p, up: S.gear[it.k].up, s: it.s, o: it.o || [], ...locked(it) });
+const locked = (it) => ({ ...(it.dp ? { dp: it.dp } : {}), ...(it.lock ? { lock: 1 } : {}), ...(it.rf ? { rf: it.rf } : {}) }), asWorn = (it) => ({ g: it.g, p: it.p, up: S.gear[it.k].up, s: it.s, o: it.o || [], ...locked(it) });
 export function lockIt(it) { if (it.lock) delete it.lock; else it.lock = 1; rev++; return !!it.lock; } // 잠근 장비는 자동 판매와 일괄 판매에서 빠져요. 입고 있는 것도 잠글 수 있어요
 export const wearing = (it) => ({ ...S.gear, [it.k]: asWorn(it) }); // 그것을 꼈을 때의 차림
 export const gainOf = (it) => force(wearing(it)) - force();
@@ -618,9 +647,9 @@ const weak = (it) => { const d = gainOf(it); return d <= 0.5 && !evenOf(it, d); 
 export const seen = (it) => { if (it.n) { it.n = 0; rev++; } }; // 새로 얻은 표시를 지워요
 export const priceOf = (it) => sellOf(it.g, it.p);
 export function giveGear(slot, st, g, k = rnd(0.9, 1.1), want = '') {
-  const bit = 1 << SLOT_IDS.indexOf(slot), had = S.own[st.i], it = { k: slot, g, p: gearP(ilvOf(st), g, k), s: st.set, o: rollOpts(slot, g, want), n: 1 }, u = uniqOf(slot, it), gain = gainOf(it), even = evenOf(it, gain), first = u >= 0 && !S.uq[u]; rev++;
+  const bit = 1 << SLOT_IDS.indexOf(slot), had = S.own[st.i], it = { k: slot, g, p: gearP(ilvOf(st), g, k), s: st.set, o: st.gold ? sureGilt(slot, g, rollOpts(slot, g, want)) : rollOpts(slot, g, want), n: 1, ...(st.deep ? { dp: st.deep } : {}) }, u = uniqOf(slot, it), gain = gainOf(it), even = evenOf(it, gain), first = u >= 0 && !S.uq[u]; rev++;
   S.own[st.i] = had | bit; if (u >= 0) { S.uq[u] = Math.max(S.uq[u], g); S.hunt[u] = 0; }
-  const r = { slot, g, s: it.s, u, first, name: gearName(slot, it), tag: u >= 0 || g > 3 ? gearName(slot, it) : wareName(slot, it.s), better: gain > 0.5 && !even, even, gilt: !!giltOf(it), up: Math.max(1, Math.round(gain)), coin: 0, fresh: !(had & bit), done: had !== BOOK_ALL && S.own[st.i] === BOOK_ALL, book: `${st.no} ${st.name}` };
+  const r = { slot, g, s: it.s, u, dp: st.deep || 0, first, name: gearName(slot, it), tag: u >= 0 || g > 3 ? gearName(slot, it) : wareName(slot, it.s), better: gain > 0.5 && !even, even, gilt: !!giltOf(it), up: Math.max(1, Math.round(gain)), coin: 0, fresh: !(had & bit), done: had !== BOOK_ALL && S.own[st.i] === BOOK_ALL, book: `${st.no} ${st.name}` };
   if (u >= 0) Object.assign(r, gemDrop(u, first)); // 거듭 얻은 고유 무기에는 별이 붙어요(soul.js)
   if (!r.better && !even && g < Math.min(4, S.low)) { r.coin = gainCoin(priceOf(it)); return r; }
   S.bag.push(it); if (S.bag.length > bagMax()) { const out = S.bag.filter((q) => !q.lock && gainOf(q) <= 0.5).sort((a, b) => priceOf(a) - priceOf(b))[0] || S.bag.find((q) => !q.lock) || S.bag[0], got = sell(out); if (out === it) r.coin = got; } return r; // 방금 얻은 것이 팔렸으면 팔았다고 알려요
@@ -669,7 +698,20 @@ export const TALLY = 500; // 이만큼 잡을 때마다 처치 보상(희귀 이
 const RE = [[0, 30, 50, 17.6, 2, 0.35, 0.05], [0, 0, 58, 33, 7.5, 1.3, 0.2]]; // 다시 잡았을 때 등급이 나오는 몫: 보통 보스, 지역의 우두머리
 export const crownG = (st) => (st.zone > 13 ? 6 : st.zone > 2 ? 5 : 4); // 지역의 우두머리를 처음 이기면 꼭 주는 등급: 앞의 세 지역은 전설, 그 뒤는 신화, 귀신 마을부터는 불멸
 export function firstBlade() { S.gear.sword = { ...S.gear.sword, g: 2, p: gearP(ilvOf(STAGES[0]), 2), s: STAGES[0].set, o: rollOpts('sword', 2) }; rev++; } // 캐릭터를 처음 고르면 들고 시작하는 무기
+function deepPrize(D, first) { // 악몽과 지옥의 상. 이름과 생김새와 도감은 그 스테이지의 것이고, 세기는 다섯이나 열 스테이지 뒤의 것이에요
+  const d = D.deep, st = STAGES[D.stage], L = D.full, at = { ...st, ilv: L, deep: d, gold: first && d > 1 }, r = { first, deep: d, nick: null, gears: [], coin: 0, exp: 0, from: level(), to: 0 }, got = [];
+  const give = (slot, g, k) => { got.push(slot); r.gears.push(giveGear(slot, at, g, k)); if (g > 2) S.dryG = 0; }, fine = (min, k) => { const slot = slotFor(st, got), g = rollGrade(RE[1], min); give(slot, slot === 'sword' ? Math.min(g, 3) : g, k); }; // 고유 무기는 제 몫으로만 나와요
+  if (first) { give('sword', Math.max(rollGrade(UQ_G, d + 3), D.big ? crownG(st) : 0), 1.05); fine(3, 1.05); fine(3, 1.05); } // 처음이면 고유 무기 하나는 꼭: 악몽은 전설부터, 지옥은 신화부터
+  else { if (chance(DEPTH.uniq[d])) give('sword', rollGrade(UQ_G)); else fine(3); if (d > 1) fine(2); }
+  r.xin = gainXin(first ? (D.big ? XIN.big : XIN.boss) : XIN.again, st.zone + d); r.coin = gainCoin(first ? 40 + 20 * L : 10 + 6 * L);
+  r.exp = gainKills(first ? Math.min(killsAt(full()) * 0.5, 400) : 40 * expGap(L)).exp; r.to = level(); return r;
+}
+export function giveGilt(st) { // 첫 우두머리가 떨구는 영웅 장비. 금빛 줄이 꼭 붙어요
+  const slot = slotFor(st, ['sword']), r = giveGear(slot, st, 3, 1.1), it = S.bag[S.bag.length - 1]; if (!it || it.k !== slot || it.g !== 3 || giltOf(it)) return r;
+  const id = pick(giltAt(slot)); it.o.push([id, giltV(id, 3)]); rev++; const d = gainOf(it); return { ...r, gilt: true, better: d > 0.5, up: Math.max(1, Math.round(d)) };
+}
 export function givePrize(D, first = true) {
+  if (D.deep) return deepPrize(D, first);
   const st = STAGES[D.stage], L = D.full || 1, r = { first, nick: null, gears: [], coin: 0, exp: 0, from: level(), to: 0 };
   if (first && D.title) { S.nick = D.title; r.nick = D.title; }
   const lucky = !first && chance(D.big ? 0.1 : 0.05), got = [], list = first ? (D.big ? [crownG(st), 2, 2] : [3, 1, 1]) : [lucky ? rollGrade(UQ_G) : rollGrade(RE[D.big ? 1 : 0])]; // 처음 이기면 셋. 지역의 우두머리는 그 스테이지의 고유 무기를 꼭 줘요. 다시 이기면 하나이고, 가끔 고유 무기예요
@@ -732,7 +774,7 @@ const REFORGE = [1, 1, 1, 1.6, 2.4, 3.2, 4];
 export const canReforge = (slot) => S.gear[slot].s > 0 && S.gear[slot].o.length > 0;
 export const reforgeLine = (slot) => (S.gear[slot].rf ? S.gear[slot].rf[0] : -1); // 바꿀 수 있는 줄. 아직 안 골랐으면 -1
 const GILT_COST = 3; // 금빛 줄을 바꾸는 값은 보통 줄의 세 배. 금빛 줄은 금빛 줄끼리만 바뀌고, 다른 줄을 재련할 때는 건드리지 않아요
-export const reforgeCost = (slot, line = reforgeLine(slot)) => { const g = S.gear[slot]; return (isGilt(g.o[line]) ? GILT_COST : 1) * Math.round((2 + 0.8 * STAGES[Math.max(0, g.s - 1)].ilv) * REFORGE[g.g] * 1.25 ** (g.rf ? g.rf[1] : 0)) * 10; };
+export const reforgeCost = (slot, line = reforgeLine(slot)) => { const g = S.gear[slot]; return (isGilt(g.o[line]) ? GILT_COST : 1) * Math.round((2 + 0.8 * (STAGES[Math.max(0, g.s - 1)].ilv + (g.dp || 0) * DEPTH.step * STEP_LV)) * REFORGE[g.g] * 1.25 ** (g.rf ? g.rf[1] : 0)) * 10; };
 export function reforge(slot, line) { // 은자를 내고 새 효과 둘을 돌려줘요. 못 하면 null
   const g = S.gear[slot], cost = reforgeCost(slot, line), was = g.o[line]; if (!was || (g.rf && g.rf[0] !== line) || S.coin < cost) return null;
   S.coin -= cost; g.rf = [line, (g.rf ? g.rf[1] : 0) + 1];

@@ -166,5 +166,5 @@ export function makeSoulUi(U, sheets) {
   function draw() {
     drawField(); if (bag._on) drawBag(); else if (bag._sl) tog(bag, 'sl', false); if (book._on) drawBook(); else if (book._sl) page(false); // 창을 닫으면 첫 장으로 돌아가요
   }
-  return { draw, map, mix, update, hide: stop };
+  return { draw, map, mix, update, hide: stop, get on() { return now >= 0 || line.length > 0; } };
 }

@@ -5,6 +5,8 @@ import { THREE, S, V, view, arena, TAU, clamp, damp, rnd, rint, pick, chance, an
 import { FOES, STAGES, stageNow, starGain, gainCoin, killPay, daeOf, daePrize } from './data.js';
 import { makeFigure } from './figure.js';
 import { HUNT, CLAN, rolesOf } from './hunt.js';
+import { EVENT } from './voice.js';
+import { firstHorde } from './first.js';
 
 const flat = (color, opacity) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, fog: false });
 const glowing = (color, opacity, map = null) => new THREE.MeshBasicMaterial({ color, map, opacity, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, fog: false });
@@ -76,6 +78,7 @@ export function makeHunt(F, H) {
     f.aura = fx('aura', fig.root, { color: c, r: 1.25 }) || null; fig.root.visible = true; scene.add(fig.root); H.setLoop(f, 'walk'); H.put(f); foes.push(f); dae = f;
     F.ui('zone', name); F.ui('log', '대두목 출현', name, c); snd('bossIn', { gain: 0.9 }); F.later(0.45, () => snd('roar', { gain: 0.7, rate: 0.75 })); F.shake(0.02); buzz(40); fx('ring', up(x, z), { color: c, size: 6, secs: 0.8, flat: true }); fx('smoke', up(x, z, 0.5), { n: 14 });
   }
+  EVENT.watch('dae', () => fighting() || (thickT > 0 && !off())); EVENT.watch('stone', () => (!!storm && !off()) || (!!stone && stone.on && stone.t < 40));
   const size = (id) => DAE[id]; // 큰 공격 하나의 숫자
   const MOVES = ['slam', 'charge', 'spin'];
   function runway(x, z, yaw, long) { let r = 0.6; while (r < long && !F.blocked(x + Math.sin(yaw) * r, z + Math.cos(yaw) * r)) r += 0.4; return Math.max(2.2, Math.min(r, long)); } // 벽 앞까지만
@@ -137,7 +140,7 @@ export function makeHunt(F, H) {
   const wakeAll = () => { if (rushing() && !H.truce()) for (const f of foes.slice()) if (f.alive && f.mode === 'idle' && f.drop <= 0 && f.d < 12) H.rouse(f); }; // 둘레에 서 있던 졸개도 다 덤벼요
   function lost(f) { hideHoop(); if (dae === f) dae = null; if (f.alive) { hurt = { i: f.stage.i, k: f.hp / f.max }; daeT = DAE.again; } } // 치운 인형. 살아 있었으면 물러난 거예요
   function gloom(dt) { // 싸우는 동안 들판이 어두워져요
-    const to = fighting() ? DAE.dark : storm && storm.id === 'bolt' && !off() ? 0.8 : 1; if (dim === to || !ctx.renderer) return; dim = Math.abs(dim - to) < 0.004 ? to : damp(dim, to, 2.4, dt); ctx.renderer.toneMappingExposure = BRIGHT * dim;
+    const to = fighting() ? DAE.dark : storm && storm.id === 'bolt' && !off() ? 0.8 : 1; if (dim === to || !ctx.renderer) return; dim = Math.abs(dim - to) < 0.004 ? to : damp(dim, to, 2.4, dt); ctx.dim = dim; ctx.renderer.toneMappingExposure = BRIGHT * dim;
   }
 
   // ═════════ 연속 처치 구슬 ═════════
@@ -219,7 +222,7 @@ export function makeHunt(F, H) {
   }
   function stoneStep(free, dt) {
     if (!STONE.on) return;
-    if (!stone || !stone.on) { if (!free || storm) return; S.stl -= dt; if (S.stl <= 0) { S.stl = 0; if (!fighting() && !(due() && daeT < 6)) raise(); } return; }
+    if (!stone || !stone.on) { if (!free || storm) return; S.stl -= dt; if (S.stl <= 0) { S.stl = 0; if (!fighting() && !(due() && daeT < 6) && EVENT.ask('stone')) raise(); } return; }
     if (!H.truce()) stone.t += dt; const k = Math.min(1, stone.t / 1.1), s = Math.sin(stone.t * 2.4); stone.body.position.y = -2.4 * (1 - k) * (1 - k); stone.light.material.opacity = (0.3 + 0.08 * s) * k; stone.core.material.opacity = 0.4 * k; stone.face.material.opacity = 0.75 + 0.25 * s; stone.base.material.opacity = 0.55 + 0.3 * s;
     if (free && stone.t > 0.7 && gap(stone) < STONE.touch) touch();
   }
@@ -234,7 +237,7 @@ export function makeHunt(F, H) {
     if (waveN && (H.truce() || (waveT > 0 && alive() > (alive(WAVE.near) ? WAVE.left : WAVE.lag)))) return null; // 담 너머에 뒤처진 몇을 기다리느라 쉬지 않아요
     for (const f of foes.slice()) if (f.alive && f.mode === 'idle' && f.d > 15) H.banish(f); // 멀리 두고 온 적은 치워요
     waveN = (waveN % WAVE.top) + 1; waveT = WAVE.secs; snd('drum', { gain: waveN === WAVE.top ? 0.8 : 0.5, rate: 1.1 - waveN * 0.03 });
-    return { st: stageNow(), spot: null, n: H.pack(Math.max(6, Math.round(WAVE.n * WAVE.up ** (waveN - 1) * (few() ? WAVE.low : 1) * (fighting() ? DAE.cap : 1) * (thick() ? THICK.horde : 1)))), i: 0, a: rnd(TAU), lead: null, wave: true, tough: WAVE.hp, rich: waveN === WAVE.top ? WAVE.rich : 0, miss: 0 };
+    return { st: stageNow(), spot: null, n: H.pack(Math.max(6, Math.round((waveN === 1 ? firstHorde(WAVE.n) : WAVE.n) * WAVE.up ** (waveN - 1) * (few() ? WAVE.low : 1) * (fighting() ? DAE.cap : 1) * (thick() ? THICK.horde : 1)))), i: 0, a: rnd(TAU), lead: null, wave: true, tough: WAVE.hp, rich: waveN === WAVE.top ? WAVE.rich : 0, miss: 0 };
   }
   function from(b) { // 물결의 다음 하나가 달려오기 시작하는 자리. 사방에서 고르게
     const me = F.me, open = (x, z) => !F.blocked(x, z) && !foes.some((f) => Math.hypot(f.x - x, f.z - z) < 0.9);
@@ -340,11 +343,11 @@ export function makeHunt(F, H) {
   function enter() { // 들판에 설 때마다. 다른 땅이면 물러난 대두목은 잊고 새로 와요
     waveN = 0; waveT = 0; want = null; hideHoop(); if (hurt && hurt.i !== stageNow().i) hurt = null; if (!hurt) daeT = Math.min(daeT, DAE.moved); if (storm) { if (storm.aura) storm.aura.stop(); storm.aura = off() ? null : fx('aura', F.me.fig.root, { color: storm.M.c, r: 0.95 }) || null; }
   }
-  function leave() { want = null; waveN = 0; hideHoop(); hideStone(); for (const o of orbs) hideOrb(o); if (storm && storm.aura) { storm.aura.stop(); storm.aura = null; } dim = 1; if (ctx.renderer) ctx.renderer.toneMappingExposure = BRIGHT; }
+  function leave() { want = null; waveN = 0; hideHoop(); hideStone(); for (const o of orbs) hideOrb(o); if (storm && storm.aura) { storm.aura.stop(); storm.aura = null; } dim = ctx.dim = 1; if (ctx.renderer) ctx.renderer.toneMappingExposure = BRIGHT; }
   function step(dt, live) {
     if (!live) return; fillHoop(dt); gloom(dt); orbStep(dt); if (off()) return; const free = H.free();
     if (thickT > 0 && free) thickT -= dt; if (waveT > 0 && !H.truce()) waveT -= dt;
-    if (!dae && due() && free && (daeT -= dt) <= 0) { if (ctx.heroHp < F.stat.hp * 0.5) daeT = 1; else arrive(); } // 지쳐 있으면 조금 기다려 줘요
+    if (!dae && due() && free && (daeT -= dt) <= 0) { if (ctx.heroHp < F.stat.hp * 0.5) daeT = 1; else if (EVENT.ask('dae')) arrive(); } // 지쳐 있으면 조금 기다려 줘요
     stoneStep(free, dt); stormStep(free, dt);
   }
 
