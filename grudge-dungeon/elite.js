@@ -153,7 +153,7 @@ const EPOWER = (K, X) => { // X: 보스에게는 없고 정예에게만 필요�
   // 북소리: 무리가 한 걸음 내딛고 한꺼번에 찌른다
   function beat(e, q, dt) {
     const L = ELITE.drum, W = K.W, P = K.P, s = S(), d = gap(e, P);
-    if (e.stun > 0) { q.sb = 0; return; } if (q.sb > 0) { if ((q.sb -= dt) > 0) return; const l = q.kin.filter((o) => o.aw && o.stun <= 0 && !o.act && o.tr[0] !== 'reg' && o.tr[0] !== 'boom' && gap(o, P) < (o.tr[0] === 'psn' ? 230 : 158)).sort((a, b) => gap(a, P) - gap(b, P)).slice(0, L.hits);
+    if (e.stun > 0) { q.sb = 0; return; } if (q.sb > 0) { if ((q.sb -= dt) > 0) return; const l = q.kin.filter((o) => o.aw && !o.bear && o.stun <= 0 && !o.act && o.tr[0] !== 'reg' && o.tr[0] !== 'boom' && gap(o, P) < (o.tr[0] === 'psn' ? 230 : 158)).sort((a, b) => gap(a, P) - gap(b, P)).slice(0, L.hits);
       l.forEach((o) => { if (o.tr[0] === 'psn') { o.act = 'spit'; o.wind = 0.4; const a = rnd(0, TAU); spot(o, P.x + Math.cos(a) * 34, P.y + Math.sin(a) * 34, 34, 1, 0.9, { lob: [o.x, o.y - 18] }); return; } lineUp(o, P.x - o.x, P.y - o.y, L.T, { len: clamp(gap(o, P) + 24, 62, 130), v: 600, dm: L.dmg }); }); if (d < 155) spot(e, e.x, e.y, L.r, 1.2, 1, { fol: true }); return; }
     if (q.on) return; if ((q.bt -= dt) > 0) return; if ((s.who && s.who !== e) || W.t < s.free || d > 420) { q.bt = 0.12; return; }
     q.bt = L.beat; q.sb = 0.24; q.hot = 1; s.free = Math.max(s.free, W.t + L.T + 0.3); ring(e.x, e.y - 8, 120, '#ffce8a', 0.45); ring(e.x, e.y - 8, 210, L.c, 0.55, 0.05); snd('drum'); if (d < 300) buzz(15); q.kin.forEach((o) => { if (o.aw && o.stun <= 0 && !o.act && o.ec === 'drum') o.hopT = 0.24; });

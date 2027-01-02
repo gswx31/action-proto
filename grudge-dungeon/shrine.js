@@ -30,7 +30,7 @@ const SHRINERUN = (K) => {
   const cur = () => (q && q.w === K.W ? q : null), on = () => !!cur() && !q.done && !K.P.dead, is = (k) => on() && q.k === k, gap = (o, p) => Math.hypot(o.x - p.x, o.y - p.y);
   const mine = (k, no) => (on() && X.kinds[q.k][k]) || no; // 지금 힘의 숫자. 없으면 no
   const ok = (e) => !e.gone && e.hp > 0 && e.k !== 'seal' && !e.box, small = (e) => e.k === 'mob' || (e.k === 'elite' && !e.lord), quake = (v) => { if (!calm) K.quake(v); };
-  const ready = () => { const { W, P } = K; return !W.boss && !W.hell && !W.pen && W.lord !== 1 && !P.dead && !W.en.some((e) => e.hunt && !e.gone && gap(e, P) < X.hound); }; // 일대일 중이거나 사냥개가 붙어 있으면 잠잠하다
+  const ready = () => { const { W, P } = K; return !W.boss && !W.hell && !W.pen && W.lord !== 1 && !P.dead && !W.en.some((e) => e.hunt && !e.gone && gap(e, P) < X.hound) && K.quiet(); }; // 일대일 중이거나 사냥개가 붙어 있으면 잠잠하다
   const ring = (x, y, r, col, T, t) => { if (K.W.bolts.length < 120) K.W.bolts.push({ k: 'ring', x, y, r, t: -(t || 0), T: T || 0.4, col }); };
   // 힘으로 치는 한 대. 깊은 층에서도 졸개는 쓸려 나가게 체력의 몫으로 바닥을 둔다
   const force = (e, k) => Math.max(K.st.atk * k.dmg, e.k === 'mob' ? e.max * k.share : 0);
@@ -51,7 +51,7 @@ const SHRINERUN = (K) => {
     o.h = inn ? (o.h || 0) + dt : Math.max(0, (o.h || 0) - dt * 3); if (o.h >= X.hold) start(o);
   }
   function start(o) {
-    const { W, P, R } = K, k = X.kinds[o.s]; o.used = true; o.h = 0; R.shf = W.f; const all = Math.min(H.num[1], Math.round(H.num[0] + (W.f - 1) * H.up));
+    const { W, P, R } = K, k = X.kinds[o.s]; o.used = true; o.h = 0; R.shf = W.f; K.rise(); const all = Math.min(H.num[1], Math.round(H.num[0] + (W.f - 1) * H.up));
     q = { w: W, k: o.s, t: X.time, age: 0, n: 0, pop: 0, best: Math.max(X.pay[0][0] - 1, K.save().shr || 0), gold: false, done: 0, fin: false, i: 0, all, owe: [], side: [], c: 0, so: [], gh: [], gT: 0, look: 0, to: null };
     for (let i = 0; i < 3; i++) ring(o.x, o.y - 10, 110 + i * 110, i === 1 ? '#fff' : k.c, 0.7, i * 0.07); burst(o.x, o.y - 30, k.c, 36, 380); burst(P.x, P.y - 8, '#fff', 10, 260);
     q.nap = [...new Set(W.en.filter((e) => !e.aw && e.pack && small(e) && gap(e, o) < X.wake).map((e) => e.pack))].map((p) => ({ p, t: Math.min(...W.en.filter((e) => e.pack === p).map((e) => gap(e, o))) / X.call })); // 가까운 무리부터 차례로 깨어난다
