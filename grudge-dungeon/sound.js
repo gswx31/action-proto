@@ -265,7 +265,7 @@ window.makeSound = (() => {
       bow: () => { lay('tok', 0.22, 1.75); lay('swish', 0.22, 1.75, 0.015); }, staff: () => { lay('gust', 0.26, 1.5); lay('spark', 0.16, 0.8); },
     };
     const COOK = {
-      tap: [0.05, 1, () => { lay('tok', 0.28, 1.5); lay('thud', 0.18, 1.3); }], atk: [0.16, 0, (o) => { (SWING[o.w] || SWING.sword)(o.n); if (o.fin) { lay('sweep', 0.3, 0.8); if (o.n) { lay('dum', 0.5, 0.8); lay('thock', 0.4, 0.72); } } }],
+      tap: [0.05, 1, () => { lay('tok', 0.28, 1.5); lay('thud', 0.18, 1.3); }], atk: [0.16, 0, (o) => { (SWING[o.w] || SWING.sword)(o.n); if (o.fin) { lay('sweep', 0.3, 0.8); if (o.n) { lay('dum', 0.5, 0.8); lay('thock', 0.4, 0.72); } } if (o.n > 3) lay('lump', 0.6, 0.95); if (o.n > 7) lay('slam', 0.34, 1.35, 0.006); }],
       hit: [0.14, 0, () => { lay('soft', 0.5, rnd(0.9, 1.1)); lay('chop', 0.34, rnd(1, 1.2)); }],
       crit: [0.3, 0, () => { lay('sweep', 0.42, 1.05); lay('ting', 0.16, 1.2); lay('dum', 0.42); lay('chop', 0.4, 0.9); }],
       slay: [0.3, 0, () => { // 악마가 터진다. 잇달아 잡으면 다섯 음을 밟고 올라간다
@@ -298,9 +298,15 @@ window.makeSound = (() => {
       blow: [0.3, 0, () => { lay('slam', 0.5, rnd(1.1, 1.3)); lay('spark', 0.25, 0.6); lay('dum', 0.5, 0.7); lay('dirt', 0.3, 0.9, 0.08); }], pray: [0.8, 0, () => { lay('chime', 0.2, 0.6, 0, 0.9); lay('growl', 0.3, 1.5); }], slit: [0.3, 0, () => { lay('scrape', 0.2, rnd(1.7, 2), 0, 0.14); lay('ting', 0.12, rnd(1.3, 1.5)); }], dusk: [0.8, 1, () => { lay('gust', 0.8, 0.7); lay('rumble', 0.6, 0.9); lay('spark', 0.2, 0.5, 0.05); }],
       pull: [0.9, 1, () => { lay('suck', 0.9, 0.42); lay('rumble', 0.6, 0.7); lay('growl', 0.5, 0.6, 0.1); }], warn: [0.4, 1, () => { lay('skin', 0.5, 1.2); lay('scrape', 0.26, 0.85, 0, 0.35); }],
       horn: [1.3, 1, () => { lay('howl', 0.9, 0.52); lay('howl', 0.5, 0.78, 0.05); lay('growl', 0.4, 0.8, 0.02); lay('skin', 1, 0.9, 0.5); lay('skin', 0.8, 1, 0.72); }], shatter: [0.9, 1, () => { lay('slam', 0.7, 1.1); lay('jarA', 0.6, 0.7); lay('crystal', 0.7, 0.75, 0, 0.8); lay('glass', 0.5, 0.8, 0.03); lay('jarB', 0.5, 0.9, 0.08); }],
+      bump: [0.14, 0, () => { lay('soft', 0.5, 0.72); lay('dum', 0.3, 1.1); }], thud: [0.5, 0, () => { lay('slam', 0.62, rnd(0.8, 0.9)); lay('stamp', 0.6, 0.72); lay('lump', 0.6, 0.9); lay('dirt', 0.34, 0.8, 0.05); }], hiss: [0.2, 0, () => { lay('spark', 0.34, 0.9); lay('scrape', 0.16, 2.1, 0, 0.4); lay('spark', 0.3, 1.1, 0.16); lay('spark', 0.34, 1.3, 0.31); }],
+      keg: [1, 1, (o) => { lay('slam', 1, [0.88, 1, 1.1, 1.15][o.s]); lay('deep', 0.8, 1.05); if (o.s === 3) { lay('jarA', 0.5, 0.8); lay('crystal', 0.5, 0.9, 0, 0.8); lay('glass', 0.5, 0.85, 0.03); } else if (o.s === 2) { lay('chaeng', 0.7, 1.05); lay('clonk', 0.5, 0.9); lay('sweep', 0.5, 1.2, 0.03); } else if (o.s === 1) { lay('jarB', 0.5, 0.8); lay('gust', 0.8, 0.8, 0.02); lay('spark', 0.3, 0.6); } else { lay('stamp', 0.9, 0.66); lay('spark', 0.4, 0.5); lay('rumble', 0.7, 0.85, 0.05); lay('dirt', 0.5, 0.75, 0.14); } }],
+      mass: [0.8, 1, (o) => { if (o.n > 15) { lay('deep', 0.9, 0.9); lay('gong', 0.4, 1.4, 0, 1.2); return; } lay('deep', 0.7, 1.1); for (let i = 0; i < 9; i++) lay(i % 2 ? 'chime' : 'glass', 0.16 + i * 0.022, SCALE[i % 5] * (i > 4 ? 2 : 1), 0.4 + i * 0.055, 0.6); }], // 동전이 떼로 빨려 오는 동안 올라가는 음
       home: [1, 1, () => { lay('suck', 0.5, 0.45); lay('chime', 0.2, 0.75, 0.1, 0.9); }], win: [1.4, 1, () => { lay('rise', 1); lay('deep', 0.8, 1.1); lay('gong', 0.35, 1.5, 0, 1.4); [0, 1, 3, 4].forEach((k, i) => lay('chime', 0.34 + i * 0.05, SCALE[k] * (i === 3 ? 2 : 1), i * 0.13, 1)); duck(0.3, 1.5); }],
     };
-    const GAP = { atk: 0.07, hit: 0.055, slay: 0.05, kill: 0.09, bolt: 0.08, coin: 0.045, crit: 0.08, hurt: 0.09, urn: 0.09, drop: 0.06, roll: 0.2, bite: 0.12, trap: 0.2, spike: 0.2, flame: 0.4, saw: 0.4, vortex: 0.4, block: 0.08, leap: 0.14, dash: 0.12, blow: 0.07, slit: 0.05 }, THICK = new Set(['block', 'leap', 'dash', 'blow', 'bite', 'atk', 'hit', 'slay', 'bolt', 'coin', 'crit']), lastAt = {}; let crowd = 0, crowdAt = 0; // 떼로 죽을 때 뭉치지 않게 사이를 벌리고, 붐빌수록 작게 낸다
+    Object.assign(COOK, { // 정예의 북소리와 힘을 모으는 숨소리
+      drum: [0.5, 1, () => { lay('skin', 1.25, 0.96); lay('dum', 0.6, 0.72); lay('tok', 0.2, 0.7); }], growl: [0.5, 1, () => { lay('growl', 0.8, 1.15); }],
+    });
+    const GAP = { atk: 0.07, hit: 0.055, slay: 0.05, kill: 0.09, bolt: 0.08, coin: 0.045, crit: 0.08, hurt: 0.09, urn: 0.09, drop: 0.06, roll: 0.2, bite: 0.12, trap: 0.2, spike: 0.2, flame: 0.4, saw: 0.4, vortex: 0.4, block: 0.08, leap: 0.14, dash: 0.12, blow: 0.07, slit: 0.05, bump: 0.06, thud: 0.07, hiss: 0.12, keg: 0.06 }, THICK = new Set(['block', 'leap', 'dash', 'blow', 'bite', 'atk', 'hit', 'slay', 'bolt', 'coin', 'crit', 'bump', 'thud']), lastAt = {}; let crowd = 0, crowdAt = 0; // 떼로 죽을 때 뭉치지 않게 사이를 벌리고, 붐빌수록 작게 낸다
     function play(name, o = {}) {
       const c = COOK[name]; if (!c || !ctx || !opt.sfx() || document.hidden || (ctx.state !== 'running' && performance.now() - woke > 600)) return;
       try {

@@ -13,10 +13,10 @@
   const laid = matchMedia('(orientation:landscape) and (max-height:520px) and (pointer:coarse)'); // 눕힌 폰. index.html의 #turn과 같은 조건
   const Q = new URLSearchParams(location.search);
   const KEY = 'grudge-dungeon:v2';
-  const TRY = ['hell', 'imp', 'altar', 'rev', 'shop', 'boss', 'ult', 'hunt', 'cage', 'anvil', 'raid'].find((k) => Q.has(k)) || ''; // 시험용: 그것을 첫 층에서 바로 본다
+  const TRY = ['hell', 'imp', 'altar', 'rev', 'shop', 'boss', 'ult', 'hunt', 'cage', 'anvil', 'raid', 'keg'].find((k) => Q.has(k)) || ''; // 시험용: 그것을 첫 층에서 바로 본다
   const AT = Math.max(0, Math.min(90, parseInt(Q.get('f'), 10) || (DUO[Q.get('duo')] ? 12 : 0))); // 시험용: 그 층에서 바로 시작한다
   const WENT = Math.max(0, Math.min(60, parseInt(Q.get('went'), 10) || 0)), BX = Q.has('box') ? Math.max(0, Math.min(60, parseInt(Q.get('box'), 10) || 0)) : -1; // 시험용: 그만큼 토벌한 채로, 그만큼 자란 상자를 들고
-  const DEMO = !!AT || !!WENT || BX >= 0 || Q.has('task') || Q.has('new') || Q.has('deep') || Q.has('w') || Q.has('sun') || Q.has('dog') || Q.has('folk') || Q.has('duo') || !!TRY;
+  const DEMO = !!AT || !!WENT || BX >= 0 || Q.has('elite') || Q.has('task') || Q.has('new') || Q.has('deep') || Q.has('w') || Q.has('sun') || Q.has('dog') || Q.has('folk') || Q.has('duo') || Q.has('bare') || Q.has('shrine') || !!TRY;
   const app = $('#app'), sheet = $('#sheet'), toastEl = $('#toast'), story = $('#story');
   const rnd = (a, b) => a + Math.random() * (b - a);
   const ri = (a, b) => Math.floor(rnd(a, b + 1));
@@ -31,7 +31,7 @@
   const save = () => { if (DEMO) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 저장 공간이 막힌 브라우저 */ } };
   function fresh() {
     return { id: 1, name: '', lv: 1, exp: 0, gold: 0, best: 0, deaths: 0, eq: { w: { id: 0, s: 'w', t: 'sword', n: '녹슨 검', r: 0, lv: 1, af: [], gr: 0, deep: 0, hist: [], plus: 0 } },
-      store: [], lifts: [1], lift: 1, boss: {}, seen: [], duo: [], grave: null, run: null, mute: false, nobgm: false, tr: {}, jobs: [], wins: 0, sun: 0, tip: {}, dog: null, folk: [] };
+      store: [], lifts: [1], lift: 1, boss: {}, seen: [], duo: [], grave: null, run: null, mute: false, nobgm: false, tr: {}, jobs: [], wins: 0, sun: 0, tip: {}, dog: null, folk: [], bareBest: 0, bareW: '', shr: 0 }; // shr: 성소 한 번에 가장 많이 잡은 수
   }
   function load() {
     if (!DEMO) { try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.eq && o.lv) { if (o.mute && o.nobgm === undefined) o.nobgm = true; return Object.assign(fresh(), o); } } catch (e) { /* 깨진 저장은 새로 */ } }
@@ -77,24 +77,62 @@
   const plusCost = (it) => Math.round(18 * Math.pow(it.plus + 1, 1.7) * (1 + it.lv * 0.12) * [1, 1, 1.3, 1.7, 2.2][it.r] * (has('smith') ? 0.75 : 1));
   const has = (k) => S.folk.includes(k); // 마을에 그 사람이 살고 있는지
 
+  /* ---------- 맨몸 입장. 숫자는 data.js 의 BARE ---------- */
+  // S.run.bare 인 동안 레벨, 경험치, 사냥개는 S 가 아니라 S.run 의 것이고 훈련, 도감, 마을 사람은 없는 셈 친다. 마을로 돌아오면 S.run 이 비어서 저절로 집의 나로 돌아간다
+  const bare = () => !!S.run && !!S.run.bare, who = () => (bare() ? S.run : S), aid = (k) => !bare() && has(k);
+  const since = (i) => (bare() ? S.run.cx[i] : 0); // 도감은 이번 탐험에서 찾은 것만 친다. cx: 들어올 때의 [전설, 조합] 수
+  // 집의 것을 모두 벗고 아무 무기나 하나 쥔다. 지난번과 같은 무기는 나오지 않는다. lent: 쥐여 준 것이라 가방에 남지 않고 끝나면 사라진다
+  function strip(R) {
+    const t = pick(Object.keys(WTYPE).filter((k) => k !== S.bareW)), w = makeItem(1, 0, 'w'); S.bareW = t; S.w1 = 1; w.t = t; w.n = '녹슨 ' + WTYPE[t].n; w.lent = 1;
+    Object.assign(R, { bare: 1, plus: BARE.plus, lv: 1, exp: 0, dog: null, cx: [S.seen.length, S.duo.length], b0: S.bareBest || 0, eq: { w } });
+  }
+  // 지금 낀 것과 맞물려 새 조합이 켜지는 장비. ss 안의 부위로만 찾고, 처음 보는 조합이 먼저다. deep 이면 최종 진화부터. 없으면 null
+  function match(lv, r, ss, deep) {
+    const t = S.run.eq.w && S.run.eq.w.t, l = [], can = soon(); ss.forEach((s) => FORM[s].forEach((q) => { const o = { s, t, r, lv, gr: 0, plus: 0, af: [[q, AF[q][1]]] }, on = lights(o), big = on.some(fin); if (on.length) l.push([s, q, big ? (deep ? 4 : -1) : (deep || !can(o) ? 2 : 0) + (on.some((k) => !known(k)) ? 1 : 0)]); }));
+    if (!l.length) return null; const top = Math.max(...l.map((x) => x[2])), [s, q] = pick(l.filter((x) => x[2] === top)), v = [q, ri(AF[q][1], AF[q][2])], it = makeItem(lv, r, s);
+    if (r < 4) it.af = rollAf(AFSLOT[s], r - 1, [v]); else if (!it.af.some(([k]) => k === q)) it.af[it.af.length - 1] = v; return it;
+  }
+  // 손에 든 것(입은 것, 가방, 바닥)에 이것을 더하면 최종 진화가 되는지 묻는 것을 돌려준다. 너무 일찍 되면 더 모을 것이 없어서 처음 몇 층은 이것으로 거른다. 이미 되는 것이 있으면 거르지 않는다
+  function soon(more = []) {
+    const R = S.run, all = Object.values(R.eq).filter(Boolean).concat(R.bag, more, field.ground() || []), F = Object.keys(DUO).filter(fin), has1 = (l) => F.some((k) => { const q = DUO[k].slice(1), go = (i, on) => i > 2 || l.some((it) => it.af.some(([x]) => x === q[i]) && (!on[it.s] || on[it.s] === it) && go(i + 1, Object.assign({}, on, { [it.s]: it }))); return go(0, {}); }), had = R.f >= BARE.fin[0] || has1(all);
+    return (it, keep) => { const v = !had && has1(all.concat(it)); if (keep && !v) all.push(it); return v; };
+  }
+  const sift = (l, more) => { if (!bare() || !l.length) return l; const can = soon(more); return l.map((it) => { for (let i = 0; i < 12 && can(it, true); i++) it = makeItem(it.lv, it.r, it.s); return it; }); };
+  // 파수꾼이 남기는 것: 빈자리부터, 다음은 가장 약한 자리. 같은 부위는 겹치지 않는다
+  function spoils(f, b) {
+    const R = S.run, n = R.gd = (R.gd || 0) + 1, v = {}, lv = Math.round(f * BARE.up), r = () => Math.min(n < 2 ? 3 : 4, rollRarity(2, b * 2 + BARE.luck)); // 첫 파수꾼의 것은 꼭 공격 방식이 붙게 전설을 뺀다
+    Object.keys(SLOTS).forEach((s) => { const o = R.eq[s]; v[s] = o && !o.lent ? 2 + o.r + o.lv / f + Math.random() : Math.random() / 2 + (R.bag.some((it) => it.s === s) ? 1 : 0); });
+    const ss = Object.keys(SLOTS).sort((p, q) => v[p] - v[q]), gap = ss.filter((s) => v[s] < 1), deep = f >= BARE.fin[1], one = n < BARE.pair ? null : (!deep && match(lv, r(), gap)) || match(lv, r(), ss, deep);
+    const more = one ? [one] : []; return more.concat(sift(ss.filter((s) => !one || s !== one.s).slice(0, BARE.n - more.length).map((s) => makeItem(lv, r(), s)), more));
+  }
+  // 맨몸으로 얻은 것은 입지 않고 모두 창고로 온다. 깊이 가 본 사람에게도 쓸모 있게 레벨이 최고 층까지 오른다. lvs: 오르기 전의 레벨
+  function grown(R, it) { if (R.bare) { R.lvs = R.lvs || {}; R.lvs[it.id] = it.lv; it.lv = Math.max(it.lv, Math.round(S.best * Math.min(1, R.f / 10))); } return it; } // 깊이 내려간 만큼 자란다. 10층부터는 최고 층만큼
+  function bareHome(R) { R.bag.push(...Object.values(R.eq).filter((it) => it && !it.lent)); R.eq = {}; R.bag.sort((a, b) => a.r - b.r).forEach((it) => grown(R, it)); }
+  // 시험용(?bare&f=12): 그 층까지 맨몸으로 내려온 사람이 지니고 있을 만한 것
+  function bareTo(f) {
+    const R = S.run; R.w1 = 1;
+    for (let k = 1; k < f; k++) { R.f = R.lv = k; R.streak = k - 1; if (k > 1) R.bag.push(...sift([makeItem(k, rollRarity(2, greed() * 1.5 + 60))])); if (k % 10) R.bag.push(...spoils(k, greed())); else R.bag.push(makeItem(k, 4), match(k, 3, Object.keys(SLOTS), true) || makeItem(k, 3)); for (let i = k > BARE.rich[0] ? 2 : 4; i > 0; i--) R.bag.push(...sift([makeItem(k, rollRarity(1, greed()))])); const b = bestEq(R.eq, R.bag), on = Object.values(b.eq); R.eq = b.eq; R.bag = b.all.filter((it) => !on.includes(it) && !it.lent).sort((p, q) => q.r - p.r || q.lv - p.lv).slice(0, 5); found(); }
+    R.f = R.lv = f; R.streak = f - 1; R.gold = 12 * f * f; if (f > 1) { const n = f - 2; R.box = { n, s: boxAt(n) }; }
+  }
+
   /* ---------- 훈련 ---------- */
-  const trLv = (k) => clamp(Math.floor(S.tr[k]) || 0, 0, TRAIN[k][2]), tr = (k) => trLv(k) * TRAIN[k][1];
+  const trLv = (k) => clamp(Math.floor(S.tr[k]) || 0, 0, TRAIN[k][2]), tr = (k) => (bare() ? 0 : trLv(k) * TRAIN[k][1]);
   const trCost = (k) => Math.round(TRAIN[k][3] * Math.pow(trLv(k) + 1, 1.9) / 10) * 10;
   const trUp = () => canFeed() || Object.keys(TRAIN).some((k) => trLv(k) < TRAIN[k][2] && S.gold >= trCost(k));
 
   /* ---------- 길들인 사냥개. S.dog = { n 이름, lv 단계 } ---------- */
   const jo = (w, a, b) => { const q = w.charCodeAt(w.length - 1) - 0xac00; return w + (q >= 0 && q < 11172 && q % 28 ? a : b); }; // 받침이 있으면 a, 없으면 b
-  const dogName = () => (S.dog && S.dog.n) || DOG.n, feedCost = () => Math.round(DOG.cost * Math.pow(S.dog.lv, 1.8) / 10) * 10, canFeed = () => !!S.dog && S.dog.lv < DOG.max && S.gold >= feedCost();
+  const dogName = () => (!bare() && S.dog && S.dog.n) || DOG.n, feedCost = () => Math.round(DOG.cost * Math.pow(S.dog.lv, 1.8) / 10) * 10, canFeed = () => !!S.dog && S.dog.lv < DOG.max && S.gold >= feedCost();
   const bite = (l) => Math.round((DOG.bite + DOG.up * (l - 1)) * (l >= DOG.king ? 150 : 100)) + '%';
-  function dogUp() { if (!S.dog) S.dog = { n: '', lv: 1 }; else S.dog.lv = Math.min(DOG.max, S.dog.lv + 1); return DOGS.filter(([l]) => l === S.dog.lv && l > 1).map((q) => q[1]).join(', '); } // 새로 익힌 것
+  function dogUp(o = S) { if (!o.dog) o.dog = { n: '', lv: 1 }; else o.dog.lv = Math.min(DOG.max, o.dog.lv + 1); return DOGS.filter(([l]) => l === o.dog.lv && l > 1).map((q) => q[1]).join(', '); } // 새로 익힌 것
   // 쓰러지면 가방에서 아무것이나 물고 나온다. 보관해 둔 것은 따로 돌아온다
-  function dogTake(R) { const l = R.bag.filter((it) => it.id !== R.safe), out = []; if (S.dog) for (let n = S.dog.lv >= DOG.two ? 2 : 1; n > 0 && l.length; n--) out.push(l.splice(Math.floor(Math.random() * l.length), 1)[0].id); return out; }
+  function dogTake(R) { const l = R.bag.filter((it) => it.id !== R.safe), out = [], d = who().dog; if (d) for (let n = d.lv >= DOG.two ? 2 : 1; n > 0 && l.length; n--) out.push(l.splice(Math.floor(Math.random() * l.length), 1)[0].id); return out; }
 
   /* ---------- 능력치 ---------- */
   function stats(eq) {
     const a = {}, u = {};
     Object.keys(AF).forEach((k) => { a[k] = 0; });
-    let atk = 10 + 2 * S.lv, hp = 100 + 12 * S.lv, gr = 0; a.gold += tr('gold'); if (has('herb')) a.pot += 50; if (has('alch')) a.find += 30;
+    let atk = 10 + 2 * who().lv, hp = 100 + 12 * who().lv, gr = 0; a.gold += tr('gold'); if (aid('herb')) a.pot += 50; if (aid('alch')) a.find += 30;
     Object.values(eq).forEach((it) => {
       if (!it) return;
       if (it.s === 'a' || it.s === 'h') hp += mainVal(it); else atk += mainVal(it);
@@ -102,10 +140,10 @@
       if (it.u) u[it.u] = true;
       gr += it.gr;
     });
-    const book = 1 + (S.seen.length * CODEX + S.duo.length * FIND) / 100, wt = WTYPE[(eq.w && eq.w.t) || 'sword'], d = {}; Object.keys(DUO).forEach((k) => { if (DUO[k].slice(1).every((q) => a[q])) d[k] = true; });
-    return { a, u, d, gr, wt, atk: atk * (1 + a.atkp / 100) * (1 + tr('atk') / 100) * book, hp: hp * (1 + a.hpp / 100) * (1 + tr('hp') / 100) * (has('priest') ? 1.2 : 1), aps: wt.aps * (1 + a.aspd / 100), crit: 5 + a.crit, cd: 1.6 + a.cdmg / 100,
+    const book = 1 + ((S.seen.length - since(0)) * CODEX + (S.duo.length - since(1)) * FIND) / 100, wt = WTYPE[(eq.w && eq.w.t) || 'sword'], d = {}; Object.keys(DUO).forEach((k) => { if (DUO[k].slice(1).every((q) => a[q])) d[k] = true; });
+    return { a, u, d, gr, wt, atk: atk * (1 + a.atkp / 100) * (1 + tr('atk') / 100) * book, hp: hp * (1 + a.hpp / 100) * (1 + tr('hp') / 100) * (aid('priest') ? 1.2 : 1), aps: wt.aps * (1 + a.aspd / 100), crit: 5 + a.crit, cd: 1.6 + a.cdmg / 100,
       ls: a.ls * (u.hunger ? 3 : 1) / 100, red: Math.min(0.7, a.red / 100), thorn: a.thorn * (u.warden ? 3 : 1) / 100, cap: u.awl ? 9999 : 10,
-      every: u.storm ? 2 : 3, bag: 8 + tr('bag') + (u.thief ? 3 : 0) + (has('thief') ? 2 : 0) };
+      every: u.storm ? 2 : 3, bag: 8 + tr('bag') + (u.thief ? 3 : 0) + (aid('thief') ? 2 : 0) };
   }
   // 비교용 어림값. 조합이 맞물리는 것까지 대충 본다
   function power(eq) {
@@ -167,7 +205,7 @@
 
   /* ---------- 탐험 ---------- */
   const zi = (f) => Math.floor((f - 1) / 10) % ZONES.length, zone = (f) => ZONES[zi(f)];
-  const need = () => 20 + 14 * S.lv + 3 * S.lv * S.lv;
+  const needAt = (l) => 20 + 14 * l + 3 * l * l, need = () => needAt(who().lv);
   const lootAt = (n, p) => { const k = Math.round((LOOT.max - 1) / LOOT.step); return Math.max(1, 1 + LOOT.step * Math.min(n, k) + LOOT.far * Math.max(0, n - k) + (p || 0)); }, loot = () => lootAt(S.run.streak, S.run.plus), xs = (v) => '×' + v.toFixed(1);
   const more = (v) => { const R = S.run; R.plus = Math.round(((R.plus || 0) + v) * 10) / 10; return xs(loot()); };
   const greed = () => (loot() - 1) * 100; // 장비 등급 확률에 얹는 몫(%)
@@ -184,54 +222,56 @@
     return Object.assign({ k, n: g[k][2]() }, i === 2 ? { r: k === 'boss' || chance(20) ? 4 : 3 } : { g: Math.round((70 + 20 * f) * g[k][3] / 10) * 10 });
   }
   function jobsOk() { const ok = (j, i) => j && JOBS[i][j.k] && j.n > 0; S.jobs = JOBS.map((_, i) => (S.jobs && ok(S.jobs[i], i) ? S.jobs[i] : newJob(i))); return S.jobs; }
-  const jobText = (j, i) => JOBS[i][j.k][0].replace('{n}', j.n).replace('{x}', xs(lootAt(j.n)));
+  const jobText = (j, i) => JOBS[i][j.k][0].replace('{n}', j.n).replace('{x}', xs(lootAt(j.n, bare() ? BARE.plus : 0))); // 맨몸은 높은 배율로 시작하므로 그만큼 얹어 적는다
   const jobPay = (j) => (j.r ? `<b class="r${j.r}">${RAR[j.r]} 장비</b>` : `<b class="lt">골드 ${num(j.g)}</b>`);
   const swapCost = () => 50 + 15 * S.best;
-  const fresh3 = (R) => R.bag.concat(Object.keys(R.eq).filter((s) => R.eq[s] && (!S.eq[s] || S.eq[s].id !== R.eq[s].id)).map((s) => R.eq[s])); // 이번 탐험에서 얻은 장비
+  const fresh3 = (R) => R.bag.concat(Object.keys(R.eq).filter((s) => R.eq[s] && !R.eq[s].lent && (!S.eq[s] || S.eq[s].id !== R.eq[s].id)).map((s) => R.eq[s])); // 이번 탐험에서 얻은 장비
   const jobV = (j) => { const R = S.run; return j.k === 'loot' ? R.streak : j.k === 'epic' ? fresh3(R).filter((it) => it.r >= 3).length : (R.n && R.n[j.k]) || 0; };
   const tick = (k) => { const R = S.run; R.n = R.n || {}; R.n[k] = (R.n[k] || 0) + 1; };
   function jobHud() {
     const el = $('#job'); if (!el) return; const R = S.run; R.jd = R.jd || []; let won = 0;
-    const h = S.jobs.map((j, i) => { const v = jobV(j), ok = v >= j.n, nm = JOBS[i][j.k][1]; if (ok && !R.jd.includes(i)) { R.jd.push(i); won++; } return `<span${ok ? ' class="ok"' : ''}>${nm} ${ok ? '완료' : j.k === 'loot' ? xs(lootAt(j.n)) : `${v}/${j.n}`}</span>`; }).join('');
+    const h = S.jobs.map((j, i) => { const v = jobV(j), ok = v >= j.n, nm = JOBS[i][j.k][1]; if (ok && !R.jd.includes(i)) { R.jd.push(i); won++; } return `<span${ok ? ' class="ok"' : ''}>${nm} ${ok ? '완료' : j.k === 'loot' ? xs(lootAt(j.n, R.bare ? BARE.plus : 0)) : `${v}/${j.n}`}</span>`; }).join('');
     const t = (R.folk ? `<span class="fk">${FOLK[R.folk].n} 동행</span>` : '') + h; if (el.dataset.h !== t) { el.dataset.h = t; el.innerHTML = t; }
     if (won) { toast('의뢰 완료  귀환 시 보상'); snd('good'); }
   }
-  function enter() {
-    const f = TRY === 'boss' ? Math.ceil(S.lift / 10) * 10 : S.lift;
-    S.run = { f, streak: 0, plus: 0, dry: 0, gold: 0, bag: [], eq: Object.assign({}, S.eq), hp: 0, revived: false, ground: [], mine: [], phase: 'run', t0: Date.now(), n: {}, jd: [], safe: 0, b0: S.best }; if (AT && KINDS[Q.get('room')]) { S.run.kind = Q.get('room'); if (S.run.kind === 'rest') S.run.done = f; } jobsOk();
-    if (TRY === 'hunt') S.run.chase = true; if (TRY === 'hell') S.run.streak = HELL.from; if (TRY === 'ult') S.run.ult = 100; else if (has('knight')) S.run.ult = 50; if (WENT) S.run.streak = WENT; if (BX >= 0 && TRY !== 'rev') S.run.box = { n: BX, s: boxAt(BX) };
+  function enter(b) {
+    const f = b ? Math.max(1, AT) : TRY === 'boss' ? Math.ceil(S.lift / 10) * 10 : S.lift;
+    S.run = { f, streak: 0, plus: 0, dry: 0, gold: 0, bag: [], eq: Object.assign({}, S.eq), hp: 0, revived: false, ground: [], mine: [], phase: 'run', t0: Date.now(), n: {}, jd: [], safe: 0, b0: S.best }; if (b) { strip(S.run); if (f > 1) bareTo(f); S.bareBest = Math.max(S.bareBest || 0, f); } if (AT && KINDS[Q.get('room')]) { S.run.kind = Q.get('room'); if (S.run.kind === 'rest') S.run.done = f; } jobsOk();
+    if (TRY === 'hunt') S.run.chase = true; if (TRY === 'hell') S.run.streak = HELL.from; if (TRY === 'ult') S.run.ult = 100; else if (aid('knight')) S.run.ult = 50; if (WENT) S.run.streak = WENT; if (BX >= 0 && TRY !== 'rev') S.run.box = { n: BX, s: boxAt(BX) };
     if (TRY === 'anvil') for (let i = 0; i < 4; i++) S.run.bag.push((i < 3 && lure(f, 3)) || makeItem(f, 3, pick(['w', 'g', 'a', 'h', 'r'])));
     S.run.hp = stats(S.run.eq).hp; S.best = Math.max(S.best, f); save(); show(); snd(TRY === 'hell' ? 'hell' : 'gate'); setTimeout(() => sound.soon('boss'), 5000); // 보스 곡은 미리 구워 둔다
   }
   // 되찾다 만 내 장비는 그 층의 타락자에게 돌아간다
   function leftMine() { const R = S.run; return (field.ground() || R.ground || []).filter((it) => R.mine.includes(it.id)); }
-  function leaveFloor() { const m = leftMine(); if (m.length) S.grave = { f: S.run.f, items: m, gold: 0 }; S.run.ground = []; S.run.mine = []; }
+  function leaveFloor() { const m = leftMine(); if (m.length) S.grave = { f: S.run.f, items: m, gold: 0, w: (S.run.eq.w || {}).t || 'sword' }; S.run.ground = []; S.run.mine = []; }
   let goT = -1e9; // 마지막으로 내려간 때. 두 번 두드려도 한 층만 내려간다
   function descend(kind) {
     const R = S.run; if (!R || R.phase !== 'run') return; goT = performance.now();
-    field.sweep(); leaveFloor(); hidePick(); R.kind = KINDS[kind] ? kind : ''; R.f++; tick('down'); if (R.kind === 'rest') { more(-REST.fee); R.done = R.f; } S.best = Math.max(S.best, R.f); field.next(); snd(R.kind === 'hell' ? 'hell' : 'gate'); save(); hud(true);
+    field.sweep(); leaveFloor(); hidePick(); R.kind = KINDS[kind] ? kind : ''; R.f++; tick('down'); if (R.kind === 'rest') { more(-REST.fee); R.done = R.f; } S.best = Math.max(S.best, R.f); if (R.bare) S.bareBest = Math.max(S.bareBest || 0, R.f); field.next(); snd(R.kind === 'hell' ? 'hell' : 'gate'); save(); hud(true);
   }
   function goHome() {
     const R = S.run; if (!R || R.phase !== 'run') return; field.sweep(); leaveFloor(); field.stop();
+    if (R.bare) bareHome(R);
     const got = R.bag.slice(), jobs = S.jobs.map((j, i) => (jobV(j) >= j.n ? { i, t: jobText(j, i), j } : null)).filter(Boolean);
     Object.keys(R.eq).forEach((s) => { const n = R.eq[s], o = S.eq[s]; if (n && (!o || o.id !== n.id)) { got.push(n); if (o) S.store.push(o); S.eq[s] = n; } });
     R.bag.forEach((it) => S.store.push(it));
     const gold = cash(), x = loot(); S.gold += gold;
-    jobs.forEach((o) => { if (o.j.r) { o.it = seen(makeItem(R.f, o.j.r)); S.store.push(o.it); } else S.gold += o.j.g; S.jobs[o.i] = newJob(o.i, o.j.k); });
-    const box = R.box ? { n: R.box.n, nu: {}, items: Array.from({ length: BOX[boxAt(R.box.n)][2] }, () => makeItem(R.f, boxRar(R.box.n))) } : null; if (box) box.items.forEach((it) => { if (it.u && !S.seen.includes(it.u)) { S.seen.push(it.u); box.nu[it.id] = 1; } S.store.push(it); }); // 열리는 장면보다 먼저 창고에 넣어 둔다
+    jobs.forEach((o) => { if (o.j.r) { o.it = grown(R, seen(makeItem(R.f, o.j.r))); S.store.push(o.it); } else S.gold += o.j.g; S.jobs[o.i] = newJob(o.i, o.j.k); });
+    const box = R.box ? { n: R.box.n, nu: {}, items: Array.from({ length: BOX[boxAt(R.box.n)][2] }, () => grown(R, makeItem(R.f, boxRar(R.box.n)))) } : null; if (box) box.items.forEach((it) => { if (it.u && !S.seen.includes(it.u)) { S.seen.push(it.u); box.nu[it.id] = 1; } S.store.push(it); }); // 열리는 장면보다 먼저 창고에 넣어 둔다
     const free = R.folk && !has(R.folk) ? R.folk : ''; if (free) { S.folk.push(free); S.fkNew = 1; }
     S.run = null; save(); snd('win');
-    endView({ home: true, box, top: R.top || 0, free, f: R.f, got, gold, x, jobs, rec: R.f > R.b0, kills: (R.n && R.n.kill) || 0, sec: (Date.now() - R.t0) / 1000 });
+    endView({ home: true, bare: R.bare, lvs: R.lvs, lv: R.lv, box, top: R.top || 0, free, f: R.f, got, gold, x, jobs, rec: R.f > R.b0, kills: (R.n && R.n.kill) || 0, sec: (Date.now() - R.t0) / 1000 });
   }
   function die(by) {
     const R = S.run, near = field.near(), left = leftMine(), keep = R.bag.find((it) => it.id === R.safe), fetch = R.bag.filter((it) => it !== keep && (R.take || []).includes(it.id)), lost = R.bag.filter((it) => it !== keep && !fetch.includes(it)), miss = cash(), x = loot(); field.stop(); if (keep) S.store.push(keep); S.store.push(...fetch);
     Object.keys(R.eq).forEach((s) => { const n = R.eq[s], o = S.eq[s]; if (n && (!o || o.id !== n.id)) lost.push(n); });
-    const old = S.grave, up = {};
-    lost.forEach((it) => { if (R.f > it.deep) { it.gr++; it.deep = R.f; up[it.id] = 1; } it.hist.push([S.name || '', R.f]); });
+    if (R.bare) lost.splice(0, lost.length, ...lost.filter((it) => !it.lent)); // 맨몸으로 죽으면 들고 있던 것만 사라진다. 타락한 나도, 마기도 남지 않는다
+    const old = R.bare ? null : S.grave, up = {};
+    lost.forEach((it) => { if (R.f > it.deep && !R.bare) { it.gr++; it.deep = R.f; up[it.id] = 1; } it.hist.push([S.name || '', R.f]); });
     const all = lost.concat(left), same = !!old && old.f === R.f, replaced = !!((all.length || R.box) && old && !same && (old.items.length || old.box)); // 같은 층에서 또 죽으면 합친다
-    if (all.length || R.box) S.grave = { f: R.f, box: boxBest(R.box, same && old.box), items: same ? old.items.concat(all) : all, gold: Math.round(R.gold / 2) + (same ? old.gold || 0 : 0) };
+    if (!R.bare && (all.length || R.box)) S.grave = { f: R.f, box: boxBest(R.box, same && old.box), items: same ? old.items.concat(all) : all, gold: Math.round(R.gold / 2) + (same ? old.gold || 0 : 0), w: (R.eq.w || {}).t || 'sword' }; // w: 그때 쥐고 있던 무기. 타락한 내가 그것으로 싸운다
     S.deaths++; S.run = null; save();
-    endView({ near, box: R.box, top: R.top || 0, free: R.folk || '', f: R.f, by, miss, x, got: all, up, replaced, keep, fetch, rec: R.f > R.b0, kills: (R.n && R.n.kill) || 0, sec: (Date.now() - R.t0) / 1000 });
+    endView({ near, bare: R.bare, lv: R.lv, box: R.box, top: R.top || 0, free: R.folk || '', f: R.f, by, miss, x, got: all, up, replaced, keep, fetch, rec: R.f > R.b0, kills: (R.n && R.n.kill) || 0, sec: (Date.now() - R.t0) / 1000 });
   }
   const seen = (it) => { if (it.u && !S.seen.includes(it.u)) { S.seen.push(it.u); toast(`새로운 전설  공격력 +${CODEX}%`); } return it; };
   // 처치 보상. 바닥에 떨어질 장비를 돌려준다
@@ -242,26 +282,31 @@
     const k = { mob: 1, elite: 6, ghost: 8, mine: 4, boss: 40, imp: 12 }[e.k], b = greed() + st.a.find;
     R.gold += Math.floor((0.6 + 0.2 * f) * k * (1 + st.a.gold / 100) * (R.kind === 'gild' ? ODD.gold : 1) + Math.random()) + (e.gold || 0); // 끝수는 확률로 올려서 골드 옵션이 잡졸에게도 먹는다
     if (!S.w1) { S.w1 = 1; let q; do q = makeItem(f, 2, 'w'); while (q.t === 'sword'); out.push(q); } // 첫 처치에는 새 무기. 처음 쥔 검과는 다르게 싸우는 것으로
-    if (e.k === 'mob') { R.dry++; if (chance(e.tr.includes('big') ? 8 : 3) || R.dry > 40) { out.push(makeItem(f, rollRarity(R.kind === 'curse' ? 2 : 1, b))); R.dry = 0; } }
+    if (R.bare && !R.w1) { R.w1 = 1; let q; do q = makeItem(f, 2, 'w'); while (q.t === R.eq.w.t); out.push(q); }
+    const rich = R.bare && f <= BARE.rich[0] ? BARE.rich[1] : 1;
+    if (e.k === 'mob') { R.dry++; if (chance((e.tr.includes('big') ? 8 : 3) * rich) || R.dry > 40 / rich) { out.push(makeItem(f, rollRarity(R.kind === 'curse' ? 2 : 1, b))); R.dry = 0; } }
     if (e.k === 'elite') out.push(makeItem(f, rollRarity(2, b * 1.5 + 60)));
     const paid = e.half && R.half === f; if (e.half) R.half = f;
     if (e.lord && !paid) { out.push(makeItem(f, rollRarity(2, b * 2 + 250))); if (chance(50)) out.push(makeItem(f, rollRarity(2, b + 60))); R.gold += Math.round((4 + f) * 4 * (1 + st.a.gold / 100)); snd('good'); }
+    if (R.bare) out.splice(0, out.length, ...sift(out));
+    if (e.lord && R.bare) out.splice(0, out.length, ...spoils(f, b)); // 맨몸일 때는 셋, 부위가 겹치지 않게
     if (e.sack) { out.push(makeItem(f, rollRarity(2, b * 2 + 200))); R.gold += Math.round((4 + f) * 5 * (1 + st.a.gold / 100)); snd('coins'); } // 약탈대장의 자루
     if (e.lord && R.kind === 'hell') out.push(makeItem(f, 4)); // 지옥문을 이겨 내면 전설 하나
     if (e.k === 'imp') { R.gold += Math.round((0.6 + 0.2 * f) * 60 * (1 + st.a.gold / 100) * (R.kind === 'gild' ? ODD.gold : 1)); out.push(makeItem(f, rollRarity(3, b + 150)), makeItem(f, rollRarity(2, b + 100))); snd('coins'); }
-    if (e.hunt) { R.chase = false; out.push(makeItem(f, chance(30) ? 4 : 3)); snd('good'); const s = dogUp(); if (s) toast(`${dogName()}  ${s}`); setTimeout(() => hud(true), 0); }
+    if (e.hunt) { R.chase = false; out.push(makeItem(f, chance(30) ? 4 : 3)); snd('good'); const s0 = dogUp(), s = R.bare ? dogUp(R) : s0; if (s) toast(`${dogName()}  ${s}`); setTimeout(() => hud(true), 0); }
     if (e.items) e.items.forEach((it) => out.push(it));
     if (R.kind === 'gild' && e.k !== 'mine' && !e.hunt) out.length = 0; // 황금의 방에는 장비가 없다
     if ((e.lord || e.k === 'boss') && !R.box) { R.box = { n: 0, s: 0 }; setTimeout(() => hud(true), 0); } if (e.chest) R.box = boxBest(R.box, e.chest);
     if (e.k === 'mine') { S.grave = null; R.mine = e.items.map((it) => it.id); more(LOOT.mine); setTimeout(() => hud(true), 0); }
     if (e.k === 'boss') {
       const own = Object.keys(UNI).find((k) => UNI[k].b === zi(f)), got = S.seen.includes(own), last = f % (ZONES.length * 10) === 0, king = zi(f) === 2;
-      out.push(!got || chance(OWN) ? makeItem(f, 4, '', own) : makeItem(f, !S.boss[f] || chance(30) ? 4 : 3)); out.push(makeItem(f, rollRarity(2, b))); S.boss[f] = 1; R.won = f; snd('win');
+      out.push(!got || chance(OWN) ? makeItem(f, 4, '', own) : makeItem(f, !S.boss[f] || chance(30) ? 4 : 3)); out.push(makeItem(f, rollRarity(2, b))); if (R.bare) out.push(match(f, rollRarity(3, b), Object.keys(SLOTS), true) || makeItem(f, 3)); S.boss[f] = 1; R.won = f; snd('win');
       if (king) S.wins++; if (last) { S.sun++; document.body.classList.add('sun'); } if (king || last) setTimeout(() => { if (!S.run) return; field.release(); tell(last ? SUN : END); }, last ? 3200 : 1900); R.hp = Math.min(st.hp, R.hp + st.hp * 0.5);
       if (!S.lifts.includes(f + 1)) { S.lifts.push(f + 1); S.lift = f + 1; }
     }
-    S.exp += Math.max(1, Math.round((0.6 + 0.3 * f + 0.045 * f * f) * k * (e.k === 'mob' ? 0.75 : 1) * (has('scholar') ? 1.3 : 1) * (R.kind === 'horde' ? ODD.exp : 1))); let up = 0;
-    while (S.exp >= need()) { S.exp -= need(); S.lv++; up++; }
+    const xp = Math.max(1, Math.round((0.6 + 0.3 * f + 0.045 * f * f) * k * (e.k === 'mob' ? 0.75 : 1) * (has('scholar') ? 1.3 : 1) * (R.kind === 'horde' ? ODD.exp : 1))); let up = 0; S.exp += xp;
+    while (S.exp >= needAt(S.lv)) { S.exp -= needAt(S.lv); S.lv++; up++; }
+    if (R.bare) for (up = 0, R.exp += xp * BARE.exp / (has('scholar') ? 1.3 : 1); R.exp >= need(); up++) { R.exp -= need(); R.lv++; } // 맨몸의 레벨은 이번 탐험의 것만. 집의 나도 그대로 자란다
     if (up) { const n = stats(R.eq).hp; R.hp = Math.min(n, R.hp + n - st.hp + n * 0.3); field.level(); snd('level'); }
     return out;
   }
@@ -273,22 +318,32 @@
     return loot() > was ? '전리품 ' + xs(loot()) : '';
   }
   const bump = (b, k) => { if (b.animate && !calm()) b.animate([{ filter: 'brightness(1)', transform: 'none' }, { filter: 'brightness(2.2)', transform: `scale(${k || 1.28})` }, { filter: 'brightness(1)', transform: 'none' }], 620); };
+  // 맨몸일 때 던전이 보는 저장: 타락한 나는 없고 사냥개는 이번 탐험에서 길들인 것뿐이다. 나머지는 읽고 쓰는 것이 모두 S 로 간다
+  const asBare = new Proxy({}, { get: (_, k) => (k === 'grave' ? null : k === 'dog' ? S.run && S.run.dog : S[k]), set: (_, k, v) => { S[k] = v; return true; } });
+  // 맨몸일 때 이 층에 모루가 꼭 있어야 하는가. 쉼터나 보스 층에 걸리면 다음 층으로 미룬다
+  const anvilDue = (f) => { const R = S.run; if (!R.bare || R.anv === f || (R.av !== f && f - (R.av || 0) < BARE.anvil)) return false; R.av = f; return true; };
   const field = window.makeField({
-    run: () => S.run, save: () => S, stats, makeItem, snd, buzz, toast, onKill, onClear,
+    run: () => S.run, save: () => (bare() ? asBare : S), stats, makeItem, snd, buzz, toast, onKill, onClear,
     captive: (f) => { const k = Object.keys(FOLK).find((q) => !has(q)); return k && !S.run.folk && (TRY === 'cage' || (f >= FOLK[k].from && chance(CAGE.odds))) ? k : ''; }, // 이 층에 갇혀 있는 사람
     onFree: (k) => { S.run.folk = k; save(); setTimeout(() => hud(true), 0); },
     hint, gift, onAnvil: (o) => { anv = o; snd('anvil'); anvilSheet(); },
+    elite: () => (Q.get('elite') || '').split(/[\s+,]+/).filter((k) => MODS[k]), // 시험용: 정예가 모두 그 힘을 지닌다
     jo, task: () => Q.get('task') || '', // 시험용: 그 일만 나온다
     gate: () => { const R = S.run, n = Object.assign({}, R.n), l = onKill({ k: 'elite', lord: true, tr: [] }); R.n = n; return l; }, // 불길을 뚫고 문에 닿았다. 파수꾼을 잡은 만큼 받되 처치한 수로는 세지 않는다
-    has, dogName, force: () => TRY, loot: () => xs(loot()),
+    has: aid, anvil: anvilDue, dogName, force: () => TRY, loot: () => xs(loot()),
     spill: () => { const R = S.run, v = Math.max(1, Math.round((0.6 + 0.2 * R.f) * 2 * (1 + stats(R.eq).a.gold / 100))); R.gold += v; return v; }, // 임프가 맞을 때 흘리는 골드
     bless: () => { const s = more(LOOT.altar); hud(true); return s; },
-    neat: () => { const s = more(LOOT.neat); setTimeout(() => hud(true), 0); return [s, S.run.kind === 'gild' ? null : makeItem(S.run.f, rollRarity(2, greed() + 250 + stats(S.run.eq).a.find))]; }, // 파수꾼을 한 대도 안 맞고 잡았다
+    shrineKind: () => (!Q.has('shrine') ? '' : SHRINES.kinds[Q.get('shrine')] ? Q.get('shrine') : 'fury'), // 시험용: 그 성소를 첫 층에서 바로 본다
+    shrinePay: (n) => { // 성소에서 잡은 수만큼 준다. 황금의 방에서는 장비 대신 골드
+      const R = S.run, g = R.kind === 'gild', q = SHRINES.pay.filter((v) => n >= v[0]).pop(), v = Math.round((4 + R.f) * (1 + Math.min(n, 60) / 15) * (1 + stats(R.eq).a.gold / 100) * (g ? ODD.gold : 1)); R.gold += v;
+      const up = q && q[2] ? more(q[2]) : ''; hud(true); save(); return { gold: v, up, items: q && !g ? [makeItem(R.f, rollRarity(q[1], greed() + 60 + stats(R.eq).a.find))] : [] };
+    },
+    neat: () => { const s = more(LOOT.neat); setTimeout(() => hud(true), 0); return [s, S.run.kind === 'gild' ? null : sift([makeItem(S.run.f, rollRarity(2, greed() + 250 + stats(S.run.eq).a.find))])[0]]; }, // 파수꾼을 한 대도 안 맞고 잡았다
     clean: () => { const s = more(LOOT.clean); setTimeout(() => hud(true), 0); return s; }, // 보스를 한 대도 안 맞고 잡았다
     tip: (k, t) => { if (S.tip[k]) return; S.tip[k] = 1; toast(t); save(); }, // 한 번만 알려 준다
     onShop: (o) => { shop = o; if (!o.pay) stock(o); snd('coins'); shopSheet(); },
     onBox: () => { save(); hud(true); const b = $('#hb'); if (b) bump(b); }, // 상자를 등에 졌거나 상자가 자랐다
-    chest: () => [makeItem(S.run.f, rollRarity(2, greed() + 40 + stats(S.run.eq).a.find))],
+    chest: () => sift([makeItem(S.run.f, rollRarity(2, greed() + 40 + stats(S.run.eq).a.find))]),
     canPick: (it) => S.run.bag.length < stats(S.run.eq).bag || junk(it) || !!spare(it),
     onPick: (it) => { const nu = it.u && !S.seen.includes(it.u); seen(it); if (nu) field.legend(it); if (junk(it)) { const g = price(it); S.run.gold += g; return g; } const R = S.run, low = R.bag.length >= stats(R.eq).bag ? spare(it) : null; if (low) { R.gold += price(low); R.bag.splice(R.bag.indexOf(low), 1); } R.bag.push(it); hud(true); showPick(it); return low ? -price(low) : 0; }, // 0보다 작으면 가방에서 하나 팔고 주웠다는 뜻
     onDying: (by) => { S.run.phase = 'dead'; S.run.by = by; S.run.take = dogTake(S.run); S.run.ground = field.ground(); closeSheet(); save(); buzz([60, 40, 160]); snd('die'); sound.music(''); if (window.Playtest) Playtest.event('death', { by }); },
@@ -299,11 +354,13 @@
   // 고급 이하이면서 지금 낀 것보다 약하면(희귀부터는 공격 방식이 달라지니 직접 고르게 둔다) 줍는 순간 팔린다. 가방을 채워 세지는 조합이면 팔지 않는다
   function junk(it) { if (it.r > 1 || it.gr || hint(it)) return false; const s = stats(S.run.eq); return !s.a.full && !s.u.greedy && delta(it) <= 0.5; }
   // 가방이 가득 찼을 때 더 높은 등급이 나오면 팔아서 자리를 낼 것. 보관한 것, 마기가 깃든 것, 지금 낀 것보다 센 것은 팔지 않는다
-  let spKey = '', spIt = null;
+  let spKey = '', spIt = null, woKey = '', woIs = {};
+  // 끼면 세지거나 처음 보는 조합이 켜지는가. 맨몸일 때는 이런 것이면 같은 등급도 팔아 자리를 낸다. 바닥의 것마다 매번 세지 않게 갈아입을 때만 비운다
+  function worth(it) { const k = Object.values(S.run.eq).map((x) => x && x.id).join() + S.duo.length; if (k !== woKey) { woKey = k; woIs = {}; } return it.id in woIs ? woIs[it.id] : (woIs[it.id] = delta(it) > 0.5 || !!hint(it)); }
   function spare(it) {
-    const R = S.run, key = [it.r, R.safe].concat(R.bag.map((x) => x.id), Object.values(R.eq).map((x) => x && x.id)).join(); if (key === spKey) return spIt; spKey = key; spIt = null;
-    R.bag.forEach((x) => { if (x.r < it.r && x.id !== R.safe && !x.gr && (!spIt || x.r < spIt.r || (x.r === spIt.r && price(x) < price(spIt))) && delta(x) <= 0.5) spIt = x; });
-    if (spIt && hint(spIt)) spIt = R.bag.filter((x) => x.r < it.r && x.id !== R.safe && !x.gr && delta(x) <= 0.5 && !hint(x)).sort((a, b) => a.r - b.r || price(a) - price(b))[0] || spIt; // 처음 보는 조합을 켤 장비는 맨 나중에 판다
+    const R = S.run, top = it.r + (R.bare && worth(it) ? 1 : 0), key = [top, R.safe].concat(R.bag.map((x) => x.id), Object.values(R.eq).map((x) => x && x.id)).join(); if (key === spKey) return spIt; spKey = key; spIt = null;
+    R.bag.forEach((x) => { if (x.r < top && x.id !== R.safe && !x.gr && (!spIt || x.r < spIt.r || (x.r === spIt.r && price(x) < price(spIt))) && delta(x) <= 0.5) spIt = x; });
+    if (spIt && hint(spIt)) spIt = R.bag.filter((x) => x.r < top && x.id !== R.safe && !x.gr && delta(x) <= 0.5 && !hint(x)).sort((a, b) => a.r - b.r || price(a) - price(b))[0] || spIt; // 처음 보는 조합을 켤 장비는 맨 나중에 판다
     return spIt;
   }
   let pickT = 0;
@@ -347,17 +404,17 @@
   const diffTag = (it) => { const d = Math.round(delta(it)); return `<span class="df ${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">전투력 ${d > 0 ? '+' : ''}${num(d)}</span>`; };
   function runView() {
     app.className = 'run'; hudKey = '';
-    app.innerHTML = `<canvas id="cv"></canvas><header><div class="fl"><small><span id="hz"></span><span id="pip"></span></small><strong id="hf"></strong></div><div class="hr"><span id="hl"></span><span id="hg"></span></div>${VOL()}</header><div id="risk"><span id="hb"></span><b id="ht"></b><b id="hd" class="k-bl"></b></div><div class="bar xp"><i id="hx"></i></div><div id="job"></div>
+    app.innerHTML = `<canvas id="cv"></canvas><header><div class="fl"><small><span id="hz"></span><span id="pip"></span></small><strong id="hf"${bare() ? ' class="bf"' : ''}></strong>${bare() ? '<b class="bm">맨몸</b>' : ''}</div><div class="hr"><span id="hl"></span><span id="hg"></span></div>${VOL()}</header><div id="risk"><span id="hb"></span><b id="ht"></b><b id="hd" class="k-bl"></b></div><div class="bar xp"><i id="hx"></i></div><div id="job"></div>
       <div class="gap"><button id="ult" data-a="ult"></button></div><div id="pick"></div><div id="near" class="acts"></div><div class="dock"><div class="globe" id="globe"><b></b></div><div class="bag" id="bag"></div><button class="btn skill" id="skill" data-a="skill"></button></div>`;
     field.start($('#cv')); if (window.Playtest) { Playtest.setIdle(false); Playtest.fightStart(); }
     lightUp(); hud(true);
     if (S.best === 1 && !S.deaths) toast('화면을 끌어 이동');
   }
   function hud(all) {
-    const R = S.run; if (!R || app.className !== 'run') return; if (hudLv !== S.lv) { hudLv = S.lv; all = true; }
+    const R = S.run; if (!R || app.className !== 'run') return; if (hudLv !== who().lv) { hudLv = who().lv; all = true; }
     const now = Date.now(); if (all || now - saveT > 1500) { saveT = now; if (R.phase === 'run') R.ground = field.ground(); save(); }
-    const key = [R.f, S.lv, R.gold, S.exp, R.streak, R.n && R.n.kill].join();
-    if (all || key !== hudKey) { hudKey = key; $('#hz').textContent = R.kind === 'hell' ? KINDS.hell[0] : placeOf(R.f, R.kind).n; $('#hf').textContent = `마왕성 ${R.f}층`; $('#hf').classList.toggle('lt', R.f > R.b0 && R.b0 > 2); const q = (R.f - 1) % 10; $('#pip').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${i < q ? 'd' : i === q ? 'n' : ''}"></i>`).join('') + `<b class="${q === 9 ? 'n' : ''}">${mark('skull')}</b>`; $('#hl').textContent = 'Lv.' + S.lv; $('#hg').textContent = '골드 ' + num(R.gold); $('#ht').textContent = '전리품 ' + xs(loot()); $('#hd').textContent = R.streak ? '적 +' + risk(R.streak) : ''; boxHud(); const hc = $('#hc'); if (hc) hc.textContent = '골드 ' + short(cash()); $('#hx').style.width = clamp(S.exp / need(), 0, 1) * 100 + '%'; jobHud(); }
+    const key = [R.f, who().lv, R.gold, who().exp, R.streak, R.n && R.n.kill].join();
+    if (all || key !== hudKey) { hudKey = key; $('#hz').textContent = R.kind === 'hell' ? KINDS.hell[0] : placeOf(R.f, R.kind).n; $('#hf').textContent = `마왕성 ${R.f}층`; $('#hf').classList.toggle('lt', R.f > R.b0 && R.b0 > 2); const q = (R.f - 1) % 10; $('#pip').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${i < q ? 'd' : i === q ? 'n' : ''}"></i>`).join('') + `<b class="${q === 9 ? 'n' : ''}">${mark('skull')}</b>`; $('#hl').textContent = 'Lv.' + who().lv; $('#hg').textContent = '골드 ' + num(R.gold); $('#ht').textContent = '전리품 ' + xs(loot()); $('#hd').textContent = R.streak ? '적 +' + risk(R.streak) : ''; boxHud(); const hc = $('#hc'); if (hc) hc.textContent = '골드 ' + short(cash()); $('#hx').style.width = clamp(who().exp / need(), 0, 1) * 100 + '%'; jobHud(); }
     if (!all) return;
     const st = stats(R.eq), n = Math.max(st.bag, R.bag.length), best = R.bag.some((it) => delta(it) > 0.5);
     $('#bag').innerHTML = `<p><span>가방 ${R.bag.length}/${st.bag}</span>${best ? '<button class="bb" data-a="bbest">추천 착용</button>' : ''}<button class="bb dk" data-a="book">조합 ${Object.keys(st.d).length}</button><span>${best ? '' : '<i>전투력 </i>'}${num(power(R.eq))}</span></p><div>${Array.from({ length: n }, (_, i) => { const it = R.bag[i]; return it ? `<button class="b${it.r}${it.id === R.safe ? ' safe' : ''}" data-a="bag:${it.id}" aria-label="${esc(it.n)}">${icon(it)}${it.gr ? `<em>${it.gr}</em>` : ''}${delta(it) > 0.5 ? '<b class="up">▲</b>' : ''}${duoDot(it)}</button>` : '<span></span>'; }).join('')}</div>`;
@@ -377,31 +434,42 @@
     const e = app.querySelector('.bx'); if (!e || o.box.up) return; o.box.up = performance.now(); e.classList.add('open'); e.querySelector('.bxc').innerHTML = o.box.items.map((it, i) => `<div style="--i:${i}">${boxCard(o, it)}</div>`).join(''); app.querySelector('.acts .btn').textContent = '확인'; snd('chest'); buzz([40, 30, 90]);
     o.box.items.forEach((it, i) => setTimeout(() => { if (lastEnd === o) snd(it.r === 4 ? 'legend' : it.r === 3 ? 'rare' : 'drop'); }, 220 + i * 420));
   }
+  // 맨몸으로 가져온 장비: 레벨이 하나씩 차례로 차오른다. 손을 대기 전까지는 오르는 줄을 따라 내려간다
+  const lvTag = (o, it) => { const a = o.lvs && o.lvs[it.id]; return a ? `<b class="lvu" data-l="${a}" data-t="${it.lv}"><s>Lv.${a}</s>${it.lv > a ? `<u> → <em>Lv.${it.lv}</em></u>` : ''}</b>` : ''; };
+  function rise(o) {
+    const l = [...app.querySelectorAll('.lvu')].filter((e) => e.lastChild.tagName === 'U'), box = app.querySelector('.scroll'), gap = Math.min(260, 3200 / l.length), T = 420; let hand = false; box.addEventListener('pointerdown', () => { hand = true; });
+    l.forEach((e) => { e.classList.add('wait'); e.querySelector('em').textContent = e.firstChild.textContent; });
+    l.forEach((e, i) => setTimeout(() => {
+      if (lastEnd !== o || !e.isConnected) return; const a = +e.dataset.l, b = +e.dataset.t, n = e.querySelector('em'), t0 = performance.now(); e.classList.remove('wait'); snd('tap'); if (!hand) { const r = e.parentNode.getBoundingClientRect(), v = box.getBoundingClientRect(); if (r.bottom > v.bottom) box.scrollTop += r.bottom - v.bottom + 6; }
+      const f = (t) => { if (lastEnd !== o) return; const p = clamp((t - t0) / T, 0, 1); n.textContent = 'Lv.' + Math.round(a + (b - a) * p); if (p < 1) return requestAnimationFrame(f); e.parentNode.animate([{ filter: 'brightness(1.9)' }, { filter: 'none' }], 380); if (i === l.length - 1) { snd('forge'); buzz(25); if (!hand) box.scrollTop = box.scrollHeight; } }; requestAnimationFrame(f);
+    }, 700 + i * gap));
+  }
   function endView(o) {
     if (o.home && o.box && !o.box.open) return boxView(o);
     sound.music(o.home ? 'town' : '');
     lastEnd = o; app.className = o.home ? 'end' : 'end lost';
-    const list = o.got.map((it, i) => `<li class="b${it.r}" style="--i:${i}">${icon(it)}${nameOf(it)}${o.up && o.up[it.id] ? '<b class="k-gr">마기 +1</b>' : ''}</li>`).join('');
-    app.innerHTML = `<div class="scroll mid"><p class="big">${o.home ? '귀환' : '사망'}</p><p class="wh">마왕성 ${o.f}층${o.rec ? '  <b class="lt">최고 기록</b>' : ''}${o.by && !(o.near && o.near[0] === o.by) ? '  ' + esc(o.by) : ''}</p>${o.near ? `<div class="bh"><p><span>${esc(o.near[0])}</span><b>${o.near[1]}% 남음</b></p><i><u style="width:${o.near[1]}%"></u></i></div>` : ''}${o.kills ? `<div class="sum"><p><small>처치</small><b data-n="${o.kills}">${num(o.kills)}</b></p><p><small>연속 처치</small><b data-n="${o.top}">${num(o.top)}</b></p><p><small>전리품</small><b class="lt">${xs(o.x)}</b></p></div>` : ''}
-      ${o.box && o.home ? `<p class="cap2">상자 ${boxName(o.box.n)}</p><ul class="got">${o.box.items.map((it) => `<li class="b${it.r}">${icon(it)}${nameOf(it)}</li>`).join('')}</ul>${boxAt(o.box.n + 1) > boxAt(o.box.n) ? `<p class="wh dim">다음 층이었다면 <b class="r${boxRar(o.box.n + 1)}">상자 ${boxName(o.box.n + 1)}</b></p>` : ''}` : o.box ? `<p class="bxl b${boxRar(o.box.n)}">${icon({ s: 'box' })}<span>잃은 상자 <b>${boxName(o.box.n)}</b></span></p>` : ''}
+    const list = o.got.map((it, i) => `<li class="b${it.r}" style="--i:${i}">${icon(it)}${nameOf(it)}${o.up && o.up[it.id] ? '<b class="k-gr">마기 +1</b>' : ''}${lvTag(o, it)}</li>`).join('');
+    app.innerHTML = `<div class="scroll mid"><p class="big">${o.home ? '귀환' : '사망'}</p><p class="wh">${o.bare ? '<b class="bm">맨몸</b>  ' : ''}마왕성 ${o.f}층${o.rec ? '  <b class="lt">최고 기록</b>' : ''}${o.by && !(o.near && o.near[0] === o.by) ? '  ' + esc(o.by) : ''}</p>${o.near ? `<div class="bh"><p><span>${esc(o.near[0])}</span><b>${o.near[1]}% 남음</b></p><i><u style="width:${o.near[1]}%"></u></i></div>` : ''}${o.kills ? `<div class="sum"><p><small>처치</small><b data-n="${o.kills}">${num(o.kills)}</b></p><p><small>연속 처치</small><b data-n="${o.top}">${num(o.top)}</b></p><p><small>전리품</small><b class="lt">${xs(o.x)}</b></p></div>` : ''}
+      ${o.box && o.home ? `<p class="cap2">상자 ${boxName(o.box.n)}</p><ul class="got">${o.box.items.map((it) => `<li class="b${it.r}">${icon(it)}${nameOf(it)}${lvTag(o, it)}</li>`).join('')}</ul>${boxAt(o.box.n + 1) > boxAt(o.box.n) ? `<p class="wh dim">다음 층이었다면 <b class="r${boxRar(o.box.n + 1)}">상자 ${boxName(o.box.n + 1)}</b></p>` : ''}` : o.box ? `<p class="bxl b${boxRar(o.box.n)}">${icon({ s: 'box' })}<span>잃은 상자 <b>${boxName(o.box.n)}</b></span></p>` : ''}
       ${o.free ? (o.home ? `<p class="cap2">마을에 합류</p><ul class="got fk"><li>${FOLK[o.free].n}<b class="lt">${FOLK[o.free].p}</b></li></ul>` : `<p class="wh fk">${jo(FOLK[o.free].n, '이', '가')} 다시 붙잡혔습니다</p>`) : ''}
-      ${o.jobs && o.jobs.length ? `<p class="cap2">완료한 의뢰</p><ul class="got jb">${o.jobs.map((q) => `<li>${q.t}${q.it ? `<span>${nameOf(q.it)}</span>` : `<b class="lt">골드 +${num(q.j.g)}</b>`}</li>`).join('')}</ul>` : ''}
+      ${o.jobs && o.jobs.length ? `<p class="cap2">완료한 의뢰</p><ul class="got jb">${o.jobs.map((q) => `<li>${q.t}${q.it ? (o.lvs ? '' : `<span>${nameOf(q.it)}</span>`) : `<b class="lt">골드 +${num(q.j.g)}</b>`}</li>`).join('')}</ul>${o.lvs && o.jobs.some((q) => q.it) ? `<ul class="got">${o.jobs.filter((q) => q.it).map((q) => `<li class="b${q.it.r}">${icon(q.it)}${nameOf(q.it)}${lvTag(o, q.it)}</li>`).join('')}</ul>` : ''}` : ''}
       ${o.keep ? `<p class="cap2">지켜 낸 장비</p><ul class="got"><li class="b${o.keep.r}">${icon(o.keep)}${nameOf(o.keep)}</li></ul>` : ''}
-      ${o.fetch && o.fetch.length ? `<p class="cap2">${esc(jo(dogName(), '이', '가'))} 물고 온 장비</p><ul class="got">${o.fetch.map((it) => `<li class="b${it.r}">${icon(it)}${nameOf(it)}</li>`).join('')}</ul>` : ''}
-      ${o.got.length ? `<p class="cap2">${o.home ? '획득한 장비' : '빼앗긴 장비'}</p><ul class="got">${list}</ul>` : ''}${o.home ? `<p class="wh">골드 +<b class="lt" data-n="${o.gold}">${num(o.gold)}</b></p>` : o.miss ? `<p class="wh dim">잃은 골드 ${num(o.miss)}</p>` : ''}
+      ${o.fetch && o.fetch.length ? `<p class="cap2">${esc(jo(o.bare ? DOG.n : dogName(), '이', '가'))} 물고 온 장비</p><ul class="got">${o.fetch.map((it) => `<li class="b${it.r}">${icon(it)}${nameOf(it)}</li>`).join('')}</ul>` : ''}
+      ${o.got.length ? `<p class="cap2">${o.home ? '획득한 장비' : o.bare ? '잃은 장비' : '빼앗긴 장비'}</p><ul class="got">${list}</ul>` : ''}${o.home ? `<p class="wh">골드 +<b class="lt" data-n="${o.gold}">${num(o.gold)}</b></p>` : o.miss ? `<p class="wh dim">잃은 골드 ${num(o.miss)}</p>` : ''}
       ${o.home && bestEq().up > 0 ? `<button class="btn best" id="best" data-a="best">추천 장착<small>전투력 +${num(bestEq().up)}</small></button>` : ''}
-      ${!o.home && (o.got.length || o.box) ? `<p class="wh k-gr">마왕성 ${o.f}층에 타락한 내가 나타났습니다</p>${o.replaced ? '<p class="wh dim">이전에 잃은 장비는 사라졌습니다</p>' : ''}` : ''}
+      ${!o.home && !o.bare && (o.got.length || o.box) ? `<p class="wh k-gr">마왕성 ${o.f}층에 타락한 내가 나타났습니다</p>${o.replaced ? '<p class="wh dim">이전에 잃은 장비는 사라졌습니다</p>' : ''}` : ''}
       ${S.dog && !S.dog.n && !S.dog.ask && (o.home || S.name) ? '<label class="nm">사냥개 이름<input id="dnIn" maxlength="6" autocomplete="off" placeholder="사냥개"></label>' : ''}
-      ${!o.home && !S.name ? '<label class="nm">묘비에 새길 이름<input id="nmIn" maxlength="8" autocomplete="off" placeholder="이름 없는 자"></label>' : ''}</div><div class="acts"><button class="btn" data-a="town">마을로</button><button class="btn main" data-a="again">다시 입장<small>마왕성 ${S.lift}층</small></button></div>`;
+      ${!o.home && !o.bare && !S.name ? '<label class="nm">묘비에 새길 이름<input id="nmIn" maxlength="8" autocomplete="off" placeholder="이름 없는 자"></label>' : ''}</div><div class="acts"><button class="btn" data-a="town">마을로</button><button class="btn main" data-a="again">다시 입장<small>${o.bare ? `맨몸  <b class="lt">전리품 ${xs(lootAt(0, BARE.plus))}</b>` : `마왕성 ${S.lift}층`}</small></button></div>`;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     app.querySelectorAll('[data-n]').forEach((el) => { const n = +el.dataset.n, t0 = performance.now(), f = () => { if (lastEnd !== o) return; const p = Math.min(1, (performance.now() - t0) / 900); el.textContent = num(n * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(f); }; f(); });
     if (o.home) o.got.slice(0, 12).forEach((it, i) => setTimeout(() => { if (lastEnd === o) snd(it.r === 4 ? 'rare' : 'drop'); }, 250 + i * 90));
+    if (o.home && o.lvs) rise(o);
   }
   const nameDog = (v) => { const n = v.replace(/\s+/g, ' ').trim().slice(0, 6); if (n) S.dog.n = n; };
   // 끝 화면을 닫는다: 이름을 적었으면 받아 두고 평가 카드에 알린다
   function closeEnd() {
     const i = $('#nmIn'), o = lastEnd; if (i) { const n = i.value.replace(/\s+/g, ' ').trim().slice(0, 8); if (n) S.name = n; } const d = $('#dnIn'); if (d && S.dog) { S.dog.ask = 1; nameDog(d.value); } lastEnd = null; save();
-    if (o && window.Playtest) Playtest.fightEnd({ result: o.home ? 'win' : 'lose', seconds: Math.round(o.sec), cause: o.by || '', summary: `${o.home ? '귀환' : '사망'} 마왕성 ${o.f}층, 장비 ${o.got.length}개, Lv.${S.lv}` });
+    if (o && window.Playtest) Playtest.fightEnd({ result: o.home ? 'win' : 'lose', seconds: Math.round(o.sec), cause: o.by || '', summary: `${o.bare ? '맨몸 ' : ''}${o.home ? '귀환' : '사망'} 마왕성 ${o.f}층, 장비 ${o.got.length}개, Lv.${o.lv || S.lv}` });
   }
   let tab = 'gear', shown = '';
   const TABS = { gear: '장비', job: '의뢰', train: '훈련', log: '마을' };
@@ -437,7 +505,7 @@
       <canvas id="me"${S.dog ? ' data-a="pet"' : ''}></canvas><nav>${Object.keys(TABS).map((k) => `<button class="${k === tab ? 'on' : ''}${(k === 'train' && trUp()) || (k === 'log' && S.fkNew && tab !== k) ? ' dot' : ''}" data-a="tab:${k}">${mark(k)}${TABS[k]}</button>`).join('')}</nav><div class="scroll">${page[tab]()}</div>
       ${g ? `<p class="grave">타락한 나  마왕성 ${g.f}층${g.items.length ? `  장비 ${g.items.length}개` : ''}${g.box ? `  상자 ${boxName(g.box.n)}` : ''}</p>` : ''}
       <div class="lifts">${zones()}</div>
-      <div class="acts"><button class="btn main" data-a="enter">마왕성 ${S.lift}층 입장</button></div>`;
+      <div class="acts"><button class="btn main" data-a="enter">마왕성 ${S.lift}층 입장</button>${BARE.on && S.best >= BARE.from ? `<button class="btn bare" data-a="bare">맨몸 입장<small><b class="lt">전리품 ${xs(lootAt(0, BARE.plus))}</b>${S.bareBest ? `\n최고 ${S.bareBest}층` : ''}</small></button>` : ''}</div>`;
     powUp(); reveal(nw); field.portrait($('#me'), S.eq, S.dog, 0, S.folk); app.querySelector('.scroll').scrollTop = at; const on = app.querySelector('.lifts .on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 70;
   }
   // 갈 수 있는 지역과 아직 잠긴 지역. 심연은 마왕을 잡고 길이 열리기 전에는 보이지 않는다
@@ -509,7 +577,7 @@
     const st = stats(myEq()), ks = Object.keys(DUO), miss = (k) => DUO[k].slice(1).filter((q) => !st.a[q]).length, v = (k) => { const m = miss(k); return (m === 1 ? 0 : m ? m * 2 + 1 : 2) + (known(k) ? 1 : 0); };
     const row = (k) => { const on = st.d[k], ok = known(k), one = miss(k) === 1; return `<div class="dx${fin(k) ? ' fin' : ''}${on ? ' on' : ''}${ok ? '' : ' no'}"><p>${DUO[k].slice(1).map((q) => chip(q, st.a[q] ? '' : one ? 'want' : 'off')).join('')}<b>${ok ? DUO[k][0] : '???'}</b></p>${ok ? `<small>${hl(DUOP[k])}</small>` : ''}</div>`; };
     const part = (t, l) => `<div class="ttl"><h4>${t} ${l.filter(known).length}/${l.length}</h4></div>${l.sort((a, b) => v(a) - v(b)).map(row).join('')}`;
-    openSheet(`<div class="scroll"><div class="ttl"><h4>조합 ${S.duo.length}/${DUOS}</h4><b class="lt">공격력 +${S.duo.length * FIND}%</b></div>${part('최종 진화', ks.filter(fin))}${part('조합', ks.filter((k) => !fin(k)))}</div><div class="acts"><button class="btn" data-a="close">닫기</button></div>`);
+    openSheet(`<div class="scroll"><div class="ttl"><h4>조합 ${S.duo.length}/${DUOS}</h4><b class="lt">공격력 +${(S.duo.length - since(1)) * FIND}%</b></div>${part('최종 진화', ks.filter(fin))}${part('조합', ks.filter((k) => !fin(k)))}</div><div class="acts"><button class="btn" data-a="close">닫기</button></div>`);
   }
   function codex() {
     openSheet(`<div class="scroll"><div class="ttl"><h4>전설 ${S.seen.length}/${Object.keys(UNI).length}</h4><b class="lt">공격력 +${S.seen.length * CODEX}%</b></div>${Object.keys(UNI).map((k) => `<div class="cx ${S.seen.includes(k) ? '' : 'no'}">${icon(UNI[k])}<b class="r4">${UNI[k].n}</b><small>${SLOTS[UNI[k].s]}${UNI[k].b == null ? '' : `  <em class="k-bl">${ZONES[UNI[k].b].b[0]}</em>`}</small><p>${hl(UNI[k].p)}</p></div>`).join('')}</div><div class="acts"><button class="btn" data-a="close">닫기</button></div>`);
@@ -539,7 +607,7 @@
     const R = S.run, old = R.eq[it.s], h0 = stats(R.eq).hp, home = S.eq[it.s], d0 = stats(R.eq).d; let n = 0;
     R.eq[it.s] = it; const nd = Object.keys(stats(R.eq).d).filter((k) => !d0[k] && known(k)); if (nd.length) { toast('조합  ' + duoNames(nd)); snd('rare'); } else snd('equip');
     const cap = stats(R.eq).bag;
-    if (old && !(home && home.id === old.id)) R.bag.push(old);
+    if (old && !old.lent && !(home && home.id === old.id)) R.bag.push(old);
     while (R.bag.length > cap) { const low = R.bag.filter((x) => x.id !== R.safe || R.bag.length === 1).reduce((m, x) => (price(x) < price(m) ? x : m)); R.bag.splice(R.bag.indexOf(low), 1); field.toss(low); n++; }
     if (n) toast(`가방이 넘쳐 ${n}개를 내려놓았습니다`);
     const h1 = stats(R.eq).hp; R.hp = clamp(R.hp * h1 / h0, 1, h1); field.refresh();
@@ -549,8 +617,9 @@
     ult: () => { if (live()) field.ult(); },
     box: () => { const o = lastEnd; if (!o || !o.box || !o.home || o.box.open) return; if (!o.box.up) openBox(o); else if (performance.now() - o.box.up > 600) { o.box.open = 1; endView(o); } },
     story: () => turn(), skip: () => { pages = []; turn(); }, tale: () => tell(OPEN.concat(S.wins ? END : [], S.sun ? SUN : [])),
-    go: (v) => { if (!S.run || S.run.phase !== 'run') return; if (v === 'home') { field.recall(); return exits(); } if (performance.now() - goT < 500) return; if (field.dueling()) { toast('파수꾼이 길을 막았습니다'); return; } const k = field.exits()[+v]; if (k === undefined) return; if (field.homing() === +v || (S.run.done !== S.run.f && field.chased())) { field.recall(+v); return exits(); } descend(k); }, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => { closeEnd(); townView(); if (window.Playtest) Playtest.setIdle(true); },
-    again: () => { closeEnd(); tab = 'gear'; enter(); },
+    go: (v) => { if (!S.run || S.run.phase !== 'run') return; if (v === 'home') { field.recall(); return exits(); } if (performance.now() - goT < 500) return; if (field.dueling()) { toast(field.facing() ? '타락한 내가 길을 막았습니다' : '파수꾼이 길을 막았습니다'); return; } const k = field.exits()[+v]; if (k === undefined) return; if (field.homing() === +v || (S.run.done !== S.run.f && field.chased())) { field.recall(+v); return exits(); } descend(k); }, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => { closeEnd(); townView(); if (window.Playtest) Playtest.setIdle(true); },
+    again: () => { const b = !!lastEnd && !!lastEnd.bare; closeEnd(); tab = 'gear'; enter(b); },
+    bare: () => { if (S.run) return; tab = 'gear'; enter(true); },
     enter: () => { tab = 'gear'; enter(); },
     lift: (v) => { S.lift = +v; save(); townView(); },
     tab: (v) => { if (TABS[v]) { tab = v; townView(); } },
@@ -566,8 +635,8 @@
     },
     book, anvil: (v) => { if (!live()) return; if (v) anvilPick(+v); else anvilSheet(); },
     strike: (v) => {
-      if (!live() || !anv || anv.used) return; const R = S.run, i = R.bag.findIndex((x) => x.id === +v), it = R.bag[i]; if (!it || !canMove(it)) return; const cur = R.eq[it.s], n = marked(cur, it), d0 = stats(R.eq).d, o = anv;
-      if (atHome(cur)) S.eq[it.s] = n; R.eq[it.s] = n; R.bag.splice(i, 1); if (R.safe === it.id) R.safe = 0; R.anv = R.f; anv = null; save(); field.struck(o); field.refresh();
+      if (!live() || !anv || anv.used) return; const R = S.run, i = R.bag.findIndex((x) => x.id === +v), it = R.bag[i]; if (!it || !canMove(it)) return; const cur = R.eq[it.s], n = marked(cur, it), d0 = stats(R.eq).d, o = anv; delete n.lent; // 쥐여 준 무기도 각인하면 내 것이 된다
+      if (atHome(cur)) S.eq[it.s] = n; R.eq[it.s] = n; woKey = spKey = ''; R.bag.splice(i, 1); if (R.safe === it.id) R.safe = 0; R.anv = R.f; anv = null; save(); field.struck(o); field.refresh();
       const nd = Object.keys(stats(R.eq).d).filter((k) => !d0[k] && known(k)); if (nd.length) toast('조합  ' + duoNames(nd)); after(0.5);
     },
     bsafe: (v) => { if (!live()) return; const R = S.run; R.safe = R.safe === +v ? 0 : +v; save(); after(); },
@@ -619,18 +688,19 @@
       for (let i = 0; i < 4; i++) { const it = makeItem(f, 4); S.store.push(it); if (!S.seen.includes(it.u)) S.seen.push(it.u); }
     }
   }
+  if (UNI[Q.get('w')] && UNI[Q.get('w')].s === 'w') { S.eq.w = makeItem(Math.max(S.lv, AT || 1), 4, 'w', Q.get('w')); S.w1 = 1; } // 시험용: 그 전설 무기를 들고 시작한다
   if (Q.has('w') && WTYPE[Q.get('w')]) { const it = makeItem(S.lv, 3, 'w'); it.t = Q.get('w'); it.n = pick(PRE) + ' ' + WTYPE[it.t].n; S.eq.w = it; S.w1 = 1; }
   if (DUO[Q.get('duo')]) { // 시험용: 그 조합만 켜지는 희귀 장비 다섯. 공격 방식을 붙을 수 있는 자리에 하나씩 나눈다
     const need = DUO[Q.get('duo')].slice(1), lv = Math.max(12, AT), can = (s, k) => (FORM[s] || []).includes(k) || AFSLOT[s].includes(k), at = {};
     const fitAll = (i) => i >= need.length || Object.keys(SLOTS).some((s) => { if (at[s] || !can(s, need[i])) return false; at[s] = need[i]; if (fitAll(i + 1)) return true; delete at[s]; return false; }); fitAll(0); S.lv = Math.max(S.lv, lv);
     Object.keys(SLOTS).forEach((s) => { const it = makeItem(lv, 2, s), k = at[s], v = (q) => [q, Math.round(AF[q][1] + (AF[q][2] - AF[q][1]) * 0.75)]; it.af = (k ? [v(k)] : []).concat(rollAf(AFSLOT[s].filter((q) => !ISFORM.has(q)), 1, [])); if (s === 'w') { it.t = WTYPE[Q.get('w')] ? Q.get('w') : 'sword'; it.n = pick(PRE) + ' ' + WTYPE[it.t].n; } S.eq[s] = it; });
   }
-  if (TRY === 'rev') S.grave = { f: S.lift, gold: 300, items: [['w', 3], ['h', 3], ['r', 3]].map(([s, r]) => { const it = makeItem(S.lift + 2, r, s); it.gr = 1; it.deep = S.lift; it.hist = [[S.name || '', S.lift]]; return it; }), box: BX >= 0 ? { n: BX, s: boxAt(BX) } : undefined };
+  const RV = WTYPE[Q.get('rev')] ? Q.get('rev') : ''; if (TRY === 'rev') S.grave = { f: S.lift, gold: 300, w: RV || 'sword', items: [['w', 3], ['h', 3], ['r', 3]].map(([s, r]) => { let it = makeItem(S.lift + 2, r, s); while (RV && s === 'w' && it.t !== RV) it = makeItem(S.lift + 2, r, s); it.gr = +Q.get('gr') || 1; it.deep = S.lift; it.hist = [[S.name || '', S.lift]]; return it; }), box: BX >= 0 ? { n: BX, s: boxAt(BX) } : undefined };
   if (Q.has('dog')) { S.dog = { n: '', lv: clamp(parseInt(Q.get('dog'), 10) || 1, 1, DOG.max) }; S.gold = Math.max(S.gold, 9000); }
   if (Q.has('folk')) S.folk = Object.keys(FOLK).slice(0, clamp(parseInt(Q.get('folk'), 10) || 9, 1, 9));
   if (Q.has('sun')) S.sun = 1;
   jobsOk(); document.body.classList.toggle('sun', !!S.sun);
   if (window.Playtest) Playtest.init({ slug: 'grudge-dungeon', title: '마왕성 정복기' });
-  const begin = () => { if (TRY || AT || Q.has('task') || WENT || BX >= 0 || (first && S.lift === 1 && !Q.has('dog') && !Q.has('folk'))) enter(); else { if (window.Playtest) Playtest.setIdle(!S.run); show(); } };
-  if (S.told || AT || WENT || BX >= 0 || Q.has('task') || Q.has('deep') || Q.has('w') || Q.has('sun') || Q.has('dog') || Q.has('folk') || TRY) begin(); else { if (window.Playtest) Playtest.setIdle(true); tell(OPEN, () => { S.told = 1; save(); begin(); }); }
+  const begin = () => { if (Q.has('bare')) enter(true); else if (TRY || AT || Q.has('elite') || Q.has('task') || Q.has('shrine') || WENT || BX >= 0 || (first && S.lift === 1 && !Q.has('dog') && !Q.has('folk'))) enter(); else { if (window.Playtest) Playtest.setIdle(!S.run); show(); } };
+  if (S.told || AT || WENT || BX >= 0 || Q.has('elite') || Q.has('task') || Q.has('shrine') || Q.has('deep') || Q.has('w') || Q.has('sun') || Q.has('dog') || Q.has('folk') || Q.has('bare') || TRY) begin(); else { if (window.Playtest) Playtest.setIdle(true); tell(OPEN, () => { S.told = 1; save(); begin(); }); }
 })();
