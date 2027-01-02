@@ -63,9 +63,10 @@ window.makeField = (G) => {
       portal: { x: w / 2, y: h - 80 }, stairs: won || rest || (pit && !shut) ? fork(f, w / 2 - 110, w / 2 + 110, 110) : small ? [] : fork(f, w / 2 - rnd(sx * 0.6, sx), w / 2 + rnd(sx * 0.6, sx), 100), kn: [], met: [], fire: [], dead: [], pools: [], corpse: [], stopT: 0, kills: 0, hT: R.chase && !small ? 6 : 0,
       coin: [], ban: null, cut: null, hits: 0, later: [], fell: [], pen: null, pc: null, cm: 0, tk: 0, tkT: 0, chain: 0, gild: kind === 'gild', dark: kind === 'dark', rage: kind === 'rage', rest, curse: kind === 'curse', tomb: kind === 'tomb', wrath: WRATH.filter((q) => LOOT.danger * 100 * (R.streak || 0) >= q[0] - 0.01).length, wrT: 0, boxD: null, boxJ: null, boxT: 0, dawn: won && zi === 3 ? 9 : 0, hell: pit ? { on: shut, t: shut ? HELL.time : 0, n: 1.8, e: 2 } : null };
     W.task = task; W.twin = !small && f % 10 === TWIN.at; W.due = 0;
-    document.body.classList.toggle('bs', boss); if (f > R.b0 && R.b0 > 2 && !R.recd) { R.recd = 1; W.rec = 0.3; }
+    document.body.classList.toggle('bs', boss); const best1 = f > R.b0 && R.b0 > 2 && !R.recd; if (best1) R.recd = 1;
     if (!small && !kind && (f - 1) % 10 % 3 === 0) title(pl.n, `마왕성 ${f}층`); else title(pit ? KINDS.hell[0] : `마왕성 ${f}층`, pit && !shut ? '' : pit ? `${HELL.time}초 생존` : kind ? KINDS[kind].join('  ') : pl.n, boss || pit ? '#ff6a4a' : kind ? '#ffce5a' : '#e9e4dc'); // 새 자리에 들어서면 그 이름이 크게 뜬다
     if (task && task !== 'sweep' && !done) W.ban.sub += (W.ban.sub ? '  ' : '') + TASK[task].n;
+    if (best1) { W.ban.sub = '최고 기록' + (W.ban.sub ? '  ' + W.ban.sub : ''); W.ban.col = '#ffce5a'; G.snd('good'); } // 큰 글자를 두 번 띄우지 않는다
     P = { x: w / 2, y: h - 130, r: 12, a: -Math.PI / 2, cd: 0, sw: 0, swA: 0, n: 0, sh: 0, shT: 0, psn: 0, psnT: 0, ph: 0, flash: 0, mv: false, dead: 0, side: 1, sk: 0, dash: null, spin: 0, spinT: 0, tw: 0, oa: 0, fT: 0, fH: 0, mT: 1.5, home: 0, fed: 0, ult: null, roll: null, rc: 0, vx: 0, vy: 0, kx: 0, ky: 0, inv: 0, fle: null };
     refresh(); P.sh = shieldOwn(); dogIn(P.x - 34, P.y + 16); folkIn(P.x + 34, P.y + 22);
     artIn();
@@ -385,6 +386,7 @@ window.makeField = (G) => {
     }
     coins(e.x, e.y, e.k === 'mob' ? (W.gild ? ri(1, 3) : chance(12) ? 1 : 0) : e.lord ? 10 : { elite: 5, ghost: 4, mine: 8, boss: 18, imp: 20 }[e.k]);
     if (W.tomb && e.k === 'ghost' && !e.items.some((it) => it.r > 2) && !W.en.some((o) => o !== e && o.k === 'ghost' && o.hp > 0)) e.items.push(G.makeItem(W.f, 3)); // 마지막 타락자는 영웅 장비를 꼭 내놓는다
+    e.half = !!(e.lord && mate(e)); // 둘 가운데 먼저 쓰러진 쪽. 껐다 켜도 그 몫은 한 번만 준다
     const way = G.save().lifts.length, had = R0.box, got = G.onKill(e); if (R0.box && R0.box !== had) boxOut(e, R0.box); if (G.save().lifts.length > way) W.soon = 1.8; // 떨어뜨릴 장비. 새 지역이 열렸으면 조금 뒤에 알린다
     if (e.hunt) { // 처음 잡은 사냥개는 다시 일어나 따라온다. 그다음부터는 내 사냥개가 큰다
       if (!D) { dogIn(e.x, e.y, 1.25); slow = 0.9; title('길들이기 성공', G.dogName(), '#ffce5a'); G.buzz([40, 60, 40]); } else dogUp();
@@ -479,7 +481,7 @@ window.makeField = (G) => {
   function charge(v) { const R = G.run(), was = R.ult || 0; if (P.ult || P.dead || was >= 100) return; R.ult = Math.min(100, was + v); if (R.ult >= 100) { G.snd('ready'); G.buzz(30); } }
   function ult() {
     const R = G.run(); if (!R || P.dead || P.ult || P.dash || (R.ult || 0) < 100) return; const w = wt(), t = aim(260);
-    R.ult = 0; P.ult = { w, t: 0, n: 0, x: P.x, y: P.y, big: artBig(t) }; P.spin = 0; P.fin = false; if (t) P.a = Math.atan2(t.y - P.y, t.x - P.x); W.cut = { t: 0, T: calm ? 0.2 : 0.6, n: ULT[w][0] }; stop = W.cut.T; shake = 0; G.snd('ult'); G.buzz([30, 40, 90]);
+    R.ult = 0; P.ult = { w, t: 0, n: 0, x: P.x, y: P.y, big: artBig(t) }; P.spin = 0; P.fin = false; if (t) P.a = Math.atan2(t.y - P.y, t.x - P.x); W.cut = { t: 0, T: calm ? 0.2 : 0.6, n: ULT[w][0] }; stop = Math.max(stop, W.cut.T); shake = 0; G.snd('ult'); G.buzz([30, 40, 90]);
   }
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function ultStep(dt) {
@@ -546,7 +548,7 @@ window.makeField = (G) => {
     const cs = W.corpse; W.corpse = []; cs.forEach((q) => { if ((q.t -= dt) > 0) W.corpse.push(q); else { blast(q.x, q.y, 56 * wide(), st.atk * a.corpse / 100, 'corpse', '#c02a1e'); if (st.d.bloodburst) near2(q.x, q.y, 56 * wide()).forEach((e) => bleed(e, 3)); } });
     comboStep(dt);
   }
-  function swing(t) { attack(t); if (chance(st.a.twin)) P.tw = 0.13; }
+  function swing(t) { attack(t); if (chance(st.a.twin)) { if (P.tw > 0 && !P.dead) again(t); P.tw = 0.13; } } // 아주 빠르게 휘두르면 앞의 연격을 먼저 낸다
   function attack(t) {
     const A = artUse(), a = st.a, w = wt(), fin = ++P.n % FIN.n === 0, R = reach() * (fin ? FIN.r : 1) * (P.ring ? 1.15 : 1) * A.r, big = (fin ? FIN.dmg : 1) * A.d, v = st.atk * st.wt.mul * big; P.fin = fin; P.a = P.swA = Math.atan2(t.y - P.y, t.x - P.x); P.sw = 1; P.side *= -1; smash(P.x, P.y, Math.min(R, 100) * 0.8);
     const inR = (e, r) => Math.hypot(e.x - P.x, e.y - P.y) < r + e.r;
@@ -617,7 +619,7 @@ window.makeField = (G) => {
     if (d.spin) { const r = (ranged() ? 84 * wide() : reach() * 1.15) * (P.fin ? FIN.r : 1); show({ k: 'whirl', r, T: 0.36, a: P.swA, col: '#ffdf9a' }); if (ranged()) near2(P.x, P.y, r).forEach((e) => { if (strike(e, st.atk * st.wt.mul * 0.8, 'atk', 90)) proc(e); }); }
     if (d.shred) { // 쌓인 출혈의 절반을 한꺼번에 흘리게 한다. 노린 적이 이미 쓰러졌으면 가장 많이 흘리는 적에게
       const l = near2(P.x, P.y, reach() * 1.15).filter((e) => e.bl > 1).sort((a, b) => b.bl - a.bl), e = t.hp > 0 && t.bl > 1 ? t : l[0]; if (!e) return;
-      const n = Math.ceil(e.bl / 2), v = n * bleedHit(e) * Math.max(1, e.blT) * 1.5; e.bl -= n; e.hp -= v; txt(e.x, e.y - e.r - 30, num(v), '#ff4a3a', 26); show({ k: 'shatter', x: e.x, y: e.y - 8, r: 72, T: 0.4, col: '#ff3020' }); show({ k: 'ring', x: e.x, y: e.y - 8, r: 50, T: 0.3, col: '#ff6a50' }); burst(e.x, e.y - 6, '#d8241a', 20, 280); splat(e.x, e.y, 9, 'rgba(110,14,11,.5)'); G.snd('crit'); if (e.hp <= 0) kill(e);
+      const n = Math.ceil(e.bl / 2), v = n * bleedHit(e) * Math.max(1, e.blT) * 1.5; e.bl -= n; e.hp = Math.max(e.hp - v, least(e)); txt(e.x, e.y - e.r - 30, num(v), '#ff4a3a', 26); show({ k: 'shatter', x: e.x, y: e.y - 8, r: 72, T: 0.4, col: '#ff3020' }); show({ k: 'ring', x: e.x, y: e.y - 8, r: 50, T: 0.3, col: '#ff6a50' }); burst(e.x, e.y - 6, '#d8241a', 20, 280); splat(e.x, e.y, 9, 'rgba(110,14,11,.5)'); G.snd('crit'); if (e.hp <= 0) kill(e);
     }
   }
   // 공격을 마친 뒤. fin: 세 번째 공격이었는지
@@ -680,7 +682,7 @@ window.makeField = (G) => {
   function erupt(x, y) { show({ k: 'flare', x, y, r: 74, T: 0.6 }); quake(5); blast(x, y, 74, st.atk * (0.4 + st.a.corpse / 200), 'corpse', '#ff7a2a'); for (let i = 0; i < 5; i++) flame(x + Math.cos(i * TAU / 5) * 38, y + Math.sin(i * TAU / 5) * 34, 0.3); G.snd('blow'); G.snd('flame'); }
   // 얼어붙은 적은 깨진다. 센 적은 얼 때마다 한 번만 금이 간다
   function nought(e) {
-    const m = e.k === 'mob'; if (!m && e.zd) return; e.zd = true; const v = m ? Math.max(0, e.hp) : e.max * (e.lord || e.k === 'boss' || e.k === 'mine' ? 0.02 : 0.12); e.hp -= v; if (!m) txt(e.x, e.y - e.r - 34, num(v), '#9fecff', 26);
+    const m = e.k === 'mob'; if (!m && e.zd) return; e.zd = true; const v = m ? Math.max(0, e.hp) : e.max * (e.lord || e.k === 'boss' || e.k === 'mine' ? 0.02 : 0.12); e.hp = Math.max(e.hp - v, least(e)); if (!m) txt(e.x, e.y - e.r - 34, num(v), '#9fecff', 26);
     const many = W.bolts.filter((b) => b.k === 'shatter').length > 9; show({ k: 'shatter', x: e.x, y: e.y - 8, r: m ? (many ? 44 : 74) : 110, T: 0.42, col: '#c8f4ff' }); if (!many) show({ k: 'ring', x: e.x, y: e.y - 8, r: m ? 54 : 84, T: 0.3, col: '#e8fbff' }); burst(e.x, e.y - 8, '#d8f6ff', m ? 8 : 20, 320); if (!m) quake(6); G.snd('urn');
   }
   function comboStep(dt) {
@@ -1138,7 +1140,7 @@ window.makeField = (G) => {
       W.hold = { x: best.x, y: best.y, r: T.r, t: done ? T.time : 0, on: done, w: done ? T.wave : 0, lit: 0 }; room(W.hold, T.r);
       const keep = posts.filter((q) => gapTo(q, W.hold) > T.r + 150 || (caged && q.p === 1)).slice(0, 5).map((q) => q.p); W.en = W.en.filter((e) => !e.pack || keep.includes(e.pack)); // 진 둘레는 비우고, 몰려올 것이 많으니 잠든 무리는 줄인다
     }
-    if (W.task === 'run') { W.gate = { x: W.w / 2, y: 74 }; W.run = { y: W.h + 30, t: 0, on: false, c: 0, out: done ? 9 : 0 }; W.objs = W.objs.filter((o) => o.k !== 'altar' && o.k !== 'shop'); room({ x: W.w / 2, y: 120 }, 90); }
+    if (W.task === 'run') { W.gate = { x: W.w / 2, y: 74 }; W.run = { y: W.h + 30, t: 0, on: false, c: 0, out: done ? 9 : 0 }; W.objs = W.objs.filter((o) => o.k !== 'altar' && o.k !== 'shop'); room({ x: W.w / 2, y: 120 }, 90); W.stairs.forEach((s) => { if (Math.abs(s.x - W.gate.x) < 70) s.y = 210; }); } // 가운데 계단이 문에 가리지 않게 내려놓는다
   }
   function taskStep(dt) {
     if (W.due > 0 && !W.pen && (W.due -= dt) <= 0) { W.due = 0; lord(); return; }
@@ -1180,7 +1182,7 @@ window.makeField = (G) => {
   // 무너지는 길: 들어온 쪽에서 불길이 올라온다. 지나간 자리의 것은 모두 탄다
   const BLAZE = { k: 'trap', n: '무너지는 불길', atk: 0, tr: [] };
   function runStep(dt) {
-    const q = W.run, T = TASK.run, [v0, v1] = T.v; if (q.out) { q.out += dt; return; } q.t += dt; if (P.y < 168) return escape();
+    const q = W.run, T = TASK.run, [v0, v1] = T.v; if (q.out) { q.out += dt; return; } q.t += dt; if (P.y < 168 && !(P.ult && P.ult.w === 'sword')) return escape();
     if (q.t < T.wait) { if (q.t > T.wait - 1 && chance(20)) jolt(2.5); return; } if (!q.on) { q.on = true; G.snd('hell'); G.snd('flame'); jolt(11); G.buzz([60, 40, 100]); }
     q.y = Math.max(186, q.y - (v0 + (v1 - v0) * clamp((W.h - q.y) / (W.h - 186), 0, 1)) * dt); if ((q.s = (q.s || 0) - dt) <= 0 && q.y - P.y < 260) { q.s = 1.1; G.snd('flame', { gain: 0.6 }); }
     const ash = (o, n) => { burst(o.x, o.y - 6, '#ff8a3a', n, 130); burst(o.x, o.y - 8, '#4a403c', n, 80); }, mine = G.run().mine || [];
@@ -1231,6 +1233,7 @@ window.makeField = (G) => {
   function twins() {
     const l = LORDS[W.zi], L = l[Math.min(2, Math.floor(((W.f - 1) % 10) / 3))], M = pick(l.filter((q) => q !== L)), b = base(W.f), a0 = at(P, W.w / 2, W.h / 2), hp = b.hp * (15 + Math.min(9, W.f * 3)) * TWIN.hp;
     const two = [L, M].map((q, i) => { const a = a0 + (i ? 0.7 : -0.7), e = foe('elite', q.n, [], W.f, P.x + Math.cos(a) * 170, P.y + Math.sin(a) * 170, 0); Object.assign(e, { lord: true, look: q.b, col: q.c, pats: q.p, aw: true, r: 25, spd: W.rage ? 74 * ODD.fast : 74, every: 1.7, range: 16, stun: 1.15, pt: 0.35, cd: 1.5, h0: W.hits, hp, max: hp, atk: b.atk * 1.45 }); W.en.push(e); return e; });
+    document.body.classList.add('bs');
     W.lord = 1; W.who = null; const e = two.find((q) => q.pats.includes('rush')) || two[0]; penUp(e, L.c); two.forEach((q) => { fit(q); for (let i = 0; i < 2; i++) W.bolts.push({ k: 'ring', x: q.x, y: q.y, r: 100 + i * 80, t: -i * 0.1, T: 0.7, col: q.col }); burst(q.x, q.y, q.col, 24, 280); });
     title(`${G.jo(L.n, '과', '와')} ${M.n}`, '파수꾼 둘', '#ff5a4a'); W.sayT = -9; say(pick([L, M]).s, 2.6); stop = Math.max(stop, 0.3); jolt(9); G.snd('boss'); G.buzz([60, 40, 60]);
   }
@@ -1317,7 +1320,7 @@ window.makeField = (G) => {
       if (z.slit) { const A = pen(), u = Math.cos(z.a), v = Math.sin(z.a), k = (A.x - z.x) * u + (A.y - z.y) * v, L = W.pen ? A.r : 470; W.bolts.push({ k: 'cut', x: z.x + u * (k - L), y: z.y + v * (k - L), x2: z.x + u * (k + L), y2: z.y + v * (k + L), t: 0, T: 0.34, col: '#dff0ff' }); if (z.slit === 1) { G.snd('kill'); shake = Math.max(shake, 8); } if (!P.dead && covers(z, P.x, P.y, P.r)) hitMe(z.by, z.dmg); return; }
       if (z.blow) { // 터지는 악마: 곁의 악마도 휩쓸리고, 그 가운데 터지는 것이 있으면 잇달아 터진다
         const n = z.blow; W.chain = n; if (n > 1) txt(z.x, z.y - 34, `연쇄 폭발 ${n}`, '#ffb04a', Math.min(30, 17 + n * 1.5)); G.snd('blow'); splat(z.x, z.y, 7, 'rgba(70,42,16,.5)');
-        W.en.slice().forEach((o) => { if (o.gone || o === z.by || o.hp <= 0 || (!o.aw && sp(o)) || (W.pen && !within(o)) || Math.hypot(o.x - z.x, o.y - z.y) > z.r + o.r * 0.6) return; const v = o.max * (o.k === 'mob' ? 0.65 : o.lord || o.k === 'boss' ? 0.03 : 0.12), q = at(z, o.x, o.y); wake(o); o.hp -= v; o.flash = 0.09; o.kx += Math.cos(q) * 260 * 12 / o.r; o.ky += Math.sin(q) * 260 * 12 / o.r; txt(o.x, o.y - o.r - 14, num(v), '#ffb45a', 15); if (o.hp <= 0) kill(o); }); W.chain = 0;
+        W.en.slice().forEach((o) => { if (o.gone || o === z.by || o.hp <= 0 || (!o.aw && sp(o)) || (W.pen && !within(o)) || Math.hypot(o.x - z.x, o.y - z.y) > z.r + o.r * 0.6) return; const v = o.max * (o.k === 'mob' ? 0.65 : o.lord || o.k === 'boss' ? 0.03 : 0.12), q = at(z, o.x, o.y); wake(o); o.hp = Math.max(o.hp - v, least(o)); o.flash = 0.09; o.kx += Math.cos(q) * 260 * 12 / o.r; o.ky += Math.sin(q) * 260 * 12 / o.r; txt(o.x, o.y - o.r - 14, num(v), '#ffb45a', 15); if (o.hp <= 0) kill(o); }); W.chain = 0;
       }
       if (z.spike) for (let i = 0; i < 12; i++) { const q = i * TAU / 12 + 0.2; W.bolts.push({ k: 'cut', x: z.x + Math.cos(q) * 10, y: z.y - 6 + Math.sin(q) * 10, x2: z.x + Math.cos(q) * z.r, y2: z.y - 6 + Math.sin(q) * z.r, t: 0, T: 0.22, col: '#e6ddc8' }); }
       if (z.k === 'q') { for (let i = 0; i < 3; i++) burst(z.x + rnd(-30, 30), z.y + rnd(-30, 30), '#ff7a3a', 2, 150); W.bolts.push({ k: 'tile', x: z.x, y: z.y, r: z.s, t: 0, T: 0.22, col: '#ff8a4a' }); shake = Math.max(shake, 4); if (!P.dead && covers(z, P.x, P.y, P.r)) hitMe(z.by, z.dmg); return; }
@@ -1332,7 +1335,8 @@ window.makeField = (G) => {
     W.orbs = W.orbs.filter((o) => { o.t += dt; const d = Math.hypot(o.x - P.x, o.y - P.y); if (P.dead) return true; if (d < 80 && R.hp < st.hp && !st.u.hunger) { o.x += (P.x - o.x) * 6 * dt; o.y += (P.y - o.y) * 6 * dt; if (d < 18) { const v = st.hp * 0.15 * (1 + st.a.pot / 100); heal(v); txt(P.x, P.y - 34, '+' + num(v), '#8fe08a', 14); return false; } } return true; });
     if (!P.dead) smash(P.x, P.y, 14);
     W.objs.forEach((o) => {
-      if (o.k === 'shop') { const d = Math.hypot(o.x - P.x, o.y - P.y); if (d > 72) o.met = false; else if (d < 42 && !o.met && !P.dead && inp.idle < 1.5) { o.met = true; G.onShop(o); } return; } // 직접 걸어왔을 때만 말을 건다
+      if (P.ult && P.ult.w === 'sword') return; // 난무로 적 사이를 옮겨 다니는 것은 걸어간 것이 아니다
+      if (o.k === 'shop') { const d = Math.hypot(o.x - P.x, o.y - P.y); if (d > 72) o.met = false; else if (d < 42 && !o.met && !P.dead && !W.pen && inp.idle < 1.5) { o.met = true; G.onShop(o); } return; } // 직접 걸어왔을 때만 말을 건다
       if (o.k === 'anvil') { const d = Math.hypot(o.x - P.x, o.y - P.y); if (d > 76) o.met = false; else if (d < 46 && !o.met && !o.used && !P.dead && !W.pen && inp.idle < 1.5) { o.met = true; G.onAnvil(o); } return; }
       if (o.k === 'altar') { // 직접 걸어와서 서 있을 때만 바친다. 저절로 사냥하다 지나가는 것은 세지 않는다
         if (o.used || P.dead) return; o.h = Math.hypot(o.x - P.x, o.y - P.y) < 30 && inp.idle < 1.5 ? o.h + dt : 0; if (o.h < 0.8) return;
@@ -1360,9 +1364,9 @@ window.makeField = (G) => {
     W.bolts = W.bolts.filter((b) => (b.t += dt) < b.T);
     W.dead = W.dead.filter((q) => { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 1 - 2.6 * dt; q.vy *= 1 - 2.6 * dt; q.r += q.vr * dt; return q.t < q.T; });
     if (W.ban && (W.ban.t += dt) > W.ban.T) W.ban = null;
+    { const B = W.cine || P.dead ? null : W.en.find((e) => e.k === 'boss' && e.aw && e.hp > 0), to = B ? clamp(B.y - 92 - (P.y - vh * 0.47) - topY - 40, -vh * 0.16, 0) : 0; W.lean = (W.lean || 0) + (to - (W.lean || 0)) * Math.min(1, dt * 2.6); } // 보스가 위쪽 막대에 가리면 화면이 그만큼 위를 본다
     findStep(dt);
     if (W.soon > 0 && !W.ban && (W.soon -= dt) <= 0) { title(W.f < ZONES.length * 10 ? ZONES[W.zi + 1].n : `${W.f + 1}층`, `개방  ${W.f + 1}층부터 입장`, '#ffce5a'); W.ban.way = true; G.snd('good'); G.buzz(40); }
-    if (W.rec > 0 && !W.ban && !W.cine && !P.dead && (W.rec -= dt) <= 0) { title('최고 기록', `마왕성 ${W.f}층`, '#ffce5a'); for (let i = 0; i < 3; i++) W.bolts.push({ k: 'ring', x: P.x, y: P.y, r: 70 + i * 60, t: -i * 0.08, T: 0.7, col: i % 2 ? '#fff2c0' : '#ffce5a' }); burst(P.x, P.y - 10, '#ffce5a', 24, 280); G.snd('good'); G.buzz([30, 40, 60]); } // 층 이름이 지나간 뒤에 뜬다
     if (W.wrath > (G.run().wk || 0) && !W.rest && !W.ban && !W.cine && !W.boxJ && !P.dead && (W.wrT += dt) > 0.3) { G.run().wk = W.wrath; title(WRATH[W.wrath - 1][1], `적 +${Math.round(LOOT.danger * 100 * G.run().streak)}%`, '#ff4a3a'); if (!calm) shake = Math.max(shake, 9); G.snd('rage'); G.buzz([40, 40, 80]); } // 한 탐험에 한 번씩
     boxRise(dt);
     if (W.cut && (W.cut.t += dt) > W.cut.T) W.cut = null;
@@ -1583,7 +1587,7 @@ window.makeField = (G) => {
     const R = G.run(); if (!R) return;
     let E = P.ult && P.ult.w === 'sword' ? P.ult : P; // 난무 중에는 화면이 처음 자리에 머문다
     if (W.cine) { const q = W.cine, s = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, k = Math.min(s(q.t / 0.45), s((q.T - q.t) / 0.35)); E = { x: P.x + (q.e.x - P.x) * k, y: P.y + (q.e.y - 20 - P.y) * k }; }
-    const cx = W.w > VW ? clamp(E.x - VW / 2, -30, W.w - VW + 30) : (W.w - VW) / 2, cy = clamp(E.y - vh * 0.47, -90, W.h - vh + 190), sx = rnd(-shake, shake), sy = rnd(-shake, shake);
+    const cx = W.w > VW ? clamp(E.x - VW / 2, -30, W.w - VW + 30) : (W.w - VW) / 2, cy = clamp(E.y - vh * 0.47 + (W.cine ? 0 : W.lean || 0), -90, W.h - vh + 190), sx = rnd(-shake, shake), sy = rnd(-shake, shake);
     c.setTransform(dpr * sc, 0, 0, dpr * sc, 0, 0); c.fillStyle = '#0c0b0d'; c.fillRect(0, 0, VW, vh); c.save(); c.translate(-cx + sx, -cy + sy); c.drawImage(ground, 0, 0); lid = [cx, cy];
     // 귀환문과 계단
     const pt = W.portal; if (!shutIn()) for (let i = 0; i < 3; i++) { c.strokeStyle = `rgba(116,184,255,${0.75 - i * 0.2})`; c.lineWidth = 3; c.beginPath(); c.ellipse(pt.x, pt.y, 26 - i * 7 + Math.sin(W.t * 3 + i) * 2, 15 - i * 4, 0, 0, TAU); c.stroke(); } if (!shutIn()) label(pt.x, pt.y + 32, '귀환문', '#9fcbff');
@@ -1686,12 +1690,12 @@ window.makeField = (G) => {
     W.nums.forEach((n) => { const p = n.t / 0.75; c.globalAlpha = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4; label(n.x, n.y - p * 26, n.s, n.col, n.z * (p < 0.12 ? 1.5 - p * 4 : 1)); }); c.globalAlpha = 1; c.restore(); lid = null;
     // 화면 밖에 있는 것 가리키기
     const pins = combo.n >= 5 ? [[VW - 48, 178], [VW - 48, 225]] : [], ty = topY + 20, mark = (o, col, s) => { const x = o.x - cx, y = o.y - cy; if (x > 10 && x < VW - 10 && y > topY && y < botY) return; const mx = VW / 2, my = vh * 0.45, a = Math.atan2(y - my, x - mx), kx = (VW / 2 - 24) / Math.abs(Math.cos(a) || 0.001), ky = (vh * 0.45 - 105) / Math.abs(Math.sin(a) || 0.001), k = Math.min(kx, ky); let ax = mx + Math.cos(a) * k, ay = Math.min(botY - 34, Math.max(my + Math.sin(a) * k, ty + 36)); if (ax < Math.max(132, jobR + 26)) ay = Math.max(ay, jobY + 16); const low = ax > ultX - 16 ? Math.min(botY - 34, ultY - 36) : botY - 34; ay = Math.min(ay, low);
-      for (let i = 0; i < 5; i++) { const q = pins.find((q) => Math.abs(q[0] - ax) < 44 && Math.abs(q[1] - ay) < 34); if (!q) break; const ny = q[1] + (q[1] > my ? -38 : 38); if (ky < kx || ny > low) ax = q[0] + (q[0] > VW / 2 ? -46 : 46); else ay = ny; } pins.push([ax, ay]); c.save(); // 가리키는 것끼리 겹치면 안쪽으로 비켜 준다
+      let gx = 0; for (let i = 0; i < 5; i++) { const q = pins.find((q) => Math.abs(q[0] - ax) < 44 && Math.abs(q[1] - ay) < 34); if (!q) break; const ny = q[1] + (q[1] > my ? -38 : 38); if (ky < kx || ny > low) { gx = gx || (q[0] > VW / 2 ? -46 : 46); if (q[0] + gx < (ay < jobY + 16 ? Math.max(132, jobR + 26) : 24) || q[0] + gx > VW - 24) gx = -gx; ax = q[0] + gx; } else ay = ny; } pins.push([ax, ay]); c.save(); // 가리키는 것끼리 겹치면 안쪽으로 비켜 준다
       c.translate(ax, ay); c.rotate(a); c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 3; c.beginPath(); c.moveTo(12, 0); c.lineTo(-7, -8); c.lineTo(-3, 0); c.lineTo(-7, 8); c.closePath(); c.stroke(); c.fill(); c.restore(); label(clamp(ax, 34, VW - 34), ay + 24, s, col, 11.5); };
     W.en.forEach((e) => { if (e.hunt) mark(e, '#ff4a2a', '사냥개'); if (e.k === 'imp') mark(e, '#ffce5a', '보물 임프'); if (e.k === 'mine') mark(e, '#5fe0b0', '타락한 나'); if (e.k === 'ghost') mark(e, RC[e.items[0].r], '타락자'); }); W.objs.forEach((o) => { if (o.k === 'shop') mark(o, '#ffce5a', '상인'); if (o.k === 'cage' && !o.used) mark(o, '#9fe8ff', '갇힌 사람'); if (o.k === 'chest' && !o.used && R.kind === 'vault') mark(o, '#e0a53a', '상자'); }); if (W.boxD && W.boxD.t > 0.5) mark(W.boxD, RC[W.boxD.c], '상자'); W.drops.forEach((q) => { if (q.it.r === 4 && q.t > 0.35 && !q.far) mark(q, '#ffab3d', '전설'); }); taskPins(mark);
     W.objs.forEach((o) => { if (o.k === 'anvil' && !o.used) mark(o, '#ffb45a', '모루'); }); W.drops.forEach((q) => { if (q.it.r < 4 && q.t > 0.35 && !q.far && hintOf(q, [q.it])) mark(q, '#ffce5a', q.hn > 1 ? '최종 진화 ?' : '조합 ?'); });
     if (combo.n >= 5) { const r = rage(), z = 26 + r * 5 + Math.max(0, combo.t - comboT() + 0.2) * 40; label(VW - 48, 206, String(combo.n), ['#e9e4dc', '#ffce5a', '#ff8a3a', '#ff4a2a'][r], z); label(VW - 48, 224, r ? COMBO[r - 1][1] : '연속 처치', '#c9bdae', 12); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(VW - 74, 230, 52, 4); c.fillStyle = '#ff8a3a'; c.fillRect(VW - 74, 230, 52 * clamp(combo.t / comboT(), 0, 1), 4); }
-    const b = W.en.find((e) => e.k === 'boss' || e.lord || (e.k === 'mine' && e.aw)); if (!b && W.hell) { if (W.hell.on) label(VW / 2, ty + 10, '0:' + String(Math.ceil(W.hell.t)).padStart(2, '0'), W.hell.t < 10 ? '#ffce5a' : '#ff8a6a', 27); else label(VW / 2, ty, '토벌 완료', '#ffce5a', 13); }
+    const b = W.en.find((e) => e.k === 'boss' || e.lord) || (W.hell && W.hell.on ? null : W.en.find((e) => e.k === 'mine' && e.aw)); if (!b && W.hell) { if (W.hell.on) label(VW / 2, ty + 10, '0:' + String(Math.ceil(W.hell.t)).padStart(2, '0'), W.hell.t < 10 ? '#ffce5a' : '#ff8a6a', 27); else label(VW / 2, ty, '토벌 완료', '#ffce5a', 13); }
     if (!b && W.task && W.task !== 'sweep') taskBar(ty); else if (!b && W.goal) { const q = clamp(W.got / W.goal, 0, 1); label(VW / 2, ty, W.lord === 2 ? '토벌 완료' : `토벌 ${Math.floor(q * 100)}%`, W.lord === 2 ? '#ffce5a' : '#c9bdae', 13); if (!W.lord) { c.fillStyle = 'rgba(0,0,0,.7)'; c.fillRect(VW / 2 - 61, ty + 5, 122, 6); c.fillStyle = '#a8743a'; c.fillRect(VW / 2 - 60, ty + 6, 120 * q, 4); } }
     if (b && !twinBars(ty)) { label(VW / 2, ty, b.n + (b.rg ? '  격노' : ''), '#ff5a4a', 17); c.fillStyle = 'rgba(0,0,0,.75)'; c.fillRect(39, ty + 7, VW - 78, 12); c.fillStyle = '#d8392f'; c.fillRect(41, ty + 9, (VW - 82) * clamp(b.hp / b.max, 0, 1), 8); }
     rite('hud', VW, ty);

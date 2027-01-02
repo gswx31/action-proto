@@ -206,8 +206,9 @@
   // 되찾다 만 내 장비는 그 층의 타락자에게 돌아간다
   function leftMine() { const R = S.run; return (field.ground() || R.ground || []).filter((it) => R.mine.includes(it.id)); }
   function leaveFloor() { const m = leftMine(); if (m.length) S.grave = { f: S.run.f, items: m, gold: 0 }; S.run.ground = []; S.run.mine = []; }
+  let goT = -1e9; // 마지막으로 내려간 때. 두 번 두드려도 한 층만 내려간다
   function descend(kind) {
-    const R = S.run; if (!R || R.phase !== 'run') return;
+    const R = S.run; if (!R || R.phase !== 'run') return; goT = performance.now();
     field.sweep(); leaveFloor(); hidePick(); R.kind = KINDS[kind] ? kind : ''; R.f++; tick('down'); if (R.kind === 'rest') { more(-REST.fee); R.done = R.f; } S.best = Math.max(S.best, R.f); field.next(); snd(R.kind === 'hell' ? 'hell' : 'gate'); save(); hud(true);
   }
   function goHome() {
@@ -227,7 +228,7 @@
     Object.keys(R.eq).forEach((s) => { const n = R.eq[s], o = S.eq[s]; if (n && (!o || o.id !== n.id)) lost.push(n); });
     const old = S.grave, up = {};
     lost.forEach((it) => { if (R.f > it.deep) { it.gr++; it.deep = R.f; up[it.id] = 1; } it.hist.push([S.name || '', R.f]); });
-    const all = lost.concat(left), same = !!old && old.f === R.f, replaced = !!((all.length || R.box) && old && !same && old.items.length); // 같은 층에서 또 죽으면 합친다
+    const all = lost.concat(left), same = !!old && old.f === R.f, replaced = !!((all.length || R.box) && old && !same && (old.items.length || old.box)); // 같은 층에서 또 죽으면 합친다
     if (all.length || R.box) S.grave = { f: R.f, box: boxBest(R.box, same && old.box), items: same ? old.items.concat(all) : all, gold: Math.round(R.gold / 2) + (same ? old.gold || 0 : 0) };
     S.deaths++; S.run = null; save();
     endView({ near, box: R.box, top: R.top || 0, free: R.folk || '', f: R.f, by, miss, x, got: all, up, replaced, keep, fetch, rec: R.f > R.b0, kills: (R.n && R.n.kill) || 0, sec: (Date.now() - R.t0) / 1000 });
@@ -243,7 +244,8 @@
     if (!S.w1) { S.w1 = 1; let q; do q = makeItem(f, 2, 'w'); while (q.t === 'sword'); out.push(q); } // 첫 처치에는 새 무기. 처음 쥔 검과는 다르게 싸우는 것으로
     if (e.k === 'mob') { R.dry++; if (chance(e.tr.includes('big') ? 8 : 3) || R.dry > 40) { out.push(makeItem(f, rollRarity(R.kind === 'curse' ? 2 : 1, b))); R.dry = 0; } }
     if (e.k === 'elite') out.push(makeItem(f, rollRarity(2, b * 1.5 + 60)));
-    if (e.lord) { out.push(makeItem(f, rollRarity(2, b * 2 + 250))); if (chance(50)) out.push(makeItem(f, rollRarity(2, b + 60))); R.gold += Math.round((4 + f) * 4 * (1 + st.a.gold / 100)); snd('good'); }
+    const paid = e.half && R.half === f; if (e.half) R.half = f;
+    if (e.lord && !paid) { out.push(makeItem(f, rollRarity(2, b * 2 + 250))); if (chance(50)) out.push(makeItem(f, rollRarity(2, b + 60))); R.gold += Math.round((4 + f) * 4 * (1 + st.a.gold / 100)); snd('good'); }
     if (e.sack) { out.push(makeItem(f, rollRarity(2, b * 2 + 200))); R.gold += Math.round((4 + f) * 5 * (1 + st.a.gold / 100)); snd('coins'); } // 약탈대장의 자루
     if (e.lord && R.kind === 'hell') out.push(makeItem(f, 4)); // 지옥문을 이겨 내면 전설 하나
     if (e.k === 'imp') { R.gold += Math.round((0.6 + 0.2 * f) * 60 * (1 + st.a.gold / 100) * (R.kind === 'gild' ? ODD.gold : 1)); out.push(makeItem(f, rollRarity(3, b + 150)), makeItem(f, rollRarity(2, b + 100))); snd('coins'); }
@@ -547,7 +549,7 @@
     ult: () => { if (live()) field.ult(); },
     box: () => { const o = lastEnd; if (!o || !o.box || !o.home || o.box.open) return; if (!o.box.up) openBox(o); else if (performance.now() - o.box.up > 600) { o.box.open = 1; endView(o); } },
     story: () => turn(), skip: () => { pages = []; turn(); }, tale: () => tell(OPEN.concat(S.wins ? END : [], S.sun ? SUN : [])),
-    go: (v) => { if (!S.run || S.run.phase !== 'run') return; if (v === 'home') { field.recall(); return exits(); } if (field.dueling()) { toast('파수꾼이 길을 막았습니다'); return; } const k = field.exits()[+v]; if (k === undefined) return; if (field.homing() === +v || (S.run.done !== S.run.f && field.chased())) { field.recall(+v); return exits(); } descend(k); }, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => { closeEnd(); townView(); if (window.Playtest) Playtest.setIdle(true); },
+    go: (v) => { if (!S.run || S.run.phase !== 'run') return; if (v === 'home') { field.recall(); return exits(); } if (performance.now() - goT < 500) return; if (field.dueling()) { toast('파수꾼이 길을 막았습니다'); return; } const k = field.exits()[+v]; if (k === undefined) return; if (field.homing() === +v || (S.run.done !== S.run.f && field.chased())) { field.recall(+v); return exits(); } descend(k); }, skill: () => { if (S.run && S.run.phase === 'run') field.skill(); }, town: () => { closeEnd(); townView(); if (window.Playtest) Playtest.setIdle(true); },
     again: () => { closeEnd(); tab = 'gear'; enter(); },
     enter: () => { tab = 'gear'; enter(); },
     lift: (v) => { S.lift = +v; save(); townView(); },
