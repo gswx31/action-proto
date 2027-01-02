@@ -18,7 +18,7 @@ export const RELIC_CSS = `
 .rz-p i{flex:none;width:6px;height:6px;border-radius:50%;background:rgba(255,246,224,.2);box-shadow:0 0 0 1px rgba(0,0,0,.6)}
 .rz-p i.on{background:#ffd24a;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 4px rgba(255,186,60,.8)}
 /* 들판: 사냥터 이름 바로 아래의 가는 금빛 줄. 끝에 그 지역의 보물이 그림자로 있어요 */
-.rz-c{position:absolute;z-index:3;left:calc(var(--sl) + 142px);right:calc(var(--sr) + 100px);top:calc(var(--st) + 57px);display:flex;justify-content:center;align-items:center;gap:5px;height:28px;pointer-events:none}
+.rz-c{position:absolute;z-index:3;left:calc(var(--sl) + 142px);right:calc(var(--sr) + 100px);top:calc(var(--st) + 70px);display:flex;justify-content:center;align-items:center;gap:5px;height:28px;pointer-events:none}
 .rz-c[hidden],.h-root:not([data-m=field]) .rz-c,.h-root.boss .rz-c{display:none}
 .rz-c s{position:relative;flex:0 1 84px;height:5px;background:rgba(0,0,0,.6);box-shadow:0 0 0 1px rgba(214,170,92,.5);text-decoration:none}
 .rz-c s>i{position:absolute;inset:0;background:linear-gradient(180deg,#fff0b4,#f0b93c);transform-origin:0 50%;transform:scaleX(0)}

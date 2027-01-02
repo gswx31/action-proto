@@ -1539,7 +1539,7 @@ export function makeFx(ctx) {
   root.insertBefore(layer, root.firstChild); // 맨 앞에 넣어서 창과 단추보다 아래에 깔려요
   const vig = document.createElement('div'); vig.className = 'f-vig'; layer.appendChild(vig);
   const NM = [], WD = [], ASIDE = [0, 0, 0, 1, -1, 1, -1], ABOVE = [0, 1, 2, 0.5, 0.5, 1.5, 1.5]; // 숫자가 비켜 갈 자리: 옆으로 숫자 폭의 몇 배, 위로 글자 크기의 몇 배
-  for (let i = 0; i < (view.low ? 28 : 40); i++) { const el = document.createElement('div'); el.className = 'f-num'; layer.appendChild(el); NM.push({ el, on: false, t: 0, b: 0, idle: 0, life: 1, p: V(), x: 0, y: 0, dx: 0, dy: 0, fs: 28, half: 28, rank: 0, from: 1, pop: 1.3, key: null, kind: '', pre: '', say: '', cls: '', sum: 0, many: 0, crit: false, big: false, small: false }); }
+  for (let i = 0; i < (view.low ? 28 : 40); i++) { const el = document.createElement('div'); el.className = 'f-num'; layer.appendChild(el); NM.push({ el, on: false, t: 0, b: 0, idle: 0, life: 1, p: V(), x: 0, y: 0, dx: 0, dy: 0, fs: 28, half: 28, rank: 0, from: 1, pop: 1.3, key: null, kind: '', pre: '', say: '', cls: '', sum: 0, many: 0, crit: false, big: false, small: false, zoom: 1 }); }
   for (let i = 0; i < 4; i++) {
     const el = document.createElement('div'), ink = document.createElement('i'), tx = document.createElement('b');
     el.className = 'f-word'; el.append(ink, tx); layer.appendChild(el);
@@ -1549,7 +1549,7 @@ export function makeFx(ctx) {
   function wideOf(s) { let w = 0; for (let i = 0; i < s.length; i++) w += s.charCodeAt(i) > 255 ? 1 : 0.58; return w; } // 글자 폭 어림(em)
 
   // cls: gold 은자, exp 경험치, crit 치명타, big, heal, hurt와 속성(fire ice bolt venom)과 동료(mate)
-  // key와 val을 주면 같은 적에게 잇달아 들어간 피해를 한 숫자로 모아요. pre는 앞에 붙는 글, soft면 모을 숫자가 없을 때 새로 띄우지 않아요
+  // key와 val을 주면 같은 적에게 잇달아 들어간 피해를 한 숫자로 모아요. pre는 앞에 붙는 글, soft면 모을 숫자가 없을 때 새로 띄우지 않아요. k는 글자 크기에 곱하는 값
   // 자리가 겹치면 위나 옆으로 비켜서 떠요. 한꺼번에 몰리면 작은 것부터 건너뛰고, 큰 것과 금색은 지켜요
   const KINDS = /gold|exp|heal|hurt|fire|ice|bolt|venom|mate/, JOIN = 0.45, OPEN = 1; // 이만큼 끊기면 새 숫자, 이만큼 지나도 새 숫자(초)
   function paintNum(n) {
@@ -1565,7 +1565,7 @@ export function makeFx(ctx) {
   const topOf = (n) => (view.top0 || 0) + n.fs * 0.75;
   function num(p, text, o) {
     if (view.rest) return; // 절전 모드에서는 아무것도 안 보여요
-    const { cls = '', key = null, val = 0, pre = '', soft = false } = o || {}, c = String(cls), crit = c.includes('crit'), big = crit || c.includes('big'), kind = (KINDS.exec(c) || ['hit'])[0];
+    const { cls = '', key = null, val = 0, pre = '', soft = false, k: zoom = 1 } = o || {}, c = String(cls), crit = c.includes('crit'), big = crit || c.includes('big'), kind = (KINDS.exec(c) || ['hit'])[0];
     const rank = big || kind === 'gold' ? 2 : kind === 'exp' || kind === 'hurt' ? 1 : 0, sums = key !== null && val > 0;
     if (sums) for (let i = 0; i < NM.length; i++) {
       const n = NM[i]; if (!n.on || n.key !== key || n.kind !== kind || n.idle > JOIN || n.t > OPEN) continue;
@@ -1579,7 +1579,7 @@ export function makeFx(ctx) {
     if (n.on && n.rank > rank) return;
     n.small = nmRush > 5 && !rank; nmRush = Math.min(40, nmRush + 1);
     n.on = true; n.t = n.b = n.idle = 0; n.life = big ? 1.05 : 0.85; n.p.copy(_a); n.rank = rank; n.from = 0.55; n.pop = crit ? 1.6 : 1.25;
-    n.key = sums ? key : null; n.kind = kind; n.sum = val; n.many = 0; n.pre = pre; n.say = say; n.cls = c; n.crit = crit; n.big = big; n.k = (o && o.k) || 1; n.ink = (o && o.ink) || ''; paintNum(n); // k: 더 크게, ink: 빛깔
+    n.key = sums ? key : null; n.kind = kind; n.sum = val; n.many = 0; n.pre = pre; n.say = say; n.cls = c; n.crit = crit; n.big = big; n.k = (o && o.k) || 1; n.ink = (o && o.ink) || ''; n.zoom = zoom; paintNum(n); // k: 더 크게, ink: 빛깔
     toScreen(n.p, cam, _o); let free = false;
     for (let k = 0; k < ASIDE.length && !free; k++) { n.dx = ASIDE[k] * n.half * 1.8; n.dy = -ABOVE[k] * n.fs; free = !taken(n, clamp(_o.x + n.dx, n.half, view.w - n.half), Math.max(topOf(n), _o.y + n.dy - n.fs * 1.55)); }
     if (!free && !rank) { n.on = false; n.el.style.visibility = 'hidden'; return; } // 빈 자리가 없으면 작은 숫자는 띄우지 않아요

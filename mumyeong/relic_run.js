@@ -158,7 +158,7 @@ export function makeRelic(F, H) {
       const M = mem[z]; return { cast(i, f) { if (++M.n < Q.every) return; M.n = 0; emblem(1.3); snd('roar', { gain: 0.8 }); after(0.25, () => { const e = ok() && Q && (thick(10, 2.5) || (live(f) ? f : near(me(), 12))); if (!e) return; own++; try { H.uniq.fire({ fx: 'dragon', k: Q.k, hits: Q.hits, r: Q.r, c: Q.c }, e, k); } finally { own--; } }); } };
     },
     () => ({ // 저승 명부: 얼마 안 남은 적은 그대로 쓰러져요
-      hit(f) { if (f.hp <= 0 || f.hp > f.max * (f.boss ? Q.boss : Q.low) * k) return false; const p = at(f, f.fig.height * 0.6); fx('slash', p, { angle: Math.PI / 2, size: 2.4, color: Q.c, secs: 0.3, width: 1.5 }); fx('smoke', p, { n: 7, color: '#3a2a4e' }); ring(at(f), Q.c, 1.6, 0.35); return true; },
+      hit(f) { if (f.hp <= 0 || f.hp > f.max * (f.boss || f.dae ? Q.boss : Q.low) * k) return false; const p = at(f, f.fig.height * 0.6); fx('slash', p, { angle: Math.PI / 2, size: 2.4, color: Q.c, secs: 0.3, width: 1.5 }); fx('smoke', p, { n: 7, color: '#3a2a4e' }); ring(at(f), Q.c, 1.6, 0.35); return true; },
     }),
     () => { // 선녀의 부채: 스킬이 나가기 바로 전에 앞으로 모아요. 주인공은 그대로 있어요. 스킬이 모인 자리를 겨누게 적은 바로 옮기고, 몸만 잠깐 뒤따라 미끄러져요
       const lag = new Map(), SECS = 0.16;

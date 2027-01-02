@@ -3,7 +3,7 @@
 // refresh()는 바뀐 값만 DOM에 써요. 화면 시간은 느려짐이 없는 진짜 시간(time.raw)으로 흘러요.
 // 화면에 뜨는 글은 실제 게임에서 쓰는 짧은 말로만 써요: 단추와 이름표는 낱말, 알림은 '은자가 부족합니다' 꼴. 풀어 쓴 설명은 넣지 않아요.
 import { S, save, wipe, bus, view, time, toScreen, report, buzz, clamp, lerp, smooth, damp, rnd, V, fmtNum, level, capped, JOB_LV, JOB_MAX, PER, pf, hasPf, arena } from './core.js';
-import { GRADE, inkOf, SLOT_IDS, ownCount, gearName, uniqOf, uniqName, canUpGear, boxCost, offer, hushIt, gainOf, power, ZONES, masterTitle, STAGES, stageNow, stageLock, heroStats, jobStats, towerK, starOf, starNext, mateSum, giltOf, evenOf } from './data.js';
+import { GRADE, inkOf, SLOT_IDS, ownCount, gearName, uniqOf, uniqName, canUpGear, boxCost, offer, hushIt, gainOf, power, ZONES, masterTitle, STAGES, stageNow, stageLock, heroStats, jobStats, towerK, starOf, starNext, mateSum, giltOf, evenOf, favOf } from './data.js';
 import { LINES, LINE_IDS, roleOf, jobName, skillOf, rankOf, nextOf, valOf, line, tint } from './mu.js';
 import { COIN, MIND } from './signs.js';
 import { make, put, putH, tog, setX, anim, stop, POP, NOPE, GLOW, tagOf, svg, IC, cut, ring, GOLD, headHTML, trayHTML, railOf } from './ui_kit.js';
@@ -283,11 +283,21 @@ const CSS = `${GEAR_CSS}
 
 /* 연속 처치. 단계가 오르면 불꽃이 커져요 */
 .h-stk{position:absolute;z-index:3;right:calc(var(--sr) + 11px);top:calc(var(--st) + 62px);display:none;text-align:right;white-space:nowrap;pointer-events:none;--fc:#fff}
-.h-stk.on{display:block}
+.h-stk.on,.h-stk.wv{display:block}
+.h-root:not([data-m=field]) .h-stk{display:none}
+.h-stk:not(.on) p,.h-stk:not(.on)>span{display:none}
 .h-root.boss .h-stk{top:calc(var(--st) + 72px)}
 .h-stk p{display:flex;align-items:center;justify-content:flex-end;gap:2px;transform-origin:100% 50%}
 .h-stk b{font-size:32px;line-height:1.05;color:#fff;text-shadow:0 0 9px var(--fc),0 2px 3px #000,0 0 2px #000;font-variant-numeric:tabular-nums}
 .h-stk span{display:block;font:700 14px/1.2 var(--fh);color:var(--g2);text-shadow:0 1px 3px #000,0 0 2px #000}
+.h-stk.best span{color:#ffd24a;text-shadow:0 0 8px #ff9a2a,0 1px 3px #000}
+.h-wv{display:none;transform-origin:100% 50%;font:700 14px/1.3 var(--fh);color:#bfe6ff;text-shadow:0 1px 3px #000,0 0 2px #000}
+.h-stk.wv .h-wv{display:block}
+/* 화면 밖에 솟은 비석 쪽을 가리키는 화살표 */
+.h-edge{position:absolute;left:-21px;top:-21px;width:42px;height:42px;display:none;filter:drop-shadow(0 0 1px #053a2a) drop-shadow(0 0 6px #37e6ae) drop-shadow(0 1px 2px #000)}
+.h-edge.on{display:block}
+.h-edge::before{content:'';position:absolute;inset:0;background:#c9fff0;clip-path:polygon(50% 2%,90% 84%,50% 62%,10% 84%);animation:h-edge .6s ease-in-out infinite alternate}
+@keyframes h-edge{from{transform:translateY(4px)}to{transform:translateY(-3px)}}
 .h-stk i{display:none;width:28px;height:28px;color:var(--fc);filter:drop-shadow(0 0 6px var(--fc));transform-origin:50% 100%;animation:h-fire .5s ease-in-out infinite alternate}
 .h-stk.s1{--fc:#ff9a3a}.h-stk.s2{--fc:#ff5a2a}.h-stk.s3{--fc:#8fe0ff}
 .h-stk:is(.s1,.s2,.s3) i{display:block}
@@ -365,6 +375,8 @@ const CSS = `${GEAR_CSS}
 .h-c1>*{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .h-cn1{font-size:16.5px;line-height:1.35;color:var(--g2)}
 .h-cn1 u{margin-right:5px;text-decoration:none;color:#fff;font-variant-numeric:tabular-nums}
+.h-fv{flex:none;align-self:center;width:21px;height:21px;margin:-2px 0 -2px 6px;text-decoration:none}
+.h-fv:empty{display:none}
 .h-kd{display:inline-block;margin-right:5px;padding:1px 5px;font:700 12.5px/1.3 var(--fb);color:#d8cdb6;box-shadow:inset 0 0 0 1px rgba(216,205,182,.5)}
 .h-kd.horde{background:#2f6b3a;color:#e2ffd8;box-shadow:inset 0 0 0 1px #8fdc84}
 .h-kd.elite{background:#6a2f8c;color:#f8e6ff;box-shadow:inset 0 0 0 1px #d59bff}
@@ -620,10 +632,10 @@ const HTML = `
 <div class="h-tl h-lac"><p class="h-nk"><b></b><span class="h-nick"></span></p><span class="h-pw">전투력<b></b></span><u class="h-pu"></u><span class="h-cn" aria-label="은자"><i>${COIN}</i><b></b></span></div>
 ${QUEST_HTML}${REST_HTML}${STAR_HTML}
 ${RELIC_HTML}
-<div class="h-brs">${BREW_IDS.map((id) => `<span class="h-br" style="--bc:${BREW[id].color}" hidden><i></i><b></b></span>`).join('')}</div>
-<div class="h-stk"><p><i>${FLAME}</i><b></b></p><span>연속 처치</span></div>
+<div class="h-brs">${BREW_IDS.map((id) => `<span class="h-br" style="--bc:${BREW[id].color}" hidden><i></i><b></b></span>`).join('')}<span class="h-br h-bst" hidden><i></i><b></b></span></div>
+<div class="h-stk"><em class="h-wv"></em><p><i>${FLAME}</i><b></b></p><span>연속 처치</span></div>
 <div class="h-tr"><button class="h-b h-mute h-lac" type="button">${IC.snd}</button></div>
-<div class="h-boss h-lac" role="img" aria-label="보스 체력"><p><b></b><span></span></p><div class="h-bh"><i class="g"></i><i class="f"></i></div></div>
+<div class="h-boss h-lac" role="img" aria-label="보스 체력"><p><b></b><span></span></p><div class="h-bh"><i class="g"></i><i class="f"></i></div><div class="h-bk" hidden><i></i></div></div>
 <div class="h-bot"><div class="h-logs"></div><div class="h-vo h-stn"><i class="h-cel h-vf"></i><span class="h-vt"><b></b><span></span></span></div><div class="h-row h-fit h-card h-lac" hidden><div class="h-fgi" hidden></div><i class="h-mk"></i><span class="h-rt"><b></b><em></em></span><button class="h-b h-no" type="button">닫기</button><button class="h-b h-go" type="button">장착</button></div><div class="h-row h-job h-card h-lac" hidden><i class="h-mk">${IC.job}</i><span class="h-rt"><b></b><em></em></span><button class="h-b h-go" type="button">전직하기</button></div>${rowHTML('h-next', '도전')}
 <div class="h-cmd h-stn"><button class="h-b h-me" type="button" aria-label="스킬"><i class="h-cel h-fc"></i><span class="h-lv"><b class="h-jb"></b><b class="h-lvn"></b><em class="h-lead"></em></span><span class="h-hp"><i class="h-hpg"></i><i class="h-hpf"></i><span></span></span><span class="h-yr"><i></i><span class="h-goal"></span></span></button>
 <div class="h-sks">${FOUR.map(skillBtn).join('')}</div>
@@ -652,7 +664,7 @@ ${FOUR.map(() => '<div class="h-mr"><i class="h-mi"></i><div class="h-gt"><p cla
 <section class="h-sheet h-map h-stn" role="dialog" aria-label="스테이지 이동">${headHTML('이동', '<em></em>')}
 <button class="h-b h-twr" type="button"><i class="h-mk">${IC.tower}</i><span class="h-rt"><b>무한의 탑</b><em></em></span><i class="h-go"></i></button>
 <div class="h-zts">${ZONES.map((z, k) => `<button class="h-b h-zt" data-z="${k}" type="button"><b>${z.short}</b><small></small><span class="h-red" hidden></span></button>`).join('')}</div>
-<div class="h-scroll">${STAR_ROW}<div class="h-cells">${Array.from({ length: PER }, () => `<button class="h-b h-cell" type="button"><span class="h-cel h-c0"><i class="h-mk"></i><u class="h-tag"></u></span><span class="h-c1"><b class="h-cn1"><u></u><span></span><em></em></b><span class="h-cd1"><em class="h-kd"></em><span></span></span><span class="h-cl"></span><span class="h-cu"></span></span><span class="h-c2">${STARS}<b class="h-cg"></b><span>권장 전투력</span><b class="h-cp"></b></span><s class="st-b"><i></i></s></button>`).join('')}</div></div></section>
+<div class="h-scroll">${STAR_ROW}<div class="h-cells">${Array.from({ length: PER }, () => `<button class="h-b h-cell" type="button"><span class="h-cel h-c0"><i class="h-mk"></i><u class="h-tag"></u></span><span class="h-c1"><b class="h-cn1"><u></u><span></span><s class="h-fv"></s><em></em></b><span class="h-cd1"><em class="h-kd"></em><span></span></span><span class="h-cl"></span><span class="h-cu"></span></span><span class="h-c2">${STARS}<b class="h-cg"></b><span>권장 전투력</span><b class="h-cp"></b></span><s class="st-b"><i></i></s></button>`).join('')}</div></div></section>
 <section class="h-away h-off h-stn" role="dialog" aria-label="방치 보상"><h2>방치 보상</h2><span class="h-seal"></span><p class="h-awt"></p><ul class="h-list"></ul><button class="h-b h-big h-ok h-gold h-lac" type="button">받기</button></section>
 <section class="h-away h-win h-stn" role="dialog" aria-label="보스 격파"><h2></h2><span class="h-seal"></span><p class="h-awt"></p><p class="h-wgs"></p><ul class="h-list"></ul><button class="h-b h-big h-wn h-gold h-lac" type="button"></button><button class="h-b h-big h-wk h-lac" type="button">계속 사냥</button><button class="h-b h-big h-ws h-lac" type="button" hidden>공유</button></section>
 <section class="h-pick" role="dialog" aria-label="캐릭터 선택"><div class="h-pk h-stn"><p class="h-pkt"></p>
@@ -831,18 +843,20 @@ export function makeUi(ctx) {
     }
   }
   // 보스 체력
-  const bb = { n: q('b', D.boss), p: q('span', D.boss), g: q('.g', D.boss), f: q('.f', D.boss), on: false, k: 1, w: 1 };
+  const bb = { n: q('b', D.boss), p: q('span', D.boss), g: q('.g', D.boss), f: q('.f', D.boss), u: q('.h-bk', D.boss), ui: q('.h-bk i', D.boss), on: false, k: 1, w: 1, uk: 0 };
   function bossHp(r) {
     const b = field('bossBar') || null;
     if (!!b !== bb.on) { bb.on = !!b; dirty = true; tog(D.boss, 'on', bb.on); tog(R, 'boss', bb.on); if (b) bb.k = bb.w = b.k; }
     if (!b) return;
     bb.k = Math.abs(b.k - bb.k) < 0.002 ? b.k : damp(bb.k, b.k, 18, r); bb.w = Math.max(bb.k, damp(bb.w, bb.k, 3.2, r));
     put(bb.n, `${b.name} Lv.${b.lv}`); put(bb.p, `${Math.ceil(clamp(b.k, 0, 1) * 100)}%`); setX(bb.f, clamp(bb.k, 0, 1)); setX(bb.g, clamp(bb.w, 0, 1));
+    const g = b.gauge; if (bb.u.hidden !== !g) { bb.u.hidden = !g; bb.uk = 0; dirty = true; } if (!g) return; // 무력화 게이지. 다 차면 보스가 비틀거리고, 그동안 남은 시간만큼 줄어요
+    bb.uk = damp(bb.uk, g.k, 16, r); setX(bb.ui, clamp(bb.uk, 0, 1)); tog(bb.u, 'on', g.on);
   }
 
   // 영약의 남은 시간. 1초마다 줄어요
-  const brs = qa('.h-br').map((el, i) => ({ e: el, id: BREW_IDS[i], t: q('b', el) }));
-  function drawBrews() { for (const o of brs) { const s = brewLeft(o.id), on = s > 0; if (o.e.hidden === on) o.e.hidden = !on; if (on) put(o.t, `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`); } }
+  const brs = qa('.h-br:not(.h-bst)').map((el, i) => ({ e: el, id: BREW_IDS[i], t: q('b', el) })), bst = { e: q('.h-bst'), t: q('.h-bst b'), c: '' }, clockOf = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; // bst: 비석의 폭풍
+  function drawBrews() { for (const o of brs) { const s = brewLeft(o.id), on = s > 0; if (o.e.hidden === on) o.e.hidden = !on; if (on) put(o.t, clockOf(s)); } const w = field('storm'); if (bst.e.hidden === !!w) bst.e.hidden = !w; if (!w) return; if (bst.c !== w.c) { bst.c = w.c; bst.e.style.setProperty('--bc', w.c); } put(bst.t, `${w.n} ${clockOf(Math.max(0, w.left))}`); }
 
   function toggleAuto() { // 수동, 자동 사냥, 보스까지 자동(내공 상점에서 열면)의 차례로 바뀌어요
     if (!S.auto) { S.auto = true; S.abo = false; } else if (!S.abo && qiLv('auto') > 0) S.abo = true; else S.auto = false;
@@ -899,7 +913,7 @@ export function makeUi(ctx) {
   // ───────── 스테이지 이동 창: 지역 스물을 옆으로 미는 탭으로, 고른 지역의 다섯 스테이지를 줄로. 누르면 거기로 가서 사냥해요 ─────────
   let mapZ = 0;
   const mapN = q('.h-sp em', sheets.map), zts = q('.h-zts', sheets.map), rail = railOf(zts), tabs = qa('.h-zt', zts).map((e, z) => { const o = { e, n: q('small', e), red: q('.h-red', e) }; press(e, () => { if (mapZ === z) return; mapZ = z; rail(e); drawMap(); q('.h-scroll', sheets.map).scrollTop = 0; for (const c of cells) anim(c.e, [{ opacity: 0.2, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], 200, { delay: c.n * 24, fill: 'backwards' }); }); return o; });
-  const cells = qa('.h-cell').map((e, n) => { const o = { n, e, mk: q('.h-mk', e), tag: q('.h-tag', e), no: q('.h-cn1 u', e), name: q('.h-cn1 span', e), kd: q('.h-kd', e), say: q('.h-cd1 span', e), who: q('.h-cl', e), uq: q('.h-cu', e), gear: q('.h-cg', e), need: q('.h-cp', e), cnt: q('.h-cn1 em', e), st: qa('.st-3 i', e), bar: q('.st-b i', e) }; press(e, () => goStage(mapZ * PER + n, o)); return o; });
+  const cells = qa('.h-cell').map((e, n) => { const o = { n, e, mk: q('.h-mk', e), tag: q('.h-tag', e), no: q('.h-cn1 u', e), name: q('.h-cn1 span', e), kd: q('.h-kd', e), say: q('.h-cd1 span', e), who: q('.h-cl', e), uq: q('.h-cu', e), gear: q('.h-cg', e), need: q('.h-cp', e), cnt: q('.h-cn1 em', e), fv: q('.h-fv', e), st: qa('.st-3 i', e), bar: q('.st-b i', e) }; press(e, () => goStage(mapZ * PER + n, o)); return o; });
   function goStage(i, o) {
     if (stageLock(i)) { poor(o.e, stageLock(i)); return; }
     close(); call('travel', i, false);
@@ -915,7 +929,7 @@ export function makeUi(ctx) {
       const T = STAGES[mapZ * PER + o.n], lk = !!stageLock(T.i), here = T.i === now, n = ownCount(T.i);
       tog(o.e, 'on', here); tog(o.e, 'no', lk); tog(o.e, 'own', n === SLOT_IDS.length && S.uq[T.i] > 0); tog(o.tag, 'in', here); tog(o.tag, 'lk', lk);
       put(o.tag, here ? (S.auto && !arena.on ? '사냥 중' : '현재') : lk ? '잠김' : T.i < S.top ? '격파' : '');
-      putH(o.mk, maskPic(T.boss.fig.mask)); put(o.no, T.no); put(o.name, T.name); put(o.kd, T.K.name); tog(o.kd, 'horde', T.kind === 'horde'); tog(o.kd, 'elite', T.kind === 'elite');
+      putH(o.mk, maskPic(T.boss.fig.mask)); put(o.no, T.no); put(o.name, T.name); putH(o.fv, favOf(T) ? pic(favOf(T), T.set, S.way) : ''); put(o.kd, T.K.name); tog(o.kd, 'horde', T.kind === 'horde'); tog(o.kd, 'elite', T.kind === 'elite');
       put(o.say, T.kind === 'norm' ? '' : T.K.say); put(o.who, `보스 ${masterTitle(T.boss)}`); put(o.uq, uniqName(T.i)); o.uq.style.setProperty('--uc', UNIQ[T.i].c); tog(o.uq, 'has', S.uq[T.i] > 0); put(o.gear, `도감 ${n + (S.uq[T.i] ? 1 : 0)}/7`); put(o.need, fmtNum(T.need)); tog(o.need, 'can', mine >= T.need); { const n = starOf(T.i); o.st.forEach((x, k) => tog(x, 'on', k < n)); put(o.cnt, lk || n > 2 ? '' : countOf(T.i)); setX(o.bar, lk ? 0 : starNext(T.i).k); } // 숙련 별과 다음 별까지 잡은 수
        o.e.setAttribute('aria-label', `${T.no} ${T.name}`);
     }
@@ -1082,13 +1096,14 @@ export function makeUi(ctx) {
     if (!r.coin) log(`${kind} 획득`, `${r.gilt ? '◆ ' : ''}${r.name}`, ink); else log(`${kind} 판매`, r.name, ink, `은자 +${fmtNum(r.coin)}`);
   }
   // 연속 처치. 한 프레임에 여럿 잡아도 화면은 한 번만 고쳐요
-  const sr = { p: q('p', D.stk), n: q('b', D.stk), want: 0, step: 0, now: 0, lv: 0, wait: 0, on: false };
-  function streak(n, step = 0) { sr.want = Math.max(0, Math.floor(n) || 0); sr.step = clamp(Math.floor(step) || 0, 0, 3); }
+  const sr = { p: q('p', D.stk), n: q('b', D.stk), s: q('span', D.stk), w: q('.h-wv', D.stk), want: 0, step: 0, now: 0, lv: 0, wait: 0, on: false, pop: false, best: false, wave: 0 };
+  function streak(n, step = 0, o = null) { sr.want = Math.max(0, Math.floor(n) || 0); sr.step = clamp(Math.floor(step) || 0, 0, 3); sr.best = !!(o && o.best); if (o && o.pop) sr.pop = true; } // pop: 숫자가 크게 번쩍여요, best: 가장 길었던 기록을 넘었어요
+  function drawWave() { const n = field('wave') || 0; if (n === sr.wave) return; sr.wave = n; dirty = true; tog(D.stk, 'wv', n > 0); if (!n) return; put(sr.w, `물결 ${n}`); anim(sr.w, [{ transform: 'scale(1.7)', filter: 'brightness(2)' }, { transform: 'none', filter: 'none' }], 420); }
   function drawStreak(r) {
     if (sr.wait > 0) sr.wait -= r; if (sr.now === sr.want && sr.lv === sr.step) return; if (sr.wait > 0 && sr.want > 0) return;
     const up = sr.want > sr.now, rise = sr.step > sr.lv; sr.now = sr.want; sr.lv = sr.step; sr.wait = 0.07; if (sr.on !== sr.now > 1) { sr.on = !sr.on; dirty = true; tog(D.stk, 'on', sr.on); } if (!sr.on) return;
-    put(sr.n, String(sr.now)); for (let i = 1; i < 4; i++) tog(D.stk, `s${i}`, sr.lv === i);
-    if (up) anim(sr.p, [{ transform: `scale(${rise ? 1.7 : 1.22})` }, { transform: 'none' }], rise ? 420 : 150);
+    put(sr.n, String(sr.now)); for (let i = 1; i < 4; i++) tog(D.stk, `s${i}`, sr.lv === i); put(sr.s, sr.best ? '최고 기록' : '연속 처치'); tog(D.stk, 'best', sr.best);
+    if (sr.pop) { sr.pop = false; anim(sr.p, [{ transform: 'scale(2.3)', filter: 'brightness(3)' }, { transform: 'scale(1.7)', filter: 'brightness(1.7)', offset: 0.5 }, { transform: 'none', filter: 'none' }], 760); } else if (up) anim(sr.p, [{ transform: `scale(${rise ? 1.7 : 1.22})` }, { transform: 'none' }], rise ? 420 : 150);
   }
   const toasts = []; let toastQ = null, zoneQ = '', zoneT = 0;
   for (let i = 0; i < 2; i++) { const e = make('div', 'h-toast'); D.toasts.appendChild(e); toasts.push({ e, on: false, left: 0, s: '' }); }
@@ -1122,7 +1137,7 @@ export function makeUi(ctx) {
   function measure() {
     dirty = false;
     const tb = D.tl.offsetTop + D.tl.offsetHeight, qh = D.qst.offsetHeight; lim.top = D.tl.offsetTop; lim.hudR = Math.max(D.tl.offsetWidth, D.qst.offsetWidth); lim.hudB = qh ? D.qst.offsetTop + qh : tb; // 이름판과 그 아래의 임무 줄
-    lim.trL = view.w - 108; lim.trB = lim.top + 46; if (sr.on && D.stk.offsetLeft > view.w / 2) lim.trB = D.stk.offsetTop + D.stk.offsetHeight; /* 오른쪽 위의 토스 단추와 연속 처치 숫자 자리 */ lim.bot = D.bot.offsetTop; lim.botL = D.bot.offsetLeft;
+    lim.trL = view.w - 108; lim.trB = lim.top + 46; if ((sr.on || sr.wave) && D.stk.offsetLeft > view.w / 2) lim.trB = D.stk.offsetTop + D.stk.offsetHeight; /* 오른쪽 위의 토스 단추와 연속 처치 숫자 자리 */ lim.bot = D.bot.offsetTop; lim.botL = D.bot.offsetLeft;
     view.top0 = view.portrait ? (bb.on ? D.boss.offsetTop + D.boss.offsetHeight + 16 : tb + 5) : 0; view.bot0 = view.portrait ? lim.bot + (D.next.hidden ? D.cmd.offsetTop : D.next.offsetTop) : view.h; // 잠깐 뜨는 알림 줄은 셈하지 않아요. 뜰 때마다 화면이 움직이면 어지러워요
   }
   const plateP = [], bubP = [], _w = V(), _s = { x: 0, y: 0, behind: false };
@@ -1187,6 +1202,17 @@ export function makeUi(ctx) {
       place(o, _s.x, _s.y, false);
     }
   }
+  // ───────── 비석 화살표 ─────────
+  const edge = { e: make('i', 'h-edge'), on: false, at: '' }; D.live.appendChild(edge.e);
+  function layEdge() { // 솟은 비석이 화면 밖이면 그쪽 가장자리에서 가리켜요
+    const p = field('stone'); let on = false;
+    if (p) {
+      toScreen(p, ctx.cam, _s); const x0 = 24, x1 = view.w - 24, y0 = (view.portrait ? view.top0 : lim.top) + 62, y1 = (view.portrait ? view.bot0 : view.h) - 40, x = (x0 + x1) / 2, y = (y0 + y1) / 2, k = _s.behind ? -1 : 1, dx = (_s.x - x) * k, dy = (_s.y - y) * k;
+      on = _s.behind || _s.x < 6 || _s.x > view.w - 6 || _s.y < y0 - 30 || _s.y > y1 + 20;
+      if (on) { const s = Math.min((x1 - x) / Math.max(1, Math.abs(dx)), (y1 - y) / Math.max(1, Math.abs(dy))), at = `translate3d(${Math.round(x + dx * s)}px,${Math.round(y + dy * s)}px,0) rotate(${Math.atan2(dx, -dy).toFixed(2)}rad)`; if (at !== edge.at) { edge.at = at; edge.e.style.transform = at; } }
+    }
+    if (on !== edge.on) { edge.on = on; tog(edge.e, 'on', on); }
+  }
   // ───────── 보스의 말 ─────────
   // 얼굴, 이름, 말 한마디. 새 말이 오면 바로 바꾸고, 창이 열려 있는 동안에는 숨어요. D가 없으면 치워요
   const vo = { e: q('.h-vo'), f: q('.h-vf'), n: q('.h-vt b'), t: q('.h-vt span'), left: 0, on: false, bad: false };
@@ -1233,7 +1259,7 @@ export function makeUi(ctx) {
     D.red.hidden = !(rB || offer() || SLOT_IDS.some(canUpGear)); D.redS.hidden = !(rS || rQ); subs.bag.red.book.hidden = !rB; subs.shop.red.qi.hidden = !rQ; if (subs.shop.bar.hidden === qi1) subs.shop.bar.hidden = !qi1; drawFit();
     D.redM.hidden = !(higher() || (S.top > 0 && !S.seen.tower)); // 더 높은 스테이지가 열려 있거나, 무한의 탑을 아직 안 봤어요
     const rK = canBreak(), rM = mateSum() > (S.seen.mt || 0); D.redK.hidden = !(rK || rM); subs.mu.red.mate.hidden = subs.mate.red.mate.hidden = !rM; subs.mate.red.mu.hidden = !rK; if (rK && told !== S.jing) { told = S.jing; log('경지 돌파 가능', '스킬', '#ffd976'); play('gong', { gain: 0.3 }); } // 심득이 다 모였으면 한 번만 알려요
-    drawBrews(); stars.draw(); treas.draw(); if (quest.draw()) dirty = true;
+    drawBrews(); drawWave(); stars.draw(); treas.draw(); if (quest.draw()) dirty = true;
     drawPower();
     tog(D.auto, 'on', S.auto); const abo = S.auto && S.abo && qiLv('auto') > 0; if (D.abo.hidden === abo) D.abo.hidden = !abo; const sp = qiLv('speed') > 0; if (D.spd.hidden === sp) { D.spd.hidden = !sp; dirty = true; } if (sp) { put(D.spn, `×${speed()}`); tog(D.spd, 'on', speed() > 1); } if (D.auto._p !== S.auto) { D.auto._p = S.auto; D.auto.setAttribute('aria-pressed', S.auto); }
     drawMute(); drawJob(); drawNext(); drawSkills(); drawEq(); news();
@@ -1265,7 +1291,7 @@ export function makeUi(ctx) {
     if (zoneT > 0 && (zoneT -= r) <= 0) tog(D.zone, 'on', false);
     if (ctx.cam) {
       if ((plateList && plateList.length) || bubN) ctx.cam.updateMatrixWorld(); // 카메라가 방금 옮겨 간 자리로 맞춰요. 안 그러면 한 박자 늦게 따라와요
-      layPlates(); layBubs(r);
+      layPlates(); layBubs(r); layEdge();
     }
   }
 

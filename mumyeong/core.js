@@ -79,6 +79,7 @@ export const TRY = Q.has('job') ? clamp(Math.floor(+Q.get('job')) || 1, 1, 5) : 
 export const PALS = Q.has('mate'); // ?mate면 동료 일곱이 모인 채로 3지역에서 시작하고, 마지막 한 명이 곧 난입하는 판
 export const GO = Q.has('zone') ? clamp(Math.floor(+Q.get('zone')) || 1, 1, 20) : PALS ? 3 : 0; // ?zone=9면 9지역에 막 들어선 모습으로 시작하는 판
 export const RE = Q.has('re') ? clamp(Math.floor(+Q.get('re')) || 0, 0, 9) : -1; // ?re면 첫 환생 바로 앞, ?re=2면 두 번 환생한 모습으로 시작하는 판
+export const KIT = (Q.get('kit') || '').replace(/,/g, ' '); // ?kit=donut,quake면 어느 보스든 이 큰 기술만 쓰는 시험판(boss_kit.js의 SHAPE)
 const KEY0 = RE >= 0 ? `mumyeong:re${RE}` : ALL ? 'mumyeong:all' : GO ? `mumyeong:zone${GO}${PALS ? ':mate' : ''}` : TRY ? `mumyeong:job${TRY}` : Q.has('new') ? 'mumyeong:new' : 'mumyeong:v1', KEY = KEY0 + (WHO ? `:${WHO}` : ''); // 맛보기 판과 ?new(열 때마다 처음부터)는 기록을 따로 둬요
 export const JOB_LV = 30, JOB_MAX = 5; // 이 레벨에 전직해요. 전직은 다섯 번이고, 마지막 직업은 레벨에 끝이 없어요
 export const PER = 5, ZONE_N = 20, STAGE_N = ZONE_N * PER; // 지역마다 스테이지 다섯, 지역 스물이라 모두 백이에요. 앞의 여섯 지역은 전직 단계와 짝이고, 그 뒤는 마지막 직업으로 올라가요
@@ -117,6 +118,7 @@ const fresh = () => ({
   jing: 0, xin: 0, // 경지(grow.js의 JING)와 모아 둔 심득. 환생해도 그대로예요
   mate: -1, mates: Array(MATE_N).fill(0), // 데리고 다니는 동료(rival.js의 몇째인지, 없으면 -1)와 고수마다 이긴 횟수. 환생해도 그대로예요
   tz: Array(ZONE_N).fill(0), tw: -1, th: Array(ZONE_N).fill(0), // 지역 보물(relic.js): 단계(0이면 없음), 지닌 것(없으면 -1), 마지막으로 얻은 뒤 잡은 몫. 환생해도 그대로예요
+  dae: 0, fb: 0, stl: 300, // 대두목까지 잡은 우두머리(0~10), 가장 길었던 연속 처치, 다음 비석까지 남은 사냥 시간(초). 모두 hunt_run.js가 써요. 환생해도 그대로예요
   near: [], // 아직 못 이긴 보스에게 가장 가까이 간 기록: [스테이지, 남은 체력(%)]. 도전 단추에 보여요. 이기면 안 보이고, 환생하면 지워요
   qs: 0, qn: 0, noq: false, // 임무(quest.js): 지금 몇째인지, 그 임무를 받은 뒤로 한 몫, 화면에서 껐는지. 환생해도 이어져요
   seen: {}, // 한 번씩만 보여 준 것
@@ -172,6 +174,7 @@ export function load() {
     S.uq = f.uq.map((n, i) => { const g = Math.floor(Array.isArray(S.uq) && +S.uq[i]) || 0; return g > 3 && g <= G_MAX ? g : 0; }); S.hunt = f.hunt.map((n, i) => Math.max(0, (Array.isArray(S.hunt) && +S.hunt[i]) || 0)); if (Array.isArray(S.hush)) S.hush = {};
     S.near = Array.isArray(S.near) && S.near.length === 2 && S.near.every((n) => Number.isFinite(n) && n >= 0) ? S.near : [];
     S.ms = f.ms.map((n, i) => Math.max(0, Math.floor(Array.isArray(S.ms) && +S.ms[i]) || 0));
+    S.dae = clamp(Math.floor(S.dae) || 0, 0, 10); S.fb = Math.max(0, Math.floor(S.fb) || 0); S.stl = clamp(+S.stl || 0, 0, 900);
     for (const it of [S.gear.sword, ...S.bag.filter((q) => q.k === 'sword')]) if (it.g > 3 && it.s > 0) S.uq[it.s - 1] = Math.max(S.uq[it.s - 1], it.g); // 가지고 있는 전설 이상의 무기는 그 스테이지의 고유 무기예요
     for (const k of ['tr', 'br', 'qk']) { const o = S[k]; S[k] = {}; if (!Array.isArray(o)) for (const q in o) if (+o[q] > 0) S[k][q] = k === 'br' ? Math.min(7200, +o[q]) : Math.min(100, Math.floor(+o[q])); }
     for (const k of ['re', 'qi']) S[k] = Math.max(0, Math.floor(S[k]) || 0); S.best = clamp(Math.floor(S.best) || 0, 0, STAGE_N);

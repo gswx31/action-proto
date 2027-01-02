@@ -218,7 +218,11 @@ export const GEAR_CSS = `
 .h-bh i{position:absolute;inset:0;transform-origin:0 50%}
 .h-bh .g{background:#ffdf9a;opacity:.6}
 .h-bh .f{background:linear-gradient(180deg,#ff8a5c,#cf3b24 48%,#8f1f14)}
-.h-root.boss .h-toasts{top:calc(var(--st) + 176px)}
+.h-bk{position:relative;height:6px;margin:3px 5px 0;overflow:hidden;background:rgba(0,0,0,.6);clip-path:polygon(3px 0,calc(100% - 3px) 0,100% 50%,calc(100% - 3px) 100%,3px 100%,0 50%)}
+.h-bk[hidden]{display:none}
+.h-bk i{position:absolute;inset:0;transform-origin:0 50%;background:linear-gradient(180deg,#ffe98a,#f0b429)}
+.h-bk.on i{background:linear-gradient(180deg,#fffbe2,#ffd84a)}
+.h-root.boss .h-toasts{top:calc(var(--st) + 185px)}
 
 /* 스킬 창: 네 줄이 다예요. 누르는 것은 없어요 */
 .h-mi{display:block}

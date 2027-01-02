@@ -8,7 +8,8 @@ import { FAR } from './far.js';
 import { addGrow, growKey, qiV, bagMax, restH, jingK, gainXin, XIN } from './grow.js';
 import { WAYS, wayMap } from './ways.js';
 import { RIVALS } from './rival.js';
-import { relicPow, relicRest } from './relic.js';
+import { relicPow, relicRest, burnOn, BURN } from './relic.js';
+import { HUNT } from './hunt.js';
 export { SLOT_IDS };
 
 // ───────── 장비 ─────────
@@ -593,8 +594,9 @@ export function gainKills(n) { // 보통 졸개 n마리 몫의 경험치. 레벨
 export function gainCoin(n) { n = Math.round(n); S.coin += n; return n; }
 export function rollGrade(odds, min = 0) { let r = rnd(odds.slice(min).reduce((a, b) => a + b, 0)); for (let g = min; g < odds.length; g++) if ((r -= odds[g]) <= 0) return g; return min; }
 const WORTH = [1, 2, 3, 5, 9, 16, 30], sellOf = (g, p) => Math.round(5 * WORTH[g] * (1 + 0.2 * p)); // 등급마다 파는 값
-export const slotFor = (st, not = []) => { // 어느 칸이 나올지. 아직 이 스테이지의 것을 못 모은 칸이 세 배로 잘 나와요
-  const list = SLOT_IDS.filter((k) => !not.includes(k)), w = list.map((k) => (hasPiece(st.i, k) ? 1 : 3)); let r = rnd(w.reduce((a, b) => a + b, 0));
+export const favOf = (st) => (HUNT.fav.on ? SLOT_IDS[st.i % SLOT_IDS.length] : ''); // 특산: 그 스테이지에서 잘 나오는 칸. 차례로 돌아가서 한 지역의 다섯 스테이지가 저마다 다르고, 두 지역이면 여섯 칸이 다 나와요
+export const slotFor = (st, not = [], fav = '') => { // 어느 칸이 나올지. 아직 이 스테이지의 것을 못 모은 칸이 세 배로 잘 나와요. fav: 더 잘 나오는 칸
+  const list = SLOT_IDS.filter((k) => !not.includes(k)), w = list.map((k) => (hasPiece(st.i, k) ? 1 : 3) * (k === fav ? HUNT.fav.k : 1)); let r = rnd(w.reduce((a, b) => a + b, 0));
   for (let i = 0; i < list.length; i++) if ((r -= w[i]) <= 0) return list[i]; return list[0];
 };
 // ───────── 인벤토리 ─────────
@@ -652,7 +654,8 @@ export function rollDrop(st = stageNow(), sure = false, min = 0, want = '') { //
   const K = st.K, more = 1 + allSum().drop + LEGEND.charm.v * legendOn('charm') + starGain(st.i); S.dryG += K.w * fineK(); dry += K.w; S.hunt[st.i] += K.w * uqK();
   if (!sure && (S.hunt[st.i] >= UQ_SURE || chance(UQ_ODDS * K.w * more * uqK()))) return giveGear('sword', st, rollGrade(UQ_G));
   if (!sure && !chance(K.drop * more * (S.masks <= 40 ? 3 : 1)) && dry < DRY) return null;
-  dry = 0; const g = rollGrade(finer(K.odds), S.dryG >= SURE ? Math.max(3, min) : min); if (g > 2) S.dryG = 0; let slot = slotFor(st); if (want && !OPT[want].at.includes(slot)) slot = pick(OPT[want].at); return giveGear(slot, st, g, undefined, want);
+  dry = 0; const g = rollGrade(finer(K.odds), S.dryG >= SURE ? Math.max(3, min) : min); if (g > 2) S.dryG = 0;
+  const fav = sure ? '' : favOf(st); let slot = slotFor(st, [], fav); if (want && !OPT[want].at.includes(slot)) { if (slot === fav) want = ''; else slot = pick(OPT[want].at); } return giveGear(slot, st, g, undefined, want); // 특산이 나왔으면 재주에 딸린 효과보다 그 칸이 먼저예요
 }
 // 보스를 이긴 상을 다 주고 무엇을 받았는지 돌려줘요. first가 거짓이면 다시 잡은 것이라 덜 줘요. gears: 받은 장비들(좋은 것부터)
 export const TALLY = 500; // 이만큼 잡을 때마다 처치 보상(희귀 이상 장비 하나)
@@ -677,6 +680,19 @@ export function rivalPrize(D) { // 희귀 이상 장비 둘과 은자와 경험�
   const st = STAGES[D.stage], lucky = chance(0.05), got = [], gears = [];
   for (let k = 0; k < 2; k++) { const u = lucky && !k, slot = u ? 'sword' : slotFor(st, got), g = rollGrade(u ? UQ_G : RE[1]); got.push(slot); if (g > 2) S.dryG = 0; gears.push(giveGear(slot, st, g, 1.05)); }
   return { gears, xin: gainXin(XIN.rival, st.zone), coin: gainCoin(30 + 18 * st.ilv), exp: gainKills(60 * expGap(D.full)).exp };
+}
+// ───────── 사냥의 박자(hunt.js) ─────────
+export function killPay(st = stageNow()) { // 지금 스테이지의 졸개 한 마리가 주는 몫. 구슬과 일망타진과 대두목의 상을 이것으로 세요
+  const lv = foeLv(st), n = st.foes.length, hot = burnOn(st.i), m = hot ? BURN.gain : 1, r = { exp: 0, coin: 0 }; for (const k of st.foes) { const q = foeStats(k, lv, st.zone, st.K); r.exp += (m * q.exp * expGap(st.zone * JOB_LV + lv, hot ? BURN.gap : undefined)) / n; r.coin += (m * q.coin) / n; } return r; // 불타는 사냥터에서는 그만큼 커요
+}
+export function daeOf(st = stageNow()) { // 대두목. 권장 전투력의 주인공이 secs초쯤에 이기는 체력이에요. 전투력이 그 8할이면 secs의 1.25배쯤 걸려요. 레벨은 주인공을 따라가되 그 지역의 레벨을 넘지 않아요
+  const D = HUNT.dae, z = st.zone, L = st.i === LAST ? ilvOf(st) : clamp(full(), st.i ? st.ilv : 1, (z + 1) * JOB_LV), h = due(L), up = st.need / due(st.ilv).power; // up: 권장 전투력이 그 레벨의 어림보다 몇 배인지
+  return { lv: lvShow(z, L - z * JOB_LV), full: L, hp: Math.round(h.atk * (1.5 * h.haste + skillK(z) * 1.35) * D.secs * up), atk: h.hp * (1 + h.def / DEF) * D.bite * wallA(z) };
+}
+export function daePrize(st) { // 희귀 이상 장비를 칸마다 하나씩. 하나는 영웅 이상이고, 드물게 하나가 그 스테이지의 고유 무기예요. gears: 좋은 것이 뒤에
+  const D = HUNT.dae, lucky = chance(D.uniq), odds = finer(st.K.odds), got = [], gears = [];
+  for (let k = 0; k < D.loot; k++) { const u = lucky && !k, slot = u ? 'sword' : slotFor(st, got.length < SLOT_IDS.length ? got : []), g = u ? rollGrade(UQ_G) : rollGrade(odds, k === 1 ? 3 : 2); got.push(slot); if (g > 2) S.dryG = 0; gears.push(giveGear(slot, st, g, 1.05)); }
+  return { gears: gears.sort((a, b) => a.g - b.g), xin: gainXin(XIN.rival, st.zone) };
 }
 // ───────── 무한의 탑 ─────────
 // 층마다 지금 사냥터의 졸개가 떼로 몰려오고, 다섯 층마다 떠돌이 고수(rival.js)가 하나 막아서요. 층이 곧 적의 레벨이라 어느 사냥터에서 들어가도 세기는 같아요
@@ -725,7 +741,7 @@ export function offline(ms) {
   const st = stageHome(), K = st.K, L = st.zone * JOB_LV + foeLv(st), from = level(), lv0 = S.lv, o = allSum(S.gear, false), k = 1 + qiV('idle'), n = 1000 * h ** 0.65 * k; // n: 보통 졸개로 친 수, k: 내공의 방치 보상
   const e = gainKills(n * (1 + o.exp) * expGap(L) * (K.exp / K.w / KIND.norm.exp)), coin0 = S.coin, gear = [], kills = Math.round(n / K.w), star0 = starOf(st.i); S.masks += kills;
   gainCoin(h ** 0.65 * (60 + 40 * L) * (1 + o.coin + starGain(st.i)) * k * rnd(0.9, 1.1)); hunted(st.i, kills);
-  for (let i = 0; i < Math.min(5, Math.floor(h * K.meter[2])); i++) { const g = rollGrade(finer(K.odds)), d = giveGear(slotFor(st), st, g); if (d.better || d.u >= 0) gear.push(d); }
+  for (let i = 0; i < Math.min(5, Math.floor(h * K.meter[2])); i++) { const g = rollGrade(finer(K.odds)), d = giveGear(slotFor(st, [], favOf(st)), st, g); if (d.better || d.u >= 0) gear.push(d); }
   relicRest(st.zone, kills * K.w); // 지역 보물까지의 몫도 쌓여요
   S.hunt[st.i] = Math.max(S.hunt[st.i], Math.min(UQ_SURE * 0.9, S.hunt[st.i] + kills * K.w * uqK()));
   return { hours: h, name: st.name, exp: e.exp, lv0, from, to: level(), coin: S.coin - coin0, xin: gainXin(h ** 0.65 * XIN.rest * k, st.zone), gear, kills, star: starOf(st.i), starUp: starOf(st.i) - star0 };
